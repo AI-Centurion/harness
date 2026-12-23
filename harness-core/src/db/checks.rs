@@ -12,6 +12,12 @@ pub fn review_checks(conn: &Connection, id: i64) -> Result<(), String> {
     leave_checks(conn, id, "review")
 }
 
+/// Item `id`'s pull request `number` merged, and the item stays in `review` until the user archives it.
+pub fn keep_merged_in_review(conn: &Connection, id: i64, number: i64) -> Result<(), String> {
+    review_checks(conn, id)?;
+    add_event(conn, id, "pr_merged", Some(&number.to_string()))
+}
+
 /// Item `id`'s pull request was closed without a merge: its worker is closed, and the item is `stopped` until the user
 /// starts it again.
 pub fn stop_checks(conn: &Connection, id: i64) -> Result<(), String> {

@@ -100,6 +100,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         jira_url: None,
         issue_error: None,
         worker_started: false,
+        pr_merged: false,
         agent_folder: None,
         name: None,
         agent_written: false,

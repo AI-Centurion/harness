@@ -4,9 +4,9 @@ import { ArchiveButtons } from "./ArchiveButtons";
 
 // What archiving the item does: its agent, if it has one, is closed, its working tree is freed, and its pull request,
 // if it has one, stays open or is closed.
-function describeArchive(item: QueueItem) {
+function describeArchive(item: QueueItem, openPr: number | null) {
   const agent = hasWorker(item) || item.state === "talking" ? "Its agent is closed. " : "";
-  const pr = item.pr_number ? ` Pull request #${item.pr_number} can stay open or be closed on GitHub.` : "";
+  const pr = openPr ? ` Pull request #${openPr} can stay open or be closed on GitHub.` : "";
   return `${agent}It leaves the queue and its working tree goes back to the pool.${pr}`;
 }
 
@@ -15,6 +15,7 @@ function describeArchive(item: QueueItem) {
 export function ArchiveItemDialog({ item, error, onArchive, onClose }: { item: QueueItem; error: string | null; onArchive: (closePr: boolean) => Promise<boolean>; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [archiving, setArchiving] = useState(false);
+  const openPr = item.pr_merged ? null : item.pr_number;
   useEffect(() => dialog.current?.showModal(), []);
   const archive = async (closePr: boolean) => {
     setArchiving(true);
@@ -24,13 +25,13 @@ export function ArchiveItemDialog({ item, error, onArchive, onClose }: { item: Q
   return (
     <dialog ref={dialog} className="connect" aria-labelledby="archive-item-title" onClose={onClose} onCancel={(e) => archiving && e.preventDefault()}>
       <h2 id="archive-item-title">Archive “{itemTitle(item)}”?</h2>
-      <p>{describeArchive(item)}</p>
+      <p>{describeArchive(item, openPr)}</p>
       {error && !archiving && <p className="error">{error}</p>}
       <div className="settings-row settings-actions">
         <button type="button" className="close" disabled={archiving} onClick={() => dialog.current?.close()}>
           Cancel
         </button>
-        <ArchiveButtons pr={item.pr_number} archiving={archiving} archive={archive} />
+        <ArchiveButtons pr={openPr} archiving={archiving} archive={archive} />
       </div>
     </dialog>
   );

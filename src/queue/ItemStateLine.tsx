@@ -18,6 +18,7 @@ function archivedLabel(item: QueueItem) {
 const stateLabel = (item: QueueItem) => {
   if (item.archived_at) return archivedLabel(item);
   if (item.starting) return "Starting";
+  if (item.pr_merged) return "Merged";
   return sectionShowsState(item) ? null : QUEUE_LABEL[item.state];
 };
 

@@ -23,6 +23,12 @@ pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueIt
             restack_bundle(app, item, &folder, &pr)?;
             return archive_checked_item(app, item, pane);
         }
+        PrOutcome::KeepInReview => {
+            restack_bundle(app, item, &folder, &pr)?;
+            close_worker(app, item, pane);
+            CHECKED.lock().unwrap_or_else(|e| e.into_inner()).remove(&item.id);
+            return with_db(&db, |c| db::keep_merged_in_review(c, item.id, number));
+        }
         PrOutcome::Stop => {
             close_worker(app, item, pane);
             CHECKED.lock().unwrap_or_else(|e| e.into_inner()).remove(&item.id);

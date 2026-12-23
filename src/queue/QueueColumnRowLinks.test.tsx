@@ -188,3 +188,8 @@ test("the Agent button has GitHub's mark when that agent is on a GitHub runner",
   expect(icon(41)).toBe(GITHUB_MARK);
   expect(icon(40)).not.toBe(GITHUB_MARK);
 });
+
+test("a row kept in review after its pull request merged says Merged", () => {
+  show({ items: [item({ id: 42, state: "review", pr_number: 9, pr_merged: true })] });
+  expect(li(42).querySelector(".queue-state")!.textContent).toBe("T42 Merged");
+});
