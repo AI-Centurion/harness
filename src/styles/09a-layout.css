@@ -21,11 +21,6 @@ body.resizing {
   cursor: col-resize;
 }
 
-/* The chosen grid view keeps its fixed width. */
-.resize-handle:has(+ .queue.grid:not(.fit)) {
-  display: none;
-}
-
 /* Above the phone layout, a sidebar dragged closed takes no room (its --sidebar-w is 0) and shows nothing. Not
    display: none, which would also hide a dialog it holds (Settings by its shortcut, a break alert) while that dialog
    still blocked the page. */

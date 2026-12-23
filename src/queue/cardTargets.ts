@@ -9,6 +9,7 @@ export type CardTarget = "brief" | "agent" | "pr";
 // that asks the triager's questions; an item whose work is done opens its pull request, unless it is unread: opening the
 // pull request does not mark the item read, so an unread one opens what does; any other item opens its brief.
 export function cardTarget(item: QueueItem, unread: Set<string>): CardTarget {
+  if (item.archived_at) return "brief";
   if (item.state === "clarify" || item.state === "working") return "agent";
   if (item.state !== "checks" && item.state !== "review") return "brief";
   if (item.pr_number && !isUnreadItem(item, unread)) return "pr";

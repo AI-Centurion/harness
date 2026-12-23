@@ -1,0 +1,173 @@
+/* The lines of a wide ticket: its title, then its number, state, kind and settings, then its links. */
+.queue-item:has(> .queue-links) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.queue-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.queue-title {
+  display: block;
+  order: -1;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+}
+
+/* The card carries the hover; the title would otherwise show a second box inside it. */
+.queue-title:hover {
+  background: none;
+}
+
+/* A state's words: in its colour in the brief (BriefStateLine), and in a ticket only where the work has stopped. */
+.queue-state {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.queue-state.triaging {
+  color: var(--muted);
+}
+
+.queue-state:is(.hold, .stopped) {
+  color: var(--warn);
+}
+
+.queue-state:is(.failed, .work_failed) {
+  color: var(--error);
+}
+
+.queue-item .queue-state {
+  color: var(--muted);
+}
+
+.queue-item:is(.failed, .work_failed, .hold, .stopped, .paused) .queue-state {
+  color: var(--state);
+}
+
+.queue-step {
+  overflow-wrap: anywhere;
+}
+
+/* Bug, Feature or Chore, after the state: a pill of its text's own colour. */
+.queue-kind {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  font-weight: 500;
+}
+
+.kind-bug {
+  color: var(--error);
+}
+
+.kind-feature {
+  color: var(--accent);
+}
+
+.kind-chore {
+  color: var(--series-3);
+}
+
+.kind-paused {
+  color: var(--warn);
+}
+
+.queue-meta,
+.queue-lead,
+.queue-actions,
+.queue-badges,
+.brief-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.queue-meta {
+  justify-content: space-between;
+}
+
+/* A ticket's state and its menus: on one line while they fit, the menus below when they do not. */
+.queue-lead {
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.queue-badges button {
+  color: var(--muted);
+}
+
+.queue-badge {
+  min-width: 0;
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+select.queue-badge:hover {
+  border-color: var(--border);
+}
+
+.queue-actions button {
+  padding: 2px 8px;
+  border-color: var(--line);
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+/* A ticket's links: its brief, issue, agent and pull request, the ones it has none of left out. */
+.queue-links {
+  align-self: stretch;
+  gap: 2px 4px;
+  margin: 0 -4px 0 -7px; /* a link's green dot under the title's first letter */
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.queue-links:not(:has(:enabled)) {
+  display: none;
+}
+
+.queue-brief {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+.queue-brief:disabled,
+.link-orb.spare {
+  display: none;
+}
+
+/* The link a click on the ticket opens: brighter, with a green dot. */
+.queue-badges .queue-brief[data-target] {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.link-orb {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}

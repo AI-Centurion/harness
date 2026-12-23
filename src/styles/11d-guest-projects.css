@@ -74,24 +74,26 @@
   min-height: 0;
   overflow-y: auto;
   margin: 0;
-  padding: 4px 12px;
+  padding: 4px 12px 8px;
   list-style: none;
 }
 
 .chat-line {
-  margin: 8px 0;
+  margin: 10px 0;
 }
 
 .chat-meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  margin-bottom: 1px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .chat-name {
   color: var(--tone);
+  font-size: 12px;
   font-weight: 600;
 }
 

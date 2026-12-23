@@ -1,8 +1,12 @@
 /* The default theme, Dark. The other themes (01b to 01e) set every color below again under :root[data-theme]. */
 :root {
   color-scheme: dark;
-  /* The height of every bar in the queue column: its section headings and the folded Collaborate heading. */
-  --queue-bar-h: 24px;
+  /* The height of the queue column's section headings, and of the two bars at its foot: Archive and Collaborate. */
+  --queue-heading-h: 28px;
+  --queue-foot-bar-h: 34px;
+  /* A quiet fill and a faint rule, in every theme a little of its text colour. */
+  --quiet: color-mix(in srgb, var(--fg) 5%, transparent);
+  --line: color-mix(in srgb, var(--fg) 9%, transparent);
   --bg: #1c1c1e;
   --sidebar-bg: #1a2030; /* blue-tinted near-black; the tones drawn on it are tinted in .sidebar */
   --version-bg: #0a0a0c; /* the version row at the sidebar's foot; --muted is 7.8:1 on it, --error 7.2:1 */
@@ -17,7 +21,6 @@
   --menu-bg: #2c2c2e;
   --ok: #4ade80;
   --ok-light: #bbf7d0;
-  --ok-dark: #16a34a; /* a queue item in review, set apart from working */
   --error-light: #fecaca;
   --badge: #dc2626; /* white text on it is 4.8:1; --error is too light for that */
   --unread: #2563eb; /* white text on it is 5.2:1 */
@@ -70,12 +73,10 @@
   --sidebar-border: #343c50;
   --sidebar-hover: #283043;
   --sidebar-menu-bg: #252c3d;
-  /* Text on the filled chips and buttons (--badge, --unread, --collab, --chore, --read-only), on --accent and on --warn. */
+  /* Text on the filled chips and buttons (--badge, --unread, --collab, --read-only) and on --accent. */
   --on-fill: #fff;
   --on-accent: #0b1220;
-  --on-warn: #000;
   --unread-hover: #1d4ed8; /* white text on it is 6.7:1 */
-  --chore: #0f766e; /* white text on it is 5.5:1 */
   --ring: #6b6b6e; /* the full ring of an idle row */
   --closed-bar: #1f3a93; /* Hands-on time's closed bar, beside --accent */
   --read-only-fg: #fdba74; /* the Read only chip's text; 10:1 on --bg */

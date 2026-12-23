@@ -98,7 +98,7 @@ svg.icon.chat-icon {
   }
 }
 
-.archived {
+.sidebar .archived {
   border-top: 1px solid var(--border);
   padding: 8px 0;
   max-height: 40%;

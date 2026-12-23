@@ -3,6 +3,7 @@ import { invoke } from "../transport";
 import { type ArchivedItem, type ArchiveTarget } from "../util";
 import type { OpenArchived } from "../metrics";
 import { ArchivedRow } from "./ArchivedRow";
+import { type RowContext } from "./rowContext";
 
 // Archived items by group, in the order of each group's newest item; the group's first item leads it. The archive
 // loads a page at a time, so a group can be split across two pages; the groups are rebuilt from every row loaded so
@@ -19,10 +20,10 @@ function archiveGroups(items: ArchivedItem[]) {
 // How many archived items the archive loads at a time.
 const ARCHIVE_PAGE = 100;
 
-// The project's archived items and conversations, newest first, each by its title, the items a group spawned indented
+// The project's archived items and conversations, newest first, each laid out as a live item, the items a group spawned
 // under its first; a page at a time, the next loaded when the list's end scrolls into view; narrowed to the titles
 // that contain the search box's text. A link to one opens it in the middle pane.
-export function QueueArchive({ project, target, deleted, onTargetShown, openId, onOpenArchived }: { project: string; target: ArchiveTarget | null; deleted: boolean; onTargetShown: () => void; openId: number | null; onOpenArchived: (o: OpenArchived) => void }) {
+export function QueueArchive({ project, target, deleted, onTargetShown, openId, onOpenArchived, env }: { project: string; target: ArchiveTarget | null; deleted: boolean; onTargetShown: () => void; openId: number | null; onOpenArchived: (o: OpenArchived) => void; env: RowContext }) {
   const [items, setItems] = useState<ArchivedItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +90,7 @@ export function QueueArchive({ project, target, deleted, onTargetShown, openId, 
     Promise.allSettled(opening.map((a) => a.finished)).then(() => row.scrollIntoView({ block: "center" }));
     onTargetShown();
   }, [items, target]);
-  const row = (i: ArchivedItem, group: number) => <ArchivedRow item={i} group={group} open={openId === i.id} onOpen={onOpenArchived} />;
+  const row = (i: ArchivedItem, group: number) => <ArchivedRow item={i} group={group} open={openId === i.id} onOpen={onOpenArchived} env={env} />;
   return (
     <>
       {error && (

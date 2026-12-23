@@ -4,13 +4,14 @@ import { inNextOrOvernight, inWorking } from "./queueSections";
 
 // Whether the row's section heading already says the item's state.
 function sectionShowsState(item: QueueItem) {
-  if (item.archived_at || item.starting) return false;
+  if (item.starting) return false;
   if (item.state === "queued") return inNextOrOvernight(item);
   if (item.state === "working") return inWorking(item);
   return item.state === "review" || item.state === "clarify";
 }
 
 const stateLabel = (item: QueueItem) => {
+  if (item.archived_at) return item.deleted ? "Discarded" : item.kind === "conversation" ? QUEUE_LABEL.talking : null;
   if (item.starting) return "Starting";
   return sectionShowsState(item) ? null : QUEUE_LABEL[item.state];
 };

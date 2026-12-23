@@ -20,10 +20,9 @@ function queueClass(archive: boolean, grid: boolean, fit: boolean, width: number
   return ["queue", archive && "archive-open", grid && "grid", grid && fit && "fit", oneCol && "one-col"].filter(Boolean).join(" ");
 }
 
-// The project's queue, at the right of the window, or a panel from the right on the phone. Queued, triaging and failed items move by
-// dragging within Todo, or on the phone by Move to top and Move to bottom. Dragging
-// one to In progress starts it as soon as a place is free. A selected (clicked) queued item does not start until a click
-// elsewhere lets it go.
+// The project's queue, at the right of the window, or a panel from the right on the phone. Queued, triaging and failed
+// items move by dragging within Todo; nothing is dragged on the phone. Dragging one to In progress starts it as soon as
+// a place is free. A selected (clicked) queued item does not start until a click elsewhere lets it go.
 export function QueueColumn({
   project,
   name,
@@ -98,9 +97,9 @@ export function QueueColumn({
   const [deleted, setDeleted] = useState(!!target?.deleted);
   // A discarded target is listed only with discarded items shown.
   useEffect(() => void (target?.deleted && setDeleted(true)), [target]);
-  // The phone and a narrow queue show tiles, a wide one the list; the archive is always a list.
+  // The phone and a narrow queue show tiles, a wide one the list.
   const fit = width !== null && width < QUEUE_BREAKS.grid;
-  const grid = (phone || fit) && !archive;
+  const grid = phone || fit;
   const verdicts = useVerdicts();
   const listEl = useRef<HTMLElement>(null);
   useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);
@@ -123,9 +122,9 @@ export function QueueColumn({
       {issueErrors}
       <NonEmptySection label="Review" dot="review" section={review} {...sectionProps} />
       <WorkingSection project={project} section={working} limit={limit} drag={drag} {...sectionProps} />
-      <DropSection to="next" label="Todo" section={next} drag={drag} full={full} {...sectionProps} />
+      <DropSection to="next" label="Todo" empty="Nothing waiting" section={next} drag={drag} full={full} {...sectionProps} />
       <NonEmptySection label="Clarify" dot="clarify" section={clarify} {...sectionProps} />
-      <DropSection to="overnight" label="Overnight" section={overnight} drag={drag} {...sectionProps} />
+      <DropSection to="overnight" label="Overnight" empty="Starts after 3 am when the queue is empty" section={overnight} drag={drag} {...sectionProps} />
       <section className="queue-section queue-archive">
         <h3>
           <button aria-expanded={archive} onClick={() => setArchive((a) => !a)}>
@@ -138,7 +137,7 @@ export function QueueColumn({
           )}
         </h3>
         {/* Mounted when first opened, so the archive is fetched only then. */}
-        <Fold open={archive}>{archiveMounted && <QueueArchive project={project} target={target} deleted={deleted} onTargetShown={onTargetShown} openId={openArchived} onOpenArchived={onOpenArchived} />}</Fold>
+        <Fold open={archive}>{archiveMounted && <QueueArchive project={project} target={target} deleted={deleted} onTargetShown={onTargetShown} openId={openArchived} onOpenArchived={onOpenArchived} env={env} />}</Fold>
       </section>
       {chat}
     </aside>

@@ -8,7 +8,6 @@ import { fableReason, type RowContext } from "./rowContext";
 import { ItemLinks } from "./ItemLinks";
 import { RowMeta } from "./RowMeta";
 import { RowActions } from "./RowActions";
-import { MoveButtons } from "./MoveButtons";
 import { inWorking, nestedIn } from "./queueSections";
 
 // A triaging item moves too: it still holds every item below it from agents wherever it lands. So does a failed one.
@@ -23,7 +22,7 @@ const CONTROLS = "button, a, select, input, textarea, [role=menu], [role=menuite
 
 // An item of a section: a tile in the grid, with the title only, the hover text and the brief carrying the rest; a
 // row in the list. `to` is the section a drop on it lands in. While a command runs on it, it says so with aria-busy.
-export function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: QueueItem[]; n: number; to?: string; env: RowContext }) {
+export function QueueRow({ item, section, to, env }: { item: QueueItem; section: QueueItem[]; to?: string; env: RowContext }) {
   const movable = !env.phone && canMove(item);
   const busy = env.busy.items.has(item.id);
   const nested = nestedIn(item, section);
@@ -61,7 +60,6 @@ export function QueueRow({ item, section, n, to, env }: { item: QueueItem; secti
           {itemTitle(item)}
         </button>
         <RowActions item={item} env={env} />
-        {env.phone && canMove(item) && !nested && <MoveButtons item={item} section={section} n={n} call={env.call} busy={busy} />}
       </div>
       <ItemLinks item={item} env={env} />
     </li>

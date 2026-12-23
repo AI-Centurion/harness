@@ -1,8 +1,9 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { button, stub, chat } from "./chat.helpers";
+import { SLACK_THREADS } from "../mock/slack";
 
-test("a minimised chat's heading shows the count of unread conversations in orange, and an open one shows none", () => {
+test("a minimised chat's heading shows the count of unread conversations, and an open one shows none", () => {
   const folded = chat(stub({ unreadConversations: 3, fold: { open: false, toggle: vi.fn(), show: vi.fn() } }));
   const heading = button("Collaborate, 3 unread conversations");
   expect(heading.querySelector(".collab-unread")!.textContent).toBe("3");
@@ -60,11 +61,15 @@ test("dragging the top edge sets the chat's height, and ending the drag keeps it
   expect(localStorage.getItem("chatHeight")).toBe("300");
 });
 
-test("a minimised chat's heading shows a red dot while a Slack conversation's Claude waits, and an open one shows none", () => {
-  const slack = { ...stub().slack, waiting: new Set([3]), anyWaiting: true };
-  const folded = chat(stub({ slack, fold: { open: false, toggle: vi.fn(), show: vi.fn() } }));
-  expect(button("Collaborate, Claude waiting").querySelector(".chat-tab-dot.claude-waiting")).not.toBeNull();
-  folded.unmount();
-  chat(stub({ slack }));
-  expect(button("Collaborate").querySelector(".chat-tab-dot")).toBeNull();
+test("a minimised chat's count includes a read Slack conversation whose Claude waits, and an unread one only once", () => {
+  const threads = [{ ...SLACK_THREADS[0], id: 3, unread: 0 }, { ...SLACK_THREADS[0], id: 4, unread: 2 }];
+  const minimised = (waiting: number[], unreadConversations: number) =>
+    chat(stub({ unreadConversations, slack: { ...stub().slack, threads, waiting: new Set(waiting), anyWaiting: true }, fold: { open: false, toggle: vi.fn(), show: vi.fn() } }));
+  const readOnly = minimised([3], 0);
+  const heading = button("Collaborate, Claude waiting");
+  expect(heading.querySelector(".collab-unread")!.textContent).toBe("1");
+  expect(heading.querySelector(".chat-tab-dot")).toBeNull();
+  readOnly.unmount();
+  minimised([3, 4], 1);
+  expect(document.querySelector(".collab-unread")!.textContent).toBe("2");
 });

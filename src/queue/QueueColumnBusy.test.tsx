@@ -32,19 +32,6 @@ test("while a command runs on the project, Pause and the working limit are disab
   expect(limit().disabled).toBe(false);
 });
 
-test("on the phone, Move to top and Move to bottom move an item, and are disabled while a command runs on it", () => {
-  localStorage.setItem("queueArchive:proj", "1");
-  const items = [item({ id: 86 }), item({ id: 87 })];
-  const { p, rerender } = show({ items, phone: true });
-  expect([btn("Move to top", li(86)).disabled, btn("Move to bottom", li(86)).disabled]).toEqual([true, false]);
-  fireEvent.click(btn("Move to top", li(87)));
-  expect(p.call).toHaveBeenLastCalledWith("move_queue_item", { id: 87, before: 86 });
-  fireEvent.click(btn("Move to bottom", li(86)));
-  expect(p.call).toHaveBeenLastCalledWith("move_queue_item", { id: 86, before: null });
-  rerender({ busy: busyOn([[87, "x"]]) });
-  expect([btn("Move to top", li(87)).disabled, btn("Move to bottom", li(87)).disabled]).toEqual([true, true]);
-});
-
 test("a drop into Overnight does not move the item when marking it overnight failed", async () => {
   const call = vi.fn(async (cmd: string) => cmd !== "set_queue_item_overnight");
   const { aside } = dragSetup({ call });

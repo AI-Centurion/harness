@@ -1,0 +1,46 @@
+/* Compact tickets, on the phone and in a narrow queue: a number and a title each, in two columns, or one when it is
+   narrower still. */
+.queue.grid .queue-head {
+  padding: 8px 12px;
+}
+
+.queue.grid .list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px 8px 0;
+}
+
+.queue.grid.one-col .list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.queue.grid .queue-item {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.queue.grid .queue-item > .gutter {
+  inset: 9px auto auto 8px;
+}
+
+.queue.grid .queue-item > .muted {
+  display: flex;
+  align-items: center;
+  margin-bottom: 2px;
+  color: var(--state);
+  font-size: 10px;
+}
+
+.queue.grid .queue-item.has-orb > .muted {
+  padding-left: var(--dots);
+}
+
+/* The archive's tickets, and the ones they spawned, share the columns. */
+.queue.grid :is(.queue-archive-item, .queue-archive-spawned) {
+  display: contents;
+}

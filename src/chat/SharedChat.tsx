@@ -58,6 +58,8 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   const ending = useDialogButton();
   const { height, setHeight, save } = useChatHeight();
   const open = drawer || shared.fold.open;
+  // The Slack conversations with nothing unread whose Claude waits on the user; the heading counts them too.
+  const readButWaiting = shared.slack.threads.filter((t) => t.unread === 0 && shared.slack.waiting.has(t.id)).length;
   const box = useRef<HTMLElement>(null);
   const grip = useHeadGrip(box, shared.fold, setHeight, save);
   const list = useRef<HTMLOListElement>(null);
@@ -119,8 +121,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           ) : (
             <button aria-expanded={open} aria-controls="chat-body" aria-label={open ? "Collaborate" : collaborateLabel(shared.unreadConversations, shared.slack.anyWaiting)}>
               Collaborate
-              {!open && <UnreadCount n={shared.unreadConversations} />}
-              {!open && shared.slack.anyWaiting && <span className="chat-tab-dot claude-waiting" />}
+              {!open && <UnreadCount n={shared.unreadConversations + readButWaiting} />}
             </button>
           )}
         </h2>

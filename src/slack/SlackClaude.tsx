@@ -24,7 +24,7 @@ function ClaudeButtons({ thread, messages, busy, onBringIn, onUpdate }: { thread
   if (thread.agent_item === null) {
     const ready = thread.triaged && thread.projects.length > 0;
     return (
-      <div className="chat-send slack-claude">
+      <div className="slack-claude">
         <button disabled={busy || !ready} onClick={onBringIn}>
           Bring in Claude
         </button>
@@ -35,7 +35,7 @@ function ClaudeButtons({ thread, messages, busy, onBringIn, onUpdate }: { thread
   const unseen = messages.length - unseenFrom(messages, thread.seen_ts);
   const item = thread.agent_item;
   return (
-    <div className="chat-send slack-claude">
+    <div className="slack-claude">
       <button disabled={busy || unseen === 0} onClick={onUpdate}>
         Update with unseen messages{unseen > 0 && ` (${unseen})`}
       </button>

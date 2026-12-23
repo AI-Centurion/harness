@@ -19,6 +19,7 @@ import { timerAnswers } from "./timers";
 import { githubRunAnswers } from "./githubRuns";
 import { fileAnswers } from "./files";
 import { backupAnswers } from "./backup";
+import { archivedItems } from "./archive";
 
 type Args = Record<string, unknown>;
 type Answer = (args: Args) => unknown;
@@ -213,7 +214,7 @@ function answers(s: Scenario): Record<string, Answer> {
     queue_history: none,
     nest_item: (a) => setLead(s, a.id, a.lead as number),
     unnest_item: (a) => setLead(s, a.id, null),
-    list_archived_queue: none,
+    list_archived_queue: (a) => (s.items.length > 0 ? archivedItems(a as { deleted?: boolean; search?: string | null }) : []),
     get_project_settings: () => ({ instructions: "" }),
     get_plugins: () => settings.plugins,
     pull_request_diff: (a) => pullRequestDiff(s, a),

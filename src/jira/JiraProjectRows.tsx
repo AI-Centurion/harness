@@ -73,7 +73,7 @@ export function JiraProjectRows({ code, name, filters, mine, others, listing, on
         <button className="remove" aria-label={filterLabel} title={filterLabel} onClick={onEditFilters}>
           <PencilIcon />
         </button>
-        <button className="remove" aria-label={removeLabel} title={removeLabel} onClick={onRemove}>
+        <button className="remove trash" aria-label={removeLabel} title={removeLabel} onClick={onRemove}>
           <TrashIcon />
         </button>
       </li>

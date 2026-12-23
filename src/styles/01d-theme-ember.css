@@ -1,6 +1,6 @@
 /* Ember: a warm dark of browns and amber-tinted grays; the state colors keep the hues they have in Dark.
-   On --bg: --fg 14:1, --muted 7.4:1, --error 6.5:1, --warn 9.8:1, --ok 9.7:1, --ok-dark 4.9:1, --accent 7.8:1.
-   White on --badge 5:1, --unread 5.2:1, --collab 5.2:1, --chore 5.5:1. Code tokens 6.5:1 or better on --bg and both
+   On --bg: --fg 14:1, --muted 7.4:1, --error 6.5:1, --warn 9.8:1, --ok 9.7:1, --accent 7.8:1.
+   White on --badge 5:1, --unread 5.2:1, --collab 5.2:1. Code tokens 6.5:1 or better on --bg and both
    diff tints, comments 3.9:1; the row colors 9.9:1 or better on --sidebar-panel-bg. */
 :root[data-theme="ember"] {
   color-scheme: dark;
@@ -18,7 +18,6 @@
   --menu-bg: #2d2520;
   --ok: #8fd47a;
   --ok-light: #cdeec0;
-  --ok-dark: #3e9a50;
   --error-light: #f8c4bc;
   --badge: #d0342a;
   --unread: #2563eb;
@@ -62,9 +61,7 @@
   --sidebar-menu-bg: #2e241e;
   --on-fill: #fff;
   --on-accent: #10141c;
-  --on-warn: #000;
   --unread-hover: #1d4ed8;
-  --chore: #0f766e;
   --ring: #76695e;
   --closed-bar: #34508a;
   --read-only: #b84a10;

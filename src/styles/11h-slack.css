@@ -22,8 +22,20 @@
 }
 
 .slack-about {
-  margin: 6px 12px 0;
-  font-size: 12px;
+  margin: 6px 12px;
+  font-size: 11px;
+}
+
+.slack-about a {
+  color: var(--muted);
+}
+
+.slack-about a:hover {
+  color: var(--fg);
+}
+
+.slack-messages .chat-name {
+  color: var(--fg);
 }
 
 .slack-text {
@@ -74,6 +86,23 @@ img.slack-emoji {
   border-top: 1px dashed var(--border);
 }
 
+/* What Claude can do with the conversation, under the reply box. */
+.slack-claude {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 8px;
+}
+
+.slack-claude button {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--quiet);
+  font-size: 12px;
+}
+
 /* Bring in Claude before the triager has a project, and Update while Claude has seen every message. */
 .slack-claude button:disabled {
   color: var(--muted);
@@ -101,16 +130,18 @@ img.slack-emoji {
 }
 
 .slack-claude-notice {
-  margin: 0;
-  padding: 8px 12px;
-  border-top: 1px solid var(--border);
+  margin: 4px 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  font-size: 12px;
 }
 
-/* The Claude buttons sit right under the reply box, with no second rule between them. */
-.slack-reply + .slack-claude,
-.slack-reply-error + .slack-claude {
-  border-top: 0;
-  padding-top: 0;
+.slack-claude-notice button {
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
 }
 
 .slack-reply-error {

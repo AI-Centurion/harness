@@ -43,7 +43,7 @@
   }
 
   .sidebar > .list,
-  .archived {
+  .sidebar .archived {
     max-height: none;
     overflow: visible;
   }
@@ -74,16 +74,6 @@
   .queue {
     justify-self: end;
     width: min(320px, 85vw);
-  }
-
-  .queue-lead,
-  .queue-lead .queue-badges {
-    flex-wrap: wrap;
-  }
-
-  .queue-badge {
-    min-height: 32px;
-    font-size: 14px;
   }
 
   .brief {

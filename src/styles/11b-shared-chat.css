@@ -9,7 +9,7 @@
   flex-direction: column;
   height: 50%;
   min-height: 120px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
   background: var(--bg);
   font-size: 13px;
 }
@@ -25,18 +25,15 @@ body.resizing:has(.resize-handle.bottom:active) {
   cursor: row-resize;
 }
 
-/* The bar is the orange of the chat bubble icon (svg.icon.chat-icon) as text on a band of that orange at 20%, like the
-   queue section headings, as tall as one. Under the queue the whole bar folds the chat's body on a click and resizes
+/* The bar is as tall as the archive's heading, just above it. Under the queue the whole bar folds the chat's body on a click and resizes
    it on a drag (useHeadGrip); its heading is the button that folds it from the keyboard. */
 .chat-head {
   display: flex;
   align-items: center;
   gap: 8px;
   box-sizing: border-box;
-  min-height: var(--queue-bar-h);
+  min-height: var(--queue-foot-bar-h);
   padding: 0 12px;
-  color: var(--warn);
-  background: color-mix(in srgb, currentColor 20%, transparent);
 }
 
 .chat:not(.drawer) .chat-head {
@@ -49,10 +46,7 @@ body.resizing:has(.resize-handle.bottom:active) {
 .chat-head h2 {
   margin: 0;
   font-size: 13px;
-}
-
-.chat-head h2 button {
-  cursor: inherit;
+  font-weight: 600;
 }
 
 .chat-head h2 button {
@@ -61,10 +55,10 @@ body.resizing:has(.resize-handle.bottom:active) {
   background: none;
   color: inherit;
   font: inherit;
-  font-weight: 700;
+  cursor: inherit;
 }
 
-/* Folded, the chat is its heading alone, as tall as a queue section heading with the label centred. */
+/* Folded, the chat is its heading alone. */
 .chat[data-open="false"] {
   height: auto;
   min-height: 0;

@@ -1,42 +1,46 @@
-/* The chats, one tab each with the chat bubble, the open one underlined and carrying its people, context and end
-   buttons. */
+/* The chats and Slack conversations, one tab each, the open one filled and holding its people, context and end buttons.
+   The tabs wrap, so none with an unread dot is out of sight. */
 .chat-tabs {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 2px;
-  padding: 4px 12px 0;
-  border-bottom: 1px solid var(--border);
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 8px;
+  border-bottom: 1px solid var(--line);
 }
 
 .chat-tab {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
   min-width: 0;
-  margin-bottom: -1px;
-  padding-right: 4px;
-  border-bottom: 2px solid transparent;
-  border-radius: 6px 6px 0 0;
+  max-width: 100%;
+  border-radius: 6px;
+  background: var(--quiet);
   color: var(--muted);
 }
 
 .chat-tab[data-selected="true"] {
-  border-bottom-color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  padding-right: 2px;
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
   color: var(--fg);
 }
 
 .chat-tab-pick {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
-  max-width: 16em;
-  padding: 4px 6px 4px 10px;
+  max-width: 100%;
+  padding: 2px 8px;
   border: 0;
   background: none;
   color: inherit;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.chat-tab[data-selected="true"] .chat-tab-pick {
+  padding-right: 4px;
 }
 
 .chat-tab-pick:hover {
@@ -49,42 +53,47 @@
   white-space: nowrap;
 }
 
-.chat-tab-pick .icon {
-  flex: none;
-  color: var(--warn);
+.chat-tab .icon {
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  padding: 0;
+  color: inherit;
 }
 
-/* The orange dot on a tab whose chat or Slack conversation has messages not yet read. */
+/* Only a Slack conversation's tab shows its icon, apart from the chats. */
+.chat-tab:not(.slack-tab) .chat-tab-pick .icon {
+  display: none;
+}
+
+/* The orange dot before the name on a tab whose chat or Slack conversation has messages not yet read. */
 .chat-tab-dot {
   flex: none;
-  width: 7px;
-  height: 7px;
+  order: -1;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--collab);
 }
 
-/* Red while a Slack conversation's Claude waits on the user: on its tab, and on the folded Collaborate heading. */
+/* Red while a Slack conversation's Claude waits on the user. */
 .chat-tab-dot.claude-waiting {
   background: var(--badge);
 }
 
-h2 .chat-tab-dot {
-  display: inline-block;
-  margin-left: 6px;
-  vertical-align: 1px;
-}
-
-/* The open tab's people, context and end buttons: an icon and a count each, the end button set apart. */
+/* The open tab's people, context and end buttons: an icon and a count each. */
 .chat-tab-icon {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 3px;
-  padding: 2px 5px;
+  gap: 2px;
+  padding: 0 4px;
   border: 0;
   border-radius: 4px;
   background: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 18px;
 }
 
 .chat-tab-icon:hover {
@@ -93,17 +102,15 @@ h2 .chat-tab-dot {
 }
 
 .chat-tab-icon.chat-end {
-  margin-left: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.chat-tab-icon.chat-end:hover {
   color: var(--error);
-  font-size: 15px;
-  line-height: 1;
 }
 
 /* A chat's name field, in place of its tab while the owner renames it: as wide as the name, so the row keeps its shape. */
-.chat-tabs > .field {
-  margin-bottom: 3px;
-}
-
 .chat-tabs > .field input {
   field-sizing: content;
   min-width: 6em;
@@ -117,5 +124,10 @@ h2 .chat-tab-dot {
   gap: 4px;
   margin-left: auto;
   padding: 1px 8px;
-  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-new:hover {
+  color: var(--fg);
 }

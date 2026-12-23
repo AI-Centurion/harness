@@ -52,7 +52,7 @@ export function ImportantFilesGroup({ project, fetches, busy, count, blocks, cwd
             <li key={f.path} className="artifact-row" title={f.path}>
               <FileButton label={f.label} nested={!!b.heading} current={currentFile === f.path} onOpen={() => onView({ session: rowKey, file: f.path, label: f.label, cwd: f.cwd ?? cwds[0] })} />
               <button
-                className="remove"
+                className="remove trash"
                 aria-label={`Remove ${f.label} from important files (the file stays on disk)`}
                 title={`Remove ${f.label} from important files (the file stays on disk)`}
                 onClick={() => onRemoveFile?.(f.path)}

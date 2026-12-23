@@ -20,8 +20,8 @@
   background: var(--unread);
 }
 
-/* How many collaborations (chats and Slack conversations) have unread messages: orange, apart from the red of actions
-   waiting for the user. After the folded Collaborate heading, on the phone's chat button and on the queue button. */
+/* How many collaborations (chats and Slack conversations) have unread messages: orange on the phone's chat button and
+   on the queue button, apart from the red of actions waiting for the user; red after the folded Collaborate heading. */
 .collab-unread {
   display: inline-block;
   flex: none;
@@ -40,11 +40,15 @@
   vertical-align: 1px;
 }
 
+.chat-head .collab-unread {
+  background: var(--badge);
+}
+
 /* The row inside a project that needs the user: red (.dot) or blue (.dot.unread), with no number. */
 .dot {
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   margin-left: 6px;
   border-radius: 50%;
   background: var(--badge);
@@ -88,9 +92,7 @@
   transform: translateY(-50%);
 }
 
-.gutter .dot,
-.queue.grid .queue-item .gutter .dot {
-  display: block;
+.gutter .dot {
   margin: 0;
 }
 

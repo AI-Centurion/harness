@@ -1,5 +1,4 @@
-/* The selected project's queue, right of the main area. Each item has a strip on its left in its state's colour,
-   and its state in words: Triaging grey, Queued blue, Changing amber, Triage failed red. */
+/* The selected project's queue, right of the main area: sections of tickets, then the archive and the shared chat. */
 .queue {
   width: var(--queue-w, 500px);
   flex: none;
@@ -18,8 +17,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+  padding: 10px 12px;
   /* Stays at the top while the column scrolls, so New item is always in reach. */
   position: sticky;
   top: 0;
@@ -29,7 +28,9 @@
 
 /* New item, just after the Queue heading: a filled blue button. */
 .queue-new {
-  margin: 0 auto 0 8px;
+  margin: 0 auto 0 10px;
+  padding: 3px 12px;
+  border-radius: 999px;
   border-color: var(--unread);
   background: var(--unread);
   color: var(--on-fill);
@@ -47,46 +48,68 @@
   font-size: 13px;
 }
 
+.queue-head h2 {
+  font-size: 14px;
+}
+
+/* --tone colours a section's heading: blue for Todo, and for the others the colour of their tickets' state. */
 .queue-section {
-  padding: 8px 0;
+  --tone: var(--accent);
+  margin-bottom: 8px;
+  padding: 4px 0;
   transition: padding 250ms ease;
+}
+
+.queue-section:has(.queue-heading-working) {
+  --tone: var(--ok);
+}
+
+.queue-section:has(.queue-heading-review) {
+  --tone: var(--pr);
+}
+
+.queue-section:has(.queue-heading-clarify) {
+  --tone: var(--warn);
+}
+
+.queue-section[data-to="overnight"] {
+  --tone: var(--harness-say);
 }
 
 .queue-section h3 {
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  min-height: var(--queue-bar-h);
+  min-height: var(--queue-heading-h);
   padding: 0 12px;
-  color: var(--muted);
-  /* A band in the heading's own colour at 20%. */
-  background: color-mix(in srgb, currentColor 20%, transparent);
+  color: color-mix(in srgb, var(--tone) 70%, var(--fg));
   font-weight: 600;
 }
 
-/* In progress and Review headings match their cards' left edges; Clarify is gray; Todo and Overnight are blue. */
-.queue-section h3.queue-heading-clarify {
+/* How many tickets the section holds, after its name. */
+.queue-section h3[data-count]:not([data-count="0"])::after {
+  content: attr(data-count);
+  margin-left: 8px;
   color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
-.queue-section h3.queue-heading-working {
-  color: var(--ok);
+.queue.one-col .queue-section h3::after {
+  margin-left: 5px;
 }
 
-.queue-section h3.queue-heading-review {
-  color: var(--ok-dark);
-}
-
-.queue-section h3.queue-heading-unread {
-  color: var(--unread);
-}
-
-/* Todo's sad pandas, one per full limit that keeps its items from starting (queue.tsx `LimitPandas`); each badge takes
-   the heading's colour. */
+/* Todo's sad pandas, one per full limit that keeps its items from starting (LimitPandas). */
 .queue-pandas {
   display: inline-flex;
   gap: 4px;
   margin-left: 8px;
+  color: var(--unread);
+}
+
+.queue.one-col .queue-pandas {
+  gap: 1px;
+  margin-left: 5px;
 }
 
 .queue-pandas .sad-panda {
@@ -107,12 +130,19 @@
   text-decoration: underline;
 }
 
+.queue-archive h3 {
+  min-height: var(--queue-foot-bar-h);
+  color: var(--muted);
+}
+
 /* Archive sits at the bottom of the column; open, the other sections fold up to their headings above it.
    Its growth to fill the column is what lifts its heading: below a flex-grow of 1, the auto margin keeps the rest.
    That margin is the column's only one, so all spare space sits above Archive and the chat follows it directly. */
 .queue-archive {
-  margin-top: auto;
-  padding-bottom: 0;
+  --tone: var(--muted);
+  margin: auto 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
   transition: flex-grow 250ms ease;
 }
 
@@ -131,6 +161,10 @@
 .queue-fold > div {
   min-height: 0;
   overflow: hidden;
+}
+
+.queue-archive .queue-fold[data-open="true"] {
+  margin-bottom: 8px;
 }
 
 .queue-archive .queue-fold > div {
@@ -157,7 +191,6 @@
 
 .queue.archive-open .queue-archive {
   flex-grow: 1;
-  border-top: 1px solid var(--border);
 }
 
 .queue-section-head {
@@ -165,6 +198,10 @@
   align-items: center;
   justify-content: space-between;
   box-sizing: border-box;
-  min-height: var(--queue-bar-h);
+  min-height: var(--queue-heading-h);
   padding-right: 12px;
+}
+
+.queue-section-head h3 {
+  flex: none;
 }

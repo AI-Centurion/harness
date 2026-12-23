@@ -1,29 +1,67 @@
-/* The Work group (src/project/WorkGroup.tsx). A pull request row's trash button sits at the row's right edge,
-   over the end of the row's button, which leaves room for it. */
+/* The Work group (src/project/WorkGroup.tsx), and the trash button of every row in the sidebar. A pull request's row is
+   a button, so its trash lies over it. */
 li.removable {
   position: relative;
 }
 
-li.removable > .item.pr {
-  padding-right: 34px;
-}
-
-li.removable > .remove {
-  position: absolute;
-  top: 0;
-  right: 15px;
-  padding: 0 4px;
+.sidebar .trash {
   color: var(--muted);
 }
 
-li.removable > .remove .icon {
+.sidebar .trash .icon {
   padding: 0;
 }
 
-/* Every trash button in WORK sits at the row's right edge, so they line up down the group. */
-.work .agent-row .remove,
-.work .item.tree .remove {
-  margin-left: auto;
+/* The trash sits in the empty gap at the row's left edge, away from the buttons after the name. It shows, in the place
+   of the row's dots, while the pointer or the keyboard is on the row. */
+@media (min-width: 701px) {
+  .sidebar :is(.agent-row, .item.tree, .artifact-row):has(> .trash) {
+    position: relative;
+  }
+
+  .sidebar :is(.agent-row, .item.tree, .artifact-row, li.removable) > .trash {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 1px;
+    width: 18px;
+    padding: 0;
+    opacity: 0;
+  }
+
+  .sidebar .trash .icon {
+    margin: 0 auto;
+  }
+
+  .sidebar .trash:hover {
+    color: var(--error);
+  }
+
+  .sidebar :is(.agent-row, .item.tree, .artifact-row, li.removable):is(:hover, :has(> .trash:focus-visible)) > .trash {
+    opacity: 1;
+  }
+
+  .sidebar :is(.agent-row, .item.tree, .artifact-row, li.removable):has(> .trash):is(:hover, :has(> .trash:focus-visible)) .dot {
+    visibility: hidden;
+  }
+}
+
+/* The phone has no hover: the trash always shows, at the row's right edge. */
+@media (max-width: 700px) {
+  .sidebar .trash {
+    margin-left: auto;
+  }
+
+  li.removable > .item.pr {
+    padding-right: 34px;
+  }
+
+  li.removable > .trash {
+    position: absolute;
+    top: 0;
+    right: 15px;
+    padding: 0 4px;
+  }
 }
 
 .work .item.tree {
