@@ -33,13 +33,14 @@ def imported_symbols_of(binary):
 def stub(install_name, symbols):
     classes = sorted({match[1] for s in symbols if (match := OBJC_CLASS.fullmatch(s))})
     plain = sorted(s for s in symbols if not OBJC_CLASS.fullmatch(s))
-    quoted = lambda names: "".join(f"\n      '{name}'," for name in names)
+    # Zig's parser refuses a comma after a list's last entry.
+    quoted = lambda names: ",\n      ".join(f"'{name}'" for name in names)
     return (
         "--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-macos ]\n"
         f"install-name: '{install_name}'\n"
         "exports:\n  - targets: [ arm64-macos ]\n"
-        f"    symbols: [{quoted(plain)} ]\n"
-        f"    objc-classes: [{quoted(classes)} ]\n...\n"
+        f"    symbols: [ {quoted(plain)} ]\n"
+        f"    objc-classes: [ {quoted(classes)} ]\n...\n"
     )
 
 

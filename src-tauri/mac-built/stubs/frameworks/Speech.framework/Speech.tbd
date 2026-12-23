@@ -4,8 +4,7 @@ targets: [ arm64-macos ]
 install-name: '/System/Library/Frameworks/Speech.framework/Versions/A/Speech'
 exports:
   - targets: [ arm64-macos ]
-    symbols: [
-      '_$s6Speech0A11TranscriberC15ReportingOptionO15volatileResultsyA2EmFWC',
+    symbols: [ '_$s6Speech0A11TranscriberC15ReportingOptionO15volatileResultsyA2EmFWC',
       '_$s6Speech0A11TranscriberC15ReportingOptionOMa',
       '_$s6Speech0A11TranscriberC15ReportingOptionOMn',
       '_$s6Speech0A11TranscriberC15ReportingOptionOSHAAMc',
@@ -44,6 +43,6 @@ exports:
       '_$s6Speech14AssetInventoryC24assetInstallationRequest10supportingAA0beF0CSgSayAA0A6Module_pG_tYaKFZTu',
       '_$s6Speech14AssetInventoryCMa',
       '_$s6Speech24AssetInstallationRequestC18downloadAndInstallyyYaKF',
-      '_$s6Speech24AssetInstallationRequestC18downloadAndInstallyyYaKFTu', ]
-    objc-classes: [ ]
+      '_$s6Speech24AssetInstallationRequestC18downloadAndInstallyyYaKFTu' ]
+    objc-classes: [  ]
 ...

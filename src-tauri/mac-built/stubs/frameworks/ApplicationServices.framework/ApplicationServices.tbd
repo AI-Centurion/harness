@@ -4,7 +4,6 @@ targets: [ arm64-macos ]
 install-name: '/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices'
 exports:
   - targets: [ arm64-macos ]
-    symbols: [
-      '_TransformProcessType', ]
-    objc-classes: [ ]
+    symbols: [ '_TransformProcessType' ]
+    objc-classes: [  ]
 ...

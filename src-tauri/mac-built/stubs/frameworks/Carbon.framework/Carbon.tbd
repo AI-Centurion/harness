@@ -4,10 +4,9 @@ targets: [ arm64-macos ]
 install-name: '/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon'
 exports:
   - targets: [ arm64-macos ]
-    symbols: [
-      '_LMGetKbdType',
+    symbols: [ '_LMGetKbdType',
       '_TISCopyCurrentKeyboardLayoutInputSource',
       '_TISGetInputSourceProperty',
-      '_kTISPropertyUnicodeKeyLayoutData', ]
-    objc-classes: [ ]
+      '_kTISPropertyUnicodeKeyLayoutData' ]
+    objc-classes: [  ]
 ...

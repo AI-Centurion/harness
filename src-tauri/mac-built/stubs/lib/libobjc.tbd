@@ -4,8 +4,7 @@ targets: [ arm64-macos ]
 install-name: '/usr/lib/libobjc.A.dylib'
 exports:
   - targets: [ arm64-macos ]
-    symbols: [
-      '_OBJC_EHTYPE_id',
+    symbols: [ '_OBJC_EHTYPE_id',
       '___objc_personality_v0',
       '__objc_empty_cache',
       '_class_addIvar',
@@ -41,6 +40,6 @@ exports:
       '_objc_setAssociatedObject',
       '_object_getClass',
       '_sel_getName',
-      '_sel_registerName', ]
-    objc-classes: [ ]
+      '_sel_registerName' ]
+    objc-classes: [  ]
 ...

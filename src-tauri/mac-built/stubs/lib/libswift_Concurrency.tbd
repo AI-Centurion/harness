@@ -4,8 +4,7 @@ targets: [ arm64-macos ]
 install-name: '/usr/lib/swift/libswift_Concurrency.dylib'
 exports:
   - targets: [ arm64-macos ]
-    symbols: [
-      '_$sScA15unownedExecutorScevgTj',
+    symbols: [ '_$sScA15unownedExecutorScevgTj',
       '_$sScA15unownedExecutorScevgTq',
       '_$sScAMp',
       '_$sScI4next9isolation7ElementQzSgScA_pSgYi_tYa7FailureQzYKFTj',
@@ -38,6 +37,6 @@ exports:
       '_swift_task_alloc',
       '_swift_task_create',
       '_swift_task_dealloc',
-      '_swift_task_switch', ]
-    objc-classes: [ ]
+      '_swift_task_switch' ]
+    objc-classes: [  ]
 ...

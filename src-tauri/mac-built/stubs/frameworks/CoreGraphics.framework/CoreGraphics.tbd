@@ -4,8 +4,7 @@ targets: [ arm64-macos ]
 install-name: '/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics'
 exports:
   - targets: [ arm64-macos ]
-    symbols: [
-      '_CGAcquireDisplayFadeReservation',
+    symbols: [ '_CGAcquireDisplayFadeReservation',
       '_CGAssociateMouseAndMouseCursorPosition',
       '_CGDisplayBounds',
       '_CGDisplayCapture',
@@ -23,6 +22,6 @@ exports:
       '_CGReleaseDisplayFadeReservation',
       '_CGRestorePermanentDisplayConfiguration',
       '_CGShieldingWindowLevel',
-      '_CGWarpMouseCursorPosition', ]
-    objc-classes: [ ]
+      '_CGWarpMouseCursorPosition' ]
+    objc-classes: [  ]
 ...
