@@ -1,9 +1,10 @@
 name: Release
 
 # Every push to main builds the Apple Silicon .dmg, on Linux (scripts/mac-release/), and publishes it as the next
-# version's GitHub release, tagging that commit. The version comes from the commit titles since the latest tag: a feat gives a minor bump, anything else a patch;
-# a breaking change (a "!" before the colon, or BREAKING CHANGE in a message) gives a minor bump below 1.0.0 and fails the
-# run at 1.0.0 or above, for the owner to decide. The tag this run creates with its own token starts no second run.
+# version's GitHub release, tagging that commit. The version comes from the commit titles since the latest tag: a feat
+# gives a minor bump, anything else a patch; a breaking change (a "!" before the colon, or BREAKING CHANGE in a message)
+# gives a minor bump below 1.0.0 and fails the run at 1.0.0 or above, for the owner to decide. The tag this run creates
+# with its own token starts no second run.
 # A tag v<major>.<minor>.<patch> pushed by hand releases that commit as that version.
 # No step needs a Mac: what only a Mac can make is committed in src-tauri/mac-built/.
 on:

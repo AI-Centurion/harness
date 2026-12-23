@@ -13,7 +13,11 @@ from mach_o import check_each_library_is_linked_once, set_sdk_version
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TAURI = ROOT / "src-tauri"
-BUILT = ROOT / "target/aarch64-apple-darwin/release"
+# Where build-on-linux.sh leaves each of the app's two programs; harness-command has a target folder of its own.
+BUILT_PROGRAMS = (
+    ROOT / "target/aarch64-apple-darwin/release/harness",
+    ROOT / "target/harness-command/aarch64-apple-darwin/release/harness-command",
+)
 # The SDK the app says it was built with. macOS gives an app the current look of its windows only from 26 up, and zig
 # records the older SDK it ships headers from.
 MACOS_SDK = (26, 0)
@@ -46,9 +50,9 @@ def main(version, folder):
     contents = folder / "Harness.app/Contents"
     (contents / "MacOS").mkdir(parents=True)
     (contents / "Resources").mkdir()
-    for name in ("harness", "harness-command"):
-        binary = contents / "MacOS" / name
-        shutil.copy(BUILT / name if name == "harness" else ROOT / "target/harness-command/aarch64-apple-darwin/release" / name, binary)
+    for built in BUILT_PROGRAMS:
+        binary = contents / "MacOS" / built.name
+        shutil.copy(built, binary)
         binary.chmod(0o755)
         check_each_library_is_linked_once(binary)
         set_sdk_version(binary, *MACOS_SDK)
