@@ -41,6 +41,15 @@ Seen but not fixed:
 
 Not tried: a long session, a dropped connection, a task that pushes or opens a pull request.
 
+## Decisions for the real feature (2026-12-22)
+- **Where a task runs** is separate from whether it automerges. For each task the triager recommends GitHub or the
+  Mac, and Harness asks the user, as it already does for automerge. No rules for the recommendation yet.
+- **No secrets on the runner:** asking the user for one is disabled there (left out of the instructions and refused by
+  `harness-command`). The run still holds the Claude token.
+- **A task that turns out to need a secret or the Mac** stops and asks the user.
+- **GitHub access:** a GitHub App, whose private key Claude never gets; each run has a short-lived token.
+- **First version:** the Harness project only.
+
 ## Beyond the test
 | Harness uses | What the proxy or runner must do |
 |---|---|
