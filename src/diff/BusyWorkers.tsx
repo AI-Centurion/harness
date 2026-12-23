@@ -7,7 +7,7 @@ export function BusyWorkers({ busy, onWorker }: { busy: ReturnType<typeof workOn
       {busy.map((w) => (
         <div key={`worker-${w.item}`} className="muted busy-row">
           <button className="busy-icon" aria-label="Open the queue worker's log" title={w.name} onClick={() => onWorker(w.item)}>
-            <AgentIcon number={w.number} name={w.agentName} />
+            <AgentIcon number={w.number} name={w.agentName} onGitHub={w.onGitHub} />
           </button>
           {w.working ? (
             <span className="spinner" role="img" aria-label="Working" />

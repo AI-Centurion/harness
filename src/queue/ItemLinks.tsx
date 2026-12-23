@@ -67,7 +67,7 @@ export function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
           }}
         >
           <span className={key === target ? "link-orb" : "link-orb spare"} title={key === target ? "Opens when you click the item" : undefined} />
-          {LINK_ICONS[key]}
+          {LINK_ICONS[key === "agent" && item.agent_on_github ? "github" : key]}
           {label}
         </button>
       ))}

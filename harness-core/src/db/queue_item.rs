@@ -124,6 +124,8 @@ pub struct QueueItem {
     /// While a worker or conversation runs, whether Claude Code is compacting its conversation (`usage::compacting`,
     /// `list_all_queue`); `agent_working` is then true too.
     pub agent_compacting: bool,
+    /// Whether that agent runs on a GitHub runner; its robot is then drawn as GitHub's mark (`list_all_queue`).
+    pub agent_on_github: bool,
     /// While a worker or conversation runs, why its agent has stopped until the user acts (`sessions::blocked_reason`,
     /// `list_all_queue`); None while it works, or while Harness can move it off a usage limit.
     pub agent_blocked: Option<String>,

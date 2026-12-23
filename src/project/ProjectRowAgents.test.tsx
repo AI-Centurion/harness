@@ -25,3 +25,9 @@ test("no running agents or conversations show no icons", () => {
   r.rerender({ agents: { workers: 0, conversations: 0 } });
   expect(document.querySelector(".agent-bubbles")).toBeNull();
 });
+
+test("an agent on GitHub shows GitHub's mark in place of its robot head", () => {
+  row({ agents: { workers: 2, githubWorkers: 1, conversations: 0 } });
+  const heads = screen.getByRole("img", { name: "2 agents running" }).querySelectorAll("svg.agent-icon");
+  expect([...heads].map((head) => head.querySelector("rect") === null)).toEqual([true, false]);
+});

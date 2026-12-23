@@ -57,6 +57,8 @@ export type QueueItem = {
   agent_number?: number | null;
   // Its agent's name, given when its first agent starts and kept for good (names.rs); shown in its robot's tooltip.
   agent_name?: string | null;
+  // Whether its agent runs on a GitHub runner, shown as GitHub's mark in place of its robot.
+  agent_on_github?: boolean;
   // How its agent runs now, `json` (without a terminal) or `terminal`, and its JSON agent's folder, kept while it
   // runs in a terminal; null when nothing runs.
   agent_kind: string | null;
