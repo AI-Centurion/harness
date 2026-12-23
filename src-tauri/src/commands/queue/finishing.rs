@@ -79,10 +79,28 @@ pub(crate) async fn leave_checks(app: AppHandle, id: i64, to: String) -> Result<
 
 /// Archives item `id` (`deleted`: discarded), recording `action`, and closes its worker.
 pub(super) fn end_item(app: &AppHandle, id: i64, deleted: bool, action: &str) -> Result<(), String> {
+    end_item_if(app, id, deleted, action, |_| true).map(drop)
+}
+
+/// Discards item `id` as `delete_queue_item` does, but only if `discard` holds for the item as the database has it at
+/// that moment, read under the same lock that archives it. Returns whether it was discarded.
+pub(crate) fn discard_item_if(app: &AppHandle, id: i64, discard: impl FnOnce(&db::QueueItem) -> bool) -> Result<bool, String> {
+    end_item_if(app, id, true, "discard", discard)
+}
+
+/// `end_item` when `end` holds for the item read under the lock that archives it; returns whether it ended.
+fn end_item_if(app: &AppHandle, id: i64, deleted: bool, action: &str, end: impl FnOnce(&db::QueueItem) -> bool) -> Result<bool, String> {
     let db = app.state::<Db>();
-    let item = with_db(&db, |c| db::queue_item(c, id))?;
-    with_db(&db, |c| db::add_event(c, id, "action", Some(action)))?;
-    with_db(&db, |c| db::archive_queue_item(c, id, deleted))?;
+    let ended = with_db(&db, |c| {
+        let item = db::queue_item(c, id)?;
+        if !end(&item) {
+            return Ok(None);
+        }
+        db::add_event(c, id, "action", Some(action))?;
+        db::archive_queue_item(c, id, deleted)?;
+        Ok(Some(item))
+    })?;
+    let Some(item) = ended else { return Ok(false) };
     queue::close_linked_issue(app, id, deleted);
     if let Some(p) = &item.worker_pane {
         let _ = tmux::kill_pane(p);
@@ -91,5 +109,5 @@ pub(super) fn end_item(app: &AppHandle, id: i64, deleted: bool, action: &str) ->
     queue::remove_worker_files(app, id);
     queue::remove_brief(app, id);
     queue::nudge();
-    Ok(())
+    Ok(true)
 }

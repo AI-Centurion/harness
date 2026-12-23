@@ -45,6 +45,10 @@ pub(super) fn step(app: &AppHandle) -> Result<(), String> {
     if let Err(e) = stop_ended_servers(app, &after_reports, &live) {
         eprintln!("queue: could not stop the servers whose agent ended or whose item was archived: {e}");
     }
+    // Before any start, so a ticket no longer needed is not given a worker.
+    if let Err(e) = delete_stale_checks_tickets(app) {
+        eprintln!("queue: could not delete the checks tickets whose pull request no longer needs them: {e}");
+    }
     checked?;
     start_items(app, &live)
 }

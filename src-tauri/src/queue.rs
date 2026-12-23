@@ -81,6 +81,7 @@ mod conversation_branch;
 mod judge;
 mod server_upkeep;
 mod item_checks;
+mod stale_checks_tickets;
 mod issue_sync;
 use briefs::*;
 pub use finishing::*;
@@ -140,6 +141,7 @@ use conversation_branch::*;
 pub use judge::*;
 use server_upkeep::*;
 use item_checks::*;
+use stale_checks_tickets::*;
 pub(crate) use issue_sync::*;
 
 pub(crate) use harness_core::queue::{
