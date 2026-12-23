@@ -13,6 +13,9 @@ jobs:
     name: Build for the Mac on Linux
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # OpenSSL's random seeding otherwise includes a CommonCrypto header, which only Apple's SDK has.
+      CFLAGS_aarch64_apple_darwin: -DOPENSSL_NO_APPLE_CRYPTO_RANDOM
     steps:
       - uses: actions/checkout@v7
         with:
