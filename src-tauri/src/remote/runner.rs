@@ -12,6 +12,7 @@ use super::*;
 
 mod files;
 mod keys;
+mod token;
 use files::{Held, RunFiles};
 pub(crate) use keys::*;
 
@@ -20,7 +21,8 @@ const LOOK: Duration = Duration::from_millis(300);
 
 pub(super) async fn run(app: AppHandle, mut device: Device) {
     if let Some((files, has, cipher)) = handshake(&app, &mut device).await {
-        Carry { device: &mut device, files, cipher }.run(has).await;
+        let tokens = token::tokens(app.clone(), files.run.repository_folder.clone());
+        Carry { device: &mut device, files, cipher }.run(has, tokens).await;
     }
     let _ = device.link.send(Out::Close(device.id)).await;
 }
@@ -62,7 +64,7 @@ struct Carry<'a> {
 
 impl Carry<'_> {
     /// Carries the files both ways until the connection drops, the runner sends something else, or its run ends.
-    async fn run(mut self, mut has: Held) {
+    async fn run(mut self, mut has: Held, mut tokens: mpsc::Receiver<String>) {
         let mut assembler = Assembler::default();
         let mut look = tokio::time::interval(LOOK);
         if !self.send(Msg::new(json!({ "op": "launch" }), self.files.launch())).await {
@@ -72,6 +74,7 @@ impl Carry<'_> {
             let open = tokio::select! {
                 frame = self.device.inbound.recv() => self.arrived(&mut assembler, frame),
                 _ = look.tick() => self.look(&mut has).await,
+                Some(token) = tokens.recv() => self.send(Msg::new(json!({ "op": "token" }), token.into_bytes())).await,
             };
             if !open {
                 return;

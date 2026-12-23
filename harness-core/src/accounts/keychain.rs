@@ -80,6 +80,12 @@ const JIRA_TOKEN: AppSecret = AppSecret {
     name: "Jira API token",
 };
 
+/// The private key of the GitHub App that GitHub runs get their access from (src-tauri github_actions/app.rs).
+const GITHUB_APP_KEY: AppSecret = AppSecret {
+    service: "dev.harness.github-app",
+    name: "GitHub App private key",
+};
+
 impl AppSecret {
     /// Saves `value`, replacing any saved before. It goes to `security` on stdin, never on a command line; it must hold
     /// no double quote or backslash, as the line quotes it.
@@ -160,4 +166,18 @@ pub fn jira_token() -> Result<Option<String>, String> {
 /// Deletes the saved Jira API token. One already gone counts as deleted.
 pub fn delete_jira_token() -> Result<(), String> {
     delete_item(JIRA_TOKEN.service, crate::identifier(), JIRA_TOKEN.name)
+}
+
+pub fn save_github_app_key(key: &str) -> Result<(), String> {
+    GITHUB_APP_KEY.save(key)
+}
+
+/// The GitHub App private key saved in the Keychain; None when there is none.
+pub fn github_app_key() -> Result<Option<String>, String> {
+    GITHUB_APP_KEY.read()
+}
+
+/// Deletes the saved GitHub App private key. One already gone counts as deleted.
+pub fn delete_github_app_key() -> Result<(), String> {
+    delete_item(GITHUB_APP_KEY.service, crate::identifier(), GITHUB_APP_KEY.name)
 }

@@ -11,6 +11,7 @@ mod context_map;
 mod dev_window;
 mod dictation;
 mod files;
+mod github_actions;
 mod guest;
 mod jira;
 mod log_file;
