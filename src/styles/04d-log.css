@@ -80,7 +80,7 @@
   white-space: nowrap;
 }
 
-/* Timestamps and Trail, under the tab row on the Transcript tab only. */
+/* The runs on GitHub (04f-github-runs.css), Timestamps and Trail, under the tab row on the Transcript tab only. */
 .log-toggles {
   display: flex;
   flex-wrap: wrap;

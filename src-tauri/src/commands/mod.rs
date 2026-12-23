@@ -1,5 +1,6 @@
 pub(crate) mod dictation;
 pub(crate) mod files;
+pub(crate) mod github_runs;
 pub(crate) mod issues;
 pub(crate) mod jira;
 pub(crate) mod projects;
