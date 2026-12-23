@@ -386,6 +386,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("set_theme", Write),
     ("set_trim_prompts", Write),
     ("set_work_view", Write),
+    ("set_worker_location", Write),
     // Brings a pane to the front of its tmux window: it changes what the owner's terminal shows.
     ("show_pane", Write),
     ("start_conversation", Write),

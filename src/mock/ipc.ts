@@ -4,6 +4,7 @@
 import type { Channel, InvokeArgs } from "@tauri-apps/api/core";
 import { makeCappedFile, makePrDiff, RAW_PROMPT } from "./fixtures";
 import type { Entry } from "../log";
+import type { QueueItem } from "../util";
 import type { LogPage } from "../logPage";
 import { HARNESS, type Scenario } from "./scenarios";
 import { sharedAnswers } from "./shared";
@@ -20,6 +21,8 @@ import { githubRunAnswers } from "./githubRuns";
 import { fileAnswers } from "./files";
 import { backupAnswers } from "./backup";
 import { archivedItems } from "./archive";
+// Not from ../util, which would load the transport before mock/main.tsx has set up the mock.
+import { type WorkerLocation, withWorkerLocation } from "../util/workerLocation";
 
 type Args = Record<string, unknown>;
 type Answer = (args: Args) => unknown;
@@ -211,6 +214,11 @@ function answers(s: Scenario): Record<string, Answer> {
       s.items = s.items.map((i) => (i.id === a.id ? { ...i, updated_at: new Date().toISOString() } : i));
     },
     set_automerge: (a) => void (s.items = s.items.map((i) => (i.id === a.id ? { ...i, automerge: a.on as boolean } : i))),
+    // The item is marked changed, so its page reads its text again.
+    set_worker_location: (a) => {
+      const change = (i: QueueItem) => ({ ...i, text: withWorkerLocation(i.text, a.location as WorkerLocation), updated_at: new Date().toISOString() });
+      s.items = s.items.map((i) => (i.id === a.id ? change(i) : i));
+    },
     queue_history: none,
     nest_item: (a) => setLead(s, a.id, a.lead as number),
     unnest_item: (a) => setLead(s, a.id, null),

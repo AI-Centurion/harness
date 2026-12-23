@@ -73,8 +73,10 @@ const projects: Project[] = [
 ];
 
 let id = 100;
+// The states an item reaches only once a worker has started on it, as these fixtures use them.
+const WORKER_STARTED = ["working", "checks", "review", "stopped", "work_failed"];
 const item = (over: Partial<QueueItem>) =>
-  makeItem({ id: id++, project_id: "harness", created_at: ago(90), updated_at: ago(5), category: "feature", size: "medium", model: "opus", ...over });
+  makeItem({ id: id++, worker_started: WORKER_STARTED.includes(over.state!), project_id: "harness", created_at: ago(90), updated_at: ago(5), category: "feature", size: "medium", model: "opus", ...over });
 
 const working = { agent_kind: "terminal", agent_working: true, worker_pane: "%3", worktree: "/Users/me/harness-harness/worktrees/wt-1" };
 
@@ -101,7 +103,7 @@ const items: QueueItem[] = [
   item({ state: "review", name: "retry-on-timeout", description: "Retry GitHub calls that time out", branch: "retry-on-timeout", pr_number: 41, pr_url: "https://github.com/me/harness/pull/41", pr_folder: HARNESS }),
   item({ state: "triaging", text: "The queue column jumps when an item finishes", step: "Reading src/queue.tsx", description: null, category: null, size: null, model: null }),
   item({ state: "clarify", name: "export-history", description: "Export the queue history as CSV", clarify: [{ question: "Which columns?", header: "Columns", options: [], multiSelect: false }] }),
-  item({ state: "queued", name: "keyboard-shortcuts", description: "Add keyboard shortcuts for the queue", automerge: true, automerge_reason: "A key handler with tests; nothing visual changes" }),
+  item({ state: "queued", name: "keyboard-shortcuts", text: "Add keyboard shortcuts for the queue\nWorker location: GitHub", description: "Add keyboard shortcuts for the queue", automerge: true, automerge_reason: "A key handler with tests; nothing visual changes" }),
   item({ state: "queued", name: "overnight-cleanup", description: "Clean up merged branches overnight", overnight: true, category: "chore", size: "small" }),
   item({ state: "stopped", name: "nightly-backup", description: "Back up the queue database overnight", overnight: true, category: "chore", size: "small", model: "sonnet" }),
   item({ state: "queued", name: "paused-item", description: "A paused item waits until resumed", paused: true }),

@@ -65,22 +65,24 @@ pub(super) fn resume_on_github(app: &AppHandle, pane: &str, message: Option<&str
     start_run(app, pane.strip_prefix(agent::PREFIX).unwrap_or(pane), run, message).map(drop)
 }
 
+/// The checkout on this Mac of the repository `item`'s worker changes: its pull request's, else the project's.
+pub(super) fn repository_folder(app: &AppHandle, project: &db::Project, item: &QueueItem) -> Result<String, String> {
+    item.pr_folder.clone().map_or_else(|| main_folder(app, project), Ok)
+}
+
 /// Whether `item`'s worker could run on GitHub: its repository has the workflow and the GitHub App is set up.
 pub(super) fn can_run_on_github(app: &AppHandle, project: &db::Project, item: &QueueItem) -> Result<bool, String> {
-    let folder = match &item.pr_folder {
-        Some(f) => f.clone(),
-        None => main_folder(app, project)?,
-    };
+    let folder = repository_folder(app, project, item)?;
     Ok(github_actions::has_workflow(Path::new(&folder)) && with_db(&app.state::<Db>(), github_actions::app_id)?.is_some())
 }
 
-/// What must be in place before an item's first run, so a start that cannot work says why.
-fn check_ready(app: &AppHandle, item: &QueueItem, folder: &Path) -> Result<(), String> {
+/// What must be in place for `item` to run on GitHub, so choosing GitHub or starting there says why it cannot.
+pub(super) fn check_ready(app: &AppHandle, item: &QueueItem, folder: &Path) -> Result<(), String> {
     if !github_actions::has_workflow(folder) {
-        return Err("This project's repository cannot run tasks on GitHub. Change the task to `Worker location: Mac`.".into());
+        return Err("This project's repository cannot run tasks on GitHub. Use Local Mac instead.".into());
     }
     if !item.merged_prs.is_empty() {
-        return Err("A task on several pull requests runs on the Mac. Change it to `Worker location: Mac`.".into());
+        return Err("A task on several pull requests cannot run on GitHub. Use Local Mac instead.".into());
     }
     with_db(&app.state::<Db>(), github_actions::app_id)?.ok_or("Set up the GitHub App in Settings first.")?;
     Ok(())

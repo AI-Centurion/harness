@@ -61,7 +61,7 @@ test("a triaging row in Overnight has no menus, as its triager is still choosing
   expect(within(li(42)).queryByRole("combobox")).toBeNull();
 });
 
-test.each(OVERNIGHT_WAITING)("the brief of a %s item has the menus in Overnight and none in Next", (state) => {
+test.each(OVERNIGHT_WAITING)("the brief of a %s item has the model, persona and size menus in Overnight and not in Next", (state) => {
   const call = vi.fn(async (_cmd: string, _args: Record<string, unknown>) => true);
   const view = (overnight: boolean) => (
     <BriefView item={item({ id: 43, state, overnight, size: "small" })} error={null} personas={devPersona} projects={[]} call={call} running={undefined} chat={chat} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
@@ -70,7 +70,7 @@ test.each(OVERNIGHT_WAITING)("the brief of a %s item has the menus in Overnight 
   changeMenus(container.querySelector(".queue-badges")!);
   expect(call.mock.calls.filter(([cmd]) => cmd === "set_queue_item")).toEqual(menuCalls(43));
   rerender(view(false));
-  expect(container.querySelector(".queue-badges")).toBeNull();
+  for (const name of ["Model", "Persona", "Size"]) expect(within(container).queryByRole("combobox", { name })).toBeNull();
 });
 
 test("a working row whose agent is compacting says so after its state, with a spinner", () => {

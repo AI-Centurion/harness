@@ -145,4 +145,7 @@ pub struct QueueItem {
     pub jira_url: Option<String>,
     /// Why the issue it was made from could not be marked done when it was completed.
     pub issue_error: Option<String>,
+    /// Whether a worker has ever started on it, also one that has stopped since; its branch does not say, as an item for
+    /// a pull request is added with one.
+    pub worker_started: bool,
 }
