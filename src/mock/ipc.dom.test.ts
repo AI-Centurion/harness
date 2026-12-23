@@ -146,6 +146,13 @@ test("turns an item's automerge on and off", async () => {
   expect(await automerge()).toBe(false);
 });
 
+test("writes an item's worker location into its text", async () => {
+  const [first] = busy.items;
+  await send("set_worker_location", { id: first.id, location: "GitHub" });
+  const items = (await send("list_all_queue")) as QueueItem[];
+  expect(items.find((i) => i.id === first.id)!.text).toBe(`${first.text}\n\nWorker location: GitHub`);
+});
+
 test("keeps an edited brief and marks its item changed, so the brief is read again", async () => {
   const [first, second] = busy.items;
   const before = first.updated_at;

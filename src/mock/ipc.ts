@@ -19,6 +19,8 @@ import { timerAnswers } from "./timers";
 import { githubRunAnswers } from "./githubRuns";
 import { fileAnswers } from "./files";
 import { backupAnswers } from "./backup";
+// Not from ../util, which would load the transport before mock/main.tsx has set up the mock.
+import { type WorkerLocation, withWorkerLocation } from "../util/workerLocation";
 
 type Args = Record<string, unknown>;
 type Answer = (args: Args) => unknown;
@@ -210,6 +212,7 @@ function answers(s: Scenario): Record<string, Answer> {
       s.items = s.items.map((i) => (i.id === a.id ? { ...i, updated_at: new Date().toISOString() } : i));
     },
     set_automerge: (a) => void (s.items = s.items.map((i) => (i.id === a.id ? { ...i, automerge: a.on as boolean } : i))),
+    set_worker_location: (a) => void (s.items = s.items.map((i) => (i.id === a.id ? { ...i, text: withWorkerLocation(i.text, a.location as WorkerLocation) } : i))),
     queue_history: none,
     nest_item: (a) => setLead(s, a.id, a.lead as number),
     unnest_item: (a) => setLead(s, a.id, null),

@@ -65,6 +65,8 @@ export type QueueItem = {
   role?: string | null;
   worker_session_id: string | null;
   branch: string | null;
+  // Whether a worker has ever started on it, also one that has stopped since.
+  worker_started: boolean;
   worktree: string | null;
   // What the last worker wrote when it stopped without finishing, until the triager rewrites the brief.
   worker_report: string | null;

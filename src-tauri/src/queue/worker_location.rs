@@ -1,4 +1,5 @@
-//! Where an item's worker runs: the question that recommends a place, and reading the answer back from the item's text.
+//! Where an item's worker runs: the question that recommends a place, and the line of the item's text that keeps the
+//! answer, read and written.
 
 use super::*;
 use serde_json::{json, Value};
@@ -19,11 +20,50 @@ pub(super) fn runs_on_github(text: &str) -> bool {
 }
 
 fn location_line(text: &str) -> Option<String> {
+    text.lines().rev().find_map(line_location)
+}
+
+/// The place `line` names, in lower case, when it is a `Worker location: …` line.
+fn line_location(line: &str) -> Option<String> {
     let bare = |s: &str| s.trim_matches(|c: char| c.is_whitespace() || "*_-.".contains(c)).to_ascii_lowercase();
-    text.lines().rev().find_map(|line| {
-        let (key, value) = line.split_once(':')?;
-        (bare(key) == WORKER_LOCATION.to_ascii_lowercase()).then(|| bare(value))
-    })
+    let (key, value) = line.split_once(':')?;
+    (bare(key) == WORKER_LOCATION.to_ascii_lowercase()).then(|| bare(value))
+}
+
+/// `text` with its last `Worker location: …` line saying `location`, or with that line added at the end when it has
+/// none. The UI shows the same change before it is saved (src/util/workerLocation.ts).
+pub(super) fn with_worker_location(text: &str, location: &str) -> String {
+    let line = format!("{WORKER_LOCATION}: {location}");
+    let mut lines: Vec<&str> = text.split('\n').collect();
+    match lines.iter().rposition(|l| line_location(l).is_some()) {
+        Some(last) => {
+            lines[last] = &line;
+            lines.join("\n")
+        }
+        None => format!("{}\n\n{line}", text.trim_end()).trim_start().to_string(),
+    }
+}
+
+/// Sets where item `id`'s worker will run, `GitHub` or `Mac`; refused once a worker has started, and for GitHub when
+/// the item cannot run there.
+pub fn set_worker_location(app: &AppHandle, id: i64, location: &str) -> Result<(), String> {
+    if ![ON_GITHUB, ON_MAC].contains(&location) {
+        return Err(format!("There is no worker location named {location}."));
+    }
+    // A start reads the text long before it marks the item as working, so a change must wait for it to end.
+    let _starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
+    let db = app.state::<Db>();
+    if location == ON_GITHUB {
+        let item = with_db(&db, |c| db::queue_item(c, id))?;
+        let projects = with_db(&db, |c| db::list_projects(c, true))?;
+        let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This item's project no longer exists.")?;
+        check_ready(app, &item, Path::new(&repository_folder(app, project, &item)?))?;
+    }
+    let saved = with_db(&db, |c| db::set_text_before_start(c, id, &with_worker_location(&db::queue_item(c, id)?.text, location)))?;
+    if !saved {
+        return Err("A worker has already started on this ticket, so where it runs can't change.".into());
+    }
+    Ok(())
 }
 
 /// Asks `item`'s triager to recommend a place, when its worker could run on GitHub (`github_is_set_up`) and its text
@@ -40,10 +80,11 @@ pub(super) fn ask_triager_for_location(item: &QueueItem, github_is_set_up: bool,
     }
 }
 
-/// `clarify` with the question of where the worker runs, when the triager's output `brief` recommends a place.
-pub(super) fn settle_worker_location(brief: &Value, mut clarify: Vec<Ask>) -> Vec<Ask> {
+/// `clarify` with the question of where the worker runs, when the triager's output `brief` recommends a place and the
+/// item's `text` does not say: the user may have chosen one while it was triaged.
+pub(super) fn settle_worker_location(text: &str, brief: &Value, mut clarify: Vec<Ask>) -> Vec<Ask> {
     clarify.retain(|a| !a.header.trim().eq_ignore_ascii_case(HEADER));
-    if let Some(recommended) = brief["worker_location"].as_str() {
+    if let Some(recommended) = brief["worker_location"].as_str().filter(|_| location_line(text).is_none()) {
         let reason = brief["worker_location_reason"].as_str().unwrap_or_default().trim();
         clarify.push(location_question(recommended == ON_GITHUB, reason));
     }

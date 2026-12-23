@@ -98,7 +98,7 @@ pub use triage::*;
 use triage_message::*;
 use triage_finish::*;
 use automerge_ask::*;
-use worker_location::*;
+pub use worker_location::*;
 use github_worker::*;
 use github_worker_watch::*;
 use triage_nest::*;

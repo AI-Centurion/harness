@@ -3,6 +3,7 @@ import { useShowPane } from "../chat";
 import type { ChatStarter } from "../diff";
 import { ItemBadges } from "./ItemBadges";
 import { hasMenus } from "./RowMeta";
+import { canChooseWorkerLocation, WorkerLocationMenu } from "./WorkerLocationMenu";
 import { ItemHistory } from "./ItemHistory";
 import { BriefStateLine } from "./BriefStateLine";
 import { useRevision } from "./useRevision";
@@ -46,6 +47,7 @@ export function BriefView({
 }) {
   const revision = useRevision(item, call);
   const brief = useBrief(item);
+  const locationMenu = canChooseWorkerLocation(item) && <WorkerLocationMenu item={item} call={call} busy={!!running} />;
   useShowPane({ kind: "brief", key: String(item.id), name: itemTitle(item), pane: null });
   return (
     <div className="brief">
@@ -54,7 +56,13 @@ export function BriefView({
         <h2>{itemTitle(item)}</h2>
       </div>
       <BriefStateLine item={item} />
-      {hasMenus(item) && <ItemBadges item={item} personas={personas} call={call} busy={!!running} />}
+      {hasMenus(item) ? (
+        <ItemBadges item={item} personas={personas} call={call} busy={!!running}>
+          {locationMenu}
+        </ItemBadges>
+      ) : (
+        locationMenu && <span className="queue-badges">{locationMenu}</span>
+      )}
       <BriefNotices item={item} onPr={onPr} />
       <BriefActions item={item} projects={projects} call={call} running={running} revision={revision} chat={chat} brief={brief} onMoved={onMoved} onArchive={onArchive} onDelete={onDelete} />
       {item.state === "hold" && <RevisionBox revision={revision} />}
