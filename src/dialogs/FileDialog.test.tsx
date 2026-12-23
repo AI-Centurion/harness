@@ -60,6 +60,19 @@ test("the dialog opens on the project's contexts, as folders, with focus on it a
   expect(calls("browse_files")).toEqual([]);
 });
 
+test("the dialog takes focus without joining the tab order", () => {
+  fileDialog();
+  expect(dialog().getAttribute("tabindex")).toBe("-1");
+});
+
+test("a context with an empty path shows an empty location rather than the list of contexts", () => {
+  backend({ browse_files: browse({ "": [] }) });
+  fileDialog(undefined, [{ path: "", tmux_session: null }]);
+  fireEvent.click(screen.getByRole("list").querySelector("button")!);
+  expect(location()).toBe("");
+  expect(button("Up").disabled).toBe(false);
+});
+
 test("a project without contexts says it has no folders yet", () => {
   fileDialog(undefined, []);
   expect(screen.getByText("This project's context has no folders yet.").className).toBe("muted");
@@ -167,6 +180,20 @@ test("while a file is added every button is disabled and Escape cannot close the
   expect(cancel.defaultPrevented).toBe(true);
   await act(async () => finish(null));
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("a file added after the dialog has gone away finishes quietly", async () => {
+  backend({ browse_files: browse() });
+  let finish!: (err: string | null) => void;
+  const { onClose, unmount } = fileDialog(() => new Promise<string | null>((resolve) => (finish = resolve)));
+  await open("app/");
+  fireEvent.click(button("README.md"));
+  await waitFor(() => expect(button("Cancel").disabled).toBe(true));
+  unmount();
+  // Closing a dialog that is gone would throw, and Vitest fails the run on the unhandled rejection.
+  await act(async () => finish(null));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 test("Escape is let through while nothing is being added", () => {
