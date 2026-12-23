@@ -63,6 +63,15 @@ pub(super) fn resume_on_github(app: &AppHandle, pane: &str, message: Option<&str
     start_run(app, pane.strip_prefix(agent::PREFIX).unwrap_or(pane), run, message).map(drop)
 }
 
+/// Whether `item`'s worker could run on GitHub: its repository has the workflow and the GitHub App is set up.
+pub(super) fn can_run_on_github(app: &AppHandle, project: &db::Project, item: &QueueItem) -> Result<bool, String> {
+    let folder = match &item.pr_folder {
+        Some(f) => f.clone(),
+        None => main_folder(app, project)?,
+    };
+    Ok(github_actions::has_workflow(Path::new(&folder)) && with_db(&app.state::<Db>(), github_actions::app_id)?.is_some())
+}
+
 /// What must be in place before an item's first run, so a start that cannot work says why.
 fn check_ready(app: &AppHandle, item: &QueueItem, folder: &Path) -> Result<(), String> {
     if !github_actions::has_workflow(folder) {
