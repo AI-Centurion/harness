@@ -20,6 +20,15 @@ arrives. Files in `experiments/remote-terminal/`; how to run it is in its README
   phone connection's.
 - Terminal bytes are encrypted with a key that only the Mac and the workflow's secrets hold.
 
+## Result (2026-12-23)
+It works: an interactive Claude on the runner was shown in a tmux session on the Mac and could be typed to.
+
+- The relay needed no code change.
+- The first try crashed after 30 seconds: the relay answers the keep-alive ping with plain `pong`. Fixed.
+- A fresh runner stops at Claude's first-run screens (text style and so on). The real thing has to set those up
+  beforehand.
+- Not tried: Harness itself running the proxy, any item in the table below, a long session, a dropped connection.
+
 ## Beyond the test
 | Harness uses | What the proxy or runner must do |
 |---|---|
