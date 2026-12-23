@@ -71,6 +71,12 @@ fn a_run_that_ended_takes_nothing_more() {
 }
 
 #[test]
+fn a_runs_key_is_the_one_the_runner_makes() {
+    // As github-runner/runner.test.js has it.
+    assert_eq!(b64url(&run_public_key(SECRET, "run-key").unwrap()), "5tCg8UOapkyiZrOWvZNXEsCpZ6iCZnGoSdmvZFU1txQ");
+}
+
+#[test]
 fn a_runner_gets_in_only_with_the_key_of_a_run_in_progress() {
     on_run("runner-key", "run-key");
     let hello = json!({ "run": "run-key", "has": { "inbox": 3 } }).to_string();

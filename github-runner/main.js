@@ -1,0 +1,89 @@
+// Runs one task's claude on a GitHub runner for the Harness on a Mac: connects to it through the relay, gets what to
+// start, and carries claude's messages both ways until the Mac says to stop. Prints nothing claude says.
+import { readFileSync, unlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startClaude, transcriptPath } from "./claude.js";
+import { runFiles, readFrom, sizeOf } from "./files.js";
+import { checkOut, githubEnvironment, saveToken } from "./github.js";
+import { keyPair } from "./key.js";
+import { openTunnel } from "./tunnel.js";
+
+const LOOK_EVERY = 300;
+const RETRY_AFTER = 5000;
+
+const { RELAY_ORIGIN, ROOM, MAC_KEY, RUN_ID, RUN_KEY_FILE } = process.env;
+const device = await keyPair(readFileSync(RUN_KEY_FILE));
+// Gone before claude starts, so it cannot read it.
+unlinkSync(RUN_KEY_FILE);
+
+const folder = join(process.env.RUNNER_TEMP ?? tmpdir(), `harness-run-${RUN_ID}`);
+const githubConfig = join(folder, "github");
+const url = `${RELAY_ORIGIN.replace(/^http/, "ws")}/r/${ROOM}/runner`;
+
+let launch;
+let files;
+let claude;
+let hasToken = false;
+// How much of the inbox claude has been given.
+let fed = 0;
+
+function receive({ header, body }) {
+  if (header.op === "stop") {
+    claude?.kill();
+    process.exit(0);
+  }
+  if (header.op === "launch") {
+    launch ??= JSON.parse(new TextDecoder().decode(body));
+    files ??= runFiles(folder, transcriptPath(process.cwd(), launch.session));
+  }
+  if (header.op === "token") {
+    saveToken(githubConfig, new TextDecoder().decode(body));
+    hasToken = true;
+  }
+  if (header.op === "append") files.append(header, body);
+}
+
+// Starts claude once all it needs has arrived, the session file to resume in full.
+function startWhenReady() {
+  if (claude || !launch || !hasToken || sizeOf(files.paths.transcript) < (launch.transcriptStart ?? 0)) return;
+  checkOut(launch.branch);
+  const env = process.env;
+  const PATH = `${join(import.meta.dirname, "bin")}:${env.PATH}`;
+  claude = startClaude(launch, files.paths, { ...env, ...githubEnvironment(githubConfig, launch.author), PATH, WORKER_REPORT_FILE: files.paths.report });
+}
+
+function feed() {
+  for (let bytes; claude && (bytes = readFrom(files.paths.inbox, fed)).length; fed += bytes.length) claude.stdin.write(bytes);
+}
+
+// One connection, until it closes. Ends the process once claude has ended and the Mac holds everything it wrote.
+async function connect() {
+  let ended;
+  const closed = new Promise((resolve) => (ended = resolve));
+  const hello = { run: RUN_ID, has: files?.has() ?? { inbox: 0, transcript: 0 } };
+  const macKey = Buffer.from(MAC_KEY, "base64url");
+  const tunnel = await openTunnel({ url, macKey, device, hello, receive, closed: ended });
+  const held = { ...tunnel.held };
+  // Every file was at the Mac as this connection began, so nothing sent on an earlier one was lost.
+  const exited = claude && claude.exitCode !== null;
+  if (exited && files.heldAll(held)) process.exit(claude.exitCode);
+  let sentReport;
+  const look = setInterval(() => {
+    startWhenReady();
+    feed();
+    if (!claude) return;
+    const allSent = files.sendNew(held, tunnel.send);
+    const report = files.report();
+    if (report && !report.equals(sentReport ?? Buffer.alloc(0))) tunnel.send({ op: "append", file: "report" }, (sentReport = report));
+    // Connecting again shows what arrived.
+    if (claude.exitCode !== null && allSent) tunnel.close();
+  }, LOOK_EVERY);
+  await closed;
+  clearInterval(look);
+}
+
+for (;;) {
+  await connect().catch((error) => console.log(error.message));
+  await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER));
+}

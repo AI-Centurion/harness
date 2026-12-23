@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stands in for harness-command on the runner: the calls of a worker that make sense there, and no others.
+case "$1" in
+  worktree)
+    echo "folder: $(git rev-parse --show-toplevel)"
+    echo "branch: $(git branch --show-current)"
+    echo "report file: $WORKER_REPORT_FILE"
+    ;;
+  secret)
+    echo "This task runs on a GitHub runner, which is given no secrets. If it cannot be done without one, say in your report what is needed and stop." >&2
+    exit 1
+    ;;
+  *)
+    echo "harness-command $1 is not available on a GitHub runner." >&2
+    exit 1
+    ;;
+esac
