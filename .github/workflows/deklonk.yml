@@ -73,6 +73,14 @@ jobs:
         with:
           tool: cargo-llvm-cov
       - uses: ./.github/actions/mutation-tools
+      # Claude Code runs its commands in a sandbox made of bubblewrap and socat. Ubuntu lets no ordinary program create the
+      # namespaces bubblewrap needs until the sysctl is off. The last line fails here, not after Claude has started.
+      - name: Install what Claude Code's sandbox needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --unshare-all --ro-bind / / --dev /dev --proc /proc true
       - name: Install Claude Code and the skills
         env:
           CLAUDE_CODE_VERSION: 2.1.352
