@@ -2,6 +2,7 @@ import { fireEvent, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
 import { item, show, settle, li, btn, quiet } from "./QueueColumn.helpers";
+import { GITHUB_MARK } from "../icons";
 
 test("a working row shows its badges and opens its brief, agent and pull request", () => {
   const w = item({ id: 7, state: "working", model: "opus", persona: "dev", size: "large", description: "Build" });
@@ -179,4 +180,11 @@ test("GitHub and Jira show under Ticket only on a ticket linked to an issue, and
   fireEvent.click(btn("Jira", li(31)));
   expect(p.onIssue).toHaveBeenLastCalledWith(jira, "jira");
   expect(p.onOpen).not.toHaveBeenCalled();
+});
+
+test("the Agent button has GitHub's mark when that agent is on a GitHub runner", () => {
+  show({ items: [item({ id: 40, state: "working" }), item({ id: 41, state: "working", agent_on_github: true })] });
+  const icon = (id: number) => btn("Agent", li(id)).querySelector("svg path")!.getAttribute("d");
+  expect(icon(41)).toBe(GITHUB_MARK);
+  expect(icon(40)).not.toBe(GITHUB_MARK);
 });
