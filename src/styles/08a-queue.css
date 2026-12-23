@@ -1,10 +1,11 @@
-/* The selected project's queue, right of the main area: sections of tickets, then the archive and the shared chat. */
+/* The selected project's queue, right of the main area: sections of tickets, which scroll, then the archive and
+   the shared chat, which stay at its foot. */
 .queue {
   width: var(--queue-w, 500px);
   flex: none;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  overflow: hidden;
   border-left: 1px solid var(--border);
   background: var(--bg);
 }
@@ -17,13 +18,21 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: none;
   margin-bottom: 4px;
   padding: 10px 12px;
-  /* Stays at the top while the column scrolls, so New item is always in reach. */
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--bg);
+}
+
+/* The column's spare height goes to its tickets or, while the archive is open, to the archive's. */
+.queue-tickets {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  transition: flex-grow 250ms ease;
+}
+
+.queue.archive-open .queue-tickets {
+  flex-grow: 0;
 }
 
 /* New item, just after the Queue heading: a filled blue button. */
@@ -57,7 +66,6 @@
   --tone: var(--accent);
   margin-bottom: 8px;
   padding: 4px 0;
-  transition: padding 250ms ease;
 }
 
 .queue-section:has(.queue-heading-working) {
@@ -116,37 +124,69 @@
   flex: none;
 }
 
-/* A heading that is a button (Archive, and the others while Archive is open) still reads as a heading. */
-.queue-section h3 button {
+/* The rows that swap the queue and the archive read as headings, and are buttons along their whole length. */
+.queue-reopen,
+.queue-archive h3 {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: var(--queue-foot-bar-h);
+  margin: 0;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.queue-reopen button,
+.queue-archive h3 button {
+  flex: 1;
   padding: 0;
   border: none;
   background: none;
   color: inherit;
   font: inherit;
+  font-weight: 600;
+  text-align: left;
   cursor: pointer;
 }
 
-.queue-section h3 button:hover {
+.queue-reopen button:hover,
+.queue-archive h3 button:hover {
   text-decoration: underline;
 }
 
 .queue-archive h3 {
-  min-height: var(--queue-foot-bar-h);
   color: var(--muted);
 }
 
-/* Archive sits at the bottom of the column; open, the other sections fold up to their headings above it.
-   Its growth to fill the column is what lifts its heading: below a flex-grow of 1, the auto margin keeps the rest.
-   That margin is the column's only one, so all spare space sits above Archive and the chat follows it directly. */
+/* Archive is a bar above Collaborate; open, it grows as the queue's tickets shrink away, up to the Queue row. */
 .queue-archive {
   --tone: var(--muted);
-  margin: auto 0 0;
+  flex: 0 0 calc(var(--queue-foot-bar-h) + 1px);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 0;
+  margin: 0;
   padding: 0;
+  overflow: hidden;
   border-top: 1px solid var(--line);
   transition: flex-grow 250ms ease;
 }
 
-/* A section's content folding to its heading, or the archive's rising into place. */
+.queue.archive-open .queue-archive {
+  flex-grow: 1;
+}
+
+.queue-archive-tickets {
+  flex: 1 1 0;
+  min-height: 0;
+  padding-bottom: 8px;
+  overflow-y: auto;
+}
+
+/* The chat's body folding to its bar. */
 .queue-fold {
   opacity: 0;
   transition:
@@ -163,34 +203,12 @@
   overflow: hidden;
 }
 
-.queue-archive .queue-fold[data-open="true"] {
-  margin-bottom: 8px;
-}
-
-.queue-archive .queue-fold > div {
-  transform: translateY(24px);
-  transition: transform 250ms ease;
-}
-
-.queue-archive .queue-fold[data-open="true"] > div {
-  transform: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .queue-section,
+  .queue-tickets,
   .queue-archive,
-  .queue-fold,
-  .queue-archive .queue-fold > div {
+  .queue-fold {
     transition: none;
   }
-}
-
-.queue.archive-open .queue-section:not(.queue-archive) {
-  padding: 0;
-}
-
-.queue.archive-open .queue-archive {
-  flex-grow: 1;
 }
 
 .queue-section-head {

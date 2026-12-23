@@ -34,10 +34,10 @@ test("while a command runs on the project, Pause and the working limit are disab
 
 test("a drop into Overnight does not move the item when marking it overnight failed", async () => {
   const call = vi.fn(async (cmd: string) => cmd !== "set_queue_item_overnight");
-  const { aside } = dragSetup({ call });
+  const { tickets } = dragSetup({ call });
   under(section("overnight"));
   down(li(51));
-  moveTo(aside, 10, 30);
-  await act(async () => void up(aside));
+  moveTo(tickets, 10, 30);
+  await act(async () => void up(tickets));
   expect(call.mock.calls).toEqual([["set_queue_item_overnight", { id: 51, on: true }]]);
 });

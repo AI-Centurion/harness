@@ -15,8 +15,7 @@
   font-size: 12px;
 }
 
-/* A ticket. --state is the colour of the state it is in: its number's in a compact ticket, and the state's words in a
-   wide one where they ask for attention. */
+/* A ticket. --state is the colour of the state it is in, which the state's words take where they ask for attention. */
 .queue-item {
   --state: var(--accent);
   position: relative;
@@ -27,8 +26,7 @@
   cursor: pointer;
 }
 
-/* The red and blue dots, before the first line: the title in a wide ticket, the number in a compact one. --dots is
-   the room that line leaves for them. */
+/* The red and blue dots, before the number and title. --dots is the room that line leaves for them. */
 .queue-item.has-orb {
   --dots: 14px;
 }
@@ -43,8 +41,15 @@
   transform: none;
 }
 
-.queue-item.has-orb .queue-title {
+.queue-item.has-orb .queue-title,
+.queue.grid .queue-item.has-orb {
   text-indent: var(--dots);
+}
+
+.ticket-number {
+  color: var(--accent);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .queue-item.fable {
@@ -130,14 +135,7 @@
   font-size: 12px;
 }
 
-/* The archive's heading, with Show discarded at its right end. */
-.queue-archive h3 {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 8px;
-}
-
+/* Show discarded items, at the right end of the archive's heading. */
 .queue-archive-deleted {
   display: inline-flex;
   align-items: center;

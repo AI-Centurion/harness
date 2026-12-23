@@ -1,4 +1,4 @@
-/* Compact tickets, on the phone and in a narrow queue: a number and a title each, in two columns, or one when it is
+/* Compact tickets, on the phone and in a narrow queue: a number and a title each, on one line, in two columns, or one when it is
    narrower still. */
 .queue.grid .queue-head {
   padding: 8px 12px;
@@ -26,18 +26,6 @@
 
 .queue.grid .queue-item > .gutter {
   inset: 9px auto auto 8px;
-}
-
-.queue.grid .queue-item > .muted {
-  display: flex;
-  align-items: center;
-  margin-bottom: 2px;
-  color: var(--state);
-  font-size: 10px;
-}
-
-.queue.grid .queue-item.has-orb > .muted {
-  padding-left: var(--dots);
 }
 
 /* The archive's tickets, and the ones they spawned, share the columns. */

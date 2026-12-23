@@ -1,4 +1,4 @@
-/* The lines of a wide ticket: its title, then its number, state, kind and settings, then its links. */
+/* The lines of a wide ticket: its number and title, then its state, kind and settings, then its links. */
 .queue-item:has(> .queue-links) {
   display: flex;
   flex-direction: column;
@@ -105,6 +105,10 @@
 .queue-lead {
   gap: 2px 8px;
   min-width: 0;
+}
+
+.queue-meta:has(> .queue-lead:empty) {
+  display: none;
 }
 
 .queue-badges button {

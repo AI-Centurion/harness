@@ -21,7 +21,7 @@ test("a working row shows its badges and opens its brief, agent and pull request
   fireEvent.click(btn("Agent", row));
   expect(p.onOpen).toHaveBeenLastCalledWith(7);
   expect((btn("PR", row) as HTMLButtonElement).disabled).toBe(true);
-  const title = btn("Build", row);
+  const title = btn("T7 Build", row);
   expect(title.closest("li")!.title).toBe("Show the agent");
   fireEvent.click(title);
   expect(p.onOpen).toHaveBeenCalledTimes(3);
@@ -93,10 +93,10 @@ test("a pull request on this Mac opens in Harness", () => {
   const w = item({ id: 8, state: "checks", pr_number: 42, pr_folder: "/repo", pr_url: "https://x/42", description: "PR item" });
   const { p } = show({ items: [w] });
   const row = li(8);
-  expect(row.querySelector(".queue-state")!.textContent).toBe("T8 Checks running");
+  expect(row.querySelector(".queue-state")!.textContent).toBe("Checks running");
   fireEvent.click(btn("PR #42", row));
   expect(p.onPr).toHaveBeenLastCalledWith(42, "/repo");
-  const title = btn("PR item", row);
+  const title = btn("T8 PR item", row);
   expect(title.closest("li")!.title).toBe("Show the pull request");
   fireEvent.click(title);
   expect(p.onPr).toHaveBeenCalledTimes(2);
@@ -106,7 +106,7 @@ test("a pull request on this Mac opens in Harness", () => {
 
 test("a working row with a pull request opens its agent, and the PR button opens the pull request", () => {
   const { p } = show({ items: [item({ id: 11, state: "working", pr_number: 45, pr_folder: "/repo", description: "Busy" })] });
-  const title = btn("Busy", li(11));
+  const title = btn("T11 Busy", li(11));
   expect(title.closest("li")!.title).toBe("Show the agent");
   fireEvent.click(title);
   expect(p.onOpen).toHaveBeenLastCalledWith(11);
@@ -117,7 +117,7 @@ test("a working row with a pull request opens its agent, and the PR button opens
 
 test("a checks row without a pull request opens its agent", () => {
   const { p } = show({ items: [item({ id: 12, state: "checks", description: "Pushing" })] });
-  const title = btn("Pushing", li(12));
+  const title = btn("T12 Pushing", li(12));
   expect(title.closest("li")!.title).toBe("Show the agent");
   fireEvent.click(title);
   expect(p.onOpen).toHaveBeenLastCalledWith(12);
@@ -125,7 +125,7 @@ test("a checks row without a pull request opens its agent", () => {
 
 test("a clarify row opens its conversation", () => {
   const { p } = show({ items: [item({ id: 13, state: "clarify", description: "Unclear" })] });
-  const title = btn("Unclear", li(13));
+  const title = btn("T13 Unclear", li(13));
   expect(title.closest("li")!.title).toBe("Show the conversation");
   fireEvent.click(title);
   expect(p.onOpen).toHaveBeenCalledTimes(1);
@@ -141,14 +141,14 @@ test("a waiting-to-merge row opens its pull request, or the browser when its rep
     ],
   });
   expect(li(14).title).toBe("Show the pull request");
-  fireEvent.click(btn("Merge me", li(14)));
+  fireEvent.click(btn("T14 Merge me", li(14)));
   expect(p.onPr).toHaveBeenLastCalledWith(46, "/repo");
   expect(p.onOpen).not.toHaveBeenCalled();
-  fireEvent.click(btn("Elsewhere", li(15)));
+  fireEvent.click(btn("T15 Elsewhere", li(15)));
   expect(p.onPr).toHaveBeenCalledTimes(1);
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("open_url", { url: "https://x/47" });
   expect(li(16).title).toBe("Show the ticket");
-  fireEvent.click(btn("No PR", li(16)));
+  fireEvent.click(btn("T16 No PR", li(16)));
   expect(p.onOpen).toHaveBeenLastCalledWith(16, true);
 });
 

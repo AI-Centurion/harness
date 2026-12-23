@@ -11,14 +11,14 @@ test("a queued row shows its number, state, menus and brief", () => {
   const row = li(12);
   expect(row.className).toBe("queue-item queued movable");
   expect(row.dataset.movable).toBe("true");
-  expect(row.querySelector(".queue-state")!.textContent).toBe("T12 ");
+  expect(row.querySelector(".queue-state")).toBeNull();
   expect(within(row).getByRole("combobox", { name: "Model" })).toBeTruthy();
   expect(within(row).getByRole("combobox", { name: "Persona" })).toBeTruthy();
   expect(within(row).getByRole("combobox", { name: "Size" })).toBeTruthy();
   expect(row.querySelector(".queue-blocked")).toBeNull();
   fireEvent.click(btn("Ticket", row));
   expect(p.onOpen).toHaveBeenLastCalledWith(12, true);
-  const title = btn("Fix it", row);
+  const title = btn("T12 Fix it", row);
   expect(title.className).toBe("queue-title");
   expect(row.title).toBe("Show the ticket");
   fireEvent.click(title);
@@ -76,15 +76,14 @@ test.each(OVERNIGHT_WAITING)("the brief of a %s item has the model, persona and 
 test("a working row whose agent is compacting says so after its state, with a spinner", () => {
   show({ items: [item({ id: 30, state: "working", agent_working: true, agent_compacting: true, step: "Running tests" })] });
   const state = li(30).querySelector(".queue-state")!;
-  expect(state.textContent).toBe("T30 Compacting…");
+  expect(state.textContent).toBe("Compacting…");
   expect(state.querySelector(".spinner")).toBeTruthy();
 });
 
 test("a working row not compacting shows its state alone", () => {
   show({ items: [item({ id: 31, state: "working", agent_working: true, step: "Running tests" })] });
-  const state = li(31).querySelector(".queue-state")!;
-  expect(state.textContent).toBe("T31 ");
-  expect(state.querySelector(".spinner")).toBeNull();
+  expect(li(31).querySelector(".queue-state")).toBeNull();
+  expect(li(31).querySelector(".spinner")).toBeNull();
 });
 
 test("a queued row waiting for running items says which", () => {
@@ -107,9 +106,9 @@ test("a hold row has the menus and a brief button and is not movable", () => {
   const row = li(6);
   expect(row.className).toBe("queue-item hold");
   expect(row.dataset.movable).toBeUndefined();
-  expect(row.querySelector(".queue-state")!.textContent).toBe("T6 Changing");
+  expect(row.querySelector(".queue-state")!.textContent).toBe("Changing");
   expect(within(row).getByRole("combobox", { name: "Model" })).toBeTruthy();
   fireEvent.click(btn("Ticket", row));
   expect(p.onOpen).toHaveBeenLastCalledWith(6, true);
-  expect(btn("Images only", row)).toBeTruthy();
+  expect(btn("T6 Images only", row)).toBeTruthy();
 });

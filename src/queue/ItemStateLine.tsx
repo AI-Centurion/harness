@@ -21,15 +21,16 @@ const stateLabel = (item: QueueItem) => {
   return sectionShowsState(item) ? null : QUEUE_LABEL[item.state];
 };
 
-// A row's number, state (unless its section shows it) and kinds, and what its triager is doing, or that its agent is compacting its conversation.
+// A row's state (unless its section shows it) and kinds, and what its triager is doing, or that its agent is compacting its conversation.
 export function ItemStateLine({ item }: { item: QueueItem }) {
   const triaging = item.state === "triaging";
   const step = triaging ? item.step : item.agent_compacting ? COMPACTING : null;
   const label = stateLabel(item);
+  const busy = triaging || item.starting || item.agent_compacting;
+  if (!busy && !label && !item.category && !item.paused) return null;
   return (
     <div className="queue-state">
-      T{item.id}{" "}
-      {(triaging || item.starting || item.agent_compacting) && <span className="spinner" aria-hidden="true" />}
+      {busy && <span className="spinner" aria-hidden="true" />}
       {label}
       {step && <span className="queue-step">{label && ": "}{step}</span>}
       {item.category && <span className={`queue-kind kind-${item.category}`}>{CATEGORY_LABEL[item.category]}</span>}
