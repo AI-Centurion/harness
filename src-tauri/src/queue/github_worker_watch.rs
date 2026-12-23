@@ -48,13 +48,12 @@ pub(super) fn watch_github_workers(app: &AppHandle) {
 /// Acts on `item`'s run as GitHub lists it (`found`).
 fn follow(app: &AppHandle, item: &QueueItem, pane: &str, run: &RemoteRun, found: Option<&WorkflowRun>) -> Result<(), String> {
     let age = now().saturating_sub(run.asked_at);
-    let over = run.ended || found.map_or(age > APPEARS_WITHIN, WorkflowRun::is_over);
-    if !over {
+    if !run.ended && !run_is_over(found, age) {
         return Ok(());
     }
     agent::end_remote_run(pane);
     let working = item.state == "working";
-    let restarts = age >= JOB_LIMIT || !working && age > WORTH_RESTARTING;
+    let restarts = gets_new_run(working, age);
     let restarted = if restarts { resume_on_github(app, pane, working.then_some(CONTINUE)) } else { Ok(()) };
     if working && (!restarts || restarted.is_err()) {
         let url = found.map_or("GitHub never listed the run", |r| r.url.as_str());
@@ -65,4 +64,15 @@ fn follow(app: &AppHandle, item: &QueueItem, pane: &str, run: &RemoteRun, found:
         return with_db(&app.state::<Db>(), |c| db::fail_work(c, item.id, "working", &error));
     }
     restarted
+}
+
+/// Whether a run asked for `age` seconds ago, which GitHub lists as `found`, has nothing running any more.
+pub(super) fn run_is_over(found: Option<&WorkflowRun>, age: u64) -> bool {
+    found.map_or(age > APPEARS_WITHIN, WorkflowRun::is_over)
+}
+
+/// Whether an item whose run is over gets another: a `working` one only after GitHub's job limit, as ending sooner
+/// without a report is a fault.
+pub(super) fn gets_new_run(working: bool, age: u64) -> bool {
+    age >= JOB_LIMIT || !working && age > WORTH_RESTARTING
 }

@@ -50,7 +50,7 @@ jobs:
       - name: Copy the runner program
         run: |
           mkdir "$RUNNER_TEMP/runner-program"
-          cp -r --parents github-runner relay/loader package.json "$RUNNER_TEMP/runner-program"
+          cp -R --parents github-runner relay/loader package.json "$RUNNER_TEMP/runner-program"
       # In a step of its own: the secret could make any run's key, and Claude's process never holds it.
       - name: Make this run's key
         env:

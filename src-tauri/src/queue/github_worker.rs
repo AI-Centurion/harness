@@ -25,6 +25,8 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
     let GithubStart { item, project, agent_name, branch, folder, prompt } = *start;
     check_ready(app, item, Path::new(folder))?;
     let db = app.state::<Db>();
+    // Tickets nested under it run on their own: a worker on a runner does one.
+    with_db(&db, |c| db::nested_items(c, item.id)?.iter().try_for_each(|n| db::unnest_item(c, n.id)))?;
     let data = data_dir(app)?;
     let session_id = uuid::Uuid::new_v4().to_string();
     let rules = github_rules(app, project, agent_name)?;
