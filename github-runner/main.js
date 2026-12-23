@@ -7,7 +7,7 @@ import { startClaude, transcriptPath } from "./claude.js";
 import { runFiles, readFrom, sizeOf } from "./files.js";
 import { checkOut, githubEnvironment, saveToken } from "./github.js";
 import { keyPair } from "./key.js";
-import { openTunnel } from "./tunnel.js";
+import { openTunnel, Refused } from "./tunnel.js";
 
 const LOOK_EVERY = 300;
 const RETRY_AFTER = 5000;
@@ -84,6 +84,11 @@ async function connect() {
 }
 
 for (;;) {
-  await connect().catch((error) => console.log(error.message));
+  await connect().catch((error) => {
+    console.log(error.message);
+    if (!(error instanceof Refused)) return;
+    claude?.kill();
+    process.exit(0);
+  });
   await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER));
 }

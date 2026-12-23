@@ -5,6 +5,9 @@ import { initiate } from "../relay/loader/noise.js";
 
 const PING_EVERY = 30_000;
 
+// The Mac has no task on this run: it was stopped or has moved to another.
+export class Refused extends Error {}
+
 // Resolves with `{ held, send, close }` once the Mac lets this run in; `held` is how much of each file it has.
 // `receive` gets each message in order, and `closed` is called once when the connection ends.
 export function openTunnel({ url, macKey, device, hello, receive, closed }) {
@@ -31,7 +34,10 @@ export function openTunnel({ url, macKey, device, hello, receive, closed }) {
       if (!cipher) {
         const { payload, cipher: opened } = await handshake.finish(frame);
         const answer = JSON.parse(new TextDecoder().decode(payload));
-        if (!answer.held) throw new Error(answer.refused);
+        if (!answer.held) {
+          reject(new Refused(answer.refused));
+          return close();
+        }
         cipher = opened;
         return resolve({ held: answer.held, send, close });
       }

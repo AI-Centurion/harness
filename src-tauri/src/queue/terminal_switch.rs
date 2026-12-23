@@ -93,6 +93,9 @@ pub fn open_in_terminal(app: &AppHandle, id: i64) -> Result<String, String> {
         if !crate::agent::is_json(pane) {
             return Err("It already runs in a terminal.".into());
         }
+        if crate::agent::remote_run(pane).is_some() {
+            return Err("It runs on GitHub, so it has no terminal here.".into());
+        }
         let projects = with_db(&db, |c| db::list_projects(c, false))?;
         let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This item's project no longer exists.")?;
         let account = crate::agent::account(pane).unwrap_or_else(|| accounts::MAIN.into());

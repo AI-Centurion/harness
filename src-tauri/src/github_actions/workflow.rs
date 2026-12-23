@@ -1,4 +1,4 @@
-//! The repository's `claude-worker.yml` workflow, started, listed and cancelled with `gh` in the repository's folder.
+//! The repository's `claude-worker.yml` workflow, started and listed with `gh` in the repository's folder.
 
 use std::io::Write;
 use std::path::Path;
@@ -65,7 +65,6 @@ pub(crate) struct WorkflowRun {
     /// `Claude worker <run id>`, the workflow's `run-name`.
     pub(crate) display_title: String,
     pub(crate) status: String,
-    pub(crate) database_id: u64,
     pub(crate) url: String,
 }
 
@@ -81,11 +80,7 @@ impl WorkflowRun {
 
 /// The repository's latest runs of the workflow, newest first.
 pub(crate) fn recent_runs(folder: &Path) -> Result<Vec<WorkflowRun>, String> {
-    let fields = "displayTitle,status,databaseId,url";
+    let fields = "displayTitle,status,url";
     let listed = run("gh", folder, &["run", "list", "--workflow", WORKFLOW, "--limit", "50", "--json", fields])?;
     serde_json::from_str(&listed).map_err(|e| format!("GitHub's list of runs could not be read: {e}"))
-}
-
-pub(crate) fn cancel_run(folder: &Path, database_id: u64) -> Result<(), String> {
-    run("gh", folder, &["run", "cancel", &database_id.to_string()]).map(drop)
 }

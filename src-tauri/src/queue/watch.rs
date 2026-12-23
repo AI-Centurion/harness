@@ -31,6 +31,7 @@ pub(super) fn step(app: &AppHandle) -> Result<(), String> {
     crate::context_map::step(app);
     // First, so no check below takes an agent that died (a Mac sleep, a crash, a quit) for a worker that stopped.
     restart_agents(app);
+    watch_github_workers(app);
     if let Err(e) = sweep_server_folders(app) {
         eprintln!("queue: could not delete the server folders no server owns: {e}");
     }

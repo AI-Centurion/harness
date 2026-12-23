@@ -24,7 +24,9 @@ pub(super) fn restart_agents(app: &AppHandle) {
         let (Some(pane), Some(session_id)) = (item.worker_pane.as_deref(), item.worker_session_id.as_deref()) else { continue };
         let stranded = login_age.is_some_and(|age| crate::agent::stranded(pane, age));
         // One that ended on a full disk would end again; `restart_disk_stopped` starts it once there is room.
-        if !crate::agent::is_json(pane) || crate::agent::alive(pane) && !stranded || switching(item.id) || disk_low() {
+        // `watch_github_workers` starts those on GitHub again.
+        let local = crate::agent::is_json(pane) && crate::agent::remote_run(pane).is_none();
+        if !local || crate::agent::alive(pane) && !stranded || switching(item.id) || disk_low() {
             continue;
         }
         // A conversation's first seconds belong to `watch_start`; a worker that wrote its report is done.

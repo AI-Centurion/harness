@@ -21,7 +21,7 @@ fn the_app_signs_in_with_a_token_its_public_key_verifies() {
 
 #[test]
 fn a_listed_run_is_matched_by_the_id_in_its_title() {
-    let run = WorkflowRun { display_title: "Claude worker abc".into(), status: "completed".into(), database_id: 1, url: String::new() };
+    let run = WorkflowRun { display_title: "Claude worker abc".into(), status: "completed".into(), url: String::new() };
     assert!(run.is_run("abc") && !run.is_run("ab") && run.is_over());
     assert!(!has_workflow(Path::new("/nonexistent")));
 }
