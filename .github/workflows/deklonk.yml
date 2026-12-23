@@ -138,12 +138,31 @@ jobs:
           printf '%s\n' "$message" | tee "$RUNNER_TEMP/message/message.md" >> "$GITHUB_STEP_SUMMARY"
       # Also after a failure: the skill commits a step only once its gate passed.
       - name: Push the commits
+        id: push
         if: ${{ !cancelled() && steps.deklonk.outcome != 'skipped' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh auth setup-git
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME" && exit 0
+          # The branch got commits during the run, such as a merge of main: merge them in.
+          git fetch --unshallow origin "refs/heads/$GITHUB_REF_NAME"
+          git merge --no-edit FETCH_HEAD
           git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+      # A run takes half an hour or more, and its runner is deleted after it. Restore the commits with:
+      # git fetch deklonk.bundle HEAD
+      - name: Bundle the commits that could not be pushed
+        if: ${{ failure() && steps.push.outcome == 'failure' }}
+        run: |
+          git merge --abort || true
+          git bundle create "$RUNNER_TEMP/deklonk.bundle" "$GITHUB_SHA..HEAD"
+      - name: Keep the commits that could not be pushed
+        if: ${{ failure() && steps.push.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: unpushed-commits
+          path: ${{ runner.temp }}/deklonk.bundle
+          retention-days: 7
       # Harness puts this artifact's message.md in the message it sends the agent (harness-core run_on_github/result.rs).
       - name: Leave the message for the agent
         uses: actions/upload-artifact@v7
