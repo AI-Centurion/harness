@@ -147,7 +147,7 @@ test("turns an item's automerge on and off", async () => {
 });
 
 test("writes an item's worker location into its text", async () => {
-  const scenario = scenarioFrom("?scenario=busy-queue");
+  const scenario = { ...busy };
   const [first] = scenario.items;
   const back = mockBackEnd(scenario);
   await back("set_worker_location", { id: first.id, location: "GitHub" });
