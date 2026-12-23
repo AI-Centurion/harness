@@ -254,12 +254,13 @@ export function useQueueState({ wasOpen, savedBrief, dialog, settingsOpen, pairO
   const workerAsked = useWorkerAsked(openWorker?.worker_pane);
   const projectWorkers = workers.filter((w) => w.project_id === selectedId);
   // Each project's running workers and conversations, counted apart: the robot heads and speech bubbles beside its name.
-  const agentCounts = new Map<string, { workers: number; conversations: number }>();
+  const agentCounts = new Map<string, { workers: number; githubWorkers?: number; conversations: number }>();
   for (const w of workers) {
     if (!w.worker_pane) continue;
     const counts = agentCounts.get(w.project_id) ?? { workers: 0, conversations: 0 };
     if (w.state === "talking") counts.conversations += 1;
     else counts.workers += 1;
+    if (w.agent_on_github) counts.githubWorkers = (counts.githubWorkers ?? 0) + 1;
     agentCounts.set(w.project_id, counts);
   }
   const workerRows: Worker[] = workers.filter((w) => w.project_id === contextId).map((w) => ({ ...w, label: (w.state !== "talking" && w.branch) || itemTitle(w) }));

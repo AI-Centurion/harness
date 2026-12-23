@@ -67,7 +67,7 @@ export function ProjectRow({
   // The selected project's queue items being worked on, listed under Agents.
   workers?: Worker[];
   // How many workers and conversations of the project run, shown beside its actions button.
-  agents?: { workers: number; conversations: number };
+  agents?: { workers: number; githubWorkers?: number; conversations: number };
   openWorker?: number | null;
   onWorker?: (id: number) => void;
   onEndWorker?: (w: Worker) => void;
