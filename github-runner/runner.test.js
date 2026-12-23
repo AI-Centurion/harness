@@ -1,9 +1,11 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { claudeArguments, transcriptPath } from "./claude.js";
 import { CHUNK, runFiles } from "./files.js";
+import { saveToken, setUpGit } from "./github.js";
 import { keyPair, runPrivateKey } from "./key.js";
 
 const folder = () => mkdtempSync(join(tmpdir(), "harness-runner-"));
@@ -49,5 +51,19 @@ describe("claude on the runner", () => {
     expect(args.join(" ")).toContain("--resume s1");
     expect(args).not.toContain("--session-id");
     expect(transcriptPath("/home/runner/work/harness/harness", "s1")).toMatch(/projects\/-home-runner-work-harness-harness\/s1\.jsonl$/);
+  });
+});
+
+describe("the run's GitHub login", () => {
+  // Claude hides variables from its commands, so the login may not depend on one.
+  it("is found by git and gh with nothing but HOME and PATH", () => {
+    const home = folder();
+    setUpGit(home, { name: "Ada", email: "ada@example.com" });
+    saveToken(home, "first-token");
+    saveToken(home, "newer-token");
+    const env = { PATH: process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" };
+    const git = (args, input) => execFileSync("git", args, { cwd: home, env, input, encoding: "utf8" });
+    expect(git(["credential", "fill"], "protocol=https\nhost=github.com\n\n")).toContain("password=newer-token");
+    expect(git(["var", "GIT_COMMITTER_IDENT"])).toContain("Ada <ada@example.com>");
   });
 });
