@@ -1,4 +1,4 @@
-# A Claude on GitHub Actions that Harness sees as a local terminal
+# A Claude on GitHub Actions that Harness sees as a local worker
 
 Brief from a discussion on 2026-12-23. It is an idea with one test, not a committed design.
 
@@ -7,27 +7,26 @@ Run a task's Claude on a GitHub Actions runner instead of on the Mac, and still 
 Harness, to unblock it when it gets stuck.
 
 ## Idea
-Harness starts a worker by running a `claude` command in a local tmux session. Run a thin proxy there instead. It
-carries the screen and keyboard of a Claude running on the runner, through the Cloudflare relay. Harness needs no
-second copy of itself on the runner, no pairing page and no virtual screen.
+Harness starts a worker as a `claude -p` process that reads JSON lines from an inbox file and appends what Claude
+prints to an outbox file. Run a thin proxy in its place. It carries those two streams to and from a Claude running
+on the runner, through the Cloudflare relay. Harness needs no second copy of itself on the runner.
 
-## The test (this branch)
-Show that a runner can start Claude, the Mac can show it in a tmux window through the relay, and a typed reply
-arrives. Files in `experiments/remote-terminal/`; how to run it is in its README.
+## Tests (this branch)
+Files in `experiments/remote-terminal/`; how to run the second is in its README. Both use a **separate test
+deployment** of the unchanged relay, as a relay serves one room and the real one is the phone connection's. The Mac
+takes the relay's Mac seat (it holds the room's key), the runner joins as a device, and messages are encrypted with a
+key that only the Mac and the workflow's secrets hold.
 
-- The Mac proxy takes the relay's Mac seat (it holds the room's key). The runner joins as a device.
-- It uses a **separate test deployment** of the unchanged relay, as a relay serves one room and the real one is the
-  phone connection's.
-- Terminal bytes are encrypted with a key that only the Mac and the workflow's secrets hold.
+### 1. An interactive terminal (2026-12-23): works
+An interactive Claude on the runner was shown in a tmux session on the Mac and could be typed to. The first try
+crashed after 30 seconds, as the relay answers the keep-alive ping with plain `pong`. A fresh runner stops at
+Claude's first-run screens. This assumed Harness runs workers in tmux, which it no longer does.
 
-## Result (2026-12-23)
-It works: an interactive Claude on the runner was shown in a tmux session on the Mac and could be typed to.
-
-- The relay needed no code change.
-- The first try crashed after 30 seconds: the relay answers the keep-alive ping with plain `pong`. Fixed.
-- A fresh runner stops at Claude's first-run screens (text style and so on). The real thing has to set those up
-  beforehand.
-- Not tried: Harness itself running the proxy, any item in the table below, a long session, a dropped connection.
+### 2. Standing in for a worker: works on this Mac, not yet run on a runner
+`take-over.mjs` waits for Harness to start an item's worker, then puts the proxy in its place. With the runner side
+also on this Mac: Claude's replies arrived, follow-up messages got through, a 240 KB message arrived whole, and the
+report file came back. Not tried: a real runner, `take-over.mjs` against the app, a long session, a dropped
+connection.
 
 ## Beyond the test
 | Harness uses | What the proxy or runner must do |
@@ -36,7 +35,7 @@ It works: an interactive Claude on the runner was shown in a tmux session on the
 | Claude's transcript file, for turn status and usage | Keep a local copy up to date |
 | Signals Claude Code sends when a turn ends or a limit is hit | Replay them locally |
 | `harness-command` (tests, secrets, new tasks) | Forward the calls, or remove them from the remote agent's instructions |
-| A local tmux session that stays open while the worker lives | Survive dropped connections and reconnect |
+| A process that stays alive while the worker lives | Survive dropped connections and reconnect |
 
 This list comes from reading how workers are started and checked, not every file Harness reads.
 
@@ -46,8 +45,8 @@ This list comes from reading how workers are started and checked, not every file
 - **Terms:** GitHub's [Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions)
   allow building and testing the repository's software, and prohibit use "as a remote desktop". Logging in to
   unblock an agent is a grey area. Each project's tasks must run on its own repository's runners.
-- **Public repository:** nothing from the terminal may reach the Actions log.
-- **Size (a guess):** large. The screen and keyboard are the small part.
+- **Public repository:** nothing Claude says may reach the Actions log.
+- **Size (a guess):** large. Passing the two streams is the small part.
 
 ## Other ways considered
 - **Queue item T1913:** tasks with automerge run unattended on Actions, with no terminal. Rated extra large; still

@@ -1,6 +1,6 @@
-name: Remote terminal test
+name: Remote worker test
 
-# Starts an interactive Claude on a runner that experiments/remote-terminal/mac.mjs shows on the Mac.
+# Runs a Harness worker's claude on a runner; experiments/remote-terminal/mac.mjs stands in for it on the Mac.
 # A push trigger, as a workflow_dispatch workflow only starts once it is on main. Only a commit whose message holds
 # [start-terminal] starts it.
 on:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   terminal:
-    name: Claude terminal
+    name: Claude worker
     if: github.repository == 'AI-Centurion/harness' && contains(github.event.head_commit.message, '[start-terminal]')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -27,17 +27,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - name: Install Claude Code and tmux
-        run: |
-          command -v tmux || { sudo apt-get update && sudo apt-get install -y tmux; }
-          npm install -g @anthropic-ai/claude-code@2.1.352
-      - name: Run Claude until it is quit
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.352
+      - name: Run the worker's Claude until it or the Mac ends
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: 1
           RELAY_URL: ${{ secrets.TERMINAL_TEST_RELAY_URL }}
           ROOM: ${{ secrets.TERMINAL_TEST_ROOM }}
           ENCRYPTION_KEY: ${{ secrets.TERMINAL_TEST_ENCRYPTION_KEY }}
-        run: |
-          env -u ENCRYPTION_KEY -u ROOM -u RELAY_URL tmux new-session -d -s claude -x 120 -y 40 claude
-          node experiments/remote-terminal/runner.mjs
+        run: node experiments/remote-terminal/runner.mjs

@@ -22,3 +22,8 @@ export function encryptedChannel(key, session, sendDirection, receiveDirection) 
     },
   };
 }
+
+// The relay passes frames of at most 128 KiB, and a line of Claude's messages can be longer.
+export function inBase64Chunks(bytes, send) {
+  for (let at = 0; at < bytes.length; at += 60_000) send(bytes.subarray(at, at + 60_000).toString("base64"));
+}
