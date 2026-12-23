@@ -1,0 +1,40 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-macos ]
+install-name: '/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation'
+exports:
+  - targets: [ arm64-macos ]
+    symbols: [
+      '_$s10Foundation16AttributedStringV10charactersAC13CharacterViewVvg',
+      '_$s10Foundation16AttributedStringV13CharacterViewVMa',
+      '_$s10Foundation16AttributedStringV13CharacterViewVMn',
+      '_$s10Foundation16AttributedStringV13CharacterViewVSlAAMc',
+      '_$s10Foundation16AttributedStringV5IndexVMa',
+      '_$s10Foundation16AttributedStringV5IndexVMn',
+      '_$s10Foundation16AttributedStringV5IndexVSLAAMc',
+      '_$s10Foundation16AttributedStringV5IndexVSQAAMc',
+      '_$s10Foundation16AttributedStringVMa',
+      '_$s10Foundation22_convertNSErrorToErrorys0E0_pSo0C0CSgF',
+      '_$s10Foundation6LocaleV10identifierACSS_tcfC',
+      '_$s10Foundation6LocaleVMa',
+      '_$s10Foundation6LocaleVMn',
+      '_$sSS10FoundationE11_charactersSSAA16AttributedStringV13CharacterViewV_tcfC',
+      '_$sSS10FoundationE19_bridgeToObjectiveCSo8NSStringCyF',
+      '_$sSS10FoundationEySSs5SliceVyAA16AttributedStringV13CharacterViewVGcfC',
+      '_$ss5ErrorP10FoundationE20localizedDescriptionSSvg',
+      '_NSHTTPCookieDomain',
+      '_NSHTTPCookieExpires',
+      '_NSHTTPCookieMaximumAge',
+      '_NSHTTPCookieName',
+      '_NSHTTPCookiePath',
+      '_NSHTTPCookieSecure',
+      '_NSHTTPCookieValue',
+      '_NSHTTPCookieVersion',
+      '_NSInsetRect',
+      '_NSUserActivityTypeBrowsingWeb',
+      '__swift_FORCE_LOAD_$_swiftFoundation', ]
+    objc-classes: [
+      'NSBundle',
+      'NSUserNotification',
+      'NSUserNotificationCenter', ]
+...

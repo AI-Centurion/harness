@@ -31,8 +31,8 @@ jobs:
       - run: npm test
 
   rust:
-    # The only Rust compile and tests on a pull request, on Linux where a runner is free at once. The macOS-only code
-    # (#[cfg(target_os = "macos")]) is first compiled by the release build on main.
+    # The Rust tests, on Linux where a runner is free at once. The macOS-only code (#[cfg(target_os = "macos")]) is
+    # compiled by the job below.
     name: Rust tests (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -63,6 +63,46 @@ jobs:
       - name: Drop Harness's own code from the Rust cache
         if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
         run: rm -rf target/debug/harness* target/debug/build/harness*
+      - name: Save the Rust cache
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.rust-cache.outputs.key }}
+
+  mac:
+    # The release's own build of the Mac app, so a pull request shows that it compiles and links: a new call into
+    # Apple's libraries, or a changed Swift file, needs src-tauri/mac-built/ remade (its README.md).
+    name: Build for the Mac (on Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/mac-cross-tools
+      - uses: ./.github/actions/rust-cache
+        id: rust-cache
+        with:
+          name: rust-mac-link
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: scripts/mac-release/build-on-linux.sh
+      - name: Drop Harness's own code from the Rust cache
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
+        working-directory: target
+        run: |
+          for dir in aarch64-apple-darwin/release harness-command/aarch64-apple-darwin/release; do
+            (cd "$dir" && rm -rf incremental harness harness.d harness-command harness-command.d deps/harness-* deps/harness_core-* deps/libharness* .fingerprint/harness-* build/harness-*)
+          done
       - name: Save the Rust cache
         if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
         uses: actions/cache/save@v6

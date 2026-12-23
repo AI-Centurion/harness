@@ -1,15 +1,15 @@
 name: Release
 
-# Every push to main builds the Apple Silicon .dmg and publishes it as the next version's GitHub release, tagging that
-# commit. The version comes from the commit titles since the latest tag: a feat gives a minor bump, anything else a patch;
+# Every push to main builds the Apple Silicon .dmg, on Linux (scripts/mac-release/), and publishes it as the next
+# version's GitHub release, tagging that commit. The version comes from the commit titles since the latest tag: a feat gives a minor bump, anything else a patch;
 # a breaking change (a "!" before the colon, or BREAKING CHANGE in a message) gives a minor bump below 1.0.0 and fails the
 # run at 1.0.0 or above, for the owner to decide. The tag this run creates with its own token starts no second run.
 # A tag v<major>.<minor>.<patch> pushed by hand releases that commit as that version.
-# Pull requests compile and test the Rust code on Linux (check.yml); this is the only workflow that uses a macOS runner.
+# No step needs a Mac: what only a Mac can make is committed in src-tauri/mac-built/.
 on:
   push:
     tags: ['v*.*.*']
-    branches: [main]
+    branches: [main, release-build-on-linux]
     # No path filter: a change only in src/ is released too.
 
 permissions: {}
@@ -28,9 +28,7 @@ jobs:
     name: Build .dmg
     # Never in a fork: a contributor syncing their fork's main must not build or publish a release there.
     if: github.repository == 'AI-Centurion/harness'
-    # macos-26 is an Apple Silicon (arm64) image; named instead of macos-latest so the image only changes when we change it.
-    # Its Xcode has the macOS 26 SDK, which dictation (src-tauri/swift/Dictation.swift) needs to compile.
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
@@ -95,134 +93,55 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
         if: steps.version.outputs.skip != 'true'
-      - name: Rust stable for Apple Silicon
-        id: rust
+      - uses: ./.github/actions/mac-cross-tools
         if: steps.version.outputs.skip != 'true'
-        run: |
-          test "$(uname -m)" = arm64
-          rustup toolchain install stable --profile minimal --target aarch64-apple-darwin
-          rustup default stable
-          echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-      # Without this cache every run compiles all Rust dependencies from scratch (about 3 minutes).
-      # The key holds the toolchain version, so a new stable never reuses objects built by the old one. A Cargo.lock change
-      # restores the closest older cache and saves a new one; an unchanged key is never overwritten.
-      # GitHub deletes caches unused for 7 days or past 10 GB per repository; the next run then builds from scratch.
-      # Only a push to main saves (the last steps of the job, run whenever the build succeeded); a tag's run reads main's
-      # caches.
-      # shortcut: objects of dependencies dropped from Cargo.lock carry over into each new cache; if the cache nears a few GB,
-      # add a cargo-sweep step or bump the key prefix to start over.
-      - name: Rust build cache
-        id: cache
+      - uses: ./.github/actions/mac-packaging-tools
         if: steps.version.outputs.skip != 'true'
-        uses: actions/cache/restore@v6
+      # Only read here; check.yml saves it on main, from the same build.
+      - uses: ./.github/actions/rust-cache
+        if: steps.version.outputs.skip != 'true'
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
-      # A restored bundle folder holds the .dmg of the run that saved the cache, under that run's version; the check and upload
-      # steps below expect exactly one .dmg.
-      - name: Delete the cached .dmg folder
-        run: rm -rf target/aarch64-apple-darwin/release/bundle
+          name: rust-mac-link
+      - name: Build the app
         if: steps.version.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          npm run build
+          TAURI_CONFIG="{\"version\":\"$VERSION\"}" scripts/mac-release/build-on-linux.sh
+          python3 scripts/mac-release/assemble_app.py "$VERSION" "$RUNNER_TEMP/bundle"
 
       # Every release is signed with the same self-signed certificate (no Apple developer account), so macOS sees each
       # version as the same app and keeps the permissions given to an earlier one. A new certificate is a new app to macOS:
-      # every Mac asks for its permissions again. Tauri's own APPLE_CERTIFICATE import accepts only Apple-issued
-      # certificates, so this step imports it into a keychain of its own and the build names the identity.
-      - name: Import the signing certificate
+      # every Mac asks for its permissions again.
+      - name: Sign the app
         if: steps.version.outputs.skip != 'true'
         env:
           CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
-        run: |
-          keychain="$RUNNER_TEMP/signing.keychain-db"
-          keychain_password=$(openssl rand -hex 16)
-          base64 --decode <<< "$CERTIFICATE" > "$RUNNER_TEMP/signing.p12"
-          security create-keychain -p "$keychain_password" "$keychain"
-          security set-keychain-settings -lut 3600 "$keychain"
-          security unlock-keychain -p "$keychain_password" "$keychain"
-          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -f pkcs12 -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          rm "$RUNNER_TEMP/signing.p12"
-          # Lets codesign use the key without a prompt.
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+        run: scripts/mac-release/sign-app.sh "$RUNNER_TEMP/bundle/Harness.app"
 
-      - name: Build the app and .dmg
-        id: build
+      # The name an installed Harness looks for when it updates itself ends in _aarch64.dmg (src-tauri/src/update/).
+      - name: Make the .dmg
         if: steps.version.outputs.skip != 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          # The common name of the certificate imported above.
-          APPLE_SIGNING_IDENTITY: Harness Self-Signed Code Signing
-        run: npx tauri build --target aarch64-apple-darwin --bundles dmg --ci --config "{\"version\":\"$VERSION\"}"
-
-      - name: Check the app inside the .dmg
-        if: steps.version.outputs.skip != 'true'
         run: |
-          dmg=$(ls target/aarch64-apple-darwin/release/bundle/dmg/*.dmg)
-          ls -lh "$dmg"
-          hdiutil attach -nobrowse -readonly -mountpoint /tmp/harness-dmg "$dmg"
-          app=/tmp/harness-dmg/Harness.app
-          ls "$app/Contents/MacOS"
-          # lipo -archs takes one file, and Contents/MacOS holds the app and harness-command.
-          for binary in "$app/Contents/MacOS/"*; do lipo -archs "$binary"; done
-          codesign -dv "$app"
-          codesign --verify --deep --strict "$app"
-          # Signed with the certificate, not ad hoc: an ad-hoc release would make every Mac ask for its permissions again.
-          signature=$(codesign -dvv "$app" 2>&1)
-          grep -qx 'Authority=Harness Self-Signed Code Signing' <<< "$signature"
-          # harness-command, which Claude Code runs as each session's status line and hooks: signed the same way, and
-          # linking no AppKit or WebKit, which would make every run load the app's window libraries.
-          signature=$(codesign -dvv "$app/Contents/MacOS/harness-command" 2>&1)
-          grep -qx 'Authority=Harness Self-Signed Code Signing' <<< "$signature"
-          otool -L "$app/Contents/MacOS/harness-command"
-          ! otool -L "$app/Contents/MacOS/harness-command" | grep -qE 'AppKit|WebKit'
-          # Without the microphone entitlement the hardened runtime hands dictation silent audio.
-          codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/entitlements.plist"
-          /usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.audio-input' "$RUNNER_TEMP/entitlements.plist" | grep -qx true
-          # Dictation's Swift code is linked into the app itself, so the microphone permission is the app's.
-          nm -gU "$app/Contents/MacOS/harness" | grep -q harness_dictation_start
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist"
-          hdiutil detach /tmp/harness-dmg
-
+          mkdir dmg
+          scripts/mac-release/make-dmg.sh "$RUNNER_TEMP/bundle" "dmg/Harness_${VERSION}_aarch64.dmg"
+          ls -l dmg
       - uses: actions/upload-artifact@v7
         if: steps.version.outputs.skip != 'true'
         with:
           name: dmg
-          path: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          path: dmg/*.dmg
           if-no-files-found: error
           retention-days: 7
-
-      # The workspace's own objects are rebuilt every run (the release profile compiles them whole, and the version changes
-      # each release), and the bundle folder is deleted after every restore: keep only the dependencies' objects. The app's
-      # build script builds harness-command in a target folder of its own (src-tauri/build.rs).
-      # These two steps run whenever the build succeeded, even when the check or upload above failed: otherwise one failing
-      # check leaves the cache unsaved and every later run compiles all dependencies again. A failed build saves nothing,
-      # since a cache key is never overwritten and a half-built cache would be restored until Cargo.lock changes.
-      - name: Drop the workspace's own files from the Rust build cache
-        if: "!cancelled() && github.ref == 'refs/heads/main' && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'"
-        working-directory: target
-        run: |
-          for dir in aarch64-apple-darwin/release harness-command/aarch64-apple-darwin/release; do
-            (cd "$dir" && rm -rf bundle incremental harness harness.d harness-command harness-command.d deps/harness-* deps/harness_core-* deps/libharness* .fingerprint/harness-* build/harness-*)
-          done
-      - name: Save the Rust build cache
-        if: "!cancelled() && github.ref == 'refs/heads/main' && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'"
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   release:
     name: Publish release
     needs: build
-    if: needs.build.outputs.skip != 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

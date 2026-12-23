@@ -1,0 +1,49 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-macos ]
+install-name: '/System/Library/Frameworks/Speech.framework/Versions/A/Speech'
+exports:
+  - targets: [ arm64-macos ]
+    symbols: [
+      '_$s6Speech0A11TranscriberC15ReportingOptionO15volatileResultsyA2EmFWC',
+      '_$s6Speech0A11TranscriberC15ReportingOptionOMa',
+      '_$s6Speech0A11TranscriberC15ReportingOptionOMn',
+      '_$s6Speech0A11TranscriberC15ReportingOptionOSHAAMc',
+      '_$s6Speech0A11TranscriberC15ReportingOptionOSQAAMc',
+      '_$s6Speech0A11TranscriberC15supportedLocale12equivalentTo10Foundation0D0VSgAH_tYaFZ',
+      '_$s6Speech0A11TranscriberC15supportedLocale12equivalentTo10Foundation0D0VSgAH_tYaFZTu',
+      '_$s6Speech0A11TranscriberC6ResultV4text10Foundation16AttributedStringVvg',
+      '_$s6Speech0A11TranscriberC6ResultVAA0a6ModuleC0AAWP',
+      '_$s6Speech0A11TranscriberC6ResultVMa',
+      '_$s6Speech0A11TranscriberC6ResultVMn',
+      '_$s6Speech0A11TranscriberC6locale20transcriptionOptions09reportingE009attributeE0AC10Foundation6LocaleV_ShyAC19TranscriptionOptionOGShyAC09ReportingK0OGShyAC015ResultAttributeK0OGtcfC',
+      '_$s6Speech0A11TranscriberC7resultsQrvg',
+      '_$s6Speech0A11TranscriberC7resultsQrvpQOMQ',
+      '_$s6Speech0A11TranscriberCAA0A6ModuleAAMc',
+      '_$s6Speech0A11TranscriberCMa',
+      '_$s6Speech0A11TranscriberCMn',
+      '_$s6Speech0A12ModuleResultPAAE7isFinalSbvg',
+      '_$s6Speech0A6ModuleMp',
+      '_$s6Speech0A8AnalyzerC18cancelAndFinishNowyyYaF',
+      '_$s6Speech0A8AnalyzerC18cancelAndFinishNowyyYaFTu',
+      '_$s6Speech0A8AnalyzerC24bestAvailableAudioFormat14compatibleWithSo07AVAudioF0CSgSayAA0A6Module_pG_tYaFZ',
+      '_$s6Speech0A8AnalyzerC24bestAvailableAudioFormat14compatibleWithSo07AVAudioF0CSgSayAA0A6Module_pG_tYaFZTu',
+      '_$s6Speech0A8AnalyzerC34finalizeAndFinishThroughEndOfInputyyYaKF',
+      '_$s6Speech0A8AnalyzerC34finalizeAndFinishThroughEndOfInputyyYaKFTu',
+      '_$s6Speech0A8AnalyzerC5start13inputSequenceyx_tYaKs8SendableRzSciRzAA0B5InputV7ElementRtzlF',
+      '_$s6Speech0A8AnalyzerC5start13inputSequenceyx_tYaKs8SendableRzSciRzAA0B5InputV7ElementRtzlFTu',
+      '_$s6Speech0A8AnalyzerC7OptionsVMa',
+      '_$s6Speech0A8AnalyzerC7OptionsVMn',
+      '_$s6Speech0A8AnalyzerC7modules7optionsACSayAA0A6Module_pG_AC7OptionsVSgtcfC',
+      '_$s6Speech0A8AnalyzerCMa',
+      '_$s6Speech0A8AnalyzerCMn',
+      '_$s6Speech13AnalyzerInputV6bufferACSo16AVAudioPCMBufferC_tcfC',
+      '_$s6Speech13AnalyzerInputVMa',
+      '_$s6Speech13AnalyzerInputVMn',
+      '_$s6Speech14AssetInventoryC24assetInstallationRequest10supportingAA0beF0CSgSayAA0A6Module_pG_tYaKFZ',
+      '_$s6Speech14AssetInventoryC24assetInstallationRequest10supportingAA0beF0CSgSayAA0A6Module_pG_tYaKFZTu',
+      '_$s6Speech14AssetInventoryCMa',
+      '_$s6Speech24AssetInstallationRequestC18downloadAndInstallyyYaKF',
+      '_$s6Speech24AssetInstallationRequestC18downloadAndInstallyyYaKFTu', ]
+    objc-classes: [ ]
+...

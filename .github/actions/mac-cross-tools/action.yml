@@ -1,0 +1,16 @@
+name: Mac cross-compiling tools
+description: Installs what compiles and links the Mac app on Linux. Runs after checkout, before scripts/mac-release/build-on-linux.sh.
+
+runs:
+  using: composite
+  steps:
+    - name: Rust for Apple Silicon
+      shell: bash
+      run: rustup target add aarch64-apple-darwin
+    # zig is the C compiler and linker for the Mac target; cargo-zigbuild points cargo at it. Both are below 1.0.
+    - name: zig and cargo-zigbuild
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/zig"
+        "$RUNNER_TEMP/zig/bin/pip" install --quiet cargo-zigbuild==0.25.1 ziglang==0.15.2
+        echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
