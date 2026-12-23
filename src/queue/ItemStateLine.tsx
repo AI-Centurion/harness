@@ -10,8 +10,13 @@ function sectionShowsState(item: QueueItem) {
   return item.state === "review" || item.state === "clarify";
 }
 
+function archivedLabel(item: QueueItem) {
+  if (item.deleted) return "Discarded";
+  return item.kind === "conversation" ? QUEUE_LABEL.talking : null;
+}
+
 const stateLabel = (item: QueueItem) => {
-  if (item.archived_at) return item.deleted ? "Discarded" : item.kind === "conversation" ? QUEUE_LABEL.talking : null;
+  if (item.archived_at) return archivedLabel(item);
   if (item.starting) return "Starting";
   return sectionShowsState(item) ? null : QUEUE_LABEL[item.state];
 };
