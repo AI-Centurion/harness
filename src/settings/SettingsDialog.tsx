@@ -17,6 +17,7 @@ import { SlackSettings } from "./SlackSettings";
 import { JiraSettings } from "./JiraSettings";
 import { BackupSetting } from "./BackupSetting";
 import { RemoteConnection } from "./RemoteConnection";
+import { GitHubAppSetting } from "./GitHubAppSetting";
 import { HelpTip } from "../HelpTip";
 
 // The app's settings. Each change is saved as it is made (useSavedSettings), so the dialog has only Close.
@@ -143,6 +144,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
       {!isRemote && (
         <SettingsPanel name="Remote connection" tab={tab} id={tabsId}>
           <RemoteConnection settings={settings} save={save} />
+          <GitHubAppSetting />
         </SettingsPanel>
       )}
       <SettingsPanel name="Accounts" tab={tab} id={tabsId}>
