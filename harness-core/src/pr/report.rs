@@ -141,17 +141,26 @@ pub fn failing_lines(log: &str, max: usize) -> String {
         (Some(&first), Some(&last)) => (lines[..first].iter().rposition(|l| l.starts_with("##[group]Run ")).unwrap_or(0), last + 1),
         _ => (0, lines.len()),
     };
-    let skipped = (end - start).saturating_sub(max);
-    let tail = lines[start + skipped..end].join("\n");
+    last_lines(&lines[start..end], max)
+}
+
+/// The last `max` of `lines`, saying how many earlier ones were left out.
+pub(crate) fn last_lines(lines: &[String], max: usize) -> String {
+    let skipped = lines.len().saturating_sub(max);
+    let tail = lines[skipped..].join("\n");
     if skipped == 0 { tail } else { format!("({skipped} earlier lines left out)\n{tail}") }
 }
 
 /// A `--log-failed` line (`<job>\t<step>\t<timestamp> <text>`) as just its text, without colour codes.
 fn log_text(line: &str) -> String {
-    let text = line.splitn(3, '\t').nth(2).unwrap_or(line);
-    let text = match text.split_once(' ') {
+    without_timestamp(line.splitn(3, '\t').nth(2).unwrap_or(line))
+}
+
+/// A log line of GitHub's (`<timestamp> <text>`) as just its text, without colour codes.
+pub(crate) fn without_timestamp(line: &str) -> String {
+    let text = match line.split_once(' ') {
         Some((stamp, rest)) if stamp.len() >= 20 && stamp.ends_with('Z') && stamp.as_bytes()[4] == b'-' => rest,
-        _ => text,
+        _ => line,
     };
     strip_colour(text)
 }

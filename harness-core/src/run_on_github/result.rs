@@ -97,6 +97,7 @@ mod tests {
             repository: "a/b".into(),
             branch: "fix".into(),
             commit: "0123456789abcdef".into(),
+            started_at: "2026-12-22T04:57:25.000Z".into(),
             overdue,
             result: None,
             seconds: None,

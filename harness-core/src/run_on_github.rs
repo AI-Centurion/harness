@@ -1,10 +1,12 @@
 //! `harness-command run-on-github`: starts commands on GitHub in this Mac's place. Each command a workflow of the
 //! repository accepts (workflows.rs) runs there on the caller's pushed commit (start.rs); the app watches the runs and
-//! sends the caller one message with their results (result.rs, src-tauri queue/github_runs.rs).
+//! sends the caller one message with their results (result.rs, src-tauri queue/github_runs.rs). While
+//! they go on, the item's page shows their steps and logs (steps.rs).
 
 mod agent_message;
 mod result;
 mod start;
+mod steps;
 mod workflows;
 
 use std::path::Path;
@@ -12,6 +14,7 @@ use std::path::Path;
 use rusqlite::Connection;
 
 pub use result::{read_result, results_message};
+pub use steps::{read_jobs, read_step_log, RunJob};
 pub use workflows::accepting_workflow;
 
 use crate::db::{self, StartedGithubRun};
