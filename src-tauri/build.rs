@@ -19,7 +19,7 @@ fn build_dictation() {
     // Trial: a library built on a Mac beforehand, where there is no swiftc to build it.
     if let Ok(folder) = std::env::var("HARNESS_DICTATION_FOLDER") {
         println!("cargo:rustc-link-search=native={folder}");
-        println!("cargo:rustc-link-lib=static=harness_dictation");
+        println!("cargo:rustc-link-lib=dylib=harness_dictation");
         return;
     }
     let env = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"));

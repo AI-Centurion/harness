@@ -15,14 +15,6 @@ for line in run("nm", "-m", "-u", app).splitlines():
     if found:
         symbols[found[2]].add(found[1])
 
-# The Swift library makes the linker pull in Swift runtime libraries by one marker name each.
-for line in run("nm", "-u", sys.argv[3]).splitlines():
-    found = re.search(r"(__swift_FORCE_LOAD_\$_(swift\w+))", line)
-    if found:
-        name, symbol = f"lib{found[2]}", found[1]
-        symbols[name].add(symbol)
-        install_names.setdefault(name, f"/usr/lib/swift/{name}.dylib")
-
 for name, path in install_names.items():
     if name == "libSystem":
         continue  # Zig ships its own.
