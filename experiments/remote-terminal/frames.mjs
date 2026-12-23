@@ -4,7 +4,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 const context = (direction, session, count) => Buffer.from(`${direction}:${session}:${count}`);
 
-export function channel(key, session, sendDirection, receiveDirection) {
+export function encryptedChannel(key, session, sendDirection, receiveDirection) {
   let sent = 0;
   let received = 0;
   return {

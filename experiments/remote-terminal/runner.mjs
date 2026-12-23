@@ -1,7 +1,7 @@
 // Run on the GitHub runner: joins the test relay as a device and connects it to the tmux session holding Claude.
 // Prints nothing from the terminal, as the Actions log is public. Ends when that tmux session does.
 import { spawn, spawnSync } from "node:child_process";
-import { channel } from "./frames.mjs";
+import { encryptedChannel } from "./frames.mjs";
 
 const { RELAY_URL, ROOM, ENCRYPTION_KEY, TMUX_SESSION = "claude" } = process.env;
 const key = Buffer.from(ENCRYPTION_KEY, "base64url");
@@ -19,13 +19,13 @@ function attach([columns, rows], onOutput) {
 function connect() {
   const socket = new WebSocket(`${RELAY_URL.replace(/^http/, "ws")}/r/${ROOM}/device`);
   socket.binaryType = "arraybuffer";
-  let link;
+  let channel;
   socket.onmessage = ({ data }) => {
     if (typeof data === "string") return;
     const frame = Buffer.from(data);
-    if (!link) return void (link = channel(key, frame.toString(), "runner", "mac"));
-    const message = link.open(frame);
-    if (message.size) attach(message.size, (output) => socket.send(link.seal({ output: output.toString("base64") })));
+    if (!channel) return void (channel = encryptedChannel(key, frame.toString(), "runner", "mac"));
+    const message = channel.open(frame);
+    if (message.size) attach(message.size, (output) => socket.send(channel.seal({ output: output.toString("base64") })));
     if (message.input) terminal?.stdin.write(Buffer.from(message.input, "base64"));
   };
   // The Mac proxy may not be there yet, or may have been restarted.
