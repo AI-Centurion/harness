@@ -44,7 +44,7 @@ pub(crate) use keys::*;
 pub use names::*;
 pub use links::*;
 pub use relay_link::*;
-pub(crate) use runner::*;
+pub(crate) use runner::run_secret;
 use tunnel::*;
 use session::*;
 use setup_gate::*;

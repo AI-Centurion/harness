@@ -3,25 +3,21 @@ use serde_json::json;
 use super::*;
 
 #[test]
-fn an_agent_on_a_run_is_alive_until_it_is_stopped() {
+fn an_agent_on_a_run_is_alive_until_it_is_stopped_and_resumes_what_reached_this_mac() {
     let data = data();
-    let run = RemoteRun {
-        id: "run-of-a-remote-agent".into(),
-        outbox_start: 0,
-        errors_start: 0,
-        transcript_start: 0,
-        transcript: data.join("session.jsonl"),
-        report: data.join("report.md"),
-        launch: json!({ "args": [] }),
-    };
-    std::fs::create_dir_all(data.join("agents/away")).unwrap();
-    save_remote_run("json:away", &run).unwrap();
+    let session = data.join("away-session.jsonl");
+    std::fs::write(&session, "earlier\n").unwrap();
+    let run = RemoteRun { id: "run-of-a-remote-agent".into(), transcript: session, launch: json!({}), ..Default::default() };
+    let login = Login::main();
 
-    assert!(alive("json:away"));
-    assert_eq!(agent_of_run(&run.id).map(|(handle, _)| handle), Some("json:away".into()));
-    assert!(remote_agents().contains(&"json:away".into()));
+    let handle = start_remote("away", &login, run, Some("Go.")).unwrap();
 
-    stop("json:away").unwrap();
-    assert!(!alive("json:away"));
-    assert!(agent_of_run(&run.id).is_none());
+    assert!(alive(&handle));
+    let started = remote_run(&handle).unwrap();
+    assert_eq!((started.transcript_start, started.launch["resume"].as_bool()), (8, Some(true)));
+    assert!(remote_agents().iter().any(|(h, _, run)| *h == handle && !run.ended));
+
+    stop(&handle).unwrap();
+    assert!(!alive(&handle));
+    assert!(remote_run(&handle).unwrap().ended);
 }

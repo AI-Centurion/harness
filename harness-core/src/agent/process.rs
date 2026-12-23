@@ -27,7 +27,7 @@ pub(super) fn group(handle: &str) -> Option<i32> {
 }
 
 pub fn alive(handle: &str) -> bool {
-    group(handle).is_some() || remote_run(handle).is_some()
+    group(handle).is_some() || remote_run(handle).is_some_and(|run| !run.ended)
 }
 
 /// Ends agent `handle`: its shell, `tail` and `claude`, or its run on GitHub, whose runner ends once it is told

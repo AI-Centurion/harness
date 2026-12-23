@@ -14,6 +14,7 @@ pub fn start(name: &str, folder: &str, login: &Login, command: &str, first: Opti
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     write_first_inbox(&dir, first)?;
+    forget_remote_run(&dir);
     let script = compose_claude_script(&dir, command)?;
     let mut child = prepare_claude_process(&script, folder, login, &handle).spawn().map_err(|e| format!("Could not start claude: {e}"))?;
     std::fs::write(dir.join("pid"), child.id().to_string()).map_err(|e| e.to_string())?;

@@ -72,7 +72,7 @@ pub fn watch(app: AppHandle) {
 /// Whether there is a relay and something to reach this Mac through it: a phone, an invited person, or a task's run on
 /// GitHub.
 fn linked(app: &AppHandle) -> bool {
-    relay_origin(app).is_some() && (with_db(&app.state::<Db>(), switches::read).is_ok_and(|s| s.linked()) || !crate::agent::remote_agents().is_empty())
+    relay_origin(app).is_some() && (with_db(&app.state::<Db>(), switches::read).is_ok_and(|s| s.linked()) || crate::agent::remote_agents().iter().any(|(_, _, run)| !run.ended))
 }
 
 async fn wait_for(changed: &mut watch::Receiver<()>) {

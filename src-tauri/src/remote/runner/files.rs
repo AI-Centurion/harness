@@ -23,20 +23,19 @@ pub(super) struct Held {
 
 pub(super) struct RunFiles {
     handle: String,
-    folder: PathBuf,
+    pub(super) folder: PathBuf,
     pub(super) run: RemoteRun,
 }
 
 impl RunFiles {
     pub(super) fn of(run_id: &str) -> Option<Self> {
-        let (handle, folder) = agent::agent_of_run(run_id)?;
-        let run = agent::remote_run(&handle)?;
+        let (handle, folder, run) = agent::remote_agents().into_iter().find(|(_, _, run)| run.id == run_id && !run.ended)?;
         Some(RunFiles { handle, folder, run })
     }
 
     /// Whether the task is no longer on this run: stopped, reported, or started again.
     pub(super) fn ended(&self) -> bool {
-        agent::remote_run(&self.handle).is_none_or(|run| run.id != self.run.id)
+        agent::remote_run(&self.handle).is_none_or(|run| run.ended || run.id != self.run.id)
     }
 
     pub(super) fn launch(&self) -> Vec<u8> {

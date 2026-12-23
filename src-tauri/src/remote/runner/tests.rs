@@ -19,16 +19,9 @@ fn on_run(name: &str, id: &str) -> (RunFiles, PathBuf) {
     let folder = data.join(name);
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    let run = RemoteRun {
-        id: id.into(),
-        outbox_start: 0,
-        errors_start: 0,
-        transcript_start: 0,
-        transcript: folder.join("session.jsonl"),
-        report: folder.join("report.md"),
-        launch: json!({}),
-    };
-    agent::save_remote_run(&format!("json:{name}"), &run).unwrap();
+    let run = RemoteRun { id: id.into(), transcript: folder.join("session.jsonl"), report: folder.join("report.md"), launch: json!({}), ..Default::default() };
+    let _ = std::fs::remove_dir_all(data.join("agents").join(name));
+    agent::start_remote(name, &harness_core::accounts::Login::main(), run, None).unwrap();
     (RunFiles::of(id).unwrap(), folder)
 }
 
@@ -91,7 +84,7 @@ fn a_runner_gets_in_only_with_the_key_of_a_run_in_progress() {
 #[test]
 fn a_runner_is_sent_the_session_it_resumes_then_the_inbox_past_what_it_has() {
     let (mut files, folder) = on_run("runner-sent", "run-sent");
-    let agent_folder = agent::agent_of_run("run-sent").unwrap().1;
+    let agent_folder = files.folder.clone();
     std::fs::write(folder.join("session.jsonl"), "earlier\nwritten since\n").unwrap();
     std::fs::write(agent_folder.join("inbox.jsonl"), "first\nsecond\n").unwrap();
     files.run.transcript_start = 8;
