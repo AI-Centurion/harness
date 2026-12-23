@@ -147,9 +147,11 @@ test("turns an item's automerge on and off", async () => {
 });
 
 test("writes an item's worker location into its text", async () => {
-  const [first] = busy.items;
-  await send("set_worker_location", { id: first.id, location: "GitHub" });
-  const items = (await send("list_all_queue")) as QueueItem[];
+  const scenario = scenarioFrom("?scenario=busy-queue");
+  const [first] = scenario.items;
+  const back = mockBackEnd(scenario);
+  await back("set_worker_location", { id: first.id, location: "GitHub" });
+  const items = (await back("list_all_queue")) as QueueItem[];
   expect(items.find((i) => i.id === first.id)!.text).toBe(`${first.text}\n\nWorker location: GitHub`);
 });
 
