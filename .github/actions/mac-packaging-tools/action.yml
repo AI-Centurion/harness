@@ -1,0 +1,31 @@
+name: Mac packaging tools
+description: Installs what signs the app and makes its .dmg on Linux. Runs after checkout.
+
+runs:
+  using: composite
+  steps:
+    # rcodesign (below 1.0) stands in for Apple's codesign, which runs only on a Mac.
+    - name: rcodesign
+      shell: bash
+      run: |
+        name=apple-codesign-0.29.0-x86_64-unknown-linux-musl
+        curl -sSfLo "$RUNNER_TEMP/$name.tar.gz" "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/$name.tar.gz"
+        echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  $RUNNER_TEMP/$name.tar.gz" | sha256sum -c
+        tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+    # libdmg-hfsplus (version 0.5, Mozilla's copy, which builds Firefox's .dmg on Linux) writes into a Mac disk image
+    # and compresses it; hfsprogs makes the empty image's file system.
+    - name: hfsprogs and libdmg-hfsplus
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends hfsprogs cmake zlib1g-dev libbz2-dev
+        source="$RUNNER_TEMP/libdmg-hfsplus"
+        git init -q "$source"
+        git -C "$source" fetch -q --depth 1 https://github.com/mozilla/libdmg-hfsplus fa1f1561cad074f5bd75811d3914a4d6191679e1
+        git -C "$source" checkout -q FETCH_HEAD
+        cmake -S "$source" -B "$source/build" -DCMAKE_BUILD_TYPE=Release
+        cmake --build "$source/build" --parallel --target dmg-bin hfsplus
+        mkdir "$RUNNER_TEMP/dmg-tools"
+        find "$source/build" -type f -executable \( -name dmg -o -name hfsplus \) -exec cp {} "$RUNNER_TEMP/dmg-tools/" \;
+        echo "$RUNNER_TEMP/dmg-tools" >> "$GITHUB_PATH"

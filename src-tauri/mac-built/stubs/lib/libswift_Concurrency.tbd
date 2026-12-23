@@ -1,0 +1,42 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-macos ]
+install-name: '/usr/lib/swift/libswift_Concurrency.dylib'
+exports:
+  - targets: [ arm64-macos ]
+    symbols: [ '_$sScA15unownedExecutorScevgTj',
+      '_$sScA15unownedExecutorScevgTq',
+      '_$sScAMp',
+      '_$sScI4next9isolation7ElementQzSgScA_pSgYi_tYa7FailureQzYKFTj',
+      '_$sScI4next9isolation7ElementQzSgScA_pSgYi_tYa7FailureQzYKFTjTu',
+      '_$sScP8rawValues5UInt8Vvg',
+      '_$sScPMa',
+      '_$sScS10makeStream2of15bufferingPolicyScSyxG6stream_ScS12ContinuationVyx_G12continuationtxm_AG09BufferingE0Oyx__GtFZ',
+      '_$sScS12ContinuationV11YieldResultOMn',
+      '_$sScS12ContinuationV15BufferingPolicyO9unboundedyADyx__GAFmlFWC',
+      '_$sScS12ContinuationV15BufferingPolicyOMn',
+      '_$sScS12ContinuationV5yieldyAB11YieldResultOyx__GxnF',
+      '_$sScS12ContinuationV6finishyyF',
+      '_$sScS12ContinuationVMn',
+      '_$sScS_15bufferingPolicy_ScSyxGxm_ScS12ContinuationV09BufferingB0Oyx__GyADyx_GXEtcfC',
+      '_$sScSyxGScisMc',
+      '_$sScT6cancelyyF',
+      '_$sScTss5NeverORs_rlE5valuexvg',
+      '_$sScTss5NeverORs_rlE5valuexvgTu',
+      '_$sScTss5NeverORszABRs_rlE11isCancelledSbvgZ',
+      '_$sSci13AsyncIteratorSci_ScITn',
+      '_$sSci17makeAsyncIterator0bC0QzyFTj',
+      '_$sSciTL',
+      '_swift_continuation_await',
+      '_swift_continuation_init',
+      '_swift_continuation_resume',
+      '_swift_defaultActor_deallocate',
+      '_swift_defaultActor_destroy',
+      '_swift_defaultActor_initialize',
+      '_swift_deletedAsyncMethodErrorTu',
+      '_swift_task_alloc',
+      '_swift_task_create',
+      '_swift_task_dealloc',
+      '_swift_task_switch' ]
+    objc-classes: [  ]
+...

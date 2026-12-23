@@ -96,7 +96,6 @@ fn main() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_notification::init())
         .plugin(dictation::page_flag())
         .plugin(startup_animation::page_flag())
         .setup(startup::run)

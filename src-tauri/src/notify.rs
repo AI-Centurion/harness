@@ -6,12 +6,13 @@
 //! first read only record.
 
 use std::collections::HashMap;
+#[cfg(target_os = "macos")]
+use std::ffi::{c_char, CString};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
-use tauri_plugin_notification::NotificationExt;
 
 use crate::{db, git, with_db, Db};
 
@@ -31,9 +32,23 @@ fn mac(app: &AppHandle, title: &str, body: &str) {
     let on = with_db(&app.state::<Db>(), |c| db::get_setting(c, MAC)).ok().flatten().as_deref() != Some("false");
     let focused = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
     if on && !focused {
-        let _ = app.notification().builder().title(title).body(body).show();
+        show_on_mac(title, body);
     }
 }
+
+#[cfg(target_os = "macos")]
+fn show_on_mac(title: &str, body: &str) {
+    extern "C" {
+        fn harness_notify(title: *const c_char, body: *const c_char);
+    }
+    let (Ok(title), Ok(body)) = (CString::new(title), CString::new(body)) else { return };
+    // SAFETY: both strings are NUL-terminated and live until this returns; Notification.swift copies them.
+    unsafe { harness_notify(title.as_ptr(), body.as_ptr()) }
+}
+
+/// Harness's own notifications are on the Mac app only; phones get theirs through push.rs.
+#[cfg(not(target_os = "macos"))]
+fn show_on_mac(_title: &str, _body: &str) {}
 
 /// How often each repository's pull requests are read: one `gh pr list` costs 5 (per 100 open pull requests) of GitHub's 5,000 GraphQL points an hour.
 const PR_PASS: Duration = Duration::from_secs(5 * 60);
