@@ -19,7 +19,7 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends hfsprogs cmake zlib1g-dev
+        sudo apt-get install -y --no-install-recommends hfsprogs cmake zlib1g-dev libbz2-dev
         source="$RUNNER_TEMP/libdmg-hfsplus"
         git init -q "$source"
         git -C "$source" fetch -q --depth 1 https://github.com/mozilla/libdmg-hfsplus fa1f1561cad074f5bd75811d3914a4d6191679e1
