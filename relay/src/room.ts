@@ -35,7 +35,7 @@ export class RoomObject extends DurableObject {
     // Answered without waking the room: the Mac and the page send "ping" to keep their sockets open.
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     if (side === "mac") this.logic(name).macArrived(peer(server));
-    else this.logic(name).deviceArrived(peer(server));
+    else this.logic(name).deviceArrived(peer(server), side === "runner");
     return new Response(null, { status: 101, webSocket: client });
   }
 
