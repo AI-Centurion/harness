@@ -3,7 +3,7 @@ name: Screenshot tests
 # Runs the browser checks of e2e/ on a branch in place of this Mac, split over eight runners; see cargo-test.yml. The
 # screenshots are those of these runners, whose Ubuntu version is pinned because its fonts are in every image.
 # `npm run e2e:update` commits the screenshots that changed and pushes them to the branch, never to main, then starts
-# the pull request's checks on that commit: GitHub starts no workflow for a push made with this workflow's token.
+# the pull request's checks on that commit: GitHub runs no workflow by itself for a push made with this workflow's token.
 on:
   # TEMPORARY, removed before review: proves this workflow from its branch, as GitHub dispatches only workflows that
   # are on the default branch.
@@ -85,10 +85,11 @@ jobs:
     if: github.repository == 'AI-Centurion/harness' && github.ref != 'refs/heads/main' && inputs.command != 'npm run e2e'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # The only job that writes: it pushes the screenshots and starts check.yml on their commit.
+    # The only job that writes: it pushes the screenshots, starts check.yml on their commit and sets its status.
     permissions:
       contents: write
       actions: write
+      statuses: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -130,12 +131,14 @@ jobs:
           fi
           printf 'Pushed %s changed screenshots to %s as commit %s. Run `git pull` before going on.\n' \
             "$FILES" "$GITHUB_REF_NAME" "$(git rev-parse --short HEAD)" | tee "$RUNNER_TEMP/message/message.md" >> "$GITHUB_STEP_SUMMARY"
-      # Its jobs report on the pushed commit, which the pull request shows as its checks.
+      # The pull request shows the commit's status, not the jobs of a started run; check.yml's last job sets the result.
       - name: Start the pull request's checks on the commit
         if: steps.commit.outputs.files
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run check.yml --ref "$GITHUB_REF_NAME"
+        run: |
+          url=$(gh workflow run check.yml --ref "$GITHUB_REF_NAME")
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" -f context=Check -f state=pending -f target_url="$url"
       # Harness puts this artifact's message.md in the message it sends the agent (harness-core run_on_github/result.rs).
       - name: Leave the message for the agent
         uses: actions/upload-artifact@v7

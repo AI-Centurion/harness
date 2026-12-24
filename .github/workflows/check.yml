@@ -4,8 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Started by e2e.yml on the commit of screenshots it pushes, for which GitHub starts no workflow itself. The jobs
-  # report on that commit, so the pull request shows them as its checks.
+  # Started by e2e.yml on the commit of screenshots it pushes, for which GitHub runs no workflow by itself.
   workflow_dispatch:
 
 permissions:
@@ -160,3 +159,21 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ steps.rust-cache.outputs.key }}
+
+  started-run-result:
+    # A pull request does not show the jobs of a run started by workflow_dispatch, but does show its commit's statuses.
+    # e2e.yml sets this status to pending when it starts the run.
+    name: Show a started run's result on the pull request
+    needs: [typecheck, ui-tests, rust, mac]
+    if: always() && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Set the commit's status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f context=Check -f state="$STATE" -f target_url="$RUN_URL"
