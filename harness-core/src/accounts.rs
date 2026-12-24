@@ -19,6 +19,7 @@ mod login;
 mod saved;
 mod thresholds;
 mod add_remove;
+mod oauth_token;
 use keychain::*;
 pub use keychain::{backup_key, delete_jira_token, jira_token, save_backup_key, save_jira_token};
 pub use keychain::{delete_github_app_key, github_app_key, save_github_app_key};
@@ -28,6 +29,7 @@ pub use login::*;
 pub use saved::*;
 pub use thresholds::*;
 pub use add_remove::*;
+pub use oauth_token::*;
 
 /// Settings key of the saved names, a JSON array in the order they were added.
 const NAMES: &str = "claude_accounts";

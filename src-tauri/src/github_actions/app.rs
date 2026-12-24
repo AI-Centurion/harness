@@ -49,11 +49,11 @@ pub(crate) fn app_id(c: &Connection) -> Result<Option<String>, String> {
 pub(crate) fn repository_token(app_id: &str, repository: &str, now: u64) -> Result<String, String> {
     let saved = accounts::github_app_key()?.ok_or("The GitHub App's private key is not in the Keychain.")?;
     let sign_in = sign_in_token(app_id, &Base64::decode_to_vec(saved, None).map_err(|e| e.to_string())?, now)?;
-    let installation = github(&sign_in, &format!("/repos/{repository}/installation"), None)?;
+    let installation = github(Some(&sign_in), &format!("/repos/{repository}/installation"), None)?;
     let id = installation["id"].as_u64().ok_or("The GitHub App is not installed on this repository.")?;
     let name = repository.rsplit('/').next().unwrap_or_default();
     let asked = json!({ "repositories": [name] }).to_string();
-    let answer = github(&sign_in, &format!("/app/installations/{id}/access_tokens"), Some(&asked))?;
+    let answer = github(Some(&sign_in), &format!("/app/installations/{id}/access_tokens"), Some(&asked))?;
     answer["token"].as_str().map(str::to_string).ok_or_else(|| "GitHub gave no access token.".into())
 }
 
@@ -68,15 +68,17 @@ pub(super) fn sign_in_token(app_id: &str, der: &[u8], now: u64) -> Result<String
     Ok(format!("{signed}.{}", b64url(&signature)))
 }
 
-/// GitHub's answer to a GET of `path`, or a POST of `body` to it. curl takes it all on stdin, so the sign-in is never
-/// on a command line.
-fn github(sign_in: &str, path: &str, body: Option<&str>) -> Result<Value, String> {
+/// GitHub's answer to a GET of `path`, or a POST of `body` to it. curl takes it all on stdin, so no sign-in or
+/// one-time code is on a command line.
+pub(super) fn github(sign_in: Option<&str>, path: &str, body: Option<&str>) -> Result<Value, String> {
     let quote = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
     let mut config = format!(
-        "url = {}\nproto = \"=https\"\nmax-time = 20\nsilent\nheader = {}\nheader = \"Accept: application/vnd.github+json\"\nheader = \"User-Agent: Harness\"\n",
+        "url = {}\nproto = \"=https\"\nmax-time = 20\nsilent\nheader = \"Accept: application/vnd.github+json\"\nheader = \"User-Agent: Harness\"\n",
         quote(&format!("https://api.github.com{path}")),
-        quote(&format!("Authorization: Bearer {sign_in}")),
     );
+    if let Some(sign_in) = sign_in {
+        config += &format!("header = {}\n", quote(&format!("Authorization: Bearer {sign_in}")));
+    }
     if let Some(body) = body {
         config += &format!("data = {}\n", quote(body));
     }

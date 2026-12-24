@@ -49,3 +49,27 @@ fn the_code_is_taken_only_with_this_sign_ins_state() {
     assert_eq!(code("Cloudflare", &refused, "s").unwrap_err(), "Cloudflare did not sign you in: request_forbidden (No CSRF value.)");
     assert!(code("Slack", &answer(&[("state", "s")]), "s").unwrap_err().contains("without a code"));
 }
+
+#[test]
+fn the_start_page_is_served_while_the_wait_goes_on() {
+    use std::io::{Read, Write};
+    static REDIRECT: callback::Redirect = callback::Redirect { service: "Test", activity: "setup", ports: &[53791, 53792, 53793], path: "/back" };
+    let mut listener = callback::bind(&REDIRECT).unwrap();
+    let start = listener.serve_start_page("/start", "<form>".into());
+    let port: u16 = start.strip_prefix("http://localhost:").unwrap().strip_suffix("/start").unwrap().parse().unwrap();
+    let get = move |target: &str| {
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(stream, "GET {target} HTTP/1.1\r\n\r\n").unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        answer
+    };
+    let browser = std::thread::spawn(move || (get("/start"), get("/favicon.ico"), get("/back?code=c")));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    assert_eq!(listener.wait(deadline, || false).unwrap()["code"], "c");
+    let (started, icon, back) = browser.join().unwrap();
+    assert!(started.starts_with("HTTP/1.1 200") && started.ends_with("<form>"));
+    assert!(icon.starts_with("HTTP/1.1 404"));
+    assert!(back.contains("Test has answered"));
+    assert_eq!(listener.wait(deadline, || true).unwrap_err(), "Test setup was cancelled.");
+}
