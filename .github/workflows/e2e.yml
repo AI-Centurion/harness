@@ -19,7 +19,7 @@ on:
           - npm run e2e
           - npm run e2e:update
 
-run-name: ${{ inputs.command || 'npm run e2e:update' }}
+run-name: ${{ inputs.command || 'npm run e2e' }}
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  COMMAND: ${{ inputs.command || 'npm run e2e:update' }}
+  COMMAND: ${{ inputs.command || 'npm run e2e' }}
 
 jobs:
   run:
@@ -82,7 +82,7 @@ jobs:
   commit:
     name: Commit the changed screenshots
     needs: run
-    if: github.repository == 'AI-Centurion/harness' && github.ref != 'refs/heads/main' && inputs.command != 'npm run e2e'
+    if: github.repository == 'AI-Centurion/harness' && github.ref != 'refs/heads/main' && inputs.command == 'npm run e2e:update'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # The only job that writes: it pushes the screenshots, starts check.yml on their commit and sets its status.
