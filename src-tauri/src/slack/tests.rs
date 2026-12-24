@@ -98,11 +98,13 @@ fn a_sign_in_without_a_needed_scope_or_from_before_scopes_were_kept_needs_signin
 }
 
 mod agent;
+mod app_messages;
 mod emoji;
 mod files;
 mod format;
 mod forwarded;
 mod mentions;
+mod message_text;
 mod reactions;
 mod tabs;
 mod triage;

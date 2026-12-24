@@ -10,8 +10,13 @@ use crate::db::{ForwardedSlackMessage, SlackMessage};
 /// The messages `m` forwards; `name` gives a user's name for an ID, and `conversation` a channel's.
 pub fn messages(m: &Value, name: &mut dyn FnMut(&str) -> String, conversation: &mut dyn FnMut(&str) -> Option<String>) -> Vec<ForwardedSlackMessage> {
     let attachments = m["attachments"].as_array().map(Vec::as_slice).unwrap_or_default();
-    let forwarded = attachments.iter().filter(|a| a["is_share"] == true || a["is_msg_unfurl"] == true);
+    let forwarded = attachments.iter().filter(|a| is_forwarded(a));
     forwarded.map(|a| ForwardedSlackMessage { author: author(a, name), ts: api::text(&a["ts"]), source: source(a, conversation), text: text(a, name) }).collect()
+}
+
+/// Whether `attachment` is a forwarded message.
+pub fn is_forwarded(attachment: &Value) -> bool {
+    attachment["is_share"] == true || attachment["is_msg_unfurl"] == true
 }
 
 /// The author's name as the card has it, else as the workspace shows it.
