@@ -27,6 +27,7 @@ mod report;
 mod pr_outcome;
 mod automerge_ask;
 mod worker_location;
+mod automatic_answers;
 mod github_worker_watch;
 mod blocked;
 mod conversations;

@@ -1,4 +1,4 @@
-//! The Automerge question every triaged item puts to the user, and reading their answer back from the item's text.
+//! The Automerge question a triaged item puts to the user, unless Harness answers it itself (automatic_answers.rs), and reading their answer back from the item's text.
 
 use super::*;
 use sessions::{Ask, Choice};
@@ -56,7 +56,8 @@ fn is_automerge(ask: &Ask) -> bool {
     ask.header.trim().eq_ignore_ascii_case(AUTOMERGE)
 }
 
-/// `item`'s automerge and clarify questions once the user's say is in: their answer in its text sets automerge; with no
+/// `item`'s automerge and clarify questions once the user's say is in: their answer in its text, or the one Harness
+/// wrote there itself (`with_automatic_answers`), sets automerge; with no
 /// answer, the triager's `recommend` is only a recommendation, and `automerge_question` is asked last. Any Automerge
 /// question the triager wrote itself is dropped. An item whose pull requests wait for the user whatever the answer
 /// (`no_automerge`) is not asked and never merges by itself.
