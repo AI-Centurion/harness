@@ -9,7 +9,7 @@
   height: 50%;
   min-height: 120px;
   border-top: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--sidebar-bg);
   font-size: 13px;
 }
 
