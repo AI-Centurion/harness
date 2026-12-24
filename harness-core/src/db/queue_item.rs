@@ -76,6 +76,9 @@ pub struct QueueItem {
     /// `automerge_reason` says why. Shown as a 🔥; nothing merges on it yet.
     pub automerge: bool,
     pub automerge_reason: Option<String>,
+    /// Why the triager found that its work cannot be completed on a GitHub runner, so its worker runs only on the
+    /// Mac; None when it can.
+    pub github_blocker: Option<String>,
     /// The user edited its brief by hand (`edit_queue_brief`), and no triager has saved a brief since: the next one
     /// keeps their text and fills in only the fields it still needs.
     pub brief_edited: bool,
