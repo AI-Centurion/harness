@@ -5,7 +5,7 @@ import { CATEGORY_LABEL, QUEUE_LABEL } from "./labels";
 export function BriefStateLine({ item }: { item: QueueItem }) {
   return (
     <p className={`queue-state ${item.state}`}>
-      {QUEUE_LABEL[item.state]}
+      {item.pr_merged ? "Merged" : QUEUE_LABEL[item.state]}
       {item.category && <span className={`queue-kind kind-${item.category}`}>{CATEGORY_LABEL[item.category]}</span>}
       {item.paused && <span className="queue-kind kind-paused">Paused</span>}
     </p>
