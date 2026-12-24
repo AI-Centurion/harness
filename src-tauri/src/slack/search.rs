@@ -1,6 +1,6 @@
 //! Finding what calls on the user with `search.messages`: one search for `<@me>`, one per user group, and `to:me` for
 //! direct and group messages. Search is loose, so each hit must also name the user or group (or be a direct message),
-//! and the user's own messages are dropped.
+//! and the user's own messages are dropped. Search leaves out direct messages from apps, which `app_messages` reads.
 
 use serde_json::Value;
 
@@ -19,7 +19,7 @@ pub struct Hit {
     /// Whether the message is in a thread, or starts one that has replies.
     pub in_thread: bool,
     pub permalink: String,
-    /// The whole search hit, which `message::kept` reads.
+    /// The whole message as Slack sent it, which `message::kept` reads.
     pub raw: Value,
 }
 

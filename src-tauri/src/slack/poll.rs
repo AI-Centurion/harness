@@ -1,6 +1,6 @@
-//! Every 45 seconds while signed in with mentions on: searches for what calls on the user and lists the messages they
-//! reacted to with Harness's emoji, opens a tab for each new conversation (or adds to the one it belongs to), reads
-//! the newer messages of every open tab, and triages new tabs.
+//! Every 45 seconds while signed in with mentions on: searches for what calls on the user, reads the direct messages
+//! apps sent them and lists the messages they reacted to with Harness's emoji, opens a tab for each new conversation
+//! (or adds to the one it belongs to), reads the newer messages of every open tab, and triages new tabs.
 //!
 //! Only mentions newer than when mentions were first polled count, less ten minutes, since search can lag behind;
 //! a mention any tab already holds is skipped, so a tab the user ended opens again only for a new mention. A reacted
@@ -14,7 +14,7 @@ use tauri::{AppHandle, Manager};
 use super::message::{self, Me};
 use super::reactions::{self, Reacted};
 use super::search::{self, Hit};
-use super::{people, read, store, token, triage};
+use super::{app_messages, people, read, store, token, triage};
 use crate::db::{self, NewSlackThread, SlackThread};
 use crate::{with_db, Db};
 
@@ -45,7 +45,7 @@ fn once(app: &AppHandle) -> Result<(), String> {
         // The first poll: only what comes from now on.
         return with_db(&db, |c| db::set_setting(c, SEEN_KEY, &format!("{}.000000", token::now())));
     };
-    let hits = new_hits(&token, &me, &seen)?;
+    let hits = new_hits(&token, &me, &workspace.url, &seen)?;
     for hit in &hits {
         take(&db, &token, &me, hit)?;
     }
@@ -71,17 +71,23 @@ pub fn catch_up_now(db: &Db, token: &str, thread: &SlackThread) -> Result<(), St
     catch_up(db, token, &me(token, workspace.user_id)?, thread)
 }
 
-/// Every search's hits since `seen`, less the overlap, oldest first, each once.
-fn new_hits(token: &str, me: &Me, seen: &str) -> Result<Vec<Hit>, String> {
+/// Every search's hits and the direct messages from apps since `seen`, less the overlap, oldest first, each once.
+fn new_hits(token: &str, me: &Me, workspace_url: &str, seen: &str) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
     for (query, test) in search::queries(me) {
         hits.extend(search::run(token, me, &query, test)?);
     }
+    hits.extend(app_messages::new_hits(token, me, workspace_url, floor(seen)));
     Ok(since(hits, seen))
 }
 
+/// The ts after which messages still count when the newest seen is `seen`.
+fn floor(seen: &str) -> f64 {
+    seen.parse::<f64>().unwrap_or(0.0) - OVERLAP
+}
+
 pub fn since(mut hits: Vec<Hit>, seen: &str) -> Vec<Hit> {
-    let floor = seen.parse::<f64>().unwrap_or(0.0) - OVERLAP;
+    let floor = floor(seen);
     hits.retain(|h| h.ts.parse::<f64>().is_ok_and(|ts| ts > floor));
     hits.sort_by(|a, b| a.ts.cmp(&b.ts));
     hits.dedup_by(|a, b| a.channel == b.channel && a.ts == b.ts);
