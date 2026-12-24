@@ -7,7 +7,7 @@ import { AddImageButton, ImageField, useImages, withImages } from "../images";
 import { isReadOnly, useMe } from "../sharing";
 import { invoke } from "../transport";
 import { Fold } from "../queue";
-import { QUEUE_LINK, useDialogButton, usePhone } from "../util";
+import { QUEUE_LINK, usePhone } from "../util";
 import { type ChatInfo, type ChatMessage, type ChatProject } from "./types";
 import { useShownPane } from "./shownPane";
 import { chatPeople, ownerName, placeholder, tone } from "./people";
@@ -19,6 +19,7 @@ import { useHeadGrip } from "./useHeadGrip";
 import { type SharedChatState } from "./useSharedChat";
 import { useChatScroll } from "./useChatScroll";
 import { ChatTabs } from "./ChatTabs";
+import { chatTabList } from "./chatTabList";
 import { PeopleButton } from "./PeopleButton";
 import { ContextButton } from "./ContextButton";
 import { PeopleDialog } from "./PeopleDialog";
@@ -26,7 +27,7 @@ import { ChatProjectsDialog } from "./ChatProjectsDialog";
 import { EndChatDialog } from "./EndChatDialog";
 import { VotePopup } from "./VotePopup";
 import { ChatLine } from "./ChatLine";
-import { SlackTabs } from "../slack/SlackTabs";
+import { useSlackTabs } from "../slack/SlackTabs";
 import { SlackView } from "../slack/SlackView";
 import { SlackClaude } from "../slack/SlackClaude";
 import { useSlackClaudePane } from "../slack/useSlackClaudePane";
@@ -55,7 +56,9 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   // The context dialog: `new` to start a chat, `edit` to change the open one's projects.
   const [choosing, setChoosing] = useState<"new" | "edit" | null>(null);
   const [voting, setVoting] = useState<ChatMessage | null>(null);
-  const ending = useDialogButton();
+  // The chat whose end the owner confirms, from its tab's end button (`endButton`, which gets the focus back) or its row's.
+  const [ending, setEnding] = useState<ChatInfo | null>(null);
+  const endButton = useRef<HTMLButtonElement>(null);
   const { height, setHeight, save } = useChatHeight();
   const open = drawer || shared.fold.open;
   // The Slack conversations with nothing unread whose Claude waits on the user; the heading counts them too.
@@ -88,7 +91,11 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
       setBusy(false);
     }
   }
-  const end = () => run(() => invoke("end_chat", { chat: current!.id }));
+  const end = (c: ChatInfo) => run(() => invoke("end_chat", { chat: c.id }));
+  function closeEnding() {
+    if (ending?.id === current?.id) endButton.current?.focus();
+    setEnding(null);
+  }
   const uninvite = (login: string) => run(() => invoke("remove_invite", { chat: current!.id, login }));
   const forward = (m: ChatMessage) => shown?.pane && run(() => invoke("send_chat_to_claude", { id: m.id, pane: shown.pane }));
   async function send(e: FormEvent) {
@@ -111,6 +118,28 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
     reload();
   }
 
+  const slackTabs = useSlackTabs({ threads: shared.slack.threads, waiting: shared.slack.waiting, current: slack, projects, onPick: shared.slack.pick, onEnd: (id) => run(() => shared.slack.end(id)), onProjects: shared.slack.setProjects });
+  const chatTabs = chatTabList({
+    chats: shared.chatsOn ? shared.list.chats : [],
+    current,
+    unread: shared.unreadBy,
+    projects,
+    onPick: shared.pick,
+    onRename: owner ? shared.rename : undefined,
+    onEnd: owner ? setEnding : undefined,
+    controls: current && (
+      <>
+        <PeopleButton chat={current} count={people.length + 1} onClick={() => setPeopleDialog("list")} />
+        <ContextButton all={current.all} named={contextProjects(current, projects)} onClick={owner ? () => setChoosing("edit") : () => setListing(true)} />
+        {owner && (
+          <button ref={endButton} className="chat-tab-icon chat-end" aria-label={`End ${current.title}`} title="End chat" disabled={busy} onClick={() => setEnding(current)}>
+            ×
+          </button>
+        )}
+      </>
+    ),
+  });
+
   return (
     <section ref={box} id="chat" className={drawer ? "chat drawer" : "chat"} data-open={open} aria-label="Collaborate" onMouseDown={showSlackClaude} onFocus={showSlackClaude} style={height && !drawer && open ? { height } : undefined}>
       {!drawer && open && <ResizeHandle label="Collaborate height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
@@ -132,26 +161,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
         )}
       </header>
       <Fold open={open} id="chat-body">
-        <ChatTabs
-          chats={shared.chatsOn ? shared.list.chats : []}
-          current={current}
-          unread={shared.unreadBy}
-          onPick={shared.pick}
-          onRename={owner ? shared.rename : undefined}
-          before={<SlackTabs threads={shared.slack.threads} waiting={shared.slack.waiting} current={slack} projects={projects} onPick={shared.slack.pick} onEnd={(id) => run(() => shared.slack.end(id))} onProjects={shared.slack.setProjects} />}
-        >
-          {current && (
-            <>
-              <PeopleButton chat={current} count={people.length + 1} onClick={() => setPeopleDialog("list")} />
-              <ContextButton all={current.all} named={contextProjects(current, projects)} onClick={owner ? () => setChoosing("edit") : () => setListing(true)} />
-              {owner && (
-                <button ref={ending.button} className="chat-tab-icon chat-end" aria-label={`End ${current.title}`} title="End chat" disabled={busy} onClick={ending.show}>
-                  ×
-                </button>
-              )}
-            </>
-          )}
-        </ChatTabs>
+        <ChatTabs tabs={[...slackTabs.tabs, ...chatTabs]} />
         {error && (
           <p className="chat-error" role="alert">
             {error}
@@ -216,7 +226,8 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           onClose={() => setChoosing(null)}
         />
       )}
-      {ending.open && current && <EndChatDialog title={current.title} onEnd={end} onClose={ending.close} />}
+      {slackTabs.dialog}
+      {ending && <EndChatDialog title={ending.title} onEnd={() => end(ending)} onClose={closeEnding} />}
       {voting && <StartVoteDialog m={voting} onStarted={reload} onClose={() => setVoting(null)} />}
       {!drawer && <VotePopup chat={chat} reload={reload} />}
     </section>
