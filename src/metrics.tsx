@@ -4,6 +4,7 @@ import { invoke } from "./transport";
 import { type ArchivedItem, itemTitle, plural, type Project, type ToolCount } from "./util";
 import { Markdown } from "./markdown";
 import { useShowPane } from "./chat";
+import { WorkerLocationButtons } from "./queue/WorkerLocationButtons";
 
 // When an ISO time was, as a short local date and time.
 const at = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
@@ -381,6 +382,9 @@ function ArchivedItemView({ item: i, group }: OpenArchived) {
       <p className="queue-archive-title">
         <ArchiveTags i={i} />
       </p>
+      <span className="queue-badges">
+        <WorkerLocationButtons item={i} call={async () => false} busy={false} />
+      </span>
       <p className="muted">{archivedWhen(i)}</p>
       <p className="muted">{i.times_line}</p>
       {i.usage.sessions > 0 && <p className="muted">{i.usage_line}</p>}
