@@ -24,3 +24,9 @@ test("the same number in another repository, no pull request shown, or no item o
   expect(prTicket({ session: "project" }, project, [makeItem({ id: 2, project_id: "p", branch: "auto-answer" })], swept)).toBeNull();
   expect(prTicket(view, project, [makeItem({ id: 3, project_id: "p" })], swept)).toBeNull();
 });
+
+test("an item that moved on from the pull request's branch is its ticket only when no item is on it now", () => {
+  const moved = makeItem({ id: 4, project_id: "p", branch: "next", earlier_branches: ["auto-answer"] });
+  expect(prTicket(view, project, [moved], swept)).toBe(4);
+  expect(prTicket(view, project, [moved, makeItem({ id: 5, project_id: "p", branch: "auto-answer" })], swept)).toBe(5);
+});

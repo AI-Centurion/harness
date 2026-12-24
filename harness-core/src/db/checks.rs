@@ -73,7 +73,7 @@ pub fn rerun_checks(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute(&format!("UPDATE queue_items SET state = 'checks', updated_at = {NOW} WHERE id = ?1 AND state = 'review'"), [id]).map(|_| ()).map_err(err)
 }
 
-/// Item `id`'s branch is now `branch`: the head of the pull request its worker opened.
+/// Item `id`'s branch is now `branch`. The one before stays in its `earlier_branches` (a trigger in migrations.rs).
 pub fn set_branch(conn: &Connection, id: i64, branch: &str) -> Result<(), String> {
     conn.execute("UPDATE queue_items SET branch = ?2 WHERE id = ?1", params![id, branch]).map(|_| ()).map_err(err)
 }

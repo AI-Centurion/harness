@@ -7,6 +7,18 @@ fn copy(project: &str, folder: &str, items: Vec<QueueItem>) -> Copy {
     Copy { project: project.into(), folder: folder.into(), items }
 }
 
+/// A git repository in folder `name` of `root`, with `url` as its `origin` remote; returns its path.
+fn repository(root: &Path, name: &str, url: Option<&str>) -> String {
+    let dir = root.join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    let git = |args: &[&str]| assert!(std::process::Command::new("git").current_dir(&dir).args(args).output().unwrap().status.success());
+    git(&["init", "-q"]);
+    if let Some(url) = url {
+        git(&["remote", "add", "origin", url]);
+    }
+    dir.to_str().unwrap().to_string()
+}
+
 /// An item of `kind` in project `project` for pull request `number` in `folder`, on branch `feat-a`.
 fn owner(id: i64, project: &str, kind: Option<&str>, folder: &str, number: i64) -> QueueItem {
     QueueItem {
@@ -48,16 +60,7 @@ fn with_no_owner_in_any_copy_nothing_takes_the_pull_request() {
 fn the_folders_own_copy_is_first_and_a_copy_of_another_repository_is_left_out() {
     let root = std::env::temp_dir().join(format!("harness-queue-test-{}-repo-copies", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    let repo = |name: &str, url: Option<&str>| {
-        let dir = root.join(name);
-        std::fs::create_dir_all(&dir).unwrap();
-        let git = |args: &[&str]| assert!(std::process::Command::new("git").current_dir(&dir).args(args).output().unwrap().status.success());
-        git(&["init", "-q"]);
-        if let Some(url) = url {
-            git(&["remote", "add", "origin", url]);
-        }
-        dir.to_str().unwrap().to_string()
-    };
+    let repo = |name: &str, url: Option<&str>| repository(&root, name, url);
     let dlp = repo("dlp", Some("git@github.com:AdeptMind/demos.adeptmind.app.git"));
     let demo = repo("demo", Some("https://github.com/adeptmind/Demos.AdeptMind.app"));
     let other = repo("other", Some("git@github.com:AdeptMind/auto-dlp.git"));
@@ -69,6 +72,28 @@ fn the_folders_own_copy_is_first_and_a_copy_of_another_repository_is_left_out() 
     let projects = db::list_projects(&c, false).unwrap();
     assert_eq!(copies_of(&projects, &dlp), [(ids[1].clone(), dlp.clone()), (ids[0].clone(), demo.clone())]);
     assert_eq!(copies_of(&projects, &bare), [(ids[1].clone(), bare.clone())]);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn pull_requests_of_a_conversation_that_moved_to_another_branch_are_its_projects_from_either_copy() {
+    let root = std::env::temp_dir().join(format!("harness-queue-test-{}-moved-branch", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let crm = repository(&root, "crm", Some("https://github.com/adeptmind/crm"));
+    let desk = repository(&root, "desk", Some("git@github.com:AdeptMind/crm.git"));
+    let (c, ids) = projects_db(&["CRM", "DLP Desk"]);
+    db::add_project_context(&c, &ids[0], &crm).unwrap();
+    db::add_project_context(&c, &ids[1], &desk).unwrap();
+    let conversation = add_item(&c, &ids[1], "talking");
+    db::set_branch(&c, conversation, "first").unwrap();
+    db::set_branch(&c, conversation, "second").unwrap();
+    let db = std::sync::Mutex::new(c);
+    for folder in [&crm, &desk] {
+        let mut prs = json!([{"number": 182, "headRefName": "first"}, {"number": 184, "headRefName": "second"}, {"number": 185, "headRefName": "mine"}]);
+        mark_agent_projects_in(&db, folder, &mut prs).unwrap();
+        let projects: Vec<_> = prs.as_array().unwrap().iter().map(|p| p["agentProject"].as_str()).collect();
+        assert_eq!(projects, [Some(ids[1].as_str()), Some(ids[1].as_str()), None], "read from {folder}");
+    }
     let _ = std::fs::remove_dir_all(&root);
 }
 

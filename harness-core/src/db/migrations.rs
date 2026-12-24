@@ -575,4 +575,21 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // (`untriaged`). The kind of item a conversation spawned is named for that.
     "UPDATE queue_items SET state = 'triaging' WHERE state = 'proposed' AND archived_at IS NULL;
      UPDATE queue_items SET spawn_kind = 'added' WHERE spawn_kind = 'proposed';",
+    // Every branch an item has worked on, its current one too, so a pull request it opened from an earlier branch still
+    // counts as its project's (db/agent_prs.rs, prHere.ts). The triggers record each value `queue_items.branch` takes.
+    // Conversation 1969 opened a pull request before its first branch was kept; in another database the number and
+    // branch do not match, so nothing is added there.
+    "CREATE TABLE queue_item_branches (item_id INTEGER NOT NULL, branch TEXT NOT NULL, UNIQUE (item_id, branch));
+     INSERT INTO queue_item_branches SELECT 1969, 'dlp-evo-sources-note'
+        WHERE EXISTS (SELECT 1 FROM queue_items WHERE id = 1969 AND branch = 'dlp-data-conflicts');
+     INSERT INTO queue_item_branches SELECT id, branch FROM queue_items WHERE branch IS NOT NULL;
+     CREATE TRIGGER queue_item_branches_added AFTER INSERT ON queue_items WHEN NEW.branch IS NOT NULL BEGIN
+        INSERT OR IGNORE INTO queue_item_branches VALUES (NEW.id, NEW.branch);
+     END;
+     CREATE TRIGGER queue_item_branches_changed AFTER UPDATE OF branch ON queue_items WHEN NEW.branch IS NOT NULL BEGIN
+        INSERT OR IGNORE INTO queue_item_branches VALUES (NEW.id, NEW.branch);
+     END;
+     CREATE TRIGGER queue_item_branches_deleted AFTER DELETE ON queue_items BEGIN
+        DELETE FROM queue_item_branches WHERE item_id = OLD.id;
+     END;",
 ];

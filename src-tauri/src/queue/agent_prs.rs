@@ -3,23 +3,33 @@
 //! `involved` tells their pull requests apart: `agentProject` alone does.
 
 use super::*;
+use super::repo_copies::copies_of;
 
-/// Sets `agentProject` on each pull request in `prs` that a Harness agent opened (`db::agent_prs` of its folder): the
-/// project of the first item that recorded its number, or else its branch.
+/// Sets `agentProject` on each pull request in `prs` that a Harness agent opened (`db::agent_prs` of its repository):
+/// the project of the first item that recorded its number, or else that worked on its branch.
 pub(crate) fn mark_agent_projects(prs: &mut Value, opened: &[db::AgentPr]) {
     for pr in prs.as_array_mut().into_iter().flatten() {
         let (number, head) = (pr["number"].as_i64(), pr["headRefName"].as_str());
         let by_number = opened.iter().find(|o| o.number.is_some() && o.number == number);
-        let by_branch = || opened.iter().find(|o| o.branch.is_some() && o.branch.as_deref() == head);
+        let by_branch = || opened.iter().find(|o| o.branches.iter().any(|b| Some(b.as_str()) == head));
         if let Some(o) = by_number.or_else(by_branch) {
             pr["agentProject"] = o.project.clone().into();
         }
     }
 }
 
+/// The pull requests agents opened in the repository at `folder`, from any project's clone of it (`copies_of`).
+fn opened_in_repository(db: &Db, folder: &str) -> Result<Vec<db::AgentPr>, String> {
+    let projects = with_db(db, |c| db::list_projects(c, true))?;
+    // `folder` itself too: a pull request's folder may have left every project since.
+    let mut folders = vec![folder.to_string()];
+    folders.extend(copies_of(&projects, folder).into_iter().map(|(_, f)| f));
+    with_db(db, |c| db::agent_prs(c, &folders))
+}
+
 /// `mark_agent_projects` from the database, for the repository at `folder`.
 pub(crate) fn mark_agent_projects_in(db: &Db, folder: &str, prs: &mut Value) -> Result<(), String> {
-    let opened = with_db(db, |c| db::agent_prs(c, folder))?;
+    let opened = opened_in_repository(db, folder)?;
     mark_agent_projects(prs, &opened);
     Ok(())
 }
@@ -28,7 +38,7 @@ pub(crate) fn mark_agent_projects_in(db: &Db, folder: &str, prs: &mut Value) -> 
 /// functions that read the list themselves (`git::conflicting_open`, the clean-up after a merge). A database error
 /// marks none.
 pub(crate) fn agent_project_marker(db: &Db, folder: &str) -> impl Fn(&mut Value) + Send + 'static {
-    let opened = with_db(db, |c| db::agent_prs(c, folder)).unwrap_or_default();
+    let opened = opened_in_repository(db, folder).unwrap_or_default();
     move |prs| mark_agent_projects(prs, &opened)
 }
 
@@ -45,7 +55,7 @@ mod tests {
     use super::*;
 
     fn opened(number: Option<i64>, branch: &str, project: &str) -> db::AgentPr {
-        db::AgentPr { number, branch: Some(branch.into()), project: project.into() }
+        db::AgentPr { number, branches: vec![branch.into()], project: project.into() }
     }
 
     #[test]

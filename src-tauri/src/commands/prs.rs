@@ -54,10 +54,10 @@ pub(crate) async fn commented_pull_requests(cwd: String) -> Result<Vec<u64>, Str
 }
 
 #[tauri::command]
-pub(crate) async fn pull_requests(db: State<'_, Db>, cwd: String) -> Result<serde_json::Value, String> {
-    let dir = cwd.clone();
-    let prs = tauri::async_runtime::spawn_blocking(move || git::pull_requests_with_merged(Path::new(&dir))).await.map_err(|e| e.to_string())??;
-    mark_folder_prs(&db, &cwd, prs)
+pub(crate) async fn pull_requests(app: AppHandle, cwd: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || mark_folder_prs(&app.state::<Db>(), &cwd, git::pull_requests_with_merged(Path::new(&cwd))?))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// `prs` with `readyToMerge` on each (queue.rs `mark_ready`), from the queue as it is now of the project whose folders
@@ -80,11 +80,11 @@ pub(crate) fn pr_verdicts(db: State<'_, Db>) -> Result<Vec<db::Verdict>, String>
 
 // For the sidebar's sweep of every project: one answer per repository shared for 5 minutes by the Mac and the phone.
 #[tauri::command]
-pub(crate) async fn swept_pull_requests(db: State<'_, Db>, cwd: String) -> Result<serde_json::Value, String> {
+pub(crate) async fn swept_pull_requests(app: AppHandle, cwd: String) -> Result<serde_json::Value, String> {
     let age = std::time::Duration::from_secs(300);
-    let dir = cwd.clone();
-    let prs = tauri::async_runtime::spawn_blocking(move || git::pull_requests_within(Path::new(&dir), age)).await.map_err(|e| e.to_string())??;
-    mark_folder_prs(&db, &cwd, prs)
+    tauri::async_runtime::spawn_blocking(move || mark_folder_prs(&app.state::<Db>(), &cwd, git::pull_requests_within(Path::new(&cwd), age)?))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 // `number` is a u32, so anything but a whole number is refused before `gh` sees it.

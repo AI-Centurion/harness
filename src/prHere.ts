@@ -22,10 +22,11 @@ function placeOf(cwd: string, pr: PrKey, repoOf: RepoOf): PrPlace {
 }
 
 // Whether queue item or conversation `item`, of a project with folders `folders`, is on the pull request at `place`:
-// the pull request it recorded, or its branch in one of its project's folders there.
+// the pull request it recorded, or its branch, now or earlier, in one of its project's folders there.
 function isOnPr(item: QueueItem, folders: string[], { pr, repo, here }: PrPlace) {
   const recorded = item.pr_number === pr.number && (here(item.pr_folder) || (!!repo && urlRepo(item.pr_url) === repo));
-  return recorded || (!!pr.headRefName && item.branch === pr.headRefName && folders.some(here));
+  const onBranch = item.branch === pr.headRefName || item.earlier_branches.includes(pr.headRefName);
+  return recorded || (!!pr.headRefName && onBranch && folders.some(here));
 }
 
 // The queue items and conversations of `items` that are on pull request `pr` of the repository at folder `cwd`.

@@ -102,6 +102,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         issue_error: None,
         worker_started: false,
         pr_merged: false,
+        earlier_branches: vec![],
         agent_folder: None,
         name: None,
         agent_written: false,

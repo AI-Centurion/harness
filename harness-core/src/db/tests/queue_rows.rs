@@ -81,6 +81,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
         github_blocker: Some("Needs Xcode".into()),
         worker_started: true,
         pr_merged: false,
+        earlier_branches: vec![],
         agent_kind: Some("json".into()),
         agent_folder: Some("af".into()),
         name: Some("do the thing".into()),
