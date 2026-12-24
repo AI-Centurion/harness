@@ -136,7 +136,7 @@ function thresholds(s: Scenario, set: Map<string, number>) {
 function fullLimits(s: Scenario, project: unknown) {
   const p = s.projects.find((p) => p.id === project);
   const stopped = !!p && (p.paused || p.below_line);
-  const waits = !stopped && s.items.some((i) => i.project_id === project && i.state === "queued" && !i.paused && !i.overnight && workerLocation(i.text) === "Mac");
+  const waits = !stopped && s.items.some((i) => i.project_id === project && i.state === "queued" && !i.lead_id && !i.paused && !i.overnight && workerLocation(i.text) === "Mac");
   return waits ? { agents: [4, 4], wip: [1, 1], trees: [4, 4] } : { agents: null, wip: null, trees: null };
 }
 

@@ -128,6 +128,8 @@ items.push(
   item({ state: "triaging", text: "Let j and k move between queue items", description: null, category: null, size: null, model: null, lead_id: shortcuts }),
 );
 items.push(...SYSTEM_ITEMS);
+// Waits for a place on this Mac, so Todo's heading shows the full limits.
+items.push(item({ state: "queued", name: "remember-window-size", description: "Open the window at the size it was closed at", size: "small" }));
 
 const prs: Record<string, PullRequest[]> = {
   [HARNESS]: [
