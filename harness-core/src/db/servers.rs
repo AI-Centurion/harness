@@ -95,6 +95,13 @@ fn servers_where(conn: &Connection, filter: &str) -> Result<Vec<Server>, String>
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
+/// The names of project `project`'s servers, in the order they started.
+pub fn server_names_of_project(conn: &Connection, project: &str) -> Result<Vec<String>, String> {
+    let mut stmt = conn.prepare("SELECT name FROM servers WHERE project_id = ?1 ORDER BY id").map_err(err)?;
+    let rows = stmt.query_map([project], |r| r.get(0)).map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
+}
+
 /// Server `id`; None when there is none.
 pub fn server(conn: &Connection, id: i64) -> Result<Option<Server>, String> {
     conn.query_row(&format!("SELECT {SERVER_COLUMNS} FROM servers WHERE id = ?1"), [id], to_server).optional().map_err(err)

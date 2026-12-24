@@ -91,7 +91,7 @@ fn the_reply_names_the_process_and_says_how_long_the_server_lasts() {
     assert!(shown.contains("Harness opens it in the user's browser"), "{shown}");
     (new.name, new.user_facing) = ("t", false);
     let own = started_reply(&Started { server: db::add_server(&conn, &new).unwrap(), opens_browser: false });
-    assert!(own.contains("as process 42") && own.contains("it stops when you end") && own.contains("`kill -TERM -42`"), "{own}");
+    assert!(own.contains("as process 42") && own.contains("it stops when you end") && own.contains("`harness-command server stop t`"), "{own}");
     assert!(!own.contains("browser"), "{own}");
 }
 

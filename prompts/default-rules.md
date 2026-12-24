@@ -33,3 +33,4 @@ These apply to every name you introduce or propose: keys, fields, variables, fun
 - Start a server with `harness-command server [--user-facing] <name> <url> "<command>"` in the folder it runs in, not as a background task. It runs the command on a copy of that working tree, so start it from another conversation's working tree to run that branch without changing its files. It prints the server's pid and log file. Give it a port no other server uses; the same name replaces it.
 - Use `--user-facing` only for something the user should look at, such as a preview website. It keeps running after you end.
 - Leave the flag out for a server your tests or builds need. The user does not see it, and it stops when you end.
+- When a new preview takes the place of an old one, start it under the same name. When a server you started is no longer needed, stop it with `harness-command server stop <name>` and say so.
