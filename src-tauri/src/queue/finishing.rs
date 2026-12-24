@@ -12,7 +12,7 @@ use super::repo_copies::{copies_of, owner_in_copies, with_items};
 /// (`owner_in_copies`), or, for checks, when any item has the pull
 /// request or its branch (a worker kept for it gets a checks failure from `check_pr`). Every `change` is added.
 /// A conflict or code-quality item runs on GitHub when the repository is set up for it. Each conflicting pull request
-/// gets an item of its own: a conflict also finds the rest: every other open pull request of the user's that conflicts gets one too.
+/// gets an item of its own, and a conflict also adds one for every other open pull request of the user's that conflicts.
 /// `manual`: the user pressed a button. A code-quality step from the pull request's Code quality menu is recorded as a
 /// press (`db::add_quality_press`), skips the triager and starts its worker at once, whatever the project's pause and the
 /// "Agents in parallel" limit; so does a conflict item that is queued already, when Resolve conflicts is pressed again.

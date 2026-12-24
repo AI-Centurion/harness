@@ -35,7 +35,7 @@ pub fn dir(resources: Option<&Path>) -> PathBuf {
 
 /// The files of the `harness` plugin in folder `dir`, each path within it with its text, for a GitHub runner, whose
 /// repository may not hold them.
-pub fn files(dir: &Path) -> Result<Value, String> {
+pub fn harness_plugin_files(dir: &Path) -> Result<Value, String> {
     let paths = std::iter::once(".claude-plugin/plugin.json".to_string()).chain(SKILLS.iter().map(|skill| format!("{skill}/SKILL.md")));
     paths
         .map(|path| match std::fs::read_to_string(dir.join(&path)) {

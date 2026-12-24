@@ -43,7 +43,7 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
         "environment": serde_json::Map::from_iter(tmux::AGENT_ENV.map(|(name, value)| (name.into(), value.into()))),
     });
     if code_quality {
-        launch["plugin"] = crate::plugins::files(&crate::plugin_dir(app))?;
+        launch["plugin"] = crate::plugins::harness_plugin_files(&crate::plugin_dir(app))?;
     }
     let run = RemoteRun {
         code_quality,
