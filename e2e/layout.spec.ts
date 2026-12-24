@@ -167,6 +167,12 @@ const openIssueFilters = async (page: Page) => {
   await page.locator("#nav").getByRole("button", { name: /^Filter the issues of Mobile apps/ }).click();
   return page.getByRole("dialog", { name: /^Filter the issues of Mobile apps/ });
 };
+// Opens chat `name`, whose tab does not fit on the Collaborate row, from the more-chats dropdown at the row's end.
+const pickFromMoreChats = async (page: Page, name: string) => {
+  const chat = page.locator("#chat");
+  await chat.getByRole("button", { name: /^\d+ more chats?/ }).click();
+  await chat.getByRole("list", { name: "More chats" }).locator(".chat-tab-row-pick", { hasText: name }).click();
+};
 const openJiraSettings = async (page: Page) => {
   await page.locator("#nav").getByRole("button", { name: "Settings" }).click();
   await page.getByRole("dialog").getByRole("tab", { name: "Jira" }).click();
@@ -381,7 +387,10 @@ test.describe("desktop", () => {
     await expect(page).toHaveScreenshot("busy-queue-end-chat.png");
     await dialog.getByRole("button", { name: "End chat" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(chat.getByRole("tab")).toHaveText(["billing", "ann", "launch", "Billing launch", "Site copy", "Weekly review"]);
+    await expect(chat.getByRole("tab")).toHaveText(["billing", "ann", "launch", "Billing launch"]);
+    await chat.getByRole("button", { name: "2 more chats" }).click();
+    await expect(chat.getByRole("list", { name: "More chats" }).getByRole("listitem")).toHaveText(["Site copy1×", "Weekly reviewAll×"]);
+    await page.keyboard.press("Escape");
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-chat-ended.png");
   });
@@ -410,7 +419,7 @@ test.describe("desktop", () => {
 
   test("busy-queue's chat lists its people from the tab's person button, each invited one with Remove", async ({ page }) => {
     await open(page, "busy-queue");
-    await page.locator("#chat").getByRole("tab", { name: "Billing launch" }).click();
+    await pickFromMoreChats(page, "Billing launch");
     await page.locator("#chat").getByRole("button", { name: "People in Billing launch: 5" }).click();
     const dialog = page.getByRole("dialog", { name: "People in Billing launch" });
     await expect(dialog).toBeInViewport();
@@ -421,7 +430,7 @@ test.describe("desktop", () => {
 
   test("busy-queue's Invite dialog makes a one-time link from the people dialog", async ({ page }) => {
     await open(page, "busy-queue");
-    await page.locator("#chat").getByRole("tab", { name: "Billing launch" }).click();
+    await pickFromMoreChats(page, "Billing launch");
     await page.locator("#chat").getByRole("button", { name: "People in Billing launch: 5" }).click();
     await page.getByRole("button", { name: "Add people" }).click();
     const dialog = page.getByRole("dialog", { name: "Invite people to Billing launch" });
