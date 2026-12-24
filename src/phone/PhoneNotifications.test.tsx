@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
-import { Subscription, subscription, pushApi, backend, calls, fail, pushStatus, settle, button, MAC, notifications } from "./phone.helpers";
+import { Subscription, subscription, pushApi, backend, calls, fail, pushStatus, settle, MAC, notifications } from "./phone.helpers";
 
 // Whether the Mac answered, as the welcome steps read it through transport's `connection`. The phone build is the one
 // that keeps Chrome's install prompt, so isRemote is on here; invoke stays Tauri's mocked one.
@@ -19,42 +19,44 @@ beforeEach(() => {
   mac.reachable = true;
 });
 
-test("Turn on notifications subscribes this phone, shows them on, and Turn off unsubscribes it at the Mac and in the browser", async () => {
+const toggle = () => screen.getByRole<HTMLInputElement>("switch", { name: "Notifications" });
+
+test("switching notifications on subscribes this phone, and switching them off unsubscribes it at the Mac and in the browser", async () => {
   let subscribed = false;
   const { manager } = pushApi();
   await notifications({}, { push_status: (a: { endpoint: string | null }) => (a.endpoint ? { subscribed } : { key: [9] }), push_subscribe: () => void (subscribed = true) });
-  fireEvent.click(button("Turn on notifications"));
-  expect(button("Turn on notifications").disabled).toBe(true);
+  fireEvent.click(toggle());
+  expect(toggle().disabled).toBe(true);
   await settle();
-  expect(screen.getByRole("status").textContent).toBe("Notifications are on for this phone.");
+  expect([toggle().checked, toggle().disabled]).toEqual([true, false]);
   const sub = (await manager.getSubscription.mock.results.at(-1)!.value) as Subscription;
   backend({ push_status: () => ({ subscribed: false }) });
-  fireEvent.click(button("Turn off"));
-  expect(button("Turn off").disabled).toBe(true);
+  fireEvent.click(toggle());
+  expect(toggle().disabled).toBe(true);
   await settle();
   expect(calls("push_unsubscribe")).toEqual([{ endpoint: "https://push.example/new" }]);
   expect(sub.unsubscribe).toHaveBeenCalledTimes(1);
-  expect(button("Turn on notifications").disabled).toBe(false);
+  expect([toggle().checked, toggle().disabled]).toEqual([false, false]);
 });
 
-test("Turn off with no subscription left in the browser asks nothing of the Mac", async () => {
+test("switching off with no subscription left in the browser asks nothing of the Mac", async () => {
   const { manager } = pushApi({ permission: "granted", existing: subscription() });
   await notifications({}, { push_status: pushStatus(true) });
   manager.getSubscription.mockResolvedValue(null);
-  fireEvent.click(button("Turn off"));
+  fireEvent.click(toggle());
   await settle();
   expect(calls("push_unsubscribe")).toEqual([]);
-  expect(screen.getByRole("status").textContent).toMatch(/^Get a notification/);
+  expect(toggle().checked).toBe(false);
 });
 
 test("an error turning notifications on shows under them, and the next try clears it", async () => {
   pushApi({ answer: fail("Permission request failed") as never });
   await notifications();
-  fireEvent.click(button("Turn on notifications"));
+  fireEvent.click(toggle());
   await settle();
   expect(document.querySelector(".error")?.textContent).toBe("Permission request failed");
   pushApi({ answer: async () => "denied" });
-  fireEvent.click(button("Turn on notifications"));
+  fireEvent.click(toggle());
   await settle();
   expect(document.querySelector(".error")).toBeNull();
   expect(screen.getByRole("status").textContent).toMatch(/^Notifications are blocked/);
@@ -64,7 +66,7 @@ test("a failed notification check shows its error and counts as off", async () =
   pushApi({ failGet: true });
   await notifications();
   expect(document.querySelector(".error")?.textContent).toBe("no service worker");
-  button("Turn on notifications");
+  expect([toggle().checked, toggle().disabled]).toEqual([false, false]);
 });
 
 test("turning on again reuses the browser's subscription and this phone's device id", async () => {
@@ -72,7 +74,7 @@ test("turning on again reuses the browser's subscription and this phone's device
   const { manager } = pushApi({ existing });
   localStorage.setItem("pushDevice", "the-device");
   await notifications({}, { push_status: pushStatus(false) });
-  fireEvent.click(button("Turn on notifications"));
+  fireEvent.click(toggle());
   await settle();
   expect(manager.subscribe).not.toHaveBeenCalled();
   expect(calls("push_subscribe")).toEqual([
@@ -84,7 +86,7 @@ test("a new subscription keeps the device id this phone already has", async () =
   pushApi();
   localStorage.setItem("pushDevice", "the-device");
   await notifications({}, { push_status: pushStatus(false) });
-  fireEvent.click(button("Turn on notifications"));
+  fireEvent.click(toggle());
   await settle();
   expect(calls("push_subscribe")).toMatchObject([{ endpoint: "https://push.example/new", device: "the-device" }]);
   expect(localStorage.getItem("pushDevice")).toBe("the-device");
@@ -100,7 +102,7 @@ test.each([
 ])("a phone with user agent %s and %i touch points is listed on the Mac as %s", async (ua, touch, label) => {
   pushApi();
   await notifications({ ua, touch, displayStandalone: true }, { push_status: pushStatus(false) });
-  fireEvent.click(button("Turn on notifications"));
+  fireEvent.click(toggle());
   await settle();
   expect(calls("push_subscribe")).toMatchObject([{ label }]);
 });

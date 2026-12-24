@@ -33,7 +33,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
     {
       name: "Limits",
       icon: "gauge",
-      state: settings ? `${settings.agents_at_once} agents` : undefined,
+      state: settings ? `${settings.agents_at_once} ${settings.agents_at_once === 1 ? "agent" : "agents"}` : undefined,
       content: (
         <>
           <AgentsInParallel settings={settings} saveWhenIdle={saveWhenIdle} />

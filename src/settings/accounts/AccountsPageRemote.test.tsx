@@ -2,10 +2,10 @@
 import { render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
-import { ClaudeAccounts } from "./accounts";
-import { ACCOUNTS } from "./mock/fixtures";
+import { AccountsPage } from "./AccountsPage";
+import { ACCOUNTS } from "../../mock/fixtures";
 
-vi.mock("./transport", async (original) => ({ ...(await original<typeof import("./transport")>()), isRemote: true }));
+vi.mock("../../transport", async (original) => ({ ...(await original<typeof import("../../transport")>()), isRemote: true }));
 
 test("the phone lists each account with its kind and pause, and offers no form", async () => {
   vi.mocked(invoke).mockImplementation((async (cmd: string) => {
@@ -13,11 +13,11 @@ test("the phone lists each account with its kind and pause, and offers no form",
     if (cmd === "list_paused_claude_accounts") return ["work"];
     if (cmd === "get_settings") return { automatic: true };
   }) as typeof invoke);
-  render(<ClaudeAccounts />);
-  expect(await screen.findByText("(DeepSeek)")).toBeTruthy();
-  expect(screen.getByText("(paused: skipped when switching)")).toBeTruthy();
+  render(<AccountsPage showCount={() => {}} />);
+  expect(await screen.findByText("DeepSeek")).toBeTruthy();
+  expect(screen.getByText("Claude, paused: skipped when switching")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Add account" })).toBeNull();
-  expect(screen.getByRole("checkbox", { name: "Trim prompts" })).toBeTruthy();
+  expect(screen.getByRole("switch", { name: "Trim prompts" })).toBeTruthy();
 });
 
 test("the phone shows why the list is missing", async () => {
@@ -25,6 +25,6 @@ test("the phone shows why the list is missing", async () => {
     if (cmd === "list_claude_accounts") throw "The list could not be read.";
     if (cmd === "get_settings") return { automatic: false };
   }) as typeof invoke);
-  render(<ClaudeAccounts />);
+  render(<AccountsPage showCount={() => {}} />);
   expect(await screen.findByText("The list could not be read.")).toBeTruthy();
 });

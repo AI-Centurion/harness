@@ -17,8 +17,8 @@ beforeEach(() => backEnd(true));
 
 test("signed out, there is no voice section", async () => {
   backEnd(false);
-  render(<SlackSettings />);
-  await screen.findByRole("button", { name: "Authorize with Slack" });
+  render(<SlackSettings showSignedIn={() => {}} />);
+  await screen.findByRole("button", { name: "Sign in with Slack" });
   expect(screen.queryByRole("button", { name: "Learn my voice" })).toBeNull();
 });
 
@@ -26,10 +26,10 @@ test("Learn my voice waits for the guide, then shows it and when it was learned"
   let finish: () => void = () => {};
   const answers = slackAnswers(true);
   backEnd(true, { learn_slack_voice: () => new Promise((done) => (finish = () => done(answers.learn_slack_voice()))) });
-  render(<SlackSettings />);
+  render(<SlackSettings showSignedIn={() => {}} />);
   expect(await screen.findByText("No guide yet.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Learn my voice" }));
-  expect(screen.getByText("Reading your messages and writing the guide…")).toBeTruthy();
+  expect(screen.getByText("Reading your messages…")).toBeTruthy();
   finish();
   const guide = (await screen.findByRole("textbox", { name: "Your voice" })) as HTMLTextAreaElement;
   await waitFor(() => expect(guide.value).toMatch(/^You write short, lower-case replies/));
@@ -38,7 +38,7 @@ test("Learn my voice waits for the guide, then shows it and when it was learned"
 });
 
 test("Save guide appears once the guide is edited and keeps the edit", async () => {
-  render(<SlackSettings />);
+  render(<SlackSettings showSignedIn={() => {}} />);
   const guide = await screen.findByRole("textbox", { name: "Your voice" });
   expect(screen.queryByRole("button", { name: "Save guide" })).toBeNull();
   fireEvent.change(guide, { target: { value: "Short and plain." } });
@@ -50,7 +50,7 @@ test("Save guide appears once the guide is edited and keeps the edit", async () 
 
 test("a failed learn shows why", async () => {
   backEnd(true, { learn_slack_voice: () => Promise.reject("Slack found none of your messages in public channels.") });
-  render(<SlackSettings />);
+  render(<SlackSettings showSignedIn={() => {}} />);
   fireEvent.click(await screen.findByRole("button", { name: "Learn my voice" }));
   expect(await screen.findByText("Slack found none of your messages in public channels.")).toBeTruthy();
 });

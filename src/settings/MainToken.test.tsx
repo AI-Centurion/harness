@@ -1,8 +1,9 @@
-// The main login's token for GitHub: getting one on the setup page (Setup.tsx) and in Settings → Accounts.
+// The main login's token for GitHub: getting one on the setup page (Setup.tsx) and in Settings → Remote work.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
+import { useState } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
-import { MainTokenSetting } from "./MainTokenSetting";
+import { MainTokenRow } from "./remoteWork/MainTokenRow";
 import { Setup } from "./Setup";
 
 const terminal = vi.hoisted(() => ({ runs: 0, exit: () => {} }));
@@ -31,41 +32,40 @@ const ALL_FOUND = { items: [{ name: "claude", found: true }], restart: false, ba
 const button = (name: string) => screen.getByRole("button", { name });
 const paste = (value: string) => fireEvent.change(screen.getByLabelText("Main login's token"), { target: { value } });
 
+// The row as the GitHub runners card holds it.
+function Row() {
+  const [saved, setSaved] = useState<boolean | null>(false);
+  return <MainTokenRow saved={saved} setSaved={setSaved} />;
+}
+const openForm = () => fireEvent.click(button("Create the main login's token"));
+
 test("Settings creates the token and then offers to replace it", async () => {
-  render(<MainTokenSetting />);
-  expect(await screen.findByText(": none")).toBeTruthy();
-  fireEvent.click(button("Create token"));
+  render(<Row />);
+  expect(screen.getByText("None")).toBeTruthy();
+  openForm();
   expect(screen.getByTestId("terminal").textContent).toBe("claude-token");
   paste("  sk-ant-oat01-abc def ");
   fireEvent.click(button("Save token"));
-  expect(await screen.findByText(": saved")).toBeTruthy();
+  expect(await screen.findByText("Saved")).toBeTruthy();
   expect(calls("save_main_claude_token")).toEqual([{ token: "sk-ant-oat01-abcdef" }]);
-  expect(button("Replace token")).toBeTruthy();
+  expect(button("Replace the main login's token")).toBeTruthy();
   expect(screen.queryByTestId("terminal")).toBeNull();
 });
 
 test("a refused token keeps the form open and says why; Cancel closes it", async () => {
   answers.save_main_claude_token = refuse("Paste the token.");
-  render(<MainTokenSetting />);
-  await screen.findByText(": none");
-  fireEvent.click(button("Create token"));
+  render(<Row />);
+  openForm();
   fireEvent.click(button("Save token"));
   expect(await screen.findByText("Paste the token.")).toBeTruthy();
   fireEvent.click(button("Cancel"));
   expect(screen.queryByTestId("terminal")).toBeNull();
-  expect(screen.getByText(": none")).toBeTruthy();
-});
-
-test("Settings says when the Keychain does not answer", async () => {
-  answers.main_claude_token_saved = refuse("The Keychain did not answer.");
-  render(<MainTokenSetting />);
-  expect(await screen.findByText("The Keychain did not answer.")).toBeTruthy();
-  expect(screen.queryByText(/: (saved|none)/)).toBeNull();
+  expect(screen.getByText("None")).toBeTruthy();
 });
 
 test("claude setup-token can be started again once it has ended", async () => {
-  render(<MainTokenSetting />);
-  fireEvent.click(button("Create token"));
+  render(<Row />);
+  openForm();
   act(() => terminal.exit());
   fireEvent.click(button("Start it again"));
   expect(terminal.runs).toBe(2);

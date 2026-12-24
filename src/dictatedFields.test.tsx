@@ -69,8 +69,8 @@ test("a project's instructions take dictation", async () => {
   vi.mocked(invoke).mockImplementation((async (cmd: string) => (cmd === "get_project_settings" ? { instructions: "Be brief." } : cmd === "list_claude_accounts" ? [] : undefined)) as typeof invoke);
   render(<ProjectSettingsDialog project={makeProject("p1", "Alpha")} busy={false} onAccount={vi.fn()} onPrVisibility={vi.fn()} onDependabotPrs={vi.fn()} onClose={vi.fn()} />);
   await settle();
-  const instructions = box("Project-specific instructions");
+  const instructions = box("Instructions");
   instructions.setSelectionRange(instructions.value.length, instructions.value.length);
   dictateInto(instructions, "Use tabs.");
-  expect(box("Project-specific instructions").value).toBe("Be brief. Use tabs.");
+  expect(box("Instructions").value).toBe("Be brief. Use tabs.");
 });

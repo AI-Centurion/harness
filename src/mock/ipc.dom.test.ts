@@ -177,8 +177,8 @@ test("keeps an edited brief and marks its item changed, so the brief is read aga
 });
 
 test("answers the project settings and the plugins", async () => {
-  expect(await send("get_project_settings", { id: "harness" })).toEqual({ instructions: "" });
-  expect(await send("get_plugins")).toEqual({ org: [], yours: [], allowed: {} });
+  expect(await send("get_project_settings", { id: "harness" })).toEqual({ instructions: "", github_runner_account: "", app_github_runner_account: "@auto" });
+  expect(await send("get_plugins")).toMatchObject({ org: ["security-review@acme"] });
 });
 
 test("answers a scenario pull request's page, and GitHub's error for one that is not there", async () => {

@@ -7,7 +7,7 @@ export function NotifiedPhones({ phones, run }: { phones: PushPhone[]; run: RunR
     <>
       <h3>Phones getting notifications</h3>
       {phones.length ? (
-        <ul className="list accounts-list">
+        <ul className="list">
           {phones.map((p) => (
             <li key={p.id} className="settings-row">
               <span>

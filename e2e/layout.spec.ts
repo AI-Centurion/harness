@@ -251,7 +251,7 @@ test.describe("desktop", () => {
     await open(page, "empty");
     await openJiraSettings(page);
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByLabel("Site address")).toBeVisible();
+    await expect(dialog.getByLabel("Site")).toBeVisible();
     expect(await clipped(page, ["dialog"])).toEqual([]);
     await expect(page).toHaveScreenshot("empty-jira-settings.png");
     await dialog.getByLabel("Site address").fill("acme.atlassian.net");
@@ -489,7 +489,7 @@ test.describe("phone", () => {
     await expect(page).toHaveScreenshot("busy-queue-jira-filters.png");
   });
 
-  test("Settings' Jira tab fits", async ({ page }) => {
+  test("Settings' Jira page fits", async ({ page }) => {
     await open(page, "busy-queue");
     await openSidebarDrawer(page);
     await openJiraSettings(page);

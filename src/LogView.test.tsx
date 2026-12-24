@@ -168,12 +168,13 @@ test("no context bar while the window's size is not known", () => {
   expect(screen.queryByRole("meter")).toBeNull();
 });
 
-test("a dialog moves when dragged by its heading, and goes back to the middle on closing", () => {
+test("a dialog moves when dragged by its heading or a part marked for it, and goes back to the middle on closing", () => {
   document.addEventListener("pointerdown", dragDialog);
   try {
     render(
       <dialog open>
         <h2>New item</h2>
+        <div data-drags-dialog>Limits</div>
         <button>Add</button>
       </dialog>,
     );
@@ -191,6 +192,10 @@ test("a dialog moves when dragged by its heading, and goes back to the middle on
     move(200, 200);
     window.dispatchEvent(new MouseEvent("pointerup"));
     expect(d.style.translate).toBe("30px -10px");
+    press(screen.getByText("Limits"), 100, 100);
+    move(110, 111);
+    window.dispatchEvent(new MouseEvent("pointerup"));
+    expect(d.style.translate).toBe("40px 1px");
     d.dispatchEvent(new Event("close"));
     expect(d.style.translate).toBe("");
   } finally {
