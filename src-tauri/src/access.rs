@@ -426,10 +426,15 @@ pub const LABELS: &[(&str, Label)] = &[
     ("slack_sign_out", Mac),
     ("connect_jira", Mac),
     ("disconnect_jira", Mac),
-    // The GitHub App's private key is read from a file on the Mac.
+    // The GitHub App's private key is read from a file on the Mac, or comes from GitHub through the Mac's browser; a
+    // project's Claude token goes to its repository's secrets.
     ("github_app_id", Mac),
     ("save_github_app", Mac),
     ("remove_github_app", Mac),
+    ("project_repositories", Mac),
+    ("create_github_app", Mac),
+    ("cancel_github_app_creation", Mac),
+    ("set_repository_claude_token", Mac),
     ("set_slack_mentions", Mac),
     ("set_slack_reaction", Mac),
     ("learn_slack_voice", Mac),

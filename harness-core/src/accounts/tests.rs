@@ -6,6 +6,7 @@ mod login;
 mod secrets;
 mod backup_key;
 mod jira_token;
+mod oauth_token;
 
 /// A made-up DeepSeek key, built at run time so secret scanners do not take it for a real one.
 fn fake_key() -> String {

@@ -18,7 +18,7 @@ const CLIENT_ID: &str = "59aa90f3988e01fde037d4fc97ba1dac";
 
 /// The localhost ports registered as redirect URLs of the OAuth client, tried in order until one is free.
 const PORTS: [u16; 3] = [53692, 53693, 53694];
-static REDIRECT: Redirect = Redirect { service: "Cloudflare", ports: &PORTS, path: "/cloudflare" };
+static REDIRECT: Redirect = Redirect { service: "Cloudflare", activity: "sign-in", ports: &PORTS, path: "/cloudflare" };
 
 /// Workers Edit, for deploying the worker with its Durable Object and workers.dev address, and a refresh token so
 /// updates deploy without a new sign-in. Cloudflare's own clients take scope names like `workers_scripts:write`; a
