@@ -3,7 +3,7 @@ import { type Health } from "./StatusOrb";
 
 export function StatusDialog({ warnings, onClose }: { warnings: Health; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  // Focus goes back here on close, as in SettingsForm.
+  // Focus goes back here on close.
   const [before] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => {
     dialog.current?.showModal();

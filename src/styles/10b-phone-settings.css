@@ -106,8 +106,12 @@
     max-width: calc(100% - 70px);
   }
 
-  .settings-line-name:has(small) {
+  .settings-line-name:has(small):not(:has(+ .help)) {
     flex: 1 1 0;
+  }
+
+  .settings-line > .settings-end {
+    max-width: 100%;
   }
 
   /* A drop-down, or a control as wide as its row, goes under the row's name. */
@@ -134,6 +138,10 @@
     flex: 1;
     width: auto;
     min-width: 0;
+  }
+
+  .settings-line[data-wide] .settings-end input:not([type]) {
+    min-height: 44px;
   }
 
   .settings-card-head .settings-end input[type="range"] {

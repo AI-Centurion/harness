@@ -46,12 +46,6 @@
   flex: none;
 }
 
-.settings-move {
-  display: flex;
-  gap: 8px;
-  margin-right: auto;
-}
-
 .settings-open {
   color: var(--muted);
   display: inline-flex;

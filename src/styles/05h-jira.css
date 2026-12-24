@@ -39,9 +39,8 @@
   white-space: nowrap;
 }
 
-/* Settings → Jira and a Jira project's filters: one field per line, its label above it. */
-.issue-filters > label,
-.jira-settings form > label {
+/* A Jira project's filters: one field per line, its label above it. */
+.issue-filters > label {
   display: block;
   margin-top: 12px;
 }
@@ -72,11 +71,6 @@
   font-family: ui-monospace, Menlo, monospace;
   font-size: 12px;
   resize: vertical;
-}
-
-.jira-settings button.primary {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 
 /* A completed ticket's issue that is still open. */

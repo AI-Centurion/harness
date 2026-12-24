@@ -10,6 +10,7 @@ import { HARNESS, type Scenario } from "./scenarios";
 import { sharedAnswers } from "./shared";
 import { globalMetrics } from "./globalMetrics";
 import { qualityAnswers } from "./codeQuality";
+import { PERSONAS } from "./personas";
 import { slackAnswers } from "./slack";
 import { issueAnswers } from "./issues";
 import { jiraAnswers } from "./jira";
@@ -88,9 +89,9 @@ const settings = {
   theme: new URLSearchParams(location.search).get("theme") ?? "dark",
   default_rules: "",
   production_rules: "",
-  personas: { personas: [], newer: {} },
-  default_personas: [],
-  plugins: { org: [], yours: [], allowed: {} },
+  personas: { personas: PERSONAS, newer: {} },
+  default_personas: PERSONAS,
+  plugins: { org: ["security-review@acme"], yours: ["playwright@claude-plugins-official"], allowed: { worker: ["playwright@claude-plugins-official"] } },
 };
 
 // The pull request page's view of the scenario's pull request `number` in folder `cwd`; GitHub's error when there is none.

@@ -5,7 +5,6 @@ import { SettingsRow, SwitchRow } from "./window/SettingsRow";
 import { StatusPill } from "./window/StatusPill";
 import { SlackVoiceCard } from "./SlackVoice";
 import { SlackReaction } from "./SlackReaction";
-import { SignInAgain } from "../slack/SignInAgain";
 import { HelpTip } from "../HelpTip";
 import { HELP_LINKS } from "../helpLinks";
 
@@ -58,7 +57,11 @@ export function SlackSettings({ showSignedIn }: { showSignedIn: (signedIn: boole
         end={status && (workspace ? <StatusPill tone="ok">Signed in</StatusPill> : !waiting && <SignIn signIn={signIn} />)}
       >
         {workspace && <SignedIn workspace={workspace} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />}
-        {status?.needs_resign_in && <SignInAgain waiting={waiting} signIn={signIn} place="settings-line" />}
+        {status?.needs_resign_in && !waiting && (
+          <SettingsRow icon="refresh" name="Sign in again" note="So Harness can show images and your workspace's emoji, and post as you">
+            <SignIn signIn={signIn} />
+          </SettingsRow>
+        )}
         {waiting && (
           <SettingsRow name="Answer on Slack's page in your browser">
             <button className="close" onClick={() => void invoke("slack_cancel_sign_in")}>
