@@ -8,10 +8,10 @@ use super::*;
 /// asked of the `gh` user, `mine`: whether the `gh` user wrote it, `reviewers` as `reviewers` gives it (null if that call failed),
 /// `checks` as `pull_requests` gives it, plus `runs` as `runs` gives it, `commits` as `commits` gives it (null if that failed), and
 /// `files`: the unified diff `gh pr diff` prints, as `parse_diff` parses it, or when GitHub refuses that for its size,
-/// GitHub's list of the files as `listed_files` reads it.
+/// GitHub's list of the files as `listed_files` reads it, and `mergeBlock` as `merge_block_value` gives it.
 pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     let n = number.to_string();
-    let fields = "number,title,body,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,autoMergeRequest,createdAt";
+    let fields = "number,title,body,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,autoMergeRequest,createdAt,reviewDecision";
     limited()?;
     let out = limit(cwd, run("gh", cwd, &["pr", "view", &n, "--json", fields]))?;
     let mut pr: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
@@ -37,6 +37,10 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
         Err(e) if diff_too_large(&e) => serde_json::to_value(listed_files(&changed_files(cwd, &n)?, CAPPED)).unwrap_or_default(),
         Err(e) => return Err(e),
     };
+    let review = pr.as_object_mut().and_then(|o| o.remove("reviewDecision")).unwrap_or_default();
+    // A renamed file counts under its old path too.
+    let paths: Vec<String> = pr["files"].as_array().into_iter().flatten().flat_map(|f| [&f["path"], &f["from"]]).filter_map(|p| p.as_str().map(String::from)).collect();
+    pr["mergeBlock"] = merge_block_value(cwd, &pr, review.as_str().unwrap_or_default(), rollup, paths.iter().map(String::as_str));
     // review-requested also matches a team the user is on; GitHub drops the request once they review.
     // A search for the repository, not this pull request, so a minute's answer serves every one opened.
     let requested = cached(cwd, "requested", Duration::from_secs(60), || {

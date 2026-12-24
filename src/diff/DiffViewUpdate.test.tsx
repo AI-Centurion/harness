@@ -2,6 +2,12 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { backend, calls, fail, later, prd, worker, view, button, status } from "./DiffView.helpers";
 
+test.each(["rule", "workflow_scope", "unknown", undefined] as const)("Merge when checks pass shows on a blocked pull request whose reason is %s", async (mergeBlock) => {
+  backend({ pull_request_diff: () => prd({ autoMergeAllowed: true, mergeStateStatus: "BLOCKED", mergeBlock, checks: { state: "pending", failing: [] } }) });
+  view();
+  expect(await screen.findByRole("button", { name: "Merge when checks pass" })).toBeTruthy();
+});
+
 test("Merge when checks pass turns on auto-merge where branch rules hold the merge", async () => {
   const on = later();
   backend({
@@ -22,6 +28,7 @@ test.each([
   { autoMergeAllowed: false, mergeStateStatus: "BLOCKED", checks: { state: "pending", failing: [] } },
   { autoMergeAllowed: true, mergeStateStatus: "CLEAN", checks: { state: "pending", failing: [] } },
   { autoMergeAllowed: true, mergeStateStatus: "BLOCKED", checks: { state: "passed", failing: [] } },
+  { autoMergeAllowed: true, mergeStateStatus: "BLOCKED", isDraft: true, checks: { state: "pending", failing: [] } },
 ])("no auto-merge button for %o", async (over) => {
   backend({ pull_request_diff: () => prd(over) });
   view();

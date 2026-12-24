@@ -26,7 +26,7 @@ export function PrMark({ p, agents }: { p: FolderPr; agents: AgentWork[] }) {
       <OpenPrMark />
       {p.mergeable === "CONFLICTING" && <ConflictMark checks={p.checks} />}
       {p.checks.state === "failed" && p.mergeable !== "CONFLICTING" && <FailedChecksMark failing={p.checks.failing} />}
-      {p.checks.state === "passed" && p.mergeStateStatus === "BLOCKED" && <BlockedMergeMark />}
+      {p.checks.state === "passed" && p.mergeStateStatus === "BLOCKED" && <BlockedMergeMark reason={p.mergeBlock} />}
       {waiting && <span className="hourglass" role="img" aria-label="Waiting" title="Waiting">⏳</span>}
     </>
   );

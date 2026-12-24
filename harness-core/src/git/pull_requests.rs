@@ -4,7 +4,7 @@ use super::*;
 
 /// Open pull requests as `gh` returns them (number, title, headRefName, headRefOid, baseRefName, url, state, isDraft, mergeable, mergeStateStatus), with `checks` in
 /// place of gh's statusCheckRollup, `reviewer`: whether the `gh` user is asked to review it or has reviewed it,
-/// `mine`: whether they wrote it, `involved`: either, `awaitingReview`: whether a review is still asked of someone but them, and `dependabot`: whether Dependabot opened it (all false if the login can't be read).
+/// `mine`: whether they wrote it, `involved`: either, `awaitingReview`: whether a review is still asked of someone but them, and `dependabot`: whether Dependabot opened it (all false if the login can't be read), and `mergeBlock` as `merge_block_value` gives it.
 /// At most 30 s old; see `pull_requests_within`.
 pub fn pull_requests(cwd: &Path) -> Result<Value, String> {
     pull_requests_within(cwd, Duration::from_secs(30))
@@ -71,7 +71,7 @@ pub(super) fn awaiting_review(requests: &Value, me: Option<&str>) -> bool {
 }
 
 pub(super) fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
-    let fields = "number,title,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews,files";
+    let fields = "number,title,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews,files,reviewDecision";
     // shortcut: at most 200 open pull requests (35 take about 3 s and 120 KB); page if a repository has more.
     let out = run("gh", cwd, &["pr", "list", "--state", "open", "--limit", "200", "--json", fields])?;
     let mut prs: Vec<Value> = serde_json::from_str(&out).map_err(|e| e.to_string())?;
@@ -79,7 +79,7 @@ pub(super) fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
     let is_me = |v: &Value| me.is_some() && v["login"].as_str() == me.as_deref();
     for pr in &mut prs {
         let mut take = |k: &str| pr.as_object_mut().and_then(|o| o.remove(k)).unwrap_or(Value::Null);
-        let (rollup, author, requests, reviews, files) = (take("statusCheckRollup"), take("author"), take("reviewRequests"), take("latestReviews"), take("files"));
+        let (rollup, author, requests, reviews, files, review) = (take("statusCheckRollup"), take("author"), take("reviewRequests"), take("latestReviews"), take("files"), take("reviewDecision"));
         // shortcut: a review requested from a team I am on does not count (a team has no login, and its
         // members cost an API call per team); look them up if that hides pull requests I should see.
         let reviewer = requests.as_array().is_some_and(|a| a.iter().any(is_me))
@@ -94,6 +94,8 @@ pub(super) fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
         // shortcut: gh gives at most 100 files per pull request, so a file past those is not seen as shared; read
         // the rest with `gh pr view --json files` if big pull requests get grouped wrongly.
         pr["files"] = files.as_array().map_or(vec![], |a| a.iter().filter_map(|f| f["path"].as_str()).collect::<Vec<_>>()).into();
+        let paths = files.as_array().into_iter().flatten().filter_map(|f| f["path"].as_str());
+        pr["mergeBlock"] = merge_block_value(cwd, pr, review.as_str().unwrap_or_default(), rollup.as_array().map_or(&[], |v| v), paths);
     }
     if !prs.is_empty() {
         // shortcut: only the 100 latest merges are searched; a sub pull request merged before those drops out of the list.
