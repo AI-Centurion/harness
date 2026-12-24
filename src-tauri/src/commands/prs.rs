@@ -265,9 +265,19 @@ fn merge_head(pr: &serde_json::Value, after_head: &str) -> Result<Option<String>
     match (pr["checks"]["state"].as_str().unwrap_or_default(), s("mergeStateStatus")) {
         ("failed", _) => Err("Checks are failing.".into()),
         ("pending", _) | (_, "UNKNOWN") => Ok(None),
-        (_, "BLOCKED") => Err("Checks passed, but GitHub's branch rules still block the merge.".into()),
+        (_, "BLOCKED") => Err(blocked_message(&pr["mergeBlock"]).into()),
         (_, "BEHIND") => Err("The base branch moved on; update the branch first.".into()),
         _ => Ok(Some(head.to_string())),
+    }
+}
+
+/// Why a wait to merge stopped on a BLOCKED pull request, from its `mergeBlock` (`git::MergeBlock`); missing from a
+/// view cached by an older version, which counts as unknown.
+fn blocked_message(reason: &serde_json::Value) -> &'static str {
+    match reason.as_str() {
+        Some("rule") => "Checks passed, but GitHub's branch rules still block the merge.",
+        Some("workflow_scope") => "Checks passed, but GitHub blocks the merge: the GitHub login may lack permission to merge workflow changes. Run gh auth refresh -h github.com -s workflow, then try again.",
+        _ => "Checks passed, but GitHub reports the merge as blocked.",
     }
 }
 
@@ -404,7 +414,7 @@ pub(crate) async fn open_pull_request(app: AppHandle, cwd: String, number: u32) 
 
 #[cfg(test)]
 mod tests {
-    use super::mark_folder_prs;
+    use super::{mark_folder_prs, merge_head};
     use crate::db;
     use serde_json::json;
     use std::sync::Mutex;
@@ -440,5 +450,18 @@ mod tests {
         let conn = db::open(":memory:").unwrap();
         conn.execute("DROP TABLE queue_items", []).unwrap();
         assert!(mark_folder_prs(&Mutex::new(conn), "/repo-a", list()).unwrap_err().contains("no such table: queue_items"));
+    }
+
+    #[test]
+    fn a_blocked_pull_request_stops_the_wait_with_its_reason() {
+        let blocked = |reason: serde_json::Value| {
+            let pr = json!({"headRefOid": "b", "state": "OPEN", "isDraft": false, "mergeable": "MERGEABLE", "mergeStateStatus": "BLOCKED", "checks": {"state": "passed"}, "mergeBlock": reason});
+            merge_head(&pr, "a").unwrap_err()
+        };
+        assert_eq!(blocked(json!("rule")), "Checks passed, but GitHub's branch rules still block the merge.");
+        assert!(blocked(json!("workflow_scope")).contains("may lack permission to merge workflow changes. Run gh auth refresh -h github.com -s workflow"));
+        // Unknown, or missing from a view cached by an older version.
+        assert_eq!(blocked(json!("unknown")), "Checks passed, but GitHub reports the merge as blocked.");
+        assert_eq!(blocked(serde_json::Value::Null), "Checks passed, but GitHub reports the merge as blocked.");
     }
 }

@@ -117,6 +117,9 @@ export type SetupCheck = { items: { name: string; found: boolean }[]; restart: b
 // `github`: `owner/name` of its `origin` remote, lowercased; null without one, missing from an older back end.
 export type Repo = { worktrees: { path: string; branch: string | null }[]; branches: { name: string }[]; github?: string | null };
 
+// Why GitHub blocks a merge: an unmet branch rule, a `gh` login that may lack the `workflow` scope, or a reason not known.
+export type MergeBlock = "rule" | "workflow_scope" | "unknown";
+
 export type PullRequest = {
   number: number;
   title: string;
@@ -147,8 +150,10 @@ export type PullRequest = {
   // Both missing from lists stored by an older version of the app. mergeable: MERGEABLE, CONFLICTING or UNKNOWN.
   isDraft?: boolean;
   mergeable?: string;
-  // BLOCKED once checks pass means a required review or branch rule; missing from older lists.
+  // BLOCKED: GitHub reports the merge as blocked, for the reason in `mergeBlock`; missing from older lists.
   mergeStateStatus?: string;
+  // Why a BLOCKED one cannot merge (harness-core merge_block.rs); null for any other state, missing from older lists.
+  mergeBlock?: MergeBlock | null;
   // Set by the backend from the queue as it was at the fetch (queue.rs `ready_to_merge`); missing from lists stored by
   // an older version of the app, which count as not ready until the next fetch.
   readyToMerge?: boolean;
