@@ -27,6 +27,10 @@ pub fn watch(app: AppHandle) {
 }
 
 pub(super) fn step(app: &AppHandle) -> Result<(), String> {
+    // Before anything that can end the step early.
+    if let Err(e) = with_db(&app.state::<Db>(), |c| clear_memory_marks(c, memory_held())) {
+        eprintln!("queue: could not clear the marks of items that no longer wait on memory: {e}");
+    }
     watch_disk(app);
     crate::context_map::step(app);
     // First, so no check below takes an agent that died (a Mac sleep, a crash, a quit) for a worker that stopped.
@@ -75,7 +79,7 @@ fn start_items(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
         f.iter().copied().collect()
     };
     let picked = to_start(&ids, &items, &|p| limits.get(p).copied().unwrap_or(total), total, night(), &|id| files(app, id)).0;
-    let gate = memory_gate(&oldest_first(&picked, &forced, &items), &items, memory_short(memory_pressure()));
+    let gate = memory_gate(&oldest_first(&picked, &forced, &items), &items, memory_held());
     for id in gate.mark {
         with_db(&db, |c| db::set_waiting(c, id, Some(MEMORY_SHORT)))?;
     }

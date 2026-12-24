@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { usePoll } from "./usePoll";
 import { StatusDialog } from "./StatusDialog";
+import type { MemoryUser } from "./MemoryUserList";
 
-// A problem with the Mac, from health in main.rs; resets_at is when it clears by itself.
-type Warning = { title: string; description: string; resets_at: number | null };
+// A problem with the Mac, from health.rs; resets_at is when it clears by itself, and memory_users is empty unless memory is short.
+type Warning = { title: string; description: string; resets_at: number | null; memory_users: MemoryUser[] };
 
 // undefined until the first answer; a string when the last check failed.
 export type Health = Warning[] | string | undefined;

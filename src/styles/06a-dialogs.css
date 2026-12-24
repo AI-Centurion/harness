@@ -39,6 +39,27 @@
   font-weight: 600;
 }
 
+/* What uses the memory, in the status dialog: the names, with the sizes lined up at the right. */
+.memory-users {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-users li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.memory-users li > :last-child {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 /* A dialog moves when dragged by its heading (util.tsx dragDialog); not on the phone, where a dialog is about as wide as the screen. */
 @media (min-width: 701px) {
   dialog:not(.zoom, .offline) > h2 {

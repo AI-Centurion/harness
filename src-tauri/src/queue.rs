@@ -114,7 +114,7 @@ pub use to_start::*;
 pub use waits::*;
 pub use full_limits::*;
 pub use watch::*;
-use memory_gate::*;
+pub use memory_gate::*;
 pub use usage_records::*;
 pub use prompt_diff::*;
 pub use worker_files::*;

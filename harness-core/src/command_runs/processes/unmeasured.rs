@@ -10,6 +10,10 @@ impl Processes for SystemProcesses {
         vec![]
     }
 
+    fn program(&self, _id: i32) -> Option<PathBuf> {
+        None
+    }
+
     fn arguments(&self, _id: i32) -> Option<String> {
         None
     }

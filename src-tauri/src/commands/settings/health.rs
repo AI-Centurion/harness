@@ -1,14 +1,17 @@
 //! The warnings the app shows about the machine and its accounts.
 
 use super::*;
+use harness_core::command_runs::{memory_use, MemoryUser, SystemProcesses};
 
 /// A problem the sidebar's status orb shows. It goes to the phone too: never a token, address or host name.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub(crate) struct Warning {
-    title: String,
-    description: String,
+    pub(super) title: String,
+    pub(super) description: String,
     /// When it clears by itself (Unix seconds), which the page adds in local time.
-    resets_at: Option<u64>,
+    pub(super) resets_at: Option<u64>,
+    /// The largest users of memory, largest first, which the page lists under the description; empty for any other warning.
+    pub(super) memory_users: Vec<MemoryUser>,
 }
 
 /// Share of a usage limit at which an account in use is a warning.
@@ -18,7 +21,7 @@ pub(super) const NEAR_LIMIT: f64 = 90.0;
 #[tauri::command(async)]
 pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
     let mut out = Vec::new();
-    let warn = |title: String, description: String, resets_at| Warning { title, description, resets_at };
+    let warn = |title: String, description: String, resets_at| Warning { title, description, resets_at, memory_users: vec![] };
     if let Some(free) = crate::git::free_space(&home(&app)?).filter(|&f| f < crate::git::LOW_DISK) {
         out.push(warn(
             "The Mac's disk is nearly full".into(),
@@ -30,6 +33,7 @@ pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
             None,
         ));
     }
+    out.extend(memory_warning(queue::memory_held(), || memory_use(&SystemProcesses, &agent_group_names())));
     if remote::phone_cut_off(&app) && remote::relay_origin(&app).is_none() {
         out.push(warn(
             "The phone needs a relay".into(),

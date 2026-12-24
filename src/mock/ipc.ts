@@ -22,6 +22,7 @@ import { githubRunAnswers } from "./githubRuns";
 import { workerLocation } from "../util/workerLocation";
 import { fileAnswers } from "./files";
 import { backupAnswers } from "./backup";
+import { MEMORY_WARNING } from "./memoryWarning";
 import { archivedItems } from "./archive";
 // Not from ../util, which would load the transport before mock/main.tsx has set up the mock.
 import { type WorkerLocation, withWorkerLocation } from "../util/workerLocation";
@@ -188,7 +189,7 @@ function answers(s: Scenario): Record<string, Answer> {
     setup_check: () => ({ items: [], restart: false, backup: backups.backup_status().enabled }),
     update_status: () => ({ version: "0.0.0-mock", status: { state: "up_to_date" } }),
     release_history: () => RELEASE_HISTORY,
-    health: none,
+    health: () => (s.name === "busy-queue" ? [MEMORY_WARNING] : []),
     account_usage: none,
     tickets_closed_today: () => s.closedPerHour,
     global_metrics: (a) => globalMetrics(s, a.project),

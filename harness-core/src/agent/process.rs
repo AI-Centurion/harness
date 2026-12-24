@@ -49,8 +49,18 @@ pub fn stop(handle: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The handles of every agent Harness has a folder for, running or not.
+fn handles() -> Vec<String> {
+    let Some(Ok(entries)) = ROOT.get().map(std::fs::read_dir) else { return vec![] };
+    entries.flatten().filter_map(|e| Some(format!("{PREFIX}{}", e.file_name().to_str()?))).collect()
+}
+
 /// The handles of the agents running now.
 pub fn live() -> HashSet<String> {
-    let Some(Ok(entries)) = ROOT.get().map(std::fs::read_dir) else { return HashSet::new() };
-    entries.flatten().filter_map(|e| Some(format!("{PREFIX}{}", e.file_name().to_str()?))).filter(|h| alive(h)).collect()
+    handles().into_iter().filter(|h| alive(h)).collect()
+}
+
+/// The name and the first process's id of each agent running on this Mac now.
+pub fn first_processes() -> Vec<(String, i32)> {
+    handles().iter().filter_map(|h| Some((h.strip_prefix(PREFIX)?.to_string(), group(h)?))).collect()
 }

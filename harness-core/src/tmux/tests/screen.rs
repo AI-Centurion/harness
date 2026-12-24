@@ -128,3 +128,11 @@ fn trusting_a_folder_keeps_the_rest_of_the_config() {
     assert!(trust(&mut empty, "/w"));
     assert_eq!(empty, serde_json::json!({"projects": {"/w": {"hasTrustDialogAccepted": true}}}));
 }
+
+#[test]
+fn each_pane_gives_its_session_and_first_process() {
+    fake(|_| printed("57047 queue-item-12\n812 my own session\nnot-a-number x\n"));
+    assert_eq!(first_processes(), [("queue-item-12".to_string(), 57047), ("my own session".to_string(), 812)]);
+    fake(|_| ran(1, "", "no server running"));
+    assert_eq!(first_processes(), []);
+}
