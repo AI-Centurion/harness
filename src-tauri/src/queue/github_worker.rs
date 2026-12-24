@@ -39,6 +39,7 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
     let launch = serde_json::json!({
         "session": session_id, "model": model, "persona": persona, "agents": agents, "rules": rules, "branch": branch,
         "author": { "name": setting("user.name")?, "email": setting("user.email")? },
+        "environment": serde_json::Map::from_iter(tmux::AGENT_ENV.map(|(name, value)| (name.into(), value.into()))),
     });
     let run = RemoteRun {
         repository_folder: folder.into(),
