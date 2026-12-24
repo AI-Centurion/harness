@@ -3,7 +3,7 @@
 A task whose text says `Worker location: GitHub` runs its Claude on a GitHub Actions runner
 (`.github/workflows/claude-worker.yml`, `github-runner/`). Harness watches it and talks to it through the Mac's
 Cloudflare relay, so it looks like any other worker. For each new task the triager recommends GitHub or the Mac, and
-Harness asks. Until a worker has started on a task, the Worker location menu on its page changes that line.
+Harness asks. Until a worker has started on a task, the GitHub and Local Mac buttons on its page change that line.
 
 ## Setting up
 1. Set up the relay: Settings → Remote connection.
@@ -24,5 +24,8 @@ Harness asks. Until a worker has started on a task, the Worker location menu on 
 ## Limits
 - Runs use the repository's Claude token, not the account chosen for the project.
 - The runner has none of the Mac's plugins or skills.
+- A task the triager finds cannot be completed on a runner (it needs a secret, a Mac app, or files only on the Mac) runs
+  on the Mac, even if its text said GitHub. Harness does not ask where to run it, and its GitHub button is disabled;
+  hovering over the button shows why. Triaging the task again decides this anew.
 - A task on several pull requests, and tickets nested under another, run on the Mac.
 - GitHub ends a job after six hours; Harness starts another that resumes the session.

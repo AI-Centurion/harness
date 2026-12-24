@@ -83,6 +83,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         fixed_model: None,
         automerge: false,
         automerge_reason: None,
+        github_blocker: None,
         brief_edited: false,
         merged_prs: vec![],
         archived_at: None,

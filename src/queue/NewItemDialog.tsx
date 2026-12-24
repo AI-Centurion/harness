@@ -52,7 +52,7 @@ export function NewItemDialog({ project, name, talk, subject, draft, error, onAd
       <div className="add-image-row">
         <AddImageButton state={pictures} disabled={sending} />
         {talk && (
-          <div className="model-toggle" role="radiogroup" aria-label="Model">
+          <div className="segmented-buttons" role="radiogroup" aria-label="Model">
             {MODELS.map((m) => (
               <button key={m} type="button" role="radio" aria-checked={model === m} disabled={sending} onClick={() => setModel(m)}>
                 {m[0].toUpperCase() + m.slice(1)}

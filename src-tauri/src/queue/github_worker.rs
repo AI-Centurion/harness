@@ -39,6 +39,7 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
     let launch = serde_json::json!({
         "session": session_id, "model": model, "persona": persona, "agents": agents, "rules": rules, "branch": branch,
         "author": { "name": setting("user.name")?, "email": setting("user.email")? },
+        "environment": serde_json::Map::from_iter(tmux::AGENT_ENV.map(|(name, value)| (name.into(), value.into()))),
     });
     let run = RemoteRun {
         repository_folder: folder.into(),
@@ -85,13 +86,22 @@ pub(super) fn check_ready(app: &AppHandle, item: &QueueItem, folder: &Path) -> R
     if !github_actions::has_workflow(folder) {
         return Err("This project's repository cannot run tasks on GitHub. Use Local Mac instead.".into());
     }
+    check_item_fits_github(item)?;
+    with_db(&app.state::<Db>(), github_actions::app_id)?.ok_or("Set up the GitHub App in Settings first.")?;
+    Ok(())
+}
+
+/// Refuses GitHub for an `item` whose own work cannot be done there, saying why.
+pub(super) fn check_item_fits_github(item: &QueueItem) -> Result<(), String> {
     // A conflict item's worker commits on its one pull request's branch, which the runner checks out.
     let one_conflict = item.kind.as_deref() == Some("conflict") && item.merged_prs.len() == 1;
     if !item.merged_prs.is_empty() && !one_conflict {
         return Err("A task on several pull requests cannot run on GitHub. Use Local Mac instead.".into());
     }
-    with_db(&app.state::<Db>(), github_actions::app_id)?.ok_or("Set up the GitHub App in Settings first.")?;
-    Ok(())
+    match &item.github_blocker {
+        Some(reason) => Err(format!("This task cannot run on GitHub: {reason}")),
+        None => Ok(()),
+    }
 }
 
 /// The rules from Settings, then the project's, then those of a worker on a runner, which is told nothing of secrets.

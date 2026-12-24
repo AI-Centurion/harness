@@ -15,7 +15,7 @@ fn a_moved_item_is_triaged_again_at_the_bottom_and_a_working_one_stays() {
     assert_eq!((item.project_id.as_str(), item.state.as_str(), item.triager_session_id.as_deref()), (b.id.as_str(), "triaging", Some("s1")));
     let max: i64 = conn.query_row("SELECT MAX(position) FROM queue_items WHERE project_id = ?1", [&b.id], |r| r.get(0)).unwrap();
     assert_eq!(conn.query_row("SELECT position FROM queue_items WHERE id = ?1", [id], |r| r.get::<_, i64>(0)).unwrap(), max);
-    let brief = Brief { name: "", description: "d", persona: "", model: "", model_reason: "", size: "", category: "", automerge: false, automerge_reason: "", clarify: &[] };
+    let brief = Brief { name: "", description: "d", persona: "", model: "", model_reason: "", size: "", category: "", automerge: false, automerge_reason: "", github_blocker: "", clarify: &[] };
     assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
     assert_eq!(queue_item(&conn, id).unwrap().state, "queued");
     conn.execute("UPDATE queue_items SET state = 'working' WHERE id = ?1", [id]).unwrap();
