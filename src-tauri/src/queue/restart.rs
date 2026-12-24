@@ -45,7 +45,7 @@ pub(super) fn restart_agents(app: &AppHandle) {
         restarted.insert(item.id, now);
         let account = crate::agent::account(pane).unwrap_or_else(|| accounts::MAIN.into());
         let note = (!crate::agent::ended(pane)).then_some(if stranded { LOGIN_ENDED } else { CUT_OFF });
-        if let Err(e) = resume(app, &projects, item, pane, session_id, &account, Some(note)) {
+        if let Err(e) = resume(app, &projects, item, pane, session_id, &account, note) {
             eprintln!("queue: item {}: could not start its agent again: {e}", item.id);
         }
     }

@@ -3,7 +3,8 @@
 use super::*;
 
 /// A transcript record as log entries: messages to the agent (sent or queued), its own text and its tool calls.
-/// A compaction gives one marker at its boundary; its summary, tool results, system reminders and other records give none.
+/// A compaction gives one marker at its boundary; its summary, tool results, system reminders,
+/// `is_resume_filler` answers and other records give none.
 /// shortcut: relies on Claude Code's private transcript records and tool argument names.
 pub(super) fn log_lines(v: &Value, results: &HashMap<&str, &Value>) -> Vec<Entry> {
     if v["subtype"] == "compact_boundary" {
@@ -19,7 +20,7 @@ pub(super) fn log_lines(v: &Value, results: &HashMap<&str, &Value>) -> Vec<Entry
     if v["type"] == "user" {
         return list_prompts(v, &v["message"]["content"]);
     }
-    if v["type"] != "assistant" {
+    if v["type"] != "assistant" || is_resume_filler(v) {
         return Vec::new();
     }
     let blocks = v["message"]["content"].as_array().into_iter().flatten();

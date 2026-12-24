@@ -20,6 +20,28 @@ fn an_agent_that_finished_or_waits_is_not_cut_off() {
 }
 
 #[test]
+fn an_agent_moved_to_another_account_goes_on_when_its_work_was_cut_off() {
+    let ended = || TurnState { ended: true, ..Default::default() };
+    let failed = true;
+    assert!(goes_on_after_move(&TurnState::default(), !failed), "mid-turn");
+    assert!(goes_on_after_move(&ended(), failed), "stopped at the usage limit");
+    assert!(goes_on_after_move(&TurnState { asking: true, ..ended() }, failed), "a terminal shows the limit's own dialog");
+    assert!(!goes_on_after_move(&ended(), !failed), "finished");
+    assert!(!goes_on_after_move(&TurnState { asking: true, ..ended() }, !failed), "its answer ends in a question");
+    assert!(!goes_on_after_move(&TurnState { reported: true, ..Default::default() }, !failed), "reported, still in its turn");
+    assert!(!goes_on_after_move(&TurnState { reported: true, ..ended() }, failed), "its report is written");
+}
+
+#[test]
+fn an_agent_keeps_its_account_while_its_open_question_waits() {
+    let asking = |ended| TurnState { asking: true, ended, ..Default::default() };
+    assert!(waits_on_open_question(&asking(false), false));
+    assert!(!waits_on_open_question(&asking(true), false), "a question written as text is in the transcript");
+    assert!(!waits_on_open_question(&asking(false), true), "a failed turn asks nothing");
+    assert!(!waits_on_open_question(&TurnState::default(), false), "mid-turn, asking nothing");
+}
+
+#[test]
 fn unread_messages_wait_in_order_as_whoever_wrote_them() {
     let c = db::open(":memory:").unwrap();
     let texts = ["first", "🐴 The checks passed.", "/Users/will/shot.png", "last"].map(String::from);

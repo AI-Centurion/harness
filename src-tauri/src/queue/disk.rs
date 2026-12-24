@@ -70,7 +70,7 @@ pub(super) fn restart_if_disk_stopped(app: &AppHandle, projects: &[db::Project],
         return tmux::send_auto(pane, &[], DISK_FREED);
     }
     let account = crate::agent::account(pane).unwrap_or_else(|| accounts::MAIN.into());
-    resume(app, projects, item, pane, session, &account, Some(Some(DISK_FREED)))
+    resume(app, projects, item, pane, session, &account, Some(DISK_FREED))
 }
 
 /// Whether the queue leaves item `item`'s agent alone: it is switching to or from a terminal, a conversation in its

@@ -27,11 +27,20 @@ pub(super) fn find_newest_model(lines: &[Value]) -> Option<String> {
         .find_map(|v| v["message"]["model"].as_str().filter(|m| !m.starts_with('<')).map(String::from))
 }
 
+/// Whether record `v` is the answer Claude Code fills in itself when it resumes a session that was cut off mid-turn. The
+/// agent did not write it, and the turn before it is still unfinished. Other notices of model `<synthetic>`, such as a
+/// usage-limit message, are not it.
+pub(super) fn is_resume_filler(v: &Value) -> bool {
+    let message = &v["message"];
+    v["type"] == "assistant" && message["model"] == "<synthetic>" && read_texts(&message["content"]).eq(["No response requested."])
+}
+
 /// Whether record `v` is a turn of the main conversation: an answer or a prompt.
 pub(super) fn is_turn(v: &Value) -> bool {
     let content = &v["message"]["content"];
     v["isSidechain"] != true
         && (v["type"] == "assistant" || v["type"] == "user")
+        && !is_resume_filler(v)
         // Local slash-command records such as <command-name>, not prompts.
         && !(v["type"] == "user" && content.as_str().is_some_and(|c| c.starts_with('<')))
 }
