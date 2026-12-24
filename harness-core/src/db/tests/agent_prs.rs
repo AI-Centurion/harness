@@ -15,7 +15,7 @@ fn lists_the_project_of_each_item_that_opened_a_pull_request_in_the_folder() {
     item(&a.id, Some("/other"), Some(5), Some("elsewhere"));
     item(&b.id, None, None, None);
     let found = agent_prs(&conn, &["/r".into()]).unwrap();
-    let pr = |number: Option<i64>, branch: &str, project: &str| AgentPr { number, branches: vec![branch.into()], project: project.into() };
+    let pr = |number: Option<i64>, branch: &str, project: &str| AgentPr { number, branches: vec![branch.into()], project: project.into(), follow_up: false };
     assert_eq!(found, [pr(Some(103), "strict-mcp", &b.id), pr(None, "working", &a.id)]);
     assert_eq!(agent_prs(&conn, &["/other".into()]).unwrap(), [pr(Some(5), "elsewhere", &a.id)]);
     assert!(agent_prs(&conn, &["/none".into()]).unwrap().is_empty());
@@ -31,7 +31,7 @@ fn a_conversation_that_moved_to_another_branch_keeps_both_from_either_clone() {
     for branch in ["first", "second", "second"] {
         set_branch(&conn, id, branch).unwrap();
     }
-    let opened = |number: Option<i64>, branches: &[&str]| AgentPr { number, branches: branches.iter().map(|b| b.to_string()).collect(), project: desk.id.clone() };
+    let opened = |number: Option<i64>, branches: &[&str]| AgentPr { number, branches: branches.iter().map(|b| b.to_string()).collect(), project: desk.id.clone(), follow_up: false };
     let clones = ["/crm".to_string(), "/desk".to_string()];
     assert_eq!(agent_prs(&conn, &clones).unwrap(), [opened(None, &["first", "second"])]);
     assert!(agent_prs(&conn, &clones[..1]).unwrap().is_empty());
@@ -42,6 +42,8 @@ fn a_conversation_that_moved_to_another_branch_keeps_both_from_either_clone() {
     // Its pull request is now in another repository: only its earlier branch can be one of this repository's.
     conn.execute("UPDATE queue_items SET pr_folder = '/site', pr_number = 7 WHERE id = ?1", [id]).unwrap();
     assert_eq!(agent_prs(&conn, &clones).unwrap(), [opened(None, &["first"])]);
+    conn.execute("UPDATE queue_items SET kind = 'conflict' WHERE id = ?1", [id]).unwrap();
+    assert!(agent_prs(&conn, &clones).unwrap()[0].follow_up);
 }
 
 #[test]
