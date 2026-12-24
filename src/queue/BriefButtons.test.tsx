@@ -75,7 +75,7 @@ test("while any command runs on a queued item, its buttons and menus are disable
 test("while a command runs on an item in any other state, its buttons are disabled", async () => {
   const { rerender } = await brief({ running: "x", item: item({ state: "hold" }) });
   expect(btn("Cancel").disabled).toBe(true);
-  for (const state of ["proposed", "checks", "failed", "work_failed"] as const) {
+  for (const state of ["checks", "failed", "work_failed"] as const) {
     await rerender({ running: "x", item: item({ state }) });
     expect(buttons().filter((b) => !b.disabled).map((b) => [state, b.textContent])).toEqual([]);
   }

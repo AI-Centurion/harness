@@ -9,7 +9,7 @@ import { useShowPane } from "./chat";
 const at = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
 
 const spawnLabel: Record<string, string> = {
-  proposed: "Proposed",
+  added: "Added by an agent",
   cleanup: "Clean-up",
   checks: "Failed checks",
   conflict: "Conflict",

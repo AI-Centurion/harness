@@ -19,11 +19,11 @@ beforeEach(() => {
   });
 });
 
-test("only proposed and clarify items have a rank", () => {
-  const ranks = (["triaging", "queued", "hold", "failed", "working", "checks", "review", "work_failed", "stopped", "talking", "proposed", "clarify"] as const).map((s) => [s, itemRank(item(1, s))]);
+test("only clarify items have a rank", () => {
+  const ranks = (["triaging", "queued", "hold", "failed", "working", "checks", "review", "work_failed", "stopped", "talking", "clarify"] as const).map((s) => [s, itemRank(item(1, s))]);
   expect(ranks).toEqual([
     ["triaging", 0], ["queued", 0], ["hold", 0], ["failed", 0], ["working", 0], ["checks", 0], ["review", 0],
-    ["work_failed", 0], ["stopped", 0], ["talking", 0], ["proposed", 1], ["clarify", 1],
+    ["work_failed", 0], ["stopped", 0], ["talking", 0], ["clarify", 1],
   ]);
 });
 
@@ -32,14 +32,14 @@ const mount = (items: QueueItem[], briefId: number | null = null) =>
     useWaiting({ projects: [project], projectRows: () => [], selectedId: null, swept: {}, allQueue: p.items, workers: [], active: [project], briefId: p.briefId, view: null }),
   { initialProps: { items, briefId } });
 
-test("a new proposed item is unread, a queued or review item is not", async () => {
-  const { result } = mount([item(1, "proposed"), item(2, "queued"), item(3, "review")]);
+test("a new clarify item is unread, a queued or review item is not", async () => {
+  const { result } = mount([item(1, "clarify"), item(2, "queued"), item(3, "review")]);
   await waitFor(() => expect(stored).toEqual({ "q\n1": 0, "q\n2": 0, "q\n3": 0 }));
   await waitFor(() => expect([...result.current.unread(project)]).toEqual(["q\n1"]));
 });
 
 test("opening the item clears its dot", async () => {
-  const items = [item(1, "proposed")];
+  const items = [item(1, "clarify")];
   const { result, rerender } = mount(items);
   await waitFor(() => expect(result.current.unread(project).size).toBe(1));
   rerender({ items, briefId: 1 });

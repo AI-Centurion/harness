@@ -77,33 +77,6 @@ fn add_reports_an_event_that_cannot_be_written() {
 }
 
 #[test]
-fn accept_moves_a_proposed_item_to_triaging() {
-    let (db, project) = memory_db();
-    let id = with_db(&db, |c| db::add_proposed_queue_item(c, &project, "Fix it")).unwrap();
-    let session = record_accept(&db, id).unwrap();
-    let it = item(&db, id);
-    assert_eq!((it.state.as_str(), it.triager_session_id.as_deref()), ("triaging", Some(session.as_str())));
-    assert_eq!(events(&db, id, "action"), ["accept"]);
-}
-
-#[test]
-fn accept_refuses_an_item_no_longer_proposed() {
-    let (db, project) = memory_db();
-    let id = with_db(&db, |c| db::add_proposed_queue_item(c, &project, "Fix it")).unwrap();
-    record_accept(&db, id).unwrap();
-    assert_eq!(record_accept(&db, id).unwrap_err(), "This item is no longer waiting to be added.");
-    assert_eq!(events(&db, id, "action"), ["accept"]);
-}
-
-#[test]
-fn accept_reports_an_event_that_cannot_be_written() {
-    let (db, project) = memory_db();
-    let id = with_db(&db, |c| db::add_proposed_queue_item(c, &project, "Fix it")).unwrap();
-    refuse_event(&db, "action");
-    assert!(record_accept(&db, id).unwrap_err().contains("event refused"));
-}
-
-#[test]
 fn retry_moves_a_failed_item_back_to_triaging_under_a_new_session() {
     let (db, project) = memory_db();
     let (id, first) = record_add(&db, &project, "Fix it", &[], false).unwrap();

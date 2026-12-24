@@ -71,7 +71,7 @@ export function BriefView({
       <AskedFor item={item} />
       <ItemReports item={item} />
       <h3>Ticket</h3>
-      <BriefText key={item.id} item={item} brief={brief} call={call} running={running} editable={canEditBrief(item)} />
+      <BriefText key={item.id} item={item} brief={brief} call={call} running={running} editable={inNextOrOvernight(item)} />
       {error && (
         <p className="error" role="alert">
           {error}
@@ -81,5 +81,3 @@ export function BriefView({
   );
 }
 
-// Whether the user may edit the item's brief: it waits under Todo or Overnight, and has been added to the queue.
-const canEditBrief = (item: QueueItem) => inNextOrOvernight(item) && item.state !== "proposed";

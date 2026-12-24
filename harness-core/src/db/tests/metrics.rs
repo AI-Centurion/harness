@@ -76,7 +76,7 @@ fn metrics_add_up_two_archived_items_and_narrow_by_filter() {
     let a = add_queue_item(&conn, &p.id, "a", &[], "s", false).unwrap().id;
     let b = add_queue_item(&conn, &p.id, "b", &[], "s", false).unwrap().id;
     let gone = add_queue_item(&conn, &p.id, "c", &[], "s", false).unwrap().id;
-    set_spawn(&conn, b, a, "proposed").unwrap();
+    set_spawn(&conn, b, a, "added").unwrap();
     let usage = |model: &str, agent_secs: f64| crate::sessions::Usage {
         model: Some(model.into()),
         tokens: [1, 2, 3, 4],
@@ -168,7 +168,7 @@ fn a_groups_first_archived_item_carries_the_groups_lines() {
     let root = add_queue_item(&conn, &p.id, "a", &[], "s", false).unwrap().id;
     let child = add_queue_item(&conn, &p.id, "b", &[], "s", false).unwrap().id;
     let lone = add_queue_item(&conn, &p.id, "c", &[], "s", false).unwrap().id;
-    set_spawn(&conn, child, root, "proposed").unwrap();
+    set_spawn(&conn, child, root, "added").unwrap();
     let u = crate::sessions::Usage { model: Some("m".into()), tokens: [1, 2, 3, 4], agent_secs: 5.0, tools: Default::default() };
     save_usage(&conn, root, "worker", "s1", &u).unwrap();
     save_usage(&conn, child, "worker", "s2", &u).unwrap();
@@ -190,14 +190,14 @@ fn spawned_items_join_their_parents_group() {
     let p = create_project(&conn, "p").unwrap();
     let root = add_queue_item(&conn, &p.id, "a", &[], "s", false).unwrap().id;
     let early = add_queue_item(&conn, &p.id, "b", &[], "s", false).unwrap().id;
-    set_spawn(&conn, early, root, "proposed").unwrap();
+    set_spawn(&conn, early, root, "added").unwrap();
     conn.execute("UPDATE queue_items SET pr_number = 7, pr_folder = '/f' WHERE id = ?1", [root]).unwrap();
     let n = |number| NewFinishing { project: &p.id, position: 0, kind: "checks", text: "t", description: "t", model: "m", branch: None, worktree: None, number, folder: "/f", triager: None, merged: None };
     let late = add_finishing_item(&conn, &n(7)).unwrap();
     let orphan = add_finishing_item(&conn, &n(8)).unwrap();
     let get = |id| conn.query_row("SELECT group_id, parent_id, spawn_type, spawn_kind FROM queue_items WHERE id = ?1", [id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?))).unwrap();
     assert_eq!(get(root), (root, None, None, None));
-    assert_eq!(get(early), (root, Some(root), Some("before_pr".into()), Some("proposed".into())));
+    assert_eq!(get(early), (root, Some(root), Some("before_pr".into()), Some("added".into())));
     assert_eq!(get(late), (root, Some(root), Some("follow_up".into()), Some("checks".into())));
     assert_eq!(get(orphan), (orphan, None, None, None));
     assert_eq!(spawn_counts(&conn, &p.id).unwrap(), [(root, "before_pr".into(), 1), (root, "follow_up".into(), 1)]);
@@ -210,7 +210,7 @@ fn metric_items_lists_the_items_behind_each_figure() {
     let new = |t: &str| add_queue_item(&conn, &p.id, t, &[], "s", false).unwrap().id;
     let (a, b, gone) = (new("a"), new("b"), new("c"));
     let talk = add_conversation(&conn, &p.id, "hi", &[], "").unwrap().id;
-    set_spawn(&conn, b, a, "proposed").unwrap();
+    set_spawn(&conn, b, a, "added").unwrap();
     let usage = |model: Option<&str>| crate::sessions::Usage { model: model.map(Into::into), tokens: [1, 2, 3, 4], agent_secs: 5.0, tools: [(("Bash".into(), "git".into()), 1)].into() };
     save_usage(&conn, a, "worker", "s1", &usage(Some("m1"))).unwrap();
     save_usage(&conn, talk, "worker", "s2", &usage(None)).unwrap();

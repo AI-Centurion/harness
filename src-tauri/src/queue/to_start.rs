@@ -2,13 +2,13 @@
 
 use super::*;
 
-/// Items that hold lower projects back until they leave the queue: any state but a conversation or an item it proposed
-/// that the user has not added yet. Overnight items do not, so that a running one does not stop the next one at night, nor
+/// Items that hold lower projects back until they leave the queue: any state but a conversation or an item waiting for the
+/// user's answers. Overnight items do not, so that a running one does not stop the next one at night, nor
 /// do items whose worker runs on GitHub, which take no place on this Mac.
 pub(super) fn holds(i: &QueueItem) -> bool {
     // A `merged` clean-up saved before Harness cleaned up after merges itself never starts, so it holds nothing. A
     // nested ticket holds nothing of its own: its lead holds for the bundle.
-    i.lead_id.is_none() && !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !i.overnight && i.kind.as_deref() != Some("merged") && !runs_on_github(&i.text)
+    i.lead_id.is_none() && !matches!(i.state.as_str(), "talking" | "clarify") && !i.overnight && i.kind.as_deref() != Some("merged") && !runs_on_github(&i.text)
 }
 
 /// The local hours, from `NIGHT_START` up to `NIGHT_END`, in which an overnight item may start.
@@ -101,11 +101,10 @@ fn next_overnight_item<'a>(projects: &[String], items: &'a [QueueItem]) -> Optio
     projects.iter().find_map(|p| items.iter().find(|i| &i.project_id == p && i.overnight && i.state == "queued" && i.lead_id.is_none()))
 }
 
-/// Whether item `i` takes a place in a project's order. A conversation, an item it proposed that the user has not added
-/// yet, an item waiting for the user's answers, an overnight item not yet running, and a nested ticket, whose lead takes
+/// Whether item `i` takes a place in a project's order. A conversation, an item waiting for the user's answers, an overnight item not yet running, and a nested ticket, whose lead takes
 /// the bundle's place, take none.
 pub(super) fn takes_place(i: &QueueItem) -> bool {
-    i.lead_id.is_none() && !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !(i.overnight && i.state != "working")
+    i.lead_id.is_none() && !matches!(i.state.as_str(), "talking" | "clarify") && !(i.overnight && i.state != "working")
 }
 
 /// Walks one project's `items` in order, adding to `picked` each that `can_start`. After a draft (`triaging`) or held

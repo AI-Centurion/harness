@@ -29,7 +29,7 @@ fn a_pull_request_waits_for_the_user_when_its_first_item_does() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
     let night = add_harness_item(&conn, &p.id, "Deklonk", None).unwrap();
-    let day = add_proposed_queue_item(&conn, &p.id, "Fix").unwrap();
+    let day = add_untriaged_item(&conn, &p.id, "Fix").unwrap();
     let pr = |id: i64, n: i64| conn.execute("UPDATE queue_items SET pr_folder = '/r', pr_number = ?2 WHERE id = ?1", params![id, n]).unwrap();
     pr(night, 1);
     pr(day, 2);

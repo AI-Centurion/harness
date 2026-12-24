@@ -175,7 +175,7 @@ fn an_automatic_project_uses_the_account_automatic_would_pick() {
 fn a_project_with_queue_items_is_skipped() {
     let db = memory_db();
     let id = project(&db, "p");
-    let item = db::add_proposed_queue_item(&db.lock().unwrap(), &id, "Fix it").unwrap();
+    let item = db::add_untriaged_item(&db.lock().unwrap(), &id, "Fix it").unwrap();
     assert!(!is_eligible(&db, &id, &no_prs));
     db::archive_queue_item(&db.lock().unwrap(), item, false).unwrap();
     assert!(is_eligible(&db, &id, &no_prs), "an archived item does not count");

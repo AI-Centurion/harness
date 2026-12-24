@@ -70,8 +70,8 @@ test("pauses a running queue", () => {
   expect(screen.queryByText(/^Paused: /)).toBeNull();
 });
 
-test("a proposed item in the unread set shows the blue dot, a queued one without it does not", () => {
-  show({ items: [item({ id: 71, state: "proposed" }), item({ id: 72 })], unread: new Set(["q\n71"]) });
+test("a Clarify item in the unread set shows the blue dot, a queued one without it does not", () => {
+  show({ items: [item({ id: 71, state: "clarify" }), item({ id: 72 })], unread: new Set(["q\n71"]) });
   expect(li(71).querySelector(".dot.unread")).toBeTruthy();
   expect(li(72).querySelector(".dot.unread")).toBeNull();
 });

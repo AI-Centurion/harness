@@ -7,7 +7,7 @@ const chatButton = () => screen.queryByRole("button", { name: "Chat" });
 test("only a review item shows Chat", async () => {
   const { rerender } = await brief({ item: item({ state: "review" }) });
   expect(chatButton()).toBeTruthy();
-  for (const state of ["queued", "hold", "working", "checks", "failed", "proposed"] as const) {
+  for (const state of ["queued", "hold", "working", "checks", "failed"] as const) {
     await rerender({ item: item({ state }) });
     expect(chatButton()).toBeNull();
   }

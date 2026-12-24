@@ -18,13 +18,14 @@ pub use item_show::item_show;
 /// The most bytes of free text a tool takes.
 pub const MAX_TEXT: usize = 20_000;
 
-/// `harness queue add <file>`, run by a conversation: proposes the file's text as an item of the conversation's
-/// project, found from `caller_pane`, and prints its number. Writes to the database without the app.
+/// `harness queue add <file>`, run by a conversation: adds the file's text as an item of the conversation's project,
+/// found from `caller_pane`, and prints its number. Writes to the database without the app, whose queue loop starts the
+/// item's triager.
 pub fn queue_add(args: &[String]) -> Result<i64, String> {
     let (conn, text) = queue_cli(args, "add")?;
     let (project, ..) = conversation(&conn)?;
-    let id = db::add_proposed_queue_item(&conn, &project, &text)?;
-    spawned_by_pane(&conn, id, "proposed")?;
+    let id = db::add_untriaged_item(&conn, &project, &text)?;
+    spawned_by_pane(&conn, id, "added")?;
     Ok(id)
 }
 
@@ -35,7 +36,7 @@ fn spawned_by_pane(conn: &Connection, id: i64, kind: &str) -> Result<(), String>
 }
 
 /// `harness queue cleanup <file>`, run by a conversation or a queue worker on Fable: adds the file's text to the
-/// caller's project as a chore, without the user, marked as added by that caller, found from `caller_pane`. The app's
+/// caller's project as a chore, without the user asking, marked as added by that caller, found from `caller_pane`. The app's
 /// queue loop starts its triager.
 pub fn queue_cleanup(args: &[String]) -> Result<i64, String> {
     let (conn, text) = queue_cli(args, "cleanup")?;
@@ -48,14 +49,14 @@ pub fn queue_cleanup(args: &[String]) -> Result<i64, String> {
     Ok(id)
 }
 
-/// Only a conversation or a queue worker Harness started on Fable may queue without the user; the model is the one Harness recorded at
+/// Only a conversation or a queue worker Harness started on Fable may queue without the user asking; the model is the one Harness recorded at
 /// its start, never one the caller names.
 fn cleanup_allowed(model: Option<&str>) -> Result<(), String> {
     if model == Some("fable") {
         return Ok(());
     }
-    Err("Only a conversation or queue worker running on Fable may add a cleanup item without the user. Propose it instead with \
-`harness-command queue add <file>`: it waits in the queue until the user adds or discards it."
+    Err("Only a conversation or queue worker running on Fable may add a cleanup item without the user asking. When the user \
+asks for it, add it with `harness-command queue add <file>`."
         .into())
 }
 

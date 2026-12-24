@@ -10,10 +10,9 @@ export type QueueItem = {
   // "stopped": the user ended its worker; "checks": its pull request is open and its worker is kept while the checks run;
   // "review": its pull request is open and its checks passed; its worker is closed, and it waits for the merge;
   // "talking": a conversation from the Chat button, never in the queue;
-  // "proposed": a conversation proposed it, and nothing happens until the user adds or discards it;
   // "clarify": the triager found it unclear (questions in `clarify`), or a worker reported "brief wrong" (`clarify` empty,
   // report in `worker_report`); nothing starts until a conversation with the user settles it.
-  state: "triaging" | "clarify" | "queued" | "hold" | "failed" | "working" | "checks" | "review" | "work_failed" | "stopped" | "talking" | "proposed";
+  state: "triaging" | "clarify" | "queued" | "hold" | "failed" | "working" | "checks" | "review" | "work_failed" | "stopped" | "talking";
   text: string;
   images: string[];
   // The triager's questions while in "clarify"; empty otherwise.

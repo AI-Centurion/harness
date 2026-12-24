@@ -571,4 +571,8 @@ pub(super) const MIGRATIONS: &[&str] = &[
     UPDATE slack_threads SET in_thread = 0, reply_to = 'channel' WHERE id IN (SELECT (SELECT o.id FROM slack_threads o
         WHERE o.channel = d.channel AND o.direct = 1 ORDER BY o.ended_at IS NOT NULL, o.id LIMIT 1) FROM slack_threads d WHERE d.direct = 1);
     UPDATE slack_threads SET reply_to = 'thread' WHERE direct = 1 AND in_thread = 1;",
+    // A conversation's items go straight to triage: those that waited for the user to add them now wait for a triager
+    // (`untriaged`). The kind of item a conversation spawned is named for that.
+    "UPDATE queue_items SET state = 'triaging' WHERE state = 'proposed' AND archived_at IS NULL;
+     UPDATE queue_items SET spawn_kind = 'added' WHERE spawn_kind = 'proposed';",
 ];

@@ -67,7 +67,7 @@ fn an_empty_chat_from_before_is_not_kept() {
 fn a_deleted_projects_queue_items_stay_archived_as_discarded() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let id = add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    let id = add_untriaged_item(&conn, &p.id, "One").unwrap();
     delete_project(&conn, &p.id).unwrap();
     let projects: i64 = conn.query_row("SELECT COUNT(*) FROM projects WHERE id = ?1", [&p.id], |r| r.get(0)).unwrap();
     assert_eq!(projects, 0);
@@ -84,7 +84,7 @@ fn stored_row(conn: &Connection, id: i64) -> Vec<rusqlite::types::Value> {
 #[test]
 fn queue_items_lose_their_foreign_key_and_keep_their_rows_and_triggers() {
     let mut conn = migrated_until("CREATE TABLE queue_items_new");
-    // Written by hand: today's `create_project` and `add_proposed_queue_item` fill columns these old tables lack.
+    // Written by hand: today's `create_project` and `add_untriaged_item` fill columns these old tables lack.
     conn.execute("INSERT INTO projects (id, name, archived, created_at, updated_at) VALUES ('p', 'p', 0, 'c', 'u')", []).unwrap();
     conn.execute(
         "INSERT INTO queue_items (project_id, position, state, text, images, agent_written, agent_name, paused, created_at, updated_at)
@@ -194,4 +194,22 @@ fn the_feature_requester_and_its_conversations_are_renamed_to_the_issue_reporter
     assert_eq!(get_setting(&conn, "persona_store").unwrap().as_deref(), Some(r#"{"personas":[{"name":"issue-reporter","role":"issue-reporter"}]}"#));
     assert_eq!(get_setting(&conn, "plugin_access").unwrap().as_deref(), Some(r#"{"allowed":{"issue-reporter":["p"]}}"#));
     assert_eq!(get_setting(&conn, "other").unwrap().as_deref(), Some(r#""feature-requester""#));
+}
+
+#[test]
+fn an_item_waiting_to_be_added_goes_to_triage_and_an_archived_one_stays() {
+    let mut conn = migrated_until("SET spawn_kind = 'added'");
+    let p = create_project(&conn, "p").unwrap();
+    let [waiting, archived] = ["Waiting", "Archived"].map(|text| {
+        let id = add_untriaged_item(&conn, &p.id, text).unwrap();
+        conn.execute("UPDATE queue_items SET state = 'proposed', spawn_kind = 'proposed' WHERE id = ?1", [id]).unwrap();
+        id
+    });
+    archive_queue_item(&conn, archived, true).unwrap();
+    migrate(&mut conn).unwrap();
+    let item = queue_item(&conn, waiting).unwrap();
+    assert_eq!((item.state.as_str(), item.spawn_kind.as_deref()), ("triaging", Some("added")));
+    assert_eq!(untriaged(&conn).unwrap(), [waiting]);
+    let item = archived_item(&conn, archived).unwrap();
+    assert_eq!((item.state.as_str(), item.spawn_kind.as_deref()), ("proposed", Some("added")));
 }

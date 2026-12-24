@@ -318,7 +318,6 @@ pub const LABELS: &[(&str, Label)] = &[
     ("cancel_wait_to_merge", Write),
     ("clean_up_merged", Write),
     ("clone_repo", Write),
-    ("confirm_queue_item", Write),
     ("create_project", Write),
     ("decide_device", Write),
     ("decide_plugin", Write),

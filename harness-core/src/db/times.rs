@@ -20,7 +20,7 @@ pub struct Times {
     pub queued: f64,
     /// A worker running, summed over its attempts.
     pub working: f64,
-    /// Waiting for the user: proposed, on hold, failed, stopped or in review (its pull request waiting for a merge), and
+    /// Waiting for the user: proposed (a state only older items have been in), on hold, failed, stopped or in review (its pull request waiting for a merge), and
     /// each question until it was answered.
     pub waiting: f64,
     /// The pull request in conflict with its base until the conflict cleared.

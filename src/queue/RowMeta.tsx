@@ -5,8 +5,8 @@ import { WorkerMeta } from "./WorkerMeta";
 import { WaitingMeta } from "./WaitingMeta";
 
 // The states, besides queued and held, that an item waits in under Overnight with no worker: marked overnight after it
-// stopped or failed, its triage failed, or a worker proposed it.
-const OVERNIGHT_WAITING: QueueItem["state"][] = ["stopped", "work_failed", "failed", "proposed"];
+// stopped or failed, or its triage failed.
+const OVERNIGHT_WAITING: QueueItem["state"][] = ["stopped", "work_failed", "failed"];
 
 // Whether an item's model, persona and size can be changed: it waits for a worker, in Todo or in Overnight.
 export const hasMenus = (item: QueueItem) =>

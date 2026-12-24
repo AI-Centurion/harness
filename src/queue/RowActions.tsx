@@ -2,8 +2,8 @@ import { type QueueItem } from "../util";
 import { type RowContext } from "./rowContext";
 import { RetryOrDelete } from "./RetryOrDelete";
 
-// What can be done with an item that stopped: a failed triage or failed or stopped work, retried or deleted; a
-// proposed item, added or discarded; an item in review, archived.
+// What can be done with an item that stopped: a failed triage or failed or stopped work, retried or deleted; an
+// item in review, archived.
 export function RowActions({ item, env }: { item: QueueItem; env: RowContext }) {
   const { call, onDelete, onArchive } = env;
   const busy = env.busy.items.has(item.id);
@@ -17,11 +17,5 @@ export function RowActions({ item, env }: { item: QueueItem; env: RowContext }) 
       </div>
     );
   }
-  if (item.state !== "proposed") return null;
-  return (
-    <div className="queue-actions">
-      <button disabled={busy} onClick={() => call("confirm_queue_item", { id: item.id })}>Add</button>
-      <button disabled={busy} onClick={() => call("delete_queue_item", { id: item.id })}>Discard</button>
-    </div>
-  );
+  return null;
 }
