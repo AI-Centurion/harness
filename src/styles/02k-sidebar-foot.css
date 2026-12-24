@@ -1,0 +1,64 @@
+/* Under the project list: the archived projects, Settings and Pair phone, and the version. The usage rows between them
+   are in 03-usage.css. */
+.sidebar .archived {
+  border-top: 1px solid var(--line);
+  padding: 6px 0 0;
+  max-height: 40%;
+  overflow-y: auto;
+}
+
+.archived-head {
+  margin: 0 12px;
+  font-size: 12px;
+}
+
+.disclosure {
+  color: var(--muted);
+}
+
+.pair-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.sidebar-actions {
+  margin: 0 12px 6px;
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* Three labels share one 320px row; with the default 8px padding "Collaborate" ran past the sidebar's edge. */
+.sidebar-actions button {
+  padding-inline: 4px;
+}
+
+.unarchive {
+  flex: none;
+  padding-right: 16px;
+  color: var(--muted);
+}
+
+.field .error,
+.error {
+  margin: 4px 8px;
+  color: var(--error);
+  font-size: 12px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+li.muted {
+  padding: 4px 16px;
+}
+
+.version {
+  padding: 6px 16px 10px;
+  font-size: 11px;
+}

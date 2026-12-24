@@ -50,7 +50,6 @@ export function IssuesGroup({ project, folderRepos, open, rowKey, view, onView }
             <li key={`${b.cwd} ${i.url}`} title={i.url}>
               <FileButton
                 label={`#${i.number} ${i.title}`}
-                nested={multi}
                 current={view?.session === rowKey && view.issue === i.number && view.cwd === b.cwd}
                 onOpen={() => onView({ session: rowKey, issue: i.number, cwd: b.cwd, label: i.title })}
               />

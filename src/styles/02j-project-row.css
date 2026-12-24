@@ -1,0 +1,184 @@
+/* A project's row: its name, the marks after it, then its usage bars, which give way to the menu button under the
+   pointer. */
+.list > .row {
+  position: relative;
+  margin-bottom: 1px;
+}
+
+.row-main {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.row-main:has(> .more) {
+  padding-right: 44px; /* the usage bars, or the menu button over them */
+}
+
+.row-main:hover {
+  background: var(--row-hover);
+}
+
+.row-main:has(> .name[aria-current="true"]) {
+  background: var(--quiet);
+}
+
+.row .name {
+  padding-left: 10px;
+  color: color-mix(in srgb, var(--fg) 82%, transparent);
+  font-size: 13px;
+  font-weight: 500;
+  /* A long press drags the project on a phone, so it does not select the name or open the callout. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row .name[aria-current="true"] {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* The row carries the hover band. */
+:is(.row .name, .more, .servers):hover {
+  background: none;
+}
+
+span.name {
+  padding: 4px 8px;
+}
+
+/* Before a paused project's name. */
+.name > svg.icon.paused-icon {
+  margin: 0 6px 0 0;
+  padding: 0;
+  color: var(--sidebar-muted);
+  vertical-align: -1px;
+}
+
+/* The running agents' speech bubbles: they keep their size while the name shrinks. */
+.row-main > .agent-bubbles {
+  flex: none;
+  padding-left: 2px;
+  opacity: 0.85;
+}
+
+/* The server icon and its count, after the agents' bubbles: as they do, it keeps its size while the name shrinks. */
+.row-main > .servers {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 0 0 5px;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.servers .icon {
+  padding: 0;
+  color: inherit;
+}
+
+.row-main .queue-count {
+  border-color: transparent;
+  background: var(--quiet);
+  color: var(--sidebar-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The project's share of the Claude account's 5-hour limit, then of its weekly limit. */
+.usage-bars {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 24px;
+  transition: opacity 120ms;
+  pointer-events: none;
+}
+
+.usage-bars > div {
+  height: 2.5px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.usage-bars span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fg) 60%, transparent);
+}
+
+.more {
+  position: absolute;
+  right: 4px;
+  padding: 6px 12px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+/* Centred on the text line, without the panel icons' left padding. */
+.more .icon {
+  padding: 0;
+  vertical-align: middle;
+}
+
+.row-main:hover .more,
+.more:focus-visible,
+.more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: hover) and (min-width: 701px) {
+  .row:has(> .row-main:hover, .more:is(:focus-visible, [aria-expanded="true"])) > .usage-bars {
+    opacity: 0;
+  }
+}
+
+/* No hover: the menu button always shows, and the bars keep to its left. */
+@media (hover: none), (max-width: 700px) {
+  .row-main:has(> .more) {
+    padding-right: 0;
+  }
+
+  .more {
+    position: static;
+    margin-left: 38px;
+    opacity: 1;
+  }
+
+  .usage-bars {
+    right: 48px;
+  }
+}
+
+@media (max-width: 700px) {
+  .row-main {
+    height: auto;
+    min-height: 44px;
+  }
+
+  .row .name {
+    font-size: 16px;
+  }
+
+  .usage-bars {
+    top: 19px;
+  }
+}

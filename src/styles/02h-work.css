@@ -1,89 +1,150 @@
-/* The Work group (src/project/WorkGroup.tsx), and the trash button of every row in the sidebar. A pull request's row is
-   a button, so its trash lies over it. */
-li.removable {
+/* The Work group (src/project/WorkGroup.tsx). A pull request's row: its name, a spinner while something runs, the button
+   with its agents, and its trash. The row, not the name's button, carries its background, so it runs behind them all. */
+.work {
+  --open-pr-bg: color-mix(in srgb, var(--accent) 24%, var(--sidebar-bg));
+  --pr-agents-bg: color-mix(in srgb, var(--accent) 11%, var(--sidebar-bg));
+}
+
+.removable {
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+  border-radius: 6px;
+  transition: background 180ms ease, border-radius 180ms ease;
+}
+
+/* Without a trash, its place stays free, so the agents' icons line up with the tree icons of the agents under them. */
+.removable:not(:has(> .trash)) {
+  padding-right: 32px;
+}
+
+.removable:hover {
+  background: var(--row-hover);
+}
+
+.removable:has(> .pr-agent-icons[aria-expanded="true"]) {
+  background: var(--pr-agents-bg);
+  border-radius: 6px 6px 0 0;
+}
+
+.removable:has(> .item.pr[aria-current="true"]) {
+  background: var(--open-pr-bg);
+}
+
+.removable:has(> .item.pr:active) {
+  background: color-mix(in srgb, var(--accent) 32%, var(--sidebar-bg));
+  transition-duration: 0ms;
+}
+
+.removable > .item.pr {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0 4px 10px;
+}
+
+.removable > .item.pr:is(:hover, [aria-current="true"]) {
+  background: none;
+}
+
+/* The name takes the width it needs, so the spinner follows it. */
+.removable > .item.pr .label {
+  flex: 0 1 auto;
+}
+
+/* The agents' icons say that it waits. */
+.removable > .item.pr .hourglass {
+  display: none;
+}
+
+/* The agents on a pull request, each with its dot over its icon. */
+.pr-agent-icons > span {
   position: relative;
+  display: flex;
+  padding: 1px 3px;
 }
 
-.sidebar .trash {
-  color: var(--muted);
+.pr-agent-icons .dot {
+  position: absolute;
+  top: -1px;
+  right: 1px;
+  width: 6px;
+  height: 6px;
+  margin: 0;
 }
 
-.sidebar .trash .icon {
+.pr-agent-icons:hover .icon {
+  filter: brightness(1.25);
+}
+
+/* The agents slide out under their pull request, on a darker shade of an open one's blue. */
+.pr-agents.slide {
+  background: var(--pr-agents-bg);
+  border-radius: 0 0 6px 6px;
+  transition: grid-template-rows 220ms cubic-bezier(0.2, 0.8, 0.2, 1), margin 220ms ease;
+}
+
+.pr-agents.slide[data-open="true"] {
+  margin-bottom: 4px;
+}
+
+.pr-agents.slide > ul {
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.pr-agents.slide[data-open="true"] > ul {
+  opacity: 1;
+}
+
+.work .pr-agents .agent-row .line {
+  padding-left: 10px;
+}
+
+/* An agent's tree icon, and the working tree that slides out under the agent. */
+.agent-row .row-toggle .icon {
+  color: inherit;
+}
+
+.agent-row .row-toggle:hover .icon {
+  color: var(--fg);
+}
+
+.agent-row .row-toggle[aria-expanded="true"] .icon {
+  color: var(--accent);
+}
+
+.agent-tree .item.tree > .icon:first-child {
+  margin: 0;
   padding: 0;
+  color: inherit;
+  opacity: 0.7;
 }
 
-/* The trash sits in the empty gap at the row's left edge, away from the buttons after the name. It shows, in the place
-   of the row's dots, while the pointer or the keyboard is on the row. */
-@media (min-width: 701px) {
-  .sidebar :is(.agent-row, .item.tree, .artifact-row):has(> .trash) {
-    position: relative;
-  }
+.agent-tree .file-tree {
+  animation: files-in 180ms ease;
+}
 
-  .sidebar :is(.agent-row, .item.tree, .artifact-row, li.removable) > .trash {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 1px;
-    width: 18px;
-    padding: 0;
+@keyframes files-in {
+  from {
     opacity: 0;
+    transform: translateY(-4px);
   }
-
-  .sidebar .trash .icon {
-    margin: 0 auto;
-  }
-
-  .sidebar .trash:hover {
-    color: var(--error);
-  }
-
-  .sidebar :is(.agent-row, .item.tree, .artifact-row, li.removable):is(:hover, :has(> .trash:focus-visible)) > .trash {
-    opacity: 1;
-  }
-
-  .sidebar :is(.agent-row, .item.tree, .artifact-row, li.removable):has(> .trash):is(:hover, :has(> .trash:focus-visible)) .dot {
-    visibility: hidden;
-  }
-}
-
-/* The phone has no hover: the trash always shows, at the row's right edge. */
-@media (max-width: 700px) {
-  .sidebar .trash {
-    margin-left: auto;
-  }
-
-  li.removable > .item.pr {
-    padding-right: 34px;
-  }
-
-  li.removable > .trash {
-    position: absolute;
-    top: 0;
-    right: 15px;
-    padding: 0 4px;
-  }
-}
-
-.work .item.tree {
-  padding-right: 15px;
-}
-
-/* A tree under its agent: its icon leads, and its name starts where the agent's name does, past its number and marks
-   (the icon's 12px and the row's 6px gap in from the padding). */
-.work .item.nested-tree {
-  padding-left: 48px;
-}
-
-.work .pr-agents .item.nested-tree {
-  padding-left: calc(62px + var(--depth) * 14px);
-}
-
-.work .item.nested-tree > .icon:first-child {
-  margin-left: 0;
-  padding-left: 0;
 }
 
 /* A gap between the pull requests and the workers and conversations with no pull request, when both are listed. */
 .work > ul + .work-unlinked:not(:empty) {
   margin-top: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .removable,
+  .agent-row,
+  .pr-agents.slide,
+  .pr-agents.slide > ul {
+    transition: none;
+  }
+
+  .agent-tree .file-tree {
+    animation: none;
+  }
 }

@@ -53,13 +53,13 @@ export function JiraProjectRows({ code, name, filters, mine, others, listing, on
     <>
       {list?.issues.map((issue) => (
         <li key={issue.url} title={issue.url}>
-          <FileButton label={`${issue.key} ${issue.title}`} nested current={current === issue.url} onOpen={() => onOpen(issue)} />
+          <FileButton label={`${issue.key} ${issue.title}`} current={current === issue.url} onOpen={() => onOpen(issue)} />
         </li>
       ))}
       {list?.error && <li className="error">{list.error}</li>}
       {list?.more && (
         <li>
-          <button className="item file nested muted" aria-label={loadMoreLabel} onClick={loadMore}>
+          <button className="item file muted" aria-label={loadMoreLabel} onClick={loadMore}>
             <span className="label">Load more</span>
           </button>
         </li>

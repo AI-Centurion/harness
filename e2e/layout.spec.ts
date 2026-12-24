@@ -64,8 +64,8 @@ async function withinWidth(page: Page, items: Locator) {
   }
 }
 
-// The lines the open project's Pull requests heading takes: the distinct rounded middles of its parts (its words,
-// "Group:" with its dropdown, its icon). One when they all sit on one line.
+// The lines the open project's Pull requests heading takes: the distinct rounded middles of its parts (its icon,
+// its words, the grouping dropdown). One when they all sit on one line.
 const prHeadingLines = (page: Page) =>
   page
     .locator(".slide[data-open=true] h3")

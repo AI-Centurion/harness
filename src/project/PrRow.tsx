@@ -7,7 +7,6 @@ import { PrStatusLine } from "./PrStatusLine";
 type PrRowProps = {
   p: FolderPr;
   depth: number;
-  stripe: boolean;
   relevant: boolean;
   current: boolean;
   status: PrStatus | null;
@@ -22,10 +21,10 @@ type PrRowProps = {
   children: ReactNode;
 };
 
-export function PrRow({ p, depth, stripe, relevant, current, status, ready, onOpen, onOpenAgent, remove, agentIcons, children }: PrRowProps) {
+export function PrRow({ p, depth, relevant, current, status, ready, onOpen, onOpenAgent, remove, agentIcons, children }: PrRowProps) {
   const style = depth ? ({ "--depth": depth } as CSSProperties) : undefined;
   return (
-    <li className={[stripe && "stripe", remove && "removable"].filter(Boolean).join(" ") || undefined} title={p.title}>
+    <li className={remove ? "removable" : undefined} title={p.title}>
       <button
         className={relevant ? "item pr relevant" : "item pr"}
         style={style}

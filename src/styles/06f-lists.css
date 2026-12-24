@@ -118,7 +118,7 @@
 
 /* A context's name above its files in Important files. */
 .file-context {
-  padding: 4px 16px 0 27px; /* in line with the heading's text */
+  padding: 4px 16px 0 11px; /* in line with the rows */
   color: var(--muted);
   font-size: 0.8em;
 }
@@ -138,7 +138,6 @@
 
 /* Important files' and Project context's +, right after the heading's words. */
 .panel h3 .add {
-  margin-left: 6px;
   padding: 0 4px;
   font-size: 12px;
   line-height: 1;

@@ -7,7 +7,6 @@
   --bg: #000000;
   --ticket-bg: #161c2a; /* lighter than the column, which is nearly black */
   --sidebar-bg: #060b16;
-  --version-bg: #000000;
   --fg: #ffffff;
   --muted: #d4d4d4;
   --border: #8a8a8a;
@@ -29,10 +28,7 @@
   --series-2: #ff7a33;
   --series-3: #00d4aa;
   --series-4: #ffc233;
-  --agent: #8cf5aa;
-  --tree: #ffb8b0;
   --pr: #d8c8ff;
-  --branch: #f0f0f0;
   --file: #fff2a0;
   --artifact: #b0ecff;
   --log-message-bg: #0e1622;
@@ -60,11 +56,11 @@
   --sidebar-border: #7a8499;
   --sidebar-hover: #1e2638;
   --sidebar-menu-bg: #161c2a;
+  --row-button-hover: rgb(255 255 255 / 20%);
   --on-fill: #fff;
   --on-accent: #000;
   --unread-hover: #003ea8;
   --ring: #a0a0a0;
-  --closed-bar: #3050b0;
   --read-only: #a83000;
   --read-only-fg: #ffc490;
   --guest-1: #d0c0ff;

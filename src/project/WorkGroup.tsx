@@ -60,7 +60,7 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
       busy={polls.prsBusy}
       count={loaded ? count : undefined}
       dot={pickAgentsDot(running, agentRow.unread) ?? arranged.dot}
-      action={<GroupingSelect grouping={grouping} onChoose={shown.setGrouping} label="Group PRs by:" />}
+      action={<GroupingSelect grouping={grouping} onChoose={shown.setGrouping} />}
     >
       <div className="work">
         {error && <p className="error" role="alert">{error}</p>}

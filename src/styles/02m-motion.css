@@ -1,0 +1,70 @@
+/* A heading's words while its rows are fetched, and rows that move from one group to another. */
+/* Each letter lightens a step in turn as a fetch starts, one pass of about 0.6 s. */
+.wave span {
+  animation: wave 0.3s ease-in-out;
+}
+
+@keyframes wave {
+  50% {
+    color: color-mix(in srgb, var(--muted) 50%, var(--fg));
+  }
+}
+
+/* An agent that stopped working flying from its pull request's row to the collapsed Agents group's header, fading,
+   while its row's height closes (FlyingHome.tsx sets the offsets and the height). Its tree's move name is dropped: the
+   same tree may already show in Agents. */
+.flying-home {
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: top left;
+  animation: fly-home 0.4s ease-in forwards;
+}
+
+.flying-home .nested-tree {
+  view-transition-name: none !important;
+}
+
+@keyframes fly-home {
+  from {
+    height: var(--fly-h);
+  }
+  to {
+    height: 0;
+    opacity: 0;
+    transform: translate(var(--fly-x), var(--fly-y)) scale(0.6);
+  }
+}
+
+@keyframes fade-home {
+  from {
+    height: var(--fly-h);
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flying-home {
+    animation-name: fade-home;
+  }
+}
+
+/* A working tree row sliding between its group and its agent. */
+::view-transition-group(*) {
+  animation-duration: 0.25s;
+  animation-timing-function: ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave span {
+    animation: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}

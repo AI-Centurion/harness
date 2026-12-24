@@ -66,7 +66,6 @@ export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey
           key={prKey(p)}
           p={p}
           depth={agentIcons ? 0 : depth}
-          stripe={i % 2 === 1}
           relevant={relevant(p)}
           current={isOpen(p)}
           status={statusOf(p)}

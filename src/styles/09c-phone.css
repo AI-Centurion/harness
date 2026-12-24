@@ -194,6 +194,9 @@
   .diff-note,
   .diff-body table,
   .counts,
+  .panel > .shut,
+  .pr-status,
+  .item.tree,
   .item.pr-branch {
     font-size: 14px;
   }

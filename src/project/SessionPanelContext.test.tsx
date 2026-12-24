@@ -103,10 +103,10 @@ test("with several folders, important files sit under their folder's name and th
   );
   expect(list).toEqual([
     "[alpha]",
-    "item file nested: README.md",
+    "item file: README.md",
     "[beta]",
-    "item file nested: README.md",
-    "item file nested: notes.md",
+    "item file: README.md",
+    "item file: notes.md",
     "item file: CLAUDE.md (global)",
     "item file: y.md",
   ]);

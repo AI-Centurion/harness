@@ -1,7 +1,11 @@
 /* The kind icon leads the row, next to the state mark, instead of sitting at the far end. */
-.line > .icon:first-child {
+.line > :is(.icon:first-child, .gutter + .icon) {
   margin-left: 0;
-  padding: 0 6px 0 0;
+  padding: 0;
+}
+
+.line > .icon + .label {
+  margin-left: 6px;
 }
 
 /* A second icon sits beside the first instead of sharing the free space with it. */
@@ -75,82 +79,4 @@ svg.icon.chat-icon {
   margin-right: 6px;
   border: 1px solid var(--ring);
   border-radius: 50%;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .slide {
-    transition: none;
-  }
-
-  .wave span {
-    animation: none;
-  }
-
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none;
-  }
-}
-
-.sidebar .archived {
-  border-top: 1px solid var(--border);
-  padding: 8px 0;
-  max-height: 40%;
-  overflow-y: auto;
-}
-
-.archived-head {
-  margin: 0 8px;
-}
-
-.disclosure {
-  color: var(--muted);
-}
-
-.pair-open {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  color: var(--muted);
-}
-
-.sidebar-actions {
-  margin: 0 8px 8px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-/* Three labels share one 320px row; with the default 8px padding "Collaborate" ran past the sidebar's edge. */
-.sidebar-actions button {
-  padding-inline: 4px;
-}
-
-.unarchive {
-  flex: none;
-  padding-right: 16px;
-  color: var(--muted);
-}
-
-.field .error,
-.error {
-  margin: 4px 8px;
-  color: var(--error);
-  font-size: 12px;
-}
-
-.muted {
-  color: var(--muted);
-}
-
-li.muted,
-.version {
-  padding: 4px 16px;
-}
-
-.version {
-  font-size: 11px;
-  background: var(--version-bg);
 }
