@@ -154,4 +154,6 @@ pub struct QueueItem {
     pub worker_started: bool,
     /// Whether `pr_number` has merged and the item waits in review for the user to archive it.
     pub pr_merged: bool,
+    /// The branches it worked on before `branch`, oldest first; a pull request from one of them is still its own.
+    pub earlier_branches: Vec<String>,
 }

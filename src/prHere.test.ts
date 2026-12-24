@@ -9,9 +9,9 @@ const holding = (id: string, ...paths: string[]) => makeProject(id, id, { projec
 const projects = [holding("a", "/shared"), holding("b", "/shared"), holding("c", "/elsewhere"), holding("d", "/clone")];
 const repos: Record<string, string> = { "/shared": "o/r", "/clone": "o/r", "/elsewhere": "o/other" };
 const pr = makePr(1, { headRefName: "fix", url: "https://github.com/O/R/pull/1" });
-const listedIn = (items: QueueItem[], cwd = "/shared", repoOf: RepoOf = (f) => repos[f]) => {
+const listedIn = (items: QueueItem[], cwd = "/shared", repoOf: RepoOf = (f) => repos[f], shown = pr) => {
   const here = makePrHere(projects, items, repoOf);
-  return ["a", "b", "c", "d"].filter((p) => here(p, cwd, pr));
+  return ["a", "b", "c", "d"].filter((p) => here(p, cwd, shown));
 };
 
 test("with no queue item or conversation on it, every project lists it", () => {
@@ -61,4 +61,13 @@ test("an item whose project holds no clone of the repository, or with another nu
     makeItem({ id: 5, project_id: "b", pr_folder: "/gone", pr_number: 1, pr_url: "https://github.com/o/other/pull/1" }),
   ];
   expect(listedIn(items)).toEqual(["a", "b", "c", "d"]);
+});
+
+test("a conversation that moved to another branch keeps both pull requests in its own project, from either clone", () => {
+  const conversation = makeItem({ project_id: "d", state: "talking", kind: "conversation", branch: "next", earlier_branches: ["fix"] });
+  const next = makePr(2, { headRefName: "next", url: "https://github.com/O/R/pull/2" });
+  for (const cwd of ["/shared", "/clone"]) {
+    expect(listedIn([conversation], cwd)).toEqual(["d"]);
+    expect(listedIn([conversation], cwd, undefined, next)).toEqual(["d"]);
+  }
 });

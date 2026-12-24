@@ -106,7 +106,16 @@ fn queue_items_lose_their_foreign_key_and_keep_their_rows_and_triggers() {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    assert_eq!(triggers, ["queue_events_archived", "queue_events_created", "queue_events_state", "queue_items_archived", "queue_items_group"]);
+    assert_eq!(triggers, [
+            "queue_events_archived",
+            "queue_events_created",
+            "queue_events_state",
+            "queue_item_branches_added",
+            "queue_item_branches_changed",
+            "queue_item_branches_deleted",
+            "queue_items_archived",
+            "queue_items_group"
+        ]);
 }
 
 #[test]
@@ -212,4 +221,22 @@ fn an_item_waiting_to_be_added_goes_to_triage_and_an_archived_one_stays() {
     assert_eq!(untriaged(&conn).unwrap(), [waiting]);
     let item = archived_item(&conn, archived).unwrap();
     assert_eq!((item.state.as_str(), item.spawn_kind.as_deref()), ("proposed", Some("added")));
+}
+
+#[test]
+fn recorded_branches_are_kept_and_the_lost_one_returns_only_to_the_conversation_that_had_it() {
+    let earlier = |branch: &str| {
+        let mut conn = migrated_until("CREATE TABLE queue_item_branches");
+        conn.execute(
+            "INSERT INTO queue_items (id, project_id, position, state, text, images, branch, created_at, updated_at)
+             VALUES (1969, 'p', 1, 'talking', 'One', '[]', ?1, 'c', 'u')",
+            [branch],
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        set_branch(&conn, 1969, "next").unwrap();
+        read_item(&conn, 1969).unwrap().earlier_branches
+    };
+    assert_eq!(earlier("dlp-data-conflicts"), ["dlp-evo-sources-note", "dlp-data-conflicts"]);
+    assert_eq!(earlier("other"), ["other"]);
 }

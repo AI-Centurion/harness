@@ -70,6 +70,8 @@ export type QueueItem = {
   role?: string | null;
   worker_session_id: string | null;
   branch: string | null;
+  // The branches it worked on before `branch`; a pull request from one of them is still its own.
+  earlier_branches: string[];
   // Whether a worker has ever started on it, also one that has stopped since.
   worker_started: boolean;
   worktree: string | null;

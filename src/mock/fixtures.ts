@@ -101,6 +101,7 @@ export const makeItem = (over: Partial<QueueItem> = {}): QueueItem => ({
   agent_folder: null,
   worker_session_id: null,
   branch: null,
+  earlier_branches: [],
   worker_started: false,
   worktree: null,
   worker_report: null,
