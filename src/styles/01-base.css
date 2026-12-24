@@ -8,9 +8,9 @@
   --quiet: color-mix(in srgb, var(--fg) 5%, transparent);
   --line: color-mix(in srgb, var(--fg) 9%, transparent);
   --bg: #1c1c1e;
-  --ticket-bg: #0f1115; /* a queue ticket: darker than the column, which is --sidebar-bg */
-  --sidebar-bg: #17191e; /* a neutral near-black; the tones drawn on it are near the end of this list */
-  --sidebar-muted: color-mix(in srgb, var(--fg) 58%, var(--sidebar-bg)); /* the sidebar's headings and second lines */
+  --ticket-bg: #0f1420; /* a queue ticket: darker than the column, which is --sidebar-bg */
+  --sidebar-bg: #1a2030; /* a blue-tinted near-black; the tones drawn on it are near the end of this list */
+  --sidebar-muted: color-mix(in srgb, var(--fg) 61%, var(--sidebar-bg)); /* the sidebar's headings and second lines */
   --fg: #e7e5e4;
   --muted: #a8a29e;
   --border: #3a3a3c;
@@ -67,10 +67,10 @@
   --tok-meta: #b8b3ad;
   --tok-regexp: #f0b8d8;
   /* Sidebar panel tones, beside --sidebar-bg (02a-sidebar.css). */
-  --sidebar-panel-bg: #121418;
-  --sidebar-border: #26292f;
-  --sidebar-hover: #23262c;
-  --sidebar-menu-bg: #25282f;
+  --sidebar-panel-bg: #141926;
+  --sidebar-border: #343c50;
+  --sidebar-hover: #283043;
+  --sidebar-menu-bg: #252c3d;
   --row-button-hover: rgb(0 0 0 / 28%); /* a sidebar row's icon button under the pointer, over any row background */
   /* Text on the filled chips and buttons (--badge, --unread, --collab, --read-only) and on --accent. */
   --on-fill: #fff;

@@ -78,6 +78,12 @@ const prHeadingLines = (page: Page) =>
       return [...new Set(middles)];
     });
 
+// Waits for the sidebar to finish sliding in: a click before then is retried, and each retry scrolls the list.
+async function openSidebarDrawer(page: Page) {
+  await page.locator(".nav-open-button").click();
+  await withinWidth(page, page.locator("#nav"));
+}
+
 async function checkLayout(page: Page) {
   expect(await wide(page, PANES)).toEqual([]);
   expect(await clipped(page, ROW_PANES)).toEqual([]);
@@ -97,10 +103,8 @@ for (const scenario of SCENARIOS) {
 
 test("busy-queue's Work group shows a pull request's agent and the agent's working tree under it", async ({ page }) => {
   await open(page, "busy-queue&work");
-  if (await page.locator(".nav-open-button").isVisible()) await page.locator(".nav-open-button").click();
+  if (await page.locator(".nav-open-button").isVisible()) await openSidebarDrawer(page);
   const nav = page.locator("#nav");
-  // A click while the drawer slides in is retried, and each retry scrolls the list.
-  await withinWidth(page, nav);
   await nav.getByRole("button", { name: "Show the agents on #42" }).click();
   await nav.locator(".pr-agents").getByRole("button", { name: /^Show the working tree of/ }).click();
   await withinWidth(page, nav.locator(".pr-agents .agent-row, .pr-agents .item.tree").filter({ visible: true }));
@@ -457,7 +461,7 @@ test.describe("phone", () => {
 
   test("busy-queue's Jira issue opens from the sidebar drawer and fits", async ({ page }) => {
     await open(page, "busy-queue");
-    await page.locator(".nav-open-button").click();
+    await openSidebarDrawer(page);
     await page.locator("#nav .jira-issues").getByRole("button", { name: /^WEB-91/ }).click();
     await expect(page.locator("main.main").getByRole("heading", { name: /^WEB-91/, level: 2 })).toBeInViewport();
     await checkLayout(page);
@@ -466,7 +470,7 @@ test.describe("phone", () => {
 
   test("busy-queue's Jira filters fit", async ({ page }) => {
     await open(page, "busy-queue");
-    await page.locator(".nav-open-button").click();
+    await openSidebarDrawer(page);
     const dialog = await openIssueFilters(page);
     await expect(dialog.getByLabel("Epic")).toHaveValue("MOB-9");
     await withinWidth(page, dialog.getByRole("button"));
@@ -476,7 +480,7 @@ test.describe("phone", () => {
 
   test("Settings' Jira tab fits", async ({ page }) => {
     await open(page, "busy-queue");
-    await page.locator(".nav-open-button").click();
+    await openSidebarDrawer(page);
     await openJiraSettings(page);
     await expect(page.getByRole("dialog").getByText("acme.atlassian.net")).toBeVisible();
     expect(await clipped(page, ["dialog"])).toEqual([]);
