@@ -75,6 +75,11 @@ body.resizing {
   .app.queue-closed .ask-bar > .queue-open-button {
     margin-left: auto;
   }
+
+  /* The sidebar's button comes first in the row and already pushes the name past the content's left edge. */
+  .app.sidebar-closed:not(.guest) .ask-bar {
+    padding-left: 12px;
+  }
 }
 
 /* The title row's copies of the buttons are for wide windows only; narrower ones use the top bar's. */
