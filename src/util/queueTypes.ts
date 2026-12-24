@@ -28,6 +28,8 @@ export type QueueItem = {
   // Shown as a 🔥; nothing merges on it yet.
   automerge: boolean;
   automerge_reason: string | null;
+  // Why the triager found that its work cannot be completed on a GitHub runner, so only the Mac can be chosen.
+  github_blocker: string | null;
   size: string | null;
   // For a queued item: the running items whose briefs change the same part of a file (queue.rs `fill_overlaps`).
   overlaps: number[];

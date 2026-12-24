@@ -41,6 +41,7 @@ pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout:
         category: &text("category"),
         automerge,
         automerge_reason: &text("automerge_reason"),
+        github_blocker: &text("github_blocker"),
         clarify: &clarify,
     };
     let db = app.state::<Db>();
@@ -48,6 +49,9 @@ pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout:
         let kept = db::finish_triage(c, id, triager_session_id, &brief)?;
         // Inside the lock, so the list never shows the new brief's row with the old file.
         if kept {
+            if !brief.github_blocker.is_empty() {
+                keep_off_github(c, id)?;
+            }
             triage_nest(c, id, b);
             std::fs::rename(&tmp, brief_path(app, id)?).map_err(|e| format!("Could not save the ticket: {e}"))?;
         }

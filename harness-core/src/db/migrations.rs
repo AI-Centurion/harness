@@ -550,4 +550,6 @@ pub(super) const MIGRATIONS: &[&str] = &[
     "ALTER TABLE slack_messages ADD COLUMN forwarded TEXT NOT NULL DEFAULT '[]';
      ALTER TABLE slack_threads ADD COLUMN forwards_missing INTEGER NOT NULL DEFAULT 0;
      UPDATE slack_threads SET forwards_missing = 1;",
+    // Why the triager found that an item cannot be completed on a GitHub runner; NULL when it can.
+    "ALTER TABLE queue_items ADD COLUMN github_blocker TEXT;",
 ];

@@ -8,7 +8,7 @@ fn a_brief_with_questions_waits_in_clarify_until_answered() {
     confirm_proposed(&conn, id, "s0").unwrap();
     let choice = |label: &str| crate::sessions::Choice { label: label.into(), description: String::new() };
     let questions = [crate::sessions::Ask { question: "Which list?".into(), header: "List".into(), options: vec![choice("Archive"), choice("Queue")], multi_select: false }];
-    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", clarify: &questions };
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", github_blocker: "", clarify: &questions };
     assert!(finish_triage(&conn, id, "s0", &brief).unwrap());
     let item = queue_item(&conn, id).unwrap();
     assert_eq!((item.state.as_str(), item.clarify), ("clarify", questions.to_vec()));
@@ -74,7 +74,7 @@ fn a_held_task_edited_goes_back_on_hold_once_triaged_even_after_questions() {
     let id = item_in(&conn, "hold");
     assert!(edit_queue_text(&conn, id, "New text", "s1").unwrap());
     let questions = [crate::sessions::Ask { question: "Which list?".into(), header: String::new(), options: vec![], multi_select: false }];
-    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", clarify: &questions };
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", github_blocker: "", clarify: &questions };
     assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
     assert_eq!(queue_item(&conn, id).unwrap().state, "clarify");
     assert!(hold_after_triage(&conn, id));
@@ -116,7 +116,7 @@ fn a_cleanup_item_waits_for_a_triager_and_stays_a_chore() {
     start_triage(&conn, id, "s1", None).unwrap();
     assert!(untriaged(&conn).unwrap().is_empty());
     // The triager cannot make it anything but a chore; the user's items keep the triager's category.
-    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", clarify: &[] };
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", github_blocker: "", clarify: &[] };
     assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
     assert!(finish_triage(&conn, mine, "s0", &brief).unwrap());
     assert_eq!(queue_item(&conn, id).unwrap().category.as_deref(), Some("chore"));
@@ -141,7 +141,7 @@ fn finish_triage_saves_whether_the_item_may_merge_by_itself_and_why() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
     let id = add_queue_item(&conn, &p.id, "t", &[], "s1", false).unwrap().id;
-    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: true, automerge_reason: "A pure function with tests.", clarify: &[] };
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: true, automerge_reason: "A pure function with tests.", github_blocker: "", clarify: &[] };
     assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
     let item = queue_item(&conn, id).unwrap();
     assert_eq!((item.automerge, item.automerge_reason.as_deref()), (true, Some("A pure function with tests.")));
@@ -158,10 +158,23 @@ fn finish_triage_saves_whether_the_item_may_merge_by_itself_and_why() {
 }
 
 #[test]
+fn each_triage_replaces_why_the_item_cannot_run_on_github() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let id = add_queue_item(&conn, &p.id, "t", &[], "s1", false).unwrap().id;
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", github_blocker: "It needs Xcode.", clarify: &[] };
+    assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
+    assert_eq!(queue_item(&conn, id).unwrap().github_blocker.as_deref(), Some("It needs Xcode."));
+    start_triage(&conn, id, "s2", Some("Only the docs")).unwrap();
+    assert!(finish_triage(&conn, id, "s2", &Brief { github_blocker: "", ..brief }).unwrap());
+    assert_eq!(queue_item(&conn, id).unwrap().github_blocker, None);
+}
+
+#[test]
 fn a_requested_change_goes_to_the_triager_and_its_new_brief_goes_to_the_bottom() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", clarify: &[] };
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", github_blocker: "", clarify: &[] };
     let first = add_queue_item(&conn, &p.id, "First", &[], "s1", false).unwrap().id;
     let second = add_queue_item(&conn, &p.id, "Second", &[], "s2", false).unwrap().id;
     assert!(finish_triage(&conn, first, "s1", &brief).unwrap());
@@ -209,7 +222,7 @@ fn a_saved_brief_clears_the_edited_mark() {
     let conn = open(":memory:").unwrap();
     let id = item_in(&conn, "queued");
     assert!(edit_queue_brief(&conn, id, "s1").unwrap());
-    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", clarify: &[] };
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", github_blocker: "", clarify: &[] };
     assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
     let item = queue_item(&conn, id).unwrap();
     assert_eq!((item.state.as_str(), item.brief_edited), ("queued", false));

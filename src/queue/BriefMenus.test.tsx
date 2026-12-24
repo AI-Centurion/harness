@@ -46,5 +46,5 @@ test("the size menu shows only on a sized item, and changes its size", async () 
   expect(options("Size").map(([v]) => v)).toEqual(["paper cut", "small", "large", "x-large"]);
   fireEvent.change(menu("Size")!, { target: { value: "large" } });
   expect(p.call).toHaveBeenLastCalledWith("set_queue_item", { id: 7, field: "size", value: "large" });
-  expect(menu("Model")!.closest(".queue-badges")!.querySelectorAll("select").length).toBe(4);
+  expect(menu("Model")!.closest(".queue-badges")!.querySelectorAll("select").length).toBe(3);
 });

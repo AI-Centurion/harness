@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub(super) const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree, agent_name, no_automerge, fixed_model, automerge, automerge_reason, brief_edited, production, lead_id, role, issue_url, jira_url, issue_error, EXISTS (SELECT 1 FROM queue_events WHERE item_id = queue_items.id AND kind = 'working') AS worker_started, EXISTS (SELECT 1 FROM queue_events WHERE item_id = queue_items.id AND kind = 'pr_merged' AND detail = CAST(pr_number AS TEXT)) AS pr_merged";
+pub(super) const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree, agent_name, no_automerge, fixed_model, automerge, automerge_reason, brief_edited, production, lead_id, role, issue_url, jira_url, issue_error, github_blocker, EXISTS (SELECT 1 FROM queue_events WHERE item_id = queue_items.id AND kind = 'working') AS worker_started, EXISTS (SELECT 1 FROM queue_events WHERE item_id = queue_items.id AND kind = 'pr_merged' AND detail = CAST(pr_number AS TEXT)) AS pr_merged";
 
 /// Reads the columns in `QUEUE_COLUMNS` order, so a row with a bad column fails on the first one.
 pub(super) fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
@@ -16,8 +16,9 @@ pub(super) fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
     read_status(r, &mut item)?;
     read_automerge(r, &mut item)?;
     read_issue_links(r, &mut item)?;
-    item.worker_started = r.get(62)?;
-    item.pr_merged = r.get(63)?;
+    item.github_blocker = r.get(62)?;
+    item.worker_started = r.get(63)?;
+    item.pr_merged = r.get(64)?;
     Ok(item)
 }
 
