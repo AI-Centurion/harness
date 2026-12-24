@@ -259,7 +259,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...jiraAnswers(s.name === "busy-queue"),
     ...timerAnswers(s.name === "busy-queue"),
     ...githubRunAnswers(s.name === "busy-queue"),
-    ...githubAppAnswers(),
+    ...githubAppAnswers(() => s.projects, s.accounts),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
   };

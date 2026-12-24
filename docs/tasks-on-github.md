@@ -11,13 +11,27 @@ the GitHub and Local Mac buttons on its page change that line.
 
 ## Setting up
 1. Set up the relay: Settings → Remote connection.
-2. [Create a GitHub App](https://github.com/settings/apps/new): no webhook; repository permissions Contents and Pull
-   requests (read and write), Actions and Checks (read).
-3. Install the App on the repository.
-4. On the App's page, generate a private key (a `.pem` file).
-5. Enter the App ID and the key file under Settings → Remote connection → Tasks on GitHub.
-6. Add a Claude token to the repository's secrets as `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token` makes one).
-   Harness sets the other secret, `HARNESS_RUNNER_SECRET`, itself.
+2. Under Tasks on GitHub in the same tab, choose a repository of one of your projects and press **Set up GitHub**. Your
+   browser opens GitHub's page for a new App with everything filled in; create it there.
+3. GitHub sends the browser back to Harness, which keeps the App's private key in the Keychain and opens the page that
+   installs the App. Install it on the repository.
+4. Harness saves a Claude account's token to the repository's secrets as `CLAUDE_CODE_OAUTH_TOKEN`. With several accounts
+   you choose one and press **Save Claude token to GitHub**; with none you paste a token (`claude setup-token` makes one).
+   Harness asks before it replaces a token that is already there. To set up another repository on the App's account,
+   install the App on it, choose it and press the same button.
+
+Only accounts added with a token from `claude setup-token` count: not API keys, DeepSeek accounts or the main login.
+Harness sets the other secret, `HARNESS_RUNNER_SECRET`, itself.
+
+### By hand
+For an App that already exists, or to create one yourself:
+1. [Create a GitHub App](https://github.com/settings/apps/new): no webhook; repository permissions Contents and Pull
+   requests (read and write), Actions and Checks (read). For an organisation's repository, create it in the
+   organisation's settings.
+2. Install the App on the repository.
+3. On the App's page, generate a private key (a `.pem` file).
+4. Under Tasks on GitHub, open **Enter an existing app** and enter the App ID and the key file.
+5. Save the Claude token as in step 4 above.
 
 ## What the runner gets
 - A token for the one repository, renewed while the task runs; never the App's private key.
@@ -26,6 +40,8 @@ the GitHub and Local Mac buttons on its page change that line.
 - Nothing Claude says goes into the Actions log, which anyone can read on a public repository.
 
 ## Limits
+- Harness holds one App, and an App made with **Set up GitHub** is private: it installs only on the account that owns it.
+  So tasks run on GitHub for the repositories of one person or one organisation, not both.
 - Runs use the repository's Claude token, not the account chosen for the project.
 - The runner has none of the Mac's plugins or skills.
 - A task the triager finds cannot be completed on a runner (it needs a secret, a Mac app, or files only on the Mac) runs
