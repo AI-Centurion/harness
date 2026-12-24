@@ -10,6 +10,7 @@ mod leftover_processes;
 mod listed_processes;
 mod start_for_caller;
 mod sweep;
+mod waiting;
 
 /// A fresh folder for test `name`, standing in for the home folder.
 fn scratch(name: &str) -> PathBuf {
@@ -22,7 +23,7 @@ fn scratch(name: &str) -> PathBuf {
 const NO_ROOTS: Roots = Roots { owned: &[], dropped: &[] };
 
 fn launch<'a>(name: &'a str, url: &'a str, command: &'a str) -> Launch<'a> {
-    Launch { name, url, command, user_facing: true }
+    Launch { name, url, command, user_facing: true, wait: false }
 }
 
 /// Waits up to 5 s for process `pid` to end.
@@ -79,6 +80,14 @@ fn the_user_facing_flag_may_come_anywhere() {
         args.insert(at, "--user-facing");
         assert_eq!(fields(&args), expect(true), "{at}");
     }
+}
+
+#[test]
+fn the_wait_flag_may_come_anywhere_and_goes_with_user_facing() {
+    let flags = |a: &[&str]| parse(&strings(a)).map(|l| (l.user_facing, l.wait)).unwrap();
+    assert_eq!(flags(&["s", "http://localhost", "npm run dev"]), (false, false));
+    assert_eq!(flags(&["--wait", "s", "http://localhost", "npm run dev"]), (false, true));
+    assert_eq!(flags(&["--user-facing", "s", "http://localhost", "npm run dev", "--wait"]), (true, true));
 }
 
 #[test]

@@ -29,6 +29,11 @@ pub fn queue_item(conn: &Connection, id: i64) -> Result<QueueItem, String> {
         .ok_or_else(|| "This item is no longer in the queue.".to_string())
 }
 
+/// Whether item `id` is archived; None when there has never been one with that number.
+pub fn item_is_archived(conn: &Connection, id: i64) -> Result<Option<bool>, String> {
+    conn.query_row("SELECT archived_at IS NOT NULL FROM queue_items WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(err)
+}
+
 /// An archived item, as the archive opens it.
 pub fn archived_item(conn: &Connection, id: i64) -> Result<QueueItem, String> {
     conn.query_row(&format!("SELECT {QUEUE_COLUMNS} FROM queue_items WHERE id = ?1 AND archived_at IS NOT NULL"), [id], to_queue_item)

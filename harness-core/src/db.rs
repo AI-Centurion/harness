@@ -130,6 +130,18 @@ pub fn open_existing(path: impl AsRef<Path>) -> Result<Connection, String> {
     Ok(conn)
 }
 
+/// Opens the app's existing database to read only: nothing done with the connection can change it, and its schema is not
+/// brought up to date. Fails when it is older than this program reads, as after an update Harness has not started since.
+pub fn open_read_only(path: impl AsRef<Path>) -> Result<Connection, String> {
+    let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(err)?;
+    conn.busy_timeout(LOCK_WAIT).map_err(err)?;
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(err)?;
+    if version < MIGRATIONS.len() as i64 {
+        return Err("it is from an older version of Harness. Start Harness, which brings it up to date, then run the command again.".into());
+    }
+    Ok(conn)
+}
+
 /// Puts the database in write-ahead log mode, where a read never waits for a write nor a write for a read; the file
 /// keeps the mode, so every later connection has it. Best effort: the switch needs a moment when no other connection
 /// reads or writes, and a database that never gets one in the 5 seconds rusqlite waits by default stays as it was
