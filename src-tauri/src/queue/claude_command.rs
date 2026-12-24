@@ -11,10 +11,10 @@ pub(super) const MOVED_TO_TERMINAL: &str = "Your last turn was cut off because y
 /// What an agent whose turn `back_to_json` cut off is told first.
 pub(super) const MOVED_FROM_TERMINAL: &str = "Your last turn was cut off because you were moved out of the terminal. Check what you had done, including any command that was running, then go on.";
 
-/// `command`, a `claude` command line, with `message` as its first message. The `--` ends its options: `--add-dir`, often
+/// `command`, a `claude` command line, with `message` as its first message, marked as from Harness by `tmux::HORSE`. The `--` ends its options: `--add-dir`, often
 /// the last, takes every word up to the next option.
 pub(super) fn add_first_message(command: &str, message: &str) -> String {
-    format!("{command} -- {}", tmux::shell_quote(message))
+    format!("{command} -- {}", tmux::shell_quote(&format!("{}{message}", tmux::HORSE)))
 }
 
 /// The `claude` command a worker or a conversation starts with, before its first message: its session, the agents
