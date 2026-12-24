@@ -26,7 +26,7 @@ pub(super) fn merge_when_ready(app: &AppHandle, folder: &str, item: i64, number:
 /// Merges pull request `number` in `folder` at `head`, as the Merge button does: its saved view goes, and the open
 /// pull requests the merge leaves conflicting each get a conflict item. A failure is logged; the next poll tries again.
 pub(super) fn merge_ready_pr(app: &AppHandle, folder: &str, number: i64, head: &str) {
-    let merged = match crate::git::merge_pull_request(Path::new(folder), number as u32, head) {
+    let merged = match crate::git::merge_pull_request(Path::new(folder), number as u32, head, &agent_project_marker(&app.state::<Db>(), folder)) {
         Ok(r) => r,
         Err(e) => return eprintln!("queue: pull request #{number}: could not merge: {e}"),
     };

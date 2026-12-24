@@ -153,7 +153,8 @@ const prs: Record<string, PullRequest[]> = {
       checks: { state: "failed", failing: ["test"], running: [] },
       readyToMerge: false,
     }),
-    // Opened in this repository by the marketing site's agent, under my login: hidden under "Only relevant" here.
+    // Opened in this repository by the marketing site's agent, under my login (an agent may also open one as a bot
+    // account): hidden under "Only relevant" here.
     makePr(44, {
       title: "feat: link the landing page from the docs",
       headRefName: "new-landing-page",
