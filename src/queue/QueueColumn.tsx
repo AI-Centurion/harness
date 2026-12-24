@@ -4,11 +4,11 @@ import type { OpenArchived } from "../metrics";
 import { type IssueTracker, type RowContext } from "./rowContext";
 import { useQueueDrag } from "./useQueueDrag";
 import { queueSections } from "./queueSections";
-import { Fold } from "./Fold";
 import { DropSection } from "./DropSection";
 import { NonEmptySection } from "./NonEmptySection";
 import { WorkingSection } from "./WorkingSection";
 import { QueueHead } from "./QueueHead";
+import { QueueReopenRow } from "./QueueReopenRow";
 import { type Ahead, QueueNotices } from "./QueueNotices";
 import { useScrollToAdded } from "./useScrollToAdded";
 import { useScrollToOpen } from "./useScrollToOpen";
@@ -101,30 +101,34 @@ export function QueueColumn({
   const fit = width !== null && width < QUEUE_BREAKS.grid;
   const grid = phone || fit;
   const verdicts = useVerdicts();
-  const listEl = useRef<HTMLElement>(null);
+  const listEl = useRef<HTMLDivElement>(null);
   useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);
   useScrollToAdded(listEl, added, items.length);
   useScrollToOpen(listEl, phone ? open : null);
   const { review, working, next, clarify, overnight } = queueSections(items);
   const env: RowContext = { items, phone, grid, open, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onPr, onIssue };
-  const closeArchive = () => setArchive(false);
-  const sectionProps = { archive, onClose: closeArchive, env };
 
   return (
-    <aside id="queue" ref={listEl} className={queueClass(archive, grid, fit, width)} aria-label={`Queue of ${name}`} tabIndex={-1} {...handlers}>
-      <QueueHead
-        paused={paused}
-        busy={busy.project}
-        onPause={() => call("set_queue_paused", { project, on: !paused })}
-        onNewItem={onNewItem}
-      />
-      <QueueNotices paused={paused} ahead={ahead} error={error} />
-      {issueErrors}
-      <NonEmptySection label="Review" dot="review" section={review} {...sectionProps} />
-      <WorkingSection project={project} section={working} limit={limit} drag={drag} {...sectionProps} />
-      <DropSection to="next" label="Todo" empty="Nothing waiting" section={next} drag={drag} full={full} {...sectionProps} />
-      <NonEmptySection label="Clarify" dot="clarify" section={clarify} {...sectionProps} />
-      <DropSection to="overnight" label="Overnight" empty="Starts after 3 am when the queue is empty" section={overnight} drag={drag} {...sectionProps} />
+    <aside id="queue" className={queueClass(archive, grid, fit, width)} aria-label={`Queue of ${name}`} tabIndex={-1}>
+      {archive ? (
+        <QueueReopenRow onReopen={() => setArchive(false)} />
+      ) : (
+        <QueueHead
+          paused={paused}
+          busy={busy.project}
+          onPause={() => call("set_queue_paused", { project, on: !paused })}
+          onNewItem={onNewItem}
+        />
+      )}
+      <div ref={listEl} className="queue-tickets" inert={archive} {...handlers}>
+        <QueueNotices paused={paused} ahead={ahead} error={error} />
+        {issueErrors}
+        <NonEmptySection label="Review" dot="review" section={review} env={env} />
+        <WorkingSection project={project} section={working} limit={limit} drag={drag} env={env} />
+        <DropSection to="next" label="Todo" empty="Nothing waiting" section={next} drag={drag} full={full} env={env} />
+        <NonEmptySection label="Clarify" dot="clarify" section={clarify} env={env} />
+        <DropSection to="overnight" label="Overnight" empty="Starts after 3 am when the queue is empty" section={overnight} drag={drag} env={env} />
+      </div>
       <section className="queue-section queue-archive">
         <h3>
           <button aria-expanded={archive} onClick={() => setArchive((a) => !a)}>
@@ -136,8 +140,10 @@ export function QueueColumn({
             </label>
           )}
         </h3>
-        {/* Mounted when first opened, so the archive is fetched only then. */}
-        <Fold open={archive}>{archiveMounted && <QueueArchive project={project} target={target} deleted={deleted} onTargetShown={onTargetShown} openId={openArchived} onOpenArchived={onOpenArchived} env={env} />}</Fold>
+        <div className="queue-archive-tickets" inert={!archive}>
+          {/* Mounted when first opened, so the archive is fetched only then. */}
+          {archiveMounted && <QueueArchive project={project} target={target} deleted={deleted} onTargetShown={onTargetShown} openId={openArchived} onOpenArchived={onOpenArchived} env={env} />}
+        </div>
       </section>
       {chat}
     </aside>

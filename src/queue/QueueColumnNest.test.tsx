@@ -6,17 +6,17 @@ import { li, section, under, down, moveTo, up, dragSetup, show, item } from "./Q
 const rowBox = (id: number) => (li(id).getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 200, width: 200, height: 40, x: 0, y: 0, toJSON() {} }));
 
 test("dropping a row on the middle of another nests it under that one", () => {
-  const { aside, p } = dragSetup();
+  const { tickets, p } = dragSetup();
   rowBox(51);
   under(li(51));
   down(li(52));
-  moveTo(aside, 10, 20);
+  moveTo(tickets, 10, 20);
   expect(li(51).className).toBe("queue-item queued movable nest-drop");
-  up(aside);
+  up(tickets);
   expect(p.call).toHaveBeenCalledWith("nest_item", { id: 52, lead: 51 });
   // Near its top edge it moves before it, as before.
   down(li(52));
-  moveTo(aside, 10, 5);
+  moveTo(tickets, 10, 5);
   expect(li(51).className).toBe("queue-item queued movable drop");
 });
 
@@ -40,11 +40,11 @@ test("nested tickets are listed indented under their lead, and in its section", 
 
 test("dragging a nested ticket out of its bundle un-nests it, then moves it", async () => {
   const items = [item({ id: 81 }), item({ id: 82 }), item({ id: 83, lead_id: 82 })];
-  const { aside, p } = show({ items });
+  const { tickets, p } = show({ items });
   under(li(81));
   down(li(83));
-  moveTo(aside, 10, 30);
-  await act(async () => void up(aside));
+  moveTo(tickets, 10, 30);
+  await act(async () => void up(tickets));
   expect(vi.mocked(p.call).mock.calls).toEqual([
     ["unnest_item", { id: 83 }],
     ["move_queue_item", { id: 83, before: 81 }],

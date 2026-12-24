@@ -5,6 +5,7 @@
 :root[data-theme="ember"] {
   color-scheme: dark;
   --bg: #1f1a17;
+  --ticket-bg: #110e0c;
   --sidebar-bg: #261d18;
   --version-bg: #0f0b09;
   --fg: #efe6dc;

@@ -5,6 +5,7 @@
 :root[data-theme="contrast"] {
   color-scheme: dark;
   --bg: #000000;
+  --ticket-bg: #161c2a; /* lighter than the column, which is nearly black */
   --sidebar-bg: #060b16;
   --version-bg: #000000;
   --fg: #ffffff;

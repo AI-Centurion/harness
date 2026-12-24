@@ -8,7 +8,8 @@
   --quiet: color-mix(in srgb, var(--fg) 5%, transparent);
   --line: color-mix(in srgb, var(--fg) 9%, transparent);
   --bg: #1c1c1e;
-  --sidebar-bg: #1a2030; /* blue-tinted near-black; the tones drawn on it are tinted in .sidebar */
+  --ticket-bg: #0f1420; /* a queue ticket: darker than the column, which is --sidebar-bg */
+  --sidebar-bg: #1a2030; /* blue-tinted near-black; the tones drawn on it are tinted in 02a-sidebar.css */
   --version-bg: #0a0a0c; /* the version row at the sidebar's foot; --muted is 7.8:1 on it, --error 7.2:1 */
   --fg: #e7e5e4;
   --muted: #a8a29e;
