@@ -13,7 +13,7 @@ fn a_harness_item_waits_for_a_triager_keeps_its_model_and_waits_for_the_user() {
     let added: i64 = conn.query_row("SELECT COUNT(*) FROM queue_events WHERE item_id = ?1 AND kind = 'action' AND detail = 'add'", [fixed], |r| r.get(0)).unwrap();
     assert_eq!(added, 1);
     // The triager's model goes only to the item added without one.
-    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "Small change.", size: "small", category: "chore", automerge: false, automerge_reason: "", clarify: &[] };
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "Small change.", size: "small", category: "chore", automerge: false, automerge_reason: "", github_blocker: "", clarify: &[] };
     for (id, session) in [(fixed, "s1"), (free, "s2")] {
         start_triage(&conn, id, session, None).unwrap();
         assert!(finish_triage(&conn, id, session, &brief).unwrap());

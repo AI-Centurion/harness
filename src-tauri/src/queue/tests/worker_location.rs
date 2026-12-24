@@ -29,12 +29,14 @@ fn a_new_location_replaces_the_last_line_or_is_added_at_the_end() {
 }
 
 #[test]
-fn the_triager_is_asked_only_when_there_is_a_choice() {
+fn the_triager_is_asked_whenever_the_item_could_run_on_github() {
     let (rules, schema) = asked(&text("Fix it."), true);
     assert!(rules.contains("worker_location"));
-    assert_eq!(schema["required"], json!(["worker_location", "worker_location_reason"]));
+    assert_eq!(schema["required"], json!(["github_blocker", "worker_location", "worker_location_reason"]));
     assert_eq!(asked(&text("Fix it."), false).0, "");
-    assert_eq!(asked(&text("Fix it.\nWorker location: Mac"), true).0, "");
+    // The text names a place already: what stops it running on GitHub is still asked.
+    assert_eq!(asked(&text("Fix it.\nWorker location: GitHub"), true), (rules, schema));
+    assert_eq!(asked(&QueueItem { merged_prs: vec![merged(1, "b1")], ..text("Fix it.") }, true).0, "");
 }
 
 #[test]
@@ -45,4 +47,32 @@ fn the_recommendation_becomes_the_first_option() {
     assert_eq!(settle_worker_location("Fix it.", &json!({}), clarify), []);
     // Chosen while it was triaged: nothing left to ask.
     assert_eq!(settle_worker_location("Fix it.\nWorker location: GitHub", &json!({ "worker_location": "Mac" }), vec![]), []);
+}
+
+#[test]
+fn an_item_that_cannot_run_on_github_is_not_asked_about() {
+    let brief = |blocker: &str| json!({ "worker_location": "Mac", "worker_location_reason": "", "github_blocker": blocker });
+    assert_eq!(settle_worker_location("Fix it.", &brief("It needs Xcode."), vec![location_question(true, "")]), []);
+    assert_eq!(settle_worker_location("Fix it.", &brief(" "), vec![]), [location_question(false, "")]);
+}
+
+#[test]
+fn an_item_kept_off_github_runs_on_the_mac_even_after_a_worker_started() {
+    let (c, p) = projects_db(&["A"]);
+    let id = add_item(&c, &p[0], "queued");
+    let text = || db::queue_item(&c, id).unwrap().text;
+    db::set_queue_text(&c, id, "Fix it.").unwrap();
+    keep_off_github(&c, id).unwrap();
+    assert_eq!(text(), "Fix it.");
+    db::start_work(&c, id, "%1", "s1", "b1", "").unwrap();
+    db::set_queue_text(&c, id, "Fix it.\nWorker location: GitHub").unwrap();
+    keep_off_github(&c, id).unwrap();
+    assert_eq!(text(), "Fix it.\nWorker location: Mac");
+}
+
+#[test]
+fn github_is_refused_with_the_triagers_reason() {
+    assert_eq!(check_item_fits_github(&text("Fix it.")), Ok(()));
+    let blocked = QueueItem { github_blocker: Some("It needs Xcode.".into()), ..text("Fix it.") };
+    assert_eq!(check_item_fits_github(&blocked), Err("This task cannot run on GitHub: It needs Xcode.".into()));
 }

@@ -66,29 +66,45 @@ pub fn set_worker_location(app: &AppHandle, id: i64, location: &str) -> Result<(
     Ok(())
 }
 
-/// Asks `item`'s triager to recommend a place, when its worker could run on GitHub (`github_is_set_up`) and its text
-/// does not say where: adds to its `rules` and its output `schema`. An item on several pull requests runs on the Mac.
+/// Asks `item`'s triager whether anything stops it running on GitHub and to recommend a place, when its worker could run
+/// there (`github_is_set_up`): adds to its `rules` and its output `schema`. Asked too when the item's text names a place,
+/// which a blocker overrides. An item on several pull requests runs on the Mac.
 pub(super) fn ask_triager_for_location(item: &QueueItem, github_is_set_up: bool, rules: &mut String, schema: &mut Value) {
-    if !github_is_set_up || !item.merged_prs.is_empty() || location_line(&item.text).is_some() {
+    if !github_is_set_up || !item.merged_prs.is_empty() {
         return;
     }
     rules.push_str(&format!("\n{TRIAGE_WORKER_LOCATION}\n"));
+    schema["properties"]["github_blocker"] = json!({ "type": "string" });
     schema["properties"]["worker_location"] = json!({ "enum": [ON_GITHUB, ON_MAC] });
     schema["properties"]["worker_location_reason"] = json!({ "type": "string" });
     if let Some(required) = schema["required"].as_array_mut() {
-        required.extend([json!("worker_location"), json!("worker_location_reason")]);
+        required.extend([json!("github_blocker"), json!("worker_location"), json!("worker_location_reason")]);
     }
 }
 
-/// `clarify` with the question of where the worker runs, when the triager's output `brief` recommends a place and the
-/// item's `text` does not say: the user may have chosen one while it was triaged.
+/// `clarify` with the question of where the worker runs, when the triager's output `brief` recommends a place, the
+/// item could run on either, and its `text` does not say where: the user may have chosen while it was triaged.
 pub(super) fn settle_worker_location(text: &str, brief: &Value, mut clarify: Vec<Ask>) -> Vec<Ask> {
     clarify.retain(|a| !a.header.trim().eq_ignore_ascii_case(HEADER));
-    if let Some(recommended) = brief["worker_location"].as_str().filter(|_| location_line(text).is_none()) {
+    let github_is_blocked = !brief["github_blocker"].as_str().unwrap_or_default().trim().is_empty();
+    if github_is_blocked || location_line(text).is_some() {
+        return clarify;
+    }
+    if let Some(recommended) = brief["worker_location"].as_str() {
         let reason = brief["worker_location_reason"].as_str().unwrap_or_default().trim();
         clarify.push(location_question(recommended == ON_GITHUB, reason));
     }
     clarify
+}
+
+/// Changes item `id`'s text to say Mac when it says GitHub, for an item that cannot run there. A worker may have started
+/// on it before: one that failed on GitHub is triaged again.
+pub(super) fn keep_off_github(conn: &rusqlite::Connection, id: i64) -> Result<(), String> {
+    let text = db::queue_item(conn, id)?.text;
+    if !runs_on_github(&text) {
+        return Ok(());
+    }
+    db::set_queue_text(conn, id, &with_worker_location(&text, ON_MAC))
 }
 
 /// The question, its recommended option first, described by the triager's `reason`.
