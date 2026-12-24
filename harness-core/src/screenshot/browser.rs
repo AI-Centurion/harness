@@ -52,32 +52,42 @@ fn failure(step: &str, error: &str, shot: &Shot, playwright: &Path) -> String {
     }
 }
 
-/// The folder of Harness's copy of `playwright-core`, installed with npm when it is not there. It is installed beside its
-/// place and then moved, so a run that is cut short, or two at once, never leave half a copy.
+/// The folder of Harness's copy of `playwright-core`, installed when it is not there. It is installed beside its place and
+/// then moved, so a run that is cut short, or two at once, never leave half a copy.
 fn install(programs: &Programs, home: &Path) -> Result<PathBuf, String> {
     let root = home.join("harness-harness/playwright");
     let copy = root.join(VERSION);
     let playwright = copy.join("node_modules/playwright-core");
-    if playwright.join("package.json").is_file() {
+    let is_installed = || playwright.join("package.json").is_file();
+    if is_installed() {
         return Ok(playwright);
     }
     let partial = root.join(format!("{VERSION}-installing-{}", std::process::id()));
-    std::fs::create_dir_all(&partial).map_err(|e| format!("Could not make {}: {e}. If the Bash sandbox is on, run the command again with it turned off.", partial.display()))?;
-    let mut npm = Command::new(programs.npm);
-    npm.args(["install", "--no-audit", "--no-fund", "--ignore-scripts", "--prefix"]).arg(&partial).arg(format!("playwright-core@{VERSION}"));
-    let installed = run(npm, &partial).and_then(|out| {
-        let said = String::from_utf8_lossy(&out.stderr);
-        out.status.success().then_some(()).ok_or_else(|| {
-            format!("Could not install playwright-core {VERSION} with npm. Check the network, then run the command again; if the Bash sandbox is on, turn it off for that.\n{}", said.trim())
-        })
-    });
+    let installed = npm_install(programs.npm, &partial);
     if installed.is_ok() {
         // Fails when another run put its copy there first, which serves as well.
         let _ = std::fs::rename(&partial, &copy);
     }
     let _ = std::fs::remove_dir_all(&partial);
     installed?;
-    if playwright.join("package.json").is_file() { Ok(playwright) } else { Err(format!("npm installed playwright-core, but it is not in {}. Delete that folder, then run the command again.", copy.display())) }
+    if is_installed() {
+        Ok(playwright)
+    } else {
+        Err(format!("npm installed playwright-core, but it is not in {}. Delete that folder, then run the command again.", copy.display()))
+    }
+}
+
+/// Installs `playwright-core` with `npm` in the new folder `folder`.
+fn npm_install(npm: &str, folder: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(folder).map_err(|e| format!("Could not make {}: {e}. If the Bash sandbox is on, run the command again with it turned off.", folder.display()))?;
+    let mut install = Command::new(npm);
+    install.args(["install", "--no-audit", "--no-fund", "--ignore-scripts", "--prefix"]).arg(folder).arg(format!("playwright-core@{VERSION}"));
+    let out = run(install, folder)?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let said = String::from_utf8_lossy(&out.stderr);
+    Err(format!("Could not install playwright-core {VERSION} with npm. Check the network, then run the command again; if the Bash sandbox is on, turn it off for that.\n{}", said.trim()))
 }
 
 /// Runs `command` in `folder` with no input and gives its output, naming Node when it is not installed.
