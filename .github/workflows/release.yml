@@ -94,9 +94,11 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
         if: steps.version.outputs.skip != 'true'
-      - uses: ./.github/actions/mac-cross-tools
-        if: steps.version.outputs.skip != 'true'
+      # Installed while the steps below it compile the app, up to wait-all.
       - uses: ./.github/actions/mac-packaging-tools
+        if: steps.version.outputs.skip != 'true'
+        background: true
+      - uses: ./.github/actions/mac-cross-tools
         if: steps.version.outputs.skip != 'true'
       # Only read here; check.yml saves it on main, from the same build.
       - uses: ./.github/actions/rust-cache
@@ -111,6 +113,7 @@ jobs:
           npm run build
           TAURI_CONFIG="{\"version\":\"$VERSION\"}" scripts/mac-release/build-on-linux.sh
           python3 scripts/mac-release/assemble_app.py "$VERSION" "$RUNNER_TEMP/bundle"
+      - wait-all:
 
       # Every release is signed with the same self-signed certificate (no Apple developer account), so macOS sees each
       # version as the same app and keeps the permissions given to an earlier one. A new certificate is a new app to macOS:
