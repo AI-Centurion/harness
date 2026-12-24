@@ -221,7 +221,8 @@ with "Add repository…" are cloned into the project folder.
 - Limits: how many agents run in parallel and how many working trees they share, each next to the number this Mac's memory or free disk space allows for.
 - Remote connection: sets up the relay your phone and the people you invite connect through. Harness signs in to Cloudflare in your browser and deploys the relay to your own free Cloudflare account. It serves only your Mac. The switch that shares Harness with the people you invite is here too.
 - Multiple Claude accounts: add another Claude account by pasting a token from `claude setup-token`, or remove
-  one. Adding and removing work only in the window on the Mac.
+  one. Adding and removing work only in the window on the Mac. The main login can have a token too, created during
+  setup or here, for tasks that run on GitHub; sessions on the Mac keep its full login.
 - Project settings…: instructions for one project's agents, and "Move to CLAUDE.md", which adds a
   task to the queue that moves them into the repository's `CLAUDE.md` through a pull request. Also the
   project's Claude account: Main login, an added account, or Automatic, which starts each new worker

@@ -21,7 +21,9 @@ the GitHub and Local Mac buttons on its page change that line.
    **Save Claude token to GitHub**. To set up another repository on the App's account, install the App on it, choose it
    and press the same button.
 
-Only accounts added with a token from `claude setup-token` count: not API keys, DeepSeek accounts or the main login.
+Only accounts with a token from `claude setup-token` count: not API keys or DeepSeek accounts. The main login counts once
+it has a token: create it during setup or in Settings → Accounts. It comes first on Automatic. Sessions on the Mac do not
+use it.
 Harness sets the other secret, `HARNESS_RUNNER_SECRET`, itself.
 
 ### By hand

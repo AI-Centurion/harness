@@ -4,6 +4,7 @@ import { CopyIcon } from "../CopyIcon";
 import { openLink, type SetupCheck } from "../util";
 import { SessionTerminal } from "../terminal";
 import { BackupOffer } from "./BackupOffer";
+import { MainTokenStep } from "./MainTokenStep";
 
 // The method Anthropic's install page marks Recommended for macOS, and that page.
 const CLAUDE_INSTALL = "curl -fsSL https://claude.ai/install.sh | bash";
@@ -23,13 +24,15 @@ const SESSION_ITEMS = ["claude auth login", "tmux", "git", "gh"];
 
 // The first-start setup in the main area of the Mac window, one step at a time, each moved on by the app's own check:
 // how to install Claude Code while it is missing; then a temporary Claude Code session, where the user signs in to
-// Claude Code and which installs the missing programs; then `gh auth login`. A checklist shows what is found.
-export function Setup({ check }: { check: SetupCheck }) {
+// Claude Code and which installs the missing programs; then `gh auth login`. A checklist shows what is found. Once all of
+// it is, a token for the main Claude account, which can be skipped; then `onDone`.
+export function Setup({ check, onDone }: { check: SetupCheck; onDone: () => void }) {
   const [copied, setCopied] = useState(false);
   // The terminal whose program exited (/exit, a crash, or a sign-in that stopped); a new run number starts it again.
   const [ended, setEnded] = useState<string | null>(null);
   const [run, setRun] = useState(0);
   const missing = check.items.filter((i) => !i.found).map((i) => i.name);
+  if (missing.length === 0) return <MainTokenStep onDone={onDone} />;
   if (missing.includes("claude"))
     return (
       <div className="setup">

@@ -210,6 +210,24 @@
   width: 4em;
 }
 
+/* Getting the main login's token: steps and a field over the terminal that prints it. On the setup page the terminal
+   takes the rest of the page. */
+.main-token {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.setup .main-token > :not(.pane) {
+  margin-left: 32px;
+  margin-right: 32px;
+}
+
+.main-token-setting .main-token {
+  height: 420px;
+}
+
 .accounts-form input {
   flex: 1;
 }

@@ -33,7 +33,7 @@ export type N = ReturnType<typeof useNotificationTargets>;
 type S = ReturnType<typeof useSessions>;
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, endSetup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
   // Questions and pull requests waiting for the user across all projects, shown on the buttons that open the sidebar.
   waitingTotal: number;
   // Collaborations with unread messages, on the queue button while they show under the queue.
@@ -62,6 +62,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
   projectRows: (p: Project) => Row[];
   setupLocked: boolean;
   setup: { check: SetupCheck; done: boolean } | null;
+  endSetup: () => void;
   openNewItem: Q["openNewItem"];
   openTalk: Q["openTalk"];
   toggleQuality: (p: Project) => void;
@@ -364,7 +365,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
           />
         )}
         {setup && !setup.done ? (
-          <Setup check={setup.check} />
+          <Setup check={setup.check} onDone={endSetup} />
         ) : selected && !setup ? (
           paneContent()
         ) : (

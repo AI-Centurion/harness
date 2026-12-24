@@ -5,6 +5,7 @@ import type { Settings } from "./settings";
 import type { Account, AccountKind } from "./util";
 import { HelpTip } from "./HelpTip";
 import { HELP_LINKS } from "./helpLinks";
+import { MainTokenSetting } from "./settings/MainTokenSetting";
 
 const DEEPSEEK_NOTE =
   "Runs on DeepSeek's models. Its main model can't read images, so image attachments are turned off in sessions on it.";
@@ -259,7 +260,8 @@ const HOW_TO_ADD = (
     </ol>
     <p>
       The token lasts one year and is stored only in this Mac's Keychain. The account signed in on this Mac stays as it
-      is. Sessions on an added account cannot use Remote Control or the claude.ai connectors.
+      is. Sessions on an added account cannot use Remote Control or the claude.ai connectors, publish artifacts, or load
+      the skills of your claude.ai account; those on the main login can.
     </p>
   </>
 );
@@ -356,6 +358,7 @@ function ClaudeAccounts() {
         ))}
       </ul>
       <AddAccount busy={busy} run={run} />
+      <MainTokenSetting />
       {trimSwitch}
       {error && <p className="error">{error}</p>}
     </div>

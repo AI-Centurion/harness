@@ -36,6 +36,13 @@ test("keeps a switch threshold it is given, within 1 to 100", async () => {
   expect(await back("list_claude_account_thresholds")).toEqual({ "@main": 100, work: 1 });
 });
 
+test("the main login has a token once one is saved", async () => {
+  const back = mockBackEnd(scenarioFrom("?scenario=busy-queue"));
+  expect(await back("main_claude_token_saved")).toBe(false);
+  await back("save_main_claude_token", { token: "tok" });
+  expect(await back("main_claude_token_saved")).toBe(true);
+});
+
 test("answers one project's queue and how many items are working", async () => {
   const site = (await send("list_queue", { project: "site" })) as { project_id: string }[];
   expect(site.length).toBeGreaterThan(0);

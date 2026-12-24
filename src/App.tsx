@@ -77,7 +77,7 @@ export default function App() {
   // 0 while the find bar is closed; otherwise counts Cmd/Ctrl+F presses.
   const [findFocus, setFindFocus] = useState(0);
   // First-start setup, Mac window only: the last check while something Harness needs is missing, and `done` once all
-  // of it is found. Null when nothing was missing at start. Until it is done, the rest of the window is disabled.
+  // of it is found and the page's last step is over. Null when nothing was missing at start. Until it is done, the rest of the window is disabled.
   const [setup, setSetup] = useState<{ check: SetupCheck; done: boolean } | null>(null);
   const setupLocked = !!setup && !setup.done;
   // Settings put back by a reload close while setup holds the window, as Cmd+, does not open them then.
@@ -94,11 +94,11 @@ export default function App() {
       invoke<SetupCheck>("setup_check").then(
         (check) => {
           if (stopped) return;
-          const done = check.items.every((i) => i.found);
-          if (done && !shown) return; // all found at start: no setup page, as before setup existed
+          const allFound = check.items.every((i) => i.found);
+          if (allFound && !shown) return; // all found at start: no setup page, as before setup existed
           shown = true;
-          setSetup({ check, done });
-          if (done) return void invoke("end_setup").catch(() => {});
+          setSetup({ check, done: false });
+          if (allFound) return; // the page's last step ends it (endSetup)
           timer = setTimeout(load, 2000);
         },
         () => !stopped && (timer = setTimeout(load, 2000)),
@@ -109,6 +109,10 @@ export default function App() {
       clearTimeout(timer);
     };
   }, []);
+  const endSetup = () => {
+    setSetup((s) => s && { ...s, done: true });
+    invoke("end_setup").catch(() => {});
+  };
   const [pairOpen, setPairOpen] = useState(wasOpen.pair);
   const [personas, setPersonas] = useState<Persona[] | null>(null);
   // Settings' Show system project: whether the hidden System project is listed with the others.
@@ -511,7 +515,7 @@ export default function App() {
       style={{ "--sidebar-w": `${guest || sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
       {!guest && <Sidebar chatFocus={shared.focus} slack={shared.showing ? { threads: shared.slack.threads, current: shared.slack.current, open: shared.openSlack } : undefined} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, folded, toggleFolded, view, setView, briefId, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue }} />}
-      <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unreadConversations} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} collabUnread={chatEmbedded && shared.on ? shared.unreadConversations : 0} {...{ waitingTotal, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects: visible, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
+      <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unreadConversations} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} collabUnread={chatEmbedded && shared.on ? shared.unreadConversations : 0} {...{ waitingTotal, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects: visible, projectRows, setupLocked, setup, endSetup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
       {queueShown && <QueuePane ticket={ticket} openLink={paneTicketLink({ openWorker, ticket, briefId, briefItem, archivedItem, metricsShown, view })} {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, setSelectedId, setView, openBrief, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
       {!chatEmbedded && shared.on && <ChatDrawer shared={shared} projects={chatProjects} selected={selectedId} onProject={openChatProject} />}
       {context && newItemOpen && (

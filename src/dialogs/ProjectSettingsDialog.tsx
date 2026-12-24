@@ -173,7 +173,8 @@ export function ProjectSettingsDialog({
           <p id="account-help" className="muted">
             Automatic starts sessions on the first account below its switch threshold (set in Settings → Accounts) and
             moves to the next when one reaches it; the project's menu turns it on or off too. Agents already running keep their account; the ones started
-            after saving use the new one. Sessions on an added account cannot use Remote Control or the claude.ai connectors.
+            after saving use the new one. Sessions on an added account cannot use Remote Control or the claude.ai connectors,
+            publish artifacts, or load the skills of your claude.ai account; those on Main login can.
           </p>
           <PrVisibilitySettings
             folders={project.project_contexts}

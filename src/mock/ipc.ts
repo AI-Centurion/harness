@@ -144,6 +144,7 @@ function answers(s: Scenario): Record<string, Answer> {
   const nothing = () => null;
   const none = () => [];
   const switchAt = new Map<string, number>();
+  let mainTokenSaved = false;
   // Images added to messages, by file name, as object URLs of their bytes.
   const attachments = new Map<string, string>();
   // Briefs the user edited, by item id; any other item's brief is its text.
@@ -194,6 +195,8 @@ function answers(s: Scenario): Record<string, Answer> {
     // The account kind of the project whose item runs in the pane, as the mock has no accounts per session.
     agent_account_kind: (a) => s.projects.find((p) => p.id === s.items.find((i) => i.worker_pane === a.pane)?.project_id)?.account_kind ?? "claude",
     list_claude_accounts: () => s.accounts,
+    main_claude_token_saved: () => mainTokenSaved,
+    save_main_claude_token: () => void (mainTokenSaved = true),
     list_paused_claude_accounts: none,
     list_claude_account_thresholds: () => thresholds(s, switchAt),
     set_claude_account_threshold: (a) => void switchAt.set(a.name as string, Math.min(100, Math.max(1, a.percent as number))),
@@ -204,6 +207,7 @@ function answers(s: Scenario): Record<string, Answer> {
     pane_dialog: nothing,
     pane_prompting: () => false,
     open_terminal: (a) => streamTerminal(a.onOutput as Channel<ArrayBuffer>),
+    open_claude_setup_token: (a) => streamTerminal(a.onOutput as Channel<ArrayBuffer>),
     write_terminal: nothing,
     resize_terminal: nothing,
     close_terminal: nothing,

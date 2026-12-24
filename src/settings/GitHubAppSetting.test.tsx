@@ -39,6 +39,13 @@ test("sets up the App for the chosen repository, then saves the token of its pro
   expect(calls("set_repository_claude_token")).toEqual([{ projectId: "p1", folder: "/w/app", token: null, replace: false }]);
 });
 
+test("the main login's token is offered under its name on the screen", async () => {
+  answer({ project_repositories: () => [{ ...REPOSITORIES[0], claude_account: "@main" }] });
+  await setUp();
+  expect(await screen.findByText("Main login")).toBeTruthy();
+  expect(calls("set_repository_claude_token")).toEqual([{ projectId: "p1", folder: "/w/app", token: null, replace: false }]);
+});
+
 test("asks before replacing a token that is already there", async () => {
   answer({ set_repository_claude_token: (a) => (a.replace ? "saved" : "already_there") });
   await setUp();
