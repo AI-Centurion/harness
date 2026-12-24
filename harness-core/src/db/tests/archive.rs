@@ -71,3 +71,18 @@ fn an_archived_item_leaves_the_queue_keeps_its_row_and_its_state() {
     assert_eq!(conn.query_row("SELECT state FROM queue_items WHERE id = ?1", [a], |r| r.get::<_, String>(0)).unwrap(), "triaging");
     assert!(add_queue_item(&conn, &p.id, "c", &[], "s", false).unwrap().id > b);
 }
+
+#[test]
+fn items_with_conversations_keeps_open_conversations_and_leaves_out_archived_items() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let ticket = add_queue_item(&conn, &p.id, "a", &[], "s", false).unwrap().id;
+    let open_talk = add_conversation(&conn, &p.id, "Open", &[], "").unwrap().id;
+    let ended = add_conversation(&conn, &p.id, "Ended", &[], "").unwrap().id;
+    archive_queue_item(&conn, ended, false).unwrap();
+    let ids = |items: Vec<QueueItem>| items.iter().map(|i| i.id).collect::<Vec<_>>();
+    assert_eq!(ids(queue_items(&conn, &p.id).unwrap()), [ticket]);
+    let mut with = ids(items_with_conversations(&conn, &p.id).unwrap());
+    with.sort();
+    assert_eq!(with, [ticket, open_talk]);
+}
