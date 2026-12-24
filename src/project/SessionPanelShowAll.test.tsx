@@ -57,7 +57,8 @@ test("with only my pull requests on, the others come after Show all", async () =
   const all = screen.getByText("Show all").closest("button")!;
   expect(all.querySelector("span.mark")).toBeNull();
   fireEvent.click(all);
-  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#4 b4", "#5 b5", "#6 b6", "#2 b2", "#3 b3"]);
+  // The open #6 sits among the others, where it stays when another pull request is opened.
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#4 b4", "#5 b5", "#2 b2", "#3 b3", "#6 b6"]);
   expect(screen.queryByText("Show all")).toBeNull();
   fireEvent.click(screen.getByText("Show fewer"));
   expect(prList()).toEqual(["[No shared files]", "#1 b1", "#4 b4", "#5 b5", "#6 b6"]);
