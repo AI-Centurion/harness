@@ -77,7 +77,7 @@ pub fn run_cli(args: &[String]) -> i32 {
 }
 
 /// This check's turn among those on this Mac, None when it did not come in time. The lock is in the build caches'
-/// folder, where sandboxed agents may write; Harness's own `npm run e2e` (package.json) holds the same file.
+/// folder, where sandboxed agents may write; Harness's own `npm run e2e` (scripts/e2e.sh) holds the same file.
 fn take_turn() -> Option<turn::Turn> {
     let caches = crate::git::caches_root(&home());
     let _ = std::fs::create_dir_all(&caches);

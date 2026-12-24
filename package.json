@@ -10,8 +10,8 @@
     "coverage": "vitest run --coverage",
     "lint": "oxlint -A all -D react/rules-of-hooks --react-plugin src",
     "mock": "vite --open /mock.html",
-    "e2e": "echo 'Waiting for any other checks on this Mac to finish.' && mkdir -p ~/harness-harness/caches && lockf -k ~/harness-harness/caches/.check.lock playwright test",
-    "e2e:update": "npm run e2e -- --update-snapshots"
+    "e2e": "sh scripts/e2e.sh",
+    "e2e:update": "sh scripts/e2e.sh --update-snapshots"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

@@ -13,6 +13,9 @@ export default defineConfig({
   // Above Playwright's 30 and 5 seconds: a Mac busy with other agents' builds can take longer to load the app.
   timeout: 120_000,
   expect: { timeout: 30_000, toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
+  // The screenshots are those of GitHub's Linux runners (.github/workflows/e2e.yml): fonts are drawn differently
+  // elsewhere, so other systems run every other check and compare no screenshot.
+  ignoreSnapshots: process.platform !== "linux",
   // UTC, so the chat's clock times match the screenshots wherever they are taken.
   use: { baseURL: `http://localhost:${port}/mock.html`, timezoneId: "UTC" },
   projects: [
