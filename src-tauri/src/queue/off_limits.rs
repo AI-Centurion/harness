@@ -84,11 +84,11 @@ pub(super) fn resume(app: &AppHandle, projects: &[db::Project], item: &QueueItem
         return tmux::restart(&session, pane, &login, &command);
     }
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This item's project no longer exists.")?;
-    let first = note.unwrap_or(go_on.then_some(CONTINUE));
+    let first = note.unwrap_or(go_on.then_some(CONTINUE)).map(|message| format!("{}{message}", tmux::HORSE));
     crate::agent::stop(pane)?;
     with_db(&app.state::<Db>(), |c| crate::agent::reset(c, pane))?;
     let name = pane.strip_prefix(crate::agent::PREFIX).unwrap_or(pane);
-    crate::agent::start(name, &main_folder(app, project)?, &login, &command, first).map(drop)
+    crate::agent::start(name, &main_folder(app, project)?, &login, &command, first.as_deref()).map(drop)
 }
 
 /// The `claude --resume` command that goes on with `item`'s session `session_id`, before any first message.
