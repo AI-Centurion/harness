@@ -253,3 +253,11 @@ fn a_picture_pasted_alone_still_shows_its_path() {
         {"key": "pasted:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": path},
     ]));
 }
+
+#[test]
+fn only_claude_codes_own_resume_filler_is_left_out() {
+    let shown = |model: &str, said: &str| log_lines(&reply(model, "stop_sequence".into(), text(said)), &HashMap::new()).len();
+    assert_eq!(shown("<synthetic>", "No response requested."), 0);
+    assert_eq!(shown("claude-opus-5-6", "No response requested."), 1, "the agent's own answer");
+    assert_eq!(shown("<synthetic>", "You've hit your limit"), 1, "another notice");
+}

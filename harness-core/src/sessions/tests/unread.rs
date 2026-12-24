@@ -88,5 +88,9 @@ fn a_transcript_ends_mid_turn_however_long_it_has_been_quiet() {
     assert!(ends(&[reply("m", "tool_use".into(), text("Running it."))]));
     assert!(!ends(&[reply("m", "end_turn".into(), text("Done."))]));
     assert!(!ends(&[user(LATER, "[Request interrupted by user]".into())]));
+    let filler = || reply("<synthetic>", "stop_sequence".into(), text("No response requested."));
+    assert!(ends(&[reply("m", "tool_use".into(), text("Running it.")), filler()]), "Claude Code's filler ends no turn");
+    assert!(!ends(&[reply("m", "end_turn".into(), text("Done.")), filler()]));
+    assert!(!ends(&[user(LATER, "go".into()), reply("<synthetic>", "stop_sequence".into(), text("You've hit your limit"))]));
     assert!(!ends_mid_turn(&dir.join("none.jsonl")));
 }

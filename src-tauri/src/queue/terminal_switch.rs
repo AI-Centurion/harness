@@ -64,7 +64,7 @@ pub(super) fn has_turn_ended(pane: &str, usage: &Path, records: &Path, session: 
 }
 
 /// The state of `item`'s agent in `pane`, with its transcript `<session>.jsonl` in `records`.
-fn read_turn_state(app: &AppHandle, item: &QueueItem, pane: &str, records: &Path, session: &str) -> Result<TurnState, String> {
+pub(super) fn read_turn_state(app: &AppHandle, item: &QueueItem, pane: &str, records: &Path, session: &str) -> Result<TurnState, String> {
     let (_, asking, asked, _) = sessions::turn(records, session);
     let asking = if crate::agent::is_json(pane) {
         let waiting = with_db(&app.state::<Db>(), |c| crate::agent::waiting(c, pane))?;
@@ -145,6 +145,6 @@ pub fn back_to_json(app: &AppHandle, id: i64) -> Result<(), String> {
         if !with_db(&db, |c| db::set_agent_pane(c, id, &handle, "json"))? {
             return Err("Nothing runs for this item.".into());
         }
-        resume(app, &projects, &item, &handle, session_id, &account, Some(cut_off.then_some(MOVED_FROM_TERMINAL)))
+        resume(app, &projects, &item, &handle, session_id, &account, cut_off.then_some(MOVED_FROM_TERMINAL))
     })
 }
