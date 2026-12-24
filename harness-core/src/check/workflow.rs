@@ -27,7 +27,7 @@ impl Step {
 pub const NPM_CI: &str = "npm ci";
 
 /// The single-line `- run:` commands under `jobs:` in workflow `text`, each with its job, in file order, without
-/// `npm ci`. Multi-line runs (`run: |`) are left out: they set up CI's machine, not check the code.
+/// `npm ci` and without arguments taken from the environment after ` -- `. Multi-line runs (`run: |`) are left out: they set up CI's machine, not check the code.
 pub fn steps_from_workflow(text: &str) -> Vec<Step> {
     let mut steps = Vec::new();
     let mut in_jobs = false;
@@ -48,6 +48,8 @@ pub fn steps_from_workflow(text: &str) -> Vec<Step> {
         if indent == 2 {
             job = trimmed.trim_end_matches(':').to_string();
         } else if let Some(command) = trimmed.strip_prefix("- run:").map(str::trim) {
+            // What follows ` -- $` picks one machine's share of the tests (check.yml); a check runs them all.
+            let command = command.split(" -- $").next().unwrap_or(command);
             if !command.is_empty() && !command.starts_with(['|', '>']) && command != NPM_CI {
                 steps.push(Step::new(&job, command));
             }
