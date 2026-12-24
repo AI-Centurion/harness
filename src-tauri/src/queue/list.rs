@@ -8,6 +8,7 @@ pub fn list(app: &AppHandle, project: &str) -> Result<Vec<QueueItem>, String> {
     let mut items = with_db(&db, |c| db::queue_items(c, project))?;
     fill_overlaps(app, &mut items);
     mark_force_starting(&mut items);
+    mark_agent_on_github(&mut items);
     if items.iter().any(|i| i.state == "triaging") {
         let project = with_db(&db, |c| db::list_projects(c, true))?.into_iter().find(|p| p.id == project);
         let dir = match project {
@@ -23,6 +24,14 @@ pub fn list(app: &AppHandle, project: &str) -> Result<Vec<QueueItem>, String> {
     Ok(items)
 }
 
+/// Sets `agent_on_github` on each working, checking or conversing item whose agent runs on GitHub, so the card shows
+/// GitHub's logo instead of the robot.
+fn mark_agent_on_github(items: &mut [QueueItem]) {
+    for item in items.iter_mut().filter(|i| matches!(i.state.as_str(), "working" | "checks" | "talking")) {
+        item.agent_on_github = item.worker_pane.as_deref().is_some_and(|p| crate::agent::remote_run(p).is_some());
+    }
+}
+
 /// Every project's queue items, each running worker's and conversation's `step` set to what its newest tool call does
 /// (`sessions::last_intent`), which the page shows under its name and its pull request's row as what it is doing now.
 pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
@@ -30,6 +39,7 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
     let mut items = with_db(&db, db::all_queue_items)?;
     fill_overlaps(app, &mut items);
     mark_force_starting(&mut items);
+    mark_agent_on_github(&mut items);
     let quality: Vec<(i64, i64)> = items.iter().filter(|i| is_code_quality(i.kind.as_deref())).filter_map(|i| Some((i.parent_id?, i.id))).collect();
     for item in &mut items {
         item.deklonk = quality.iter().find(|(parent, _)| *parent == item.id).map(|(_, id)| *id);
@@ -43,7 +53,6 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
     for item in items.iter_mut().filter(|i| matches!(i.state.as_str(), "working" | "checks" | "talking")) {
         // Workers and conversations start in the project's main folder (`start_worker`), so their transcript is there,
         // unless the project's folders changed since; `session_dir` then finds it where it is.
-        item.agent_on_github = item.worker_pane.as_deref().is_some_and(|p| crate::agent::remote_run(p).is_some());
         let (Some(s), Some(p)) = (&item.worker_session_id, projects.iter().find(|p| p.id == item.project_id)) else { continue };
         let dir = sessions::session_dir(&claude, &main_folder(app, p)?, s);
         let path = dir.join(format!("{s}.jsonl"));
