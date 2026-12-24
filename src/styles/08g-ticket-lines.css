@@ -115,6 +115,15 @@
   color: var(--muted);
 }
 
+/* Archive, at the right end of the links row, keeps the colour of a button in a row of actions. */
+.queue-links .queue-actions {
+  margin-left: auto;
+}
+
+.queue-links .queue-actions button {
+  color: inherit;
+}
+
 .queue-badge {
   min-width: 0;
   padding: 0 2px;
