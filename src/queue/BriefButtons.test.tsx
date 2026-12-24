@@ -68,7 +68,8 @@ test("while any command runs on a queued item, its buttons and menus are disable
     ["Archive", true],
     ["Delete", true],
   ]);
-  expect(screen.getAllByRole("combobox").map((s) => (s as HTMLSelectElement).disabled)).toEqual([true, true, true, true]);
+  expect(screen.getAllByRole("combobox").map((s) => (s as HTMLSelectElement).disabled)).toEqual([true, true, true]);
+  expect(screen.getAllByRole("radio").map((b) => (b as HTMLButtonElement).disabled)).toEqual([true, true]);
 });
 
 test("while a command runs on an item in any other state, its buttons are disabled", async () => {

@@ -125,6 +125,12 @@
   font-size: 11px;
 }
 
+/* As low as the menus beside it. */
+.queue-badges .segmented-buttons button {
+  padding: 0 6px;
+  font-size: 11px;
+}
+
 select.queue-badge:hover {
   border-color: var(--border);
 }

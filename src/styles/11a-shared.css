@@ -68,6 +68,10 @@
   display: none;
 }
 
+.read-only .queue-badges .segmented-buttons {
+  pointer-events: none;
+}
+
 .read-only select.queue-badge {
   pointer-events: none;
   appearance: none;

@@ -89,6 +89,11 @@ pub fn set_text_before_start(conn: &Connection, id: i64, text: &str) -> Result<b
     Ok(n > 0)
 }
 
+/// Replaces item `id`'s text with `text` whatever its state, leaving its state and brief alone.
+pub fn set_queue_text(conn: &Connection, id: i64, text: &str) -> Result<(), String> {
+    conn.execute(&format!("UPDATE queue_items SET text = ?2, updated_at = {NOW} WHERE id = ?1"), params![id, text]).map(|_| ()).map_err(err)
+}
+
 /// Marks the brief of an item no worker has taken (queued, hold, triaging, failed, work_failed or stopped) as edited
 /// by the user, and sends the item back to triage under session `triager_session_id`, so its triager keeps their
 /// text; a held one goes back on hold once triaged (`finish_triage`). The caller saves the text in the brief file.
@@ -122,6 +127,8 @@ pub struct Brief<'a> {
     /// Safe to merge without a person reading it once deklonked and green, and why (`QueueItem::automerge`).
     pub automerge: bool,
     pub automerge_reason: &'a str,
+    /// Why the item cannot run on GitHub (`QueueItem::github_blocker`); empty when it can.
+    pub github_blocker: &'a str,
     /// Questions about an unclear item: when any, the item goes to `clarify` instead of `queued`.
     pub clarify: &'a [crate::sessions::Ask],
 }
@@ -135,12 +142,12 @@ pub fn finish_triage(conn: &Connection, id: i64, triager_session_id: &str, b: &B
             category = CASE WHEN added_by IS NULL THEN NULLIF(?8, '') ELSE 'chore' END, error = NULL, updated_at = {NOW},
             position = CASE WHEN note IS NULL THEN position
                 ELSE (SELECT MAX(position) + 1 FROM queue_items q WHERE q.project_id = queue_items.project_id) END,
-            automerge = ?11, automerge_reason = NULLIF(?12, ''), brief_edited = 0, note = NULL, worker_report = NULL, attempts = 0
+            automerge = ?11, automerge_reason = NULLIF(?12, ''), github_blocker = NULLIF(?13, ''), brief_edited = 0, note = NULL, worker_report = NULL, attempts = 0
          WHERE id = ?1 AND triager_session_id = ?2 AND state = 'triaging'"
     );
     let clarify = (!b.clarify.is_empty()).then(|| serde_json::to_string(b.clarify).unwrap_or_default());
     let n = conn
-        .execute(&sql, params![id, triager_session_id, b.description, b.persona, b.model, b.model_reason, b.size, b.category, b.name, clarify, b.automerge, b.automerge_reason])
+        .execute(&sql, params![id, triager_session_id, b.description, b.persona, b.model, b.model_reason, b.size, b.category, b.name, clarify, b.automerge, b.automerge_reason, b.github_blocker])
         .map_err(err)?;
     Ok(n > 0)
 }
