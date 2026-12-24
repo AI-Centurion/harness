@@ -15,6 +15,12 @@ pub fn account_key(id: &str) -> String {
     format!("project_account:{id}")
 }
 
+/// The settings key of a project's own choice of the Claude account whose token its runs on GitHub use; absent or empty
+/// to follow the app's.
+pub fn github_runner_account_key(id: &str) -> String {
+    format!("project_github_runner_account:{id}")
+}
+
 /// The app-wide Automatic switch: "false" when off, on when never saved.
 pub const AUTOMATIC: &str = "automatic";
 

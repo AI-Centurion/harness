@@ -28,23 +28,6 @@ fn an_account_offers_its_token_only_when_the_keychain_holds_one_for_claude() {
 }
 
 #[test]
-fn a_project_uses_its_own_account_and_on_automatic_each_unpaused_one() {
-    let c = db::open(":memory:").unwrap();
-    db::create_project(&c, "p").unwrap();
-    save_names(&c, &["a".into(), "b".into(), "d".into()]).unwrap();
-    set_paused(&c, "a", true).unwrap();
-    let mut project = db::list_projects(&c, false).unwrap().remove(0);
-    let mut used = |automatic, account: Option<&str>| {
-        (project.automatic, project.account) = (automatic, account.map(String::from));
-        project_accounts(&c, &project).unwrap().into_iter().map(|a| a.name).collect::<Vec<_>>()
-    };
-    assert_eq!(used(false, Some("b")), ["b"]);
-    assert_eq!(used(false, Some("a")), ["a"]);
-    assert_eq!(used(false, None), [MAIN]);
-    assert_eq!(used(true, Some("b")), [MAIN, "b", "d"]);
-}
-
-#[test]
 fn the_main_token_is_saved_outside_the_list_of_added_accounts() {
     let log = fake_security(0);
     let token = "sk-ant-oat01-0123456789abcdef";

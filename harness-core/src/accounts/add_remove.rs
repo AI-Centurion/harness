@@ -44,7 +44,8 @@ pub fn add(c: &Connection, name: &str, kind: Kind, secret: &str) -> Result<(), S
     save_names(c, &list)
 }
 
-/// Deletes the token from the Keychain and the name from the list. Refused while a project uses the account.
+/// Deletes the token from the Keychain and the name from the list. Refused while a project or the app's choice for
+/// GitHub runners uses the account.
 pub fn remove(c: &Connection, name: &str) -> Result<(), String> {
     refuse_if_in_use(c, name)?;
     delete_secret(name, kind(c, name)?)?;
@@ -57,13 +58,18 @@ pub fn remove(c: &Connection, name: &str) -> Result<(), String> {
     save_names(c, &list)
 }
 
-/// An error naming the projects, archived ones included, that run on account `name`; Ok when none do.
+/// An error naming the projects, archived ones included, that run on account `name`, on this Mac or on GitHub
+/// runners, or saying that the app's choice for GitHub runners is it; Ok when none is.
 pub(super) fn refuse_if_in_use(c: &Connection, name: &str) -> Result<(), String> {
-    let users: Vec<String> = db::list_projects(c, true)?
-        .into_iter()
-        .filter(|p| p.account.as_deref() == Some(name))
-        .map(|p| p.name)
-        .collect();
+    if github_runner_account(c)? == name {
+        return Err("GitHub runners use this account. Choose another in Settings → Remote work first.".into());
+    }
+    let mut users = Vec::new();
+    for project in db::list_projects(c, true)? {
+        if project.account.as_deref() == Some(name) || project_github_runner_account(c, &project.id)? == name {
+            users.push(project.name);
+        }
+    }
     if users.is_empty() {
         return Ok(());
     }

@@ -6,12 +6,20 @@ use super::*;
 pub(crate) struct ProjectSettings {
     /// Empty when the project has none.
     instructions: String,
+    /// The account whose token its runs on GitHub use; empty when it follows the app's choice, given beside it.
+    github_runner_account: String,
+    app_github_runner_account: String,
 }
 
 #[tauri::command(async)]
 pub(crate) fn get_project_settings(db: State<Db>, id: String) -> Result<ProjectSettings, String> {
-    let instructions = with_db(&db, |c| db::get_setting(c, &instructions_key(&id)))?.unwrap_or_default();
-    Ok(ProjectSettings { instructions })
+    with_db(&db, |c| {
+        Ok(ProjectSettings {
+            instructions: db::get_setting(c, &instructions_key(&id))?.unwrap_or_default(),
+            github_runner_account: accounts::project_github_runner_account(c, &id)?,
+            app_github_runner_account: accounts::github_runner_account(c)?,
+        })
+    })
 }
 
 /// The saved JSON object of a project's state, `{}` when none.

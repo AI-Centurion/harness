@@ -22,7 +22,7 @@ pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
         if !on_auto || starting || !matches!(item.state.as_str(), "working" | "checks" | "talking") {
             continue;
         }
-        // A run on GitHub uses the repository's own Claude token.
+        // A run on GitHub keeps the token it started with; its next one picks again (`github_worker::start_run`).
         if crate::agent::remote_run(pane).is_some() {
             continue;
         }
@@ -94,7 +94,7 @@ fn move_to(c: &rusqlite::Connection, current: &str, now: u64) -> Result<Option<S
 /// agent. `note` is the first message it gets, for one cut off mid-work; with None it waits for a message.
 pub(super) fn resume(app: &AppHandle, projects: &[db::Project], item: &QueueItem, pane: &str, session_id: &str, account: &str, note: Option<&str>) -> Result<(), String> {
     if crate::agent::remote_run(pane).is_some() {
-        return resume_on_github(app, pane, note);
+        return resume_on_github(app, item, pane, note);
     }
     let login = accounts::login(&app.state::<Db>(), account)?;
     let mut command = resume_command(app, item, session_id)?;

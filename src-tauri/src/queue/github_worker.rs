@@ -1,5 +1,6 @@
 //! A worker whose `claude` runs on a GitHub Actions runner: starting it, and moving it to a new run.
 
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::*;
@@ -54,7 +55,7 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
         ..RemoteRun::default()
     };
     let name = format!("queue-item-{}", item.id);
-    let pane = start_run(app, &name, run, Some(prompt))?;
+    let pane = start_run(app, &project.id, &name, run, Some(prompt))?;
     if !with_db(&db, |c| db::start_work(c, item.id, &pane, &session_id, branch, ""))? {
         // The item left the queue while its worker started.
         let _ = agent::stop(&pane);
@@ -65,11 +66,11 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
 }
 
 /// Carries `item`'s session on in a new run, ending the one `pane` is on; `message` is what it is told first.
-pub(super) fn resume_on_github(app: &AppHandle, pane: &str, message: Option<&str>) -> Result<(), String> {
+pub(super) fn resume_on_github(app: &AppHandle, item: &QueueItem, pane: &str, message: Option<&str>) -> Result<(), String> {
     let run = agent::remote_run(pane).ok_or("This agent is not on GitHub.")?;
     agent::stop(pane)?;
     let message = message.map(|message| format!("{}{message}", tmux::HORSE));
-    start_run(app, pane.strip_prefix(agent::PREFIX).unwrap_or(pane), run, message.as_deref()).map(drop)
+    start_run(app, &item.project_id, pane.strip_prefix(agent::PREFIX).unwrap_or(pane), run, message.as_deref()).map(drop)
 }
 
 /// The checkout on this Mac of the repository `item`'s worker changes: its pull request's, else the project's.
@@ -123,20 +124,30 @@ fn github_rules(app: &AppHandle, project: &db::Project, agent_name: &str) -> Res
     Ok(format!("{rules}\n"))
 }
 
-/// Puts agent `name` on a new run like `run` and asks GitHub for it; returns the agent's handle.
-fn start_run(app: &AppHandle, name: &str, run: RemoteRun, first: Option<&str>) -> Result<String, String> {
+/// One run at a time saves its secrets and is asked for: GitHub reads a repository's secrets as a run is queued.
+static ASKING: Mutex<()> = Mutex::new(());
+
+/// Puts agent `name`, of project `project_id`, on a new run like `run` and asks GitHub for it; returns the agent's handle.
+fn start_run(app: &AppHandle, project_id: &str, name: &str, run: RemoteRun, first: Option<&str>) -> Result<String, String> {
     let RunnerAccess { relay_origin, room, mac_key, runner_secret } = crate::remote::runner_access(app)?;
+    let db = app.state::<Db>();
+    let folder = run.repository_folder.clone();
+    let token = github_actions::run_token(&db, project_id, &folder)?;
     let handle = format!("{}{name}", agent::PREFIX);
     agent::stop(&handle)?;
     // Before the start, so the new run's first lines are read.
-    with_db(&app.state::<Db>(), |c| agent::reset(c, &handle))?;
-    let folder = run.repository_folder.clone();
+    with_db(&db, |c| agent::reset(c, &handle))?;
     let run = RemoteRun { id: uuid::Uuid::new_v4().to_string(), asked_at: now(), ended: false, ..run };
     let (run_id, code_quality) = (run.id.clone(), run.code_quality);
-    let handle = agent::start_remote(name, &accounts::Login::main(), run, first)?;
+    let handle = agent::start_remote(name, &accounts::Login::new(&token.account, accounts::Kind::Claude, None), run, first)?;
     crate::remote::link_for_runs(app);
     let dispatch = Dispatch { run_id: &run_id, relay_origin: &relay_origin, room: &room, mac_key: &mac_key, code_quality };
-    let asked = github_actions::set_runner_secret(&folder, &runner_secret).and_then(|()| github_actions::start_run(&folder, &dispatch));
+    let asked = {
+        let _asking = ASKING.lock().unwrap_or_else(|e| e.into_inner());
+        github_actions::save_run_token(&db, &folder, &token)
+            .and_then(|()| github_actions::set_runner_secret(&folder, &runner_secret))
+            .and_then(|()| github_actions::start_run(&folder, &dispatch))
+    };
     if let Err(e) = asked {
         agent::end_remote_run(&handle);
         return Err(e);

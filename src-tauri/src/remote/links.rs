@@ -6,7 +6,7 @@ use super::*;
 
 /// The address of this Mac's room on the relay.
 pub fn room_url(app: &AppHandle) -> Result<String, String> {
-    let origin = relay_origin(app).ok_or("Set up the relay first, in Settings → Remote connection on the Mac.")?;
+    let origin = relay_origin(app).ok_or("Set up the relay first, in Settings → Remote work on the Mac.")?;
     Ok(format!("{origin}/m/{}/", keys(app)?.room))
 }
 

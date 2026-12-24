@@ -13,14 +13,6 @@ pub fn oauth_token(account: &Saved) -> Option<String> {
     secret(&account.name, account.kind).ok().filter(|s| s.starts_with(PREFIX))
 }
 
-/// The accounts `project` is set to use: its own, or on Automatic each one Automatic takes, in its order. The main login
-/// is among them as `MAIN`.
-pub fn project_accounts(c: &Connection, project: &db::Project) -> Result<Vec<Saved>, String> {
-    let used = if project.automatic { order(c)? } else { vec![project.account.clone().unwrap_or_else(|| MAIN.into())] };
-    let main = Saved { name: MAIN.into(), kind: Kind::Claude };
-    Ok(std::iter::once(main).chain(saved(c)?).filter(|a| used.contains(&a.name)).collect())
-}
-
 /// Saves the main account's token in the Keychain as `MAIN`, replacing any saved before. It is for repositories' GitHub
 /// runs: sessions on this Mac keep Claude Code's own login (`Login::main`), as a token cannot use Remote Control, the
 /// claude.ai connectors, artifacts or the skills of a claude.ai account.

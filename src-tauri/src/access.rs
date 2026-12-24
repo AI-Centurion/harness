@@ -373,6 +373,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("set_automatic", Write),
     ("set_chat_context", Write),
     ("set_project_account", Write),
+    ("set_project_github_runner_account", Write),
     ("set_project_automatic", Write),
     ("set_project_dependabot_prs", Write),
     ("set_project_pr_visibility", Write),
@@ -429,15 +430,18 @@ pub const LABELS: &[(&str, Label)] = &[
     ("slack_sign_out", Mac),
     ("connect_jira", Mac),
     ("disconnect_jira", Mac),
-    // The GitHub App's private key is read from a file on the Mac, or comes from GitHub through the Mac's browser; a
-    // project's Claude token goes to its repository's secrets.
+    // The GitHub App's private key is read from a file on the Mac, or comes from GitHub through the Mac's browser.
     ("github_app_id", Mac),
     ("save_github_app", Mac),
     ("remove_github_app", Mac),
     ("project_repositories", Mac),
     ("create_github_app", Mac),
     ("cancel_github_app_creation", Mac),
-    ("set_repository_claude_token", Mac),
+    // Which Claude token the runs on GitHub use; a project's own choice is open to the phone, as its account is.
+    ("repositories_with_own_claude_token", Mac),
+    ("replace_repository_claude_token", Mac),
+    ("github_runner_account", Mac),
+    ("set_github_runner_account", Mac),
     ("set_slack_mentions", Mac),
     ("set_slack_reaction", Mac),
     ("learn_slack_voice", Mac),

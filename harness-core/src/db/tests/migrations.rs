@@ -240,3 +240,26 @@ fn recorded_branches_are_kept_and_the_lost_one_returns_only_to_the_conversation_
     assert_eq!(earlier("dlp-data-conflicts"), ["dlp-evo-sources-note", "dlp-data-conflicts"]);
     assert_eq!(earlier("other"), ["other"]);
 }
+
+#[test]
+fn a_project_fixed_to_a_claude_account_keeps_it_on_github_runners() {
+    let mut c = migrated_until("project_github_runner_account:");
+    for id in ["work", "main", "deepseek", "automatic", "never-set"] {
+        c.execute("INSERT INTO projects (id, name, created_at, updated_at) VALUES (?1, ?1, '', '')", [id]).unwrap();
+    }
+    let settings = [
+        ("claude_account_kinds", r#"{"ds":"deepseek"}"#),
+        ("project_account:work", "w"),
+        ("project_automatic:work", "0"),
+        ("project_automatic:main", "0"),
+        ("project_account:deepseek", "ds"),
+        ("project_automatic:deepseek", "0"),
+        ("project_account:automatic", "w"),
+        ("project_automatic:automatic", "1"),
+    ];
+    settings.iter().for_each(|(key, value)| set_setting(&c, key, value).unwrap());
+    migrate(&mut c).unwrap();
+    let kept = |id: &str| get_setting(&c, &format!("project_github_runner_account:{id}")).unwrap();
+    assert_eq!((kept("work").as_deref(), kept("main").as_deref()), (Some("w"), Some("@main")));
+    assert_eq!((kept("deepseek"), kept("automatic"), kept("never-set")), (None, None, None));
+}
