@@ -26,8 +26,11 @@ pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout:
     // Under a new name and renamed only once the row takes it, so a dropped run never replaces a kept brief.
     let tmp = dir.join(format!("{id}-{triager_session_id}.md"));
     std::fs::write(&tmp, md).map_err(|e| format!("Could not save the ticket: {e}"))?;
-    // The user decides whether it merges by itself: until their answer is in its text, the item asks them.
+    // The user decides whether it merges by itself and where it runs: until their answer is in its text, the item asks
+    // them. When the triager is very sure of GitHub and automerge, Harness writes both answers itself.
     let item = with_db(&app.state::<Db>(), |c| db::queue_item(c, id))?;
+    let answered_automatically = answers_automatically(&item, b);
+    let item = if answered_automatically { QueueItem { text: with_automatic_answers(&item.text), ..item } } else { item };
     let recommend = b["automerge"].as_bool().unwrap_or(false);
     let (automerge, clarify) = settle_automerge(&item, recommend, &text("automerge_reason"), sessions::Ask::list(&b["clarify"]));
     let clarify = settle_worker_location(&item.text, b, clarify);
@@ -49,6 +52,10 @@ pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout:
         let kept = db::finish_triage(c, id, triager_session_id, &brief)?;
         // Inside the lock, so the list never shows the new brief's row with the old file.
         if kept {
+            if answered_automatically {
+                // Read again, so a place the user picked while it was triaged stays.
+                db::set_queue_text(c, id, &with_automatic_answers(&db::queue_item(c, id)?.text))?;
+            }
             if !brief.github_blocker.is_empty() {
                 keep_off_github(c, id)?;
             }
