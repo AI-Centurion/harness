@@ -72,7 +72,7 @@ pub fn set_worker_location(app: &AppHandle, id: i64, location: &str) -> Result<(
 /// run there (`github_is_set_up`): adds to its `rules` and its output `schema`. Asked too when the item's text names a place,
 /// which a blocker overrides. An item on several pull requests runs on the Mac.
 pub(super) fn ask_triager_for_location(item: &QueueItem, github_is_set_up: bool, rules: &mut String, schema: &mut Value) {
-    if !github_is_set_up || !item.merged_prs.is_empty() {
+    if !github_is_set_up || item.merged_prs.len() > 1 {
         return;
     }
     rules.push_str(&format!("\n{TRIAGE_WORKER_LOCATION}\n"));

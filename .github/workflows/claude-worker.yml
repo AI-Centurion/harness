@@ -14,6 +14,10 @@ on:
         required: true
       mac_key:
         required: true
+      code_quality:
+        description: Install the tools of the Code quality menu's tasks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,6 +50,17 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code@2.1.352
+      # crapper and mutator measure Rust coverage with cargo llvm-cov.
+      - name: Install cargo-llvm-cov
+        if: inputs.code_quality
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-llvm-cov
+      - uses: ./.github/actions/mutation-tools
+        if: inputs.code_quality
+      # The deklonk skill comes from the Mac with the task (github-runner/claude.js).
+      - uses: ./.github/actions/clean-code-skill
+        if: inputs.code_quality
       # A copy, as the worker's branch may hold another version of the runner program, or none.
       - name: Copy the runner program
         run: |

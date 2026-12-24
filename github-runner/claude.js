@@ -11,11 +11,23 @@ const DOMAINS = ["github.com", "api.github.com", "*.githubusercontent.com", "reg
 // Where Claude Code keeps the session file of a conversation run in `folder`.
 export const transcriptPath = (folder, session) => join(homedir(), ".claude/projects", folder.replace(/[^A-Za-z0-9]/g, "-"), `${session}.jsonl`);
 
-export function claudeArguments({ session, resume, model, persona, agents }, rulesFile) {
+const pluginFolder = (rulesFile) => join(dirname(rulesFile), "plugin");
+
+// Writes Harness's own plugin, sent for a code-quality item: `files` holds each file's path and text.
+function writePlugin(folder, files) {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+}
+
+export function claudeArguments({ session, resume, model, persona, agents, plugin }, rulesFile) {
   const args = [...FLAGS.split(" "), resume ? "--resume" : "--session-id", session, "--agents", agents, "--append-system-prompt-file", rulesFile];
   // The report file is outside the checkout, where claude's sandbox would otherwise not let it write.
   args.push("--permission-mode", "auto", "--allowedTools", "Bash,Read,Edit,Write,Glob,Grep,Skill", "--add-dir", dirname(rulesFile));
   args.push("--settings", JSON.stringify({ sandbox: { network: { allowedDomains: DOMAINS } } }));
+  // The deklonk skill writes its reports to /tmp.
+  if (plugin) args.push("--plugin-dir", pluginFolder(rulesFile), "--add-dir", "/tmp");
   if (model) args.push("--model", model);
   if (persona) args.push("--agent", persona);
   return args;
@@ -29,6 +41,7 @@ export function startClaude(launch, paths, env) {
   const rulesFile = join(folder, "rules.md");
   mkdirSync(folder, { recursive: true });
   writeFileSync(rulesFile, launch.rules);
+  if (launch.plugin) writePlugin(pluginFolder(rulesFile), launch.plugin);
   const claude = spawn("claude", claudeArguments(launch, rulesFile), { env: claudeEnvironment(launch, env), stdio: ["pipe", "pipe", "pipe"] });
   // Kept in files rather than printed: the Actions log of a public repository can be read by anyone.
   claude.stdout.on("data", (bytes) => appendFileSync(paths.outbox, bytes));

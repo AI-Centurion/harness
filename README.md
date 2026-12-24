@@ -210,6 +210,8 @@ with "Add repository…" are cloned into the project folder.
   In a repository with a `.github/workflows/deklonk.yml`, as Harness's own has, the skill runs on a GitHub runner
   instead and pushes its commits to the branch; the worker waits for it. This goes for a Production worker's last
   step, Run all in the Code quality menu and the overnight clean-up. In every other repository it runs on this Mac.
+  When [tasks on GitHub](docs/tasks-on-github.md) are set up, every task of the Code quality menu runs on a GitHub
+  runner as a whole, Run all included, and starts no second run.
   The workflow starts Claude with the Actions secret `CLAUDE_CODE_OAUTH_TOKEN`, a token from `claude setup-token`.
 - Selecting a project opens its queue. The panel under the project lists its workers, pull requests,
   project context, files, branches and working trees.

@@ -11,8 +11,8 @@ use super::repo_copies::{copies_of, owner_in_copies, with_items};
 /// project's, when an item for the same pull request and event exists in any project's copy of its GitHub repository
 /// (`owner_in_copies`), or, for checks, when any item has the pull
 /// request or its branch (a worker kept for it gets a checks failure from `check_pr`). Every `change` is added.
-/// Each conflicting pull request gets an item of its own, run on GitHub when the repository is set up for it. A
-/// conflict also finds the rest: every other open pull request of the user's that conflicts gets one too.
+/// A conflict or code-quality item runs on GitHub when the repository is set up for it. Each conflicting pull request
+/// gets an item of its own, and a conflict also adds one for every other open pull request of the user's that conflicts.
 /// `manual`: the user pressed a button. A code-quality step from the pull request's Code quality menu is recorded as a
 /// press (`db::add_quality_press`), skips the triager and starts its worker at once, whatever the project's pause and the
 /// "Agents in parallel" limit; so does a conflict item that is queued already, when Resolve conflicts is pressed again.
@@ -54,7 +54,7 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
     let pr = if kind == "conflict" { conflict_pr(app, folder, pr)? } else { pr };
     let (text, md, model) = match kind {
         "conflict" => (
-            if github_is_set_up(app, folder)? { with_worker_location(CONFLICT_TITLE, ON_GITHUB) } else { CONFLICT_TITLE.to_string() },
+            CONFLICT_TITLE.to_string(),
             conflict_brief(std::slice::from_ref(&pr)),
             // Opus, not sonnet: a conflict is resolved by reading what both sides meant.
             "opus",
@@ -74,13 +74,14 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
         if kind == "conflict" && agent.kind.as_deref() == Some("conflict") && agent.state == "working" {
             return Ok("skipped");
         }
-        let title = if kind == "conflict" { CONFLICT_TITLE } else { &text };
-        with_db(&db, |c| hand_to_agent(c, agent.id, kind, title, &md))?;
+        with_db(&db, |c| hand_to_agent(c, agent.id, kind, &text, &md))?;
         return Ok("joined");
     }
     let quality = is_code_quality(Some(kind));
     // Only a conflict item lists its pull requests apart from its title; the others describe themselves in their text.
     let description = if kind == "conflict" { prs_description(std::slice::from_ref(&pr)) } else { text.clone() };
+    let on_github = (kind == "conflict" || quality) && github_is_set_up(app, folder)?;
+    let text = if on_github { with_worker_location(&text, ON_GITHUB) } else { text };
     // A change is follow-up work in the user's words, and a code-quality item needs a model picked for the code it
     // cleans, so a triager briefs them, starting from Harness's brief; checks and conflict items follow fixed steps and
     // are queued as written. A step the user pressed runs Harness's brief on Opus as written.

@@ -82,6 +82,8 @@ pub(crate) struct Dispatch<'a> {
     pub(crate) relay_origin: &'a str,
     pub(crate) room: &'a str,
     pub(crate) mac_key: &'a str,
+    /// Whether the run needs the tools of the code-quality items.
+    pub(crate) code_quality: bool,
 }
 
 pub(crate) fn start_run(folder: &Path, to: &Dispatch) -> Result<(), String> {
@@ -89,6 +91,10 @@ pub(crate) fn start_run(folder: &Path, to: &Dispatch) -> Result<(), String> {
         .map(|(name, value)| format!("{name}={value}"));
     let mut args = vec!["workflow", "run", WORKFLOW];
     inputs.iter().for_each(|input| args.extend(["-f", input]));
+    // Only when needed: GitHub refuses an input that a repository's older copy of the workflow does not have.
+    if to.code_quality {
+        args.extend(["-f", "code_quality=true"]);
+    }
     run("gh", folder, &args).map(drop)
 }
 
