@@ -16,8 +16,9 @@ use super::repo_copies::{copies_of, owner_in_copies, with_items};
 /// `manual`: the user pressed a button. A code-quality step from the pull request's Code quality menu is recorded as a
 /// press (`db::add_quality_press`), skips the triager and starts its worker at once, whatever the project's pause and the
 /// "Agents in parallel" limit; so does a conflict item that is queued already, when Resolve conflicts is pressed again.
-/// A follow-up for a pull request whose branch has a live agent in the same copy (`branch_agent`) adds no item: its
-/// brief goes to that agent as a message (`hand_to_agent`).
+/// A follow-up for a pull request whose branch has a live agent in the same copy (`branch_agent`), a worker's or an
+/// open conversation's, adds no item: its brief goes to that agent as a message (`hand_to_agent`), delivered when it
+/// can take one.
 /// Returns `added`, `started`, `joined` or `skipped`, for pull request `number`.
 #[allow(clippy::too_many_arguments)]
 pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
