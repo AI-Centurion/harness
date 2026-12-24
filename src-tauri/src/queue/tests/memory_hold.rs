@@ -18,8 +18,8 @@ fn critical_pressure_always_holds_workers_and_normal_never_does() {
 
 #[test]
 fn a_mac_that_sits_at_warning_starts_workers() {
-    // What an 8 GB Mac that never left warning had free.
-    for percent_free in 31..=41 {
+    // What an 8 GB Mac had free while at warning, over an hour.
+    for percent_free in 28..=46 {
         assert!(!holds_workers(at(2, percent_free), false));
         assert!(!holds_workers(at(2, percent_free), true));
     }
