@@ -271,7 +271,8 @@
   .log-bar,
   .log-toggles,
   .log-send,
-  .diff-head {
+  .diff-head,
+  .ask-bar {
     padding-left: 12px;
     padding-right: 12px;
   }
