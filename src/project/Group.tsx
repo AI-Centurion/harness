@@ -61,9 +61,11 @@ export function Group({
         {icon}
         {(count !== undefined || dot || shownWaiting) && (
           <span aria-hidden="true">
-            ({count}
+            <span className="count-bracket">(</span>
+            {count}
             {dot && <Dot kind={dot} />}
-            {shownWaiting && <span className="waiting">{shownWaiting.count}</span>})
+            {shownWaiting && <span className="waiting">{shownWaiting.count}</span>}
+            <span className="count-bracket">)</span>
           </span>
         )}
       </button>
@@ -72,6 +74,7 @@ export function Group({
   return (
     <>
       <h3 ref={headRef as Ref<HTMLHeadingElement>}>
+        {icon}
         <button aria-label={text} aria-expanded onClick={() => toggleCollapsed(key)}>
           <span key={fetches} className="wave" aria-hidden="true">
             {[...text].map((c, i) => (
@@ -88,7 +91,6 @@ export function Group({
         )}
         {action}
         {slow && <span className="spinner" role="status" aria-label={`Loading ${text.toLowerCase()}`} />}
-        {icon}
       </h3>
       {children}
     </>

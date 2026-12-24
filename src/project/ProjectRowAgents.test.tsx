@@ -1,5 +1,5 @@
-import { screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import { row, trigger } from "./ProjectRow.helpers";
 
 test("running workers show a robot head each and conversations a speech bubble each, just before the actions button", () => {
@@ -30,4 +30,15 @@ test("an agent on GitHub shows GitHub's mark in place of its robot head", () => 
   row({ agents: { workers: 2, githubWorkers: 1, conversations: 0 } });
   const heads = screen.getByRole("img", { name: "2 agents running" }).querySelectorAll("svg.agent-icon");
   expect([...heads].map((head) => head.querySelector("rect") === null)).toEqual([true, false]);
+});
+
+test("a click on the agents' icons or the row's empty space selects the project, and a click on its actions button does not", () => {
+  const onSelect = vi.fn();
+  row({ agents: { workers: 1, conversations: 1 }, selected: false, onSelect });
+  fireEvent.click(document.querySelector(".agent-bubbles svg.chat-icon")!);
+  expect(onSelect).toHaveBeenCalledTimes(1);
+  fireEvent.click(document.querySelector(".row-main")!);
+  expect(onSelect).toHaveBeenCalledTimes(2);
+  fireEvent.click(trigger());
+  expect(onSelect).toHaveBeenCalledTimes(2);
 });

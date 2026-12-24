@@ -1,5 +1,6 @@
-/* Something is loading or running: the Harness wheel, turning.
-   The box is 8px like .orb and .hourglass, so names do not move; the wheel draws 10px over it,
+/* Something is loading or running: GitHub's ring for running checks, faint with a quarter of it
+   solid, turning.
+   The box is 8px like .orb and .hourglass, so names do not move; the ring draws 10px over it,
    the visible size of the robot or bubble's drawing. */
 .spinner {
   position: relative;
@@ -14,12 +15,19 @@
   position: absolute;
   inset: -1px;
   background: var(--muted);
-  mask: url("../../src-tauri/icons/harness-mark.svg") center / contain no-repeat;
-  animation: spin 1.2s linear infinite;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2'%3E%3Ccircle cx='8' cy='8' r='7' stroke-opacity='.25'/%3E%3Cpath d='M15 8a7 7 0 0 0-7-7' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  animation: spin 1s linear infinite;
 }
 
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* A still ring, distinct from the filled green dot. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner::before {
+    animation: none;
   }
 }

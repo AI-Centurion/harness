@@ -93,9 +93,18 @@ button.pr-status:hover {
   min-width: 0;
 }
 
-/* An agent's intent, on its own line under the name. */
+/* What a working agent does, on its own line under the name, after its spinner. */
+.line .step {
+  display: flex;
+  align-items: center;
+}
+
+.line .step .spinner {
+  margin: 0 5px 0 1px; /* 1px for the ring, drawn that much over its box */
+}
+
 .line .intent {
-  display: block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 11px;

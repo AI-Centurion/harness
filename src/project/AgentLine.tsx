@@ -55,9 +55,7 @@ export function AgentLine({
     >
       {dot && <span className="gutter">{dot}</span>}
       {kind}
-      {mark ?? (working ? (
-        <span className="spinner" role="img" aria-label="Working" />
-      ) : waiting ? (
+      {mark ?? (working ? null : waiting ? (
         <span className="hourglass" role="img" aria-label={waitingLabel}>
           ⏳
         </span>
@@ -69,9 +67,12 @@ export function AgentLine({
           <span className="who" title={title}>{name}</span>
         </span>
         {/* An idle agent's intent is stale, so the grey line shows only while it works. */}
-        {intent && working && (
-          <span className="intent" title={intent}>
-            {intent}
+        {working && (
+          <span className="step">
+            {!mark && <span className="spinner" role="img" aria-label="Working" />}
+            <span className="intent" title={intent}>
+              {intent ?? "Working"}
+            </span>
           </span>
         )}
       </span>

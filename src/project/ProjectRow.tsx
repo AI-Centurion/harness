@@ -114,6 +114,8 @@ export function ProjectRow({
   const trigger = useRef<HTMLButtonElement>(null);
   const errorId = `row-${project.id}-error`;
 
+  const selectOrFold = () => (selected ? onToggleFolded() : onSelect());
+
   async function showActionError(result: Promise<string | null>) {
     setError(await result);
   }
@@ -140,14 +142,20 @@ export function ProjectRow({
         setMenuOpen(true);
       }}
     >
-      <div className="row-main">
+      {/* The agents' icons and the row's empty space act as the name does; the name's button is the keyboard's way. */}
+      <div
+        className="row-main"
+        onClick={(e) => {
+          if (e.target === e.currentTarget || (e.target as Element).closest(".agent-bubbles")) selectOrFold();
+        }}
+      >
         <ProjectName
           project={project}
           selected={selected}
           collapsed={folded}
           expandable={rows.length > 0}
           describedBy={error ? errorId : undefined}
-          onClick={() => (selected ? onToggleFolded() : onSelect())}
+          onClick={selectOrFold}
           onRename={onRename}
         >
           {/* A pull request row's dot repeats its queue item's, so it is not counted twice. */}

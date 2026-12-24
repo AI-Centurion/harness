@@ -16,10 +16,13 @@ type PrRowProps = {
   onOpenAgent: (item: number) => void;
   // A button after the row, such as the Work group's trash.
   remove?: ReactNode;
+  // The Work group's row: the button with the pull request's agents at its right end, and a spinner after its name
+  // while something runs, in place of the status line.
+  agentIcons?: ReactNode;
   children: ReactNode;
 };
 
-export function PrRow({ p, depth, stripe, relevant, current, status, ready, onOpen, onOpenAgent, remove, children }: PrRowProps) {
+export function PrRow({ p, depth, stripe, relevant, current, status, ready, onOpen, onOpenAgent, remove, agentIcons, children }: PrRowProps) {
   const style = depth ? ({ "--depth": depth } as CSSProperties) : undefined;
   return (
     <li className={[stripe && "stripe", remove && "removable"].filter(Boolean).join(" ") || undefined} title={p.title}>
@@ -31,9 +34,11 @@ export function PrRow({ p, depth, stripe, relevant, current, status, ready, onOp
       >
         {ready && <span className="gutter"><Dot kind="ready" /></span>}
         {children}
+        {agentIcons !== undefined && status && <span className="spinner" role="img" aria-label={status.text} title={status.text} />}
       </button>
+      {agentIcons}
       {remove}
-      {status && <PrStatusLine status={status} depth={depth} onOpenAgent={onOpenAgent} />}
+      {agentIcons === undefined && status && <PrStatusLine status={status} depth={depth} onOpenAgent={onOpenAgent} />}
     </li>
   );
 }
