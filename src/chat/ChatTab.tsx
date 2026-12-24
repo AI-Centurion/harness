@@ -49,9 +49,12 @@ export function ChatTab({ chat, selected, unread, onPick, onRename, children }: 
       >
         <TalkIcon />
         <span>{chat.title}</span>
-        {unread > 0 && <span className="chat-tab-dot" role="img" aria-label={`${unread} unread`} />}
+        <UnreadDot unread={unread} />
       </button>
       {children}
     </div>
   );
 }
+
+// The orange dot of a chat with `unread` lines, naming how many; none without.
+export const UnreadDot = ({ unread }: { unread: number }) => (unread > 0 ? <span className="chat-tab-dot" role="img" aria-label={`${unread} unread`} /> : null);

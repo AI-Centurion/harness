@@ -1,12 +1,27 @@
 /* The chats and Slack conversations, one tab each, the open one filled and holding its people, context and end buttons.
-   The tabs wrap, so none with an unread dot is out of sight. */
-.chat-tabs {
+   The tabs stay on one line; those that do not fit go into the more-chats dropdown at its end (useTabOverflow). */
+.chat-tabs-bar {
+  position: relative;
+  z-index: 3;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   padding: 2px 8px 8px;
   border-bottom: 1px solid var(--line);
+}
+
+.chat-tabs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Every tab at its own width while useTabOverflow measures them, before the browser paints. */
+.chat-tabs[data-measuring] > * {
+  flex-shrink: 0;
 }
 
 .chat-tab {
@@ -130,4 +145,103 @@
 
 .chat-new:hover {
   color: var(--fg);
+}
+
+/* The more-chats button at the row's end, "+14", and the dropdown it opens, a row for each tab that does not fit. */
+.chat-tabs-more {
+  flex: none;
+}
+
+.chat-tabs-more-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--quiet);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.chat-tabs-more-button:hover,
+.chat-tabs-more-button[aria-expanded="true"] {
+  color: var(--fg);
+}
+
+.chat-tabs-more-list {
+  position: absolute;
+  top: 100%;
+  right: 8px;
+  z-index: 20;
+  box-sizing: border-box;
+  width: 280px;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  color: var(--fg);
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
+}
+
+.chat-tab-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 4px;
+}
+
+.chat-tab-row:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.chat-tab-row-pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+}
+
+.chat-tab-row-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-tab-row .icon {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+}
+
+/* A row without a dot keeps its icon and name in line with the rows that have one. */
+.chat-tab-row-pick:not(:has(.chat-tab-dot))::before {
+  content: "";
+  flex: none;
+  width: 8px;
+}
+
+.chat-tab-count {
+  cursor: default;
+}
+
+.chat-tab-count:hover {
+  background: none;
+  color: var(--muted);
 }

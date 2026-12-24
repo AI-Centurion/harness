@@ -65,6 +65,8 @@
 
   .chat-tab-pick,
   .chat-tab-icon,
+  .chat-tabs-more-button,
+  .chat-tab-row-pick,
   .chat-new,
   .chat-project {
     min-height: 36px;
