@@ -3,7 +3,6 @@ import { type View, type Worker, workOn } from "../util";
 import { type FolderPr, prKey } from "./folderPr";
 import { type PrGrouping } from "./groupPrs";
 import { type Verdicts } from "./types";
-import { isCommentedOn } from "./prFilters";
 import { PrMark, prStatus } from "./PrMark";
 import { PrBadges } from "./PrBadges";
 import { type ArrangedPrs } from "./arrangePrs";
@@ -29,7 +28,6 @@ type PrListProps = {
   onWorker?: (id: number) => void;
   workers: Worker[];
   verdicts: Verdicts;
-  commented: Record<string, number[] | string>;
   below: (p: FolderPr, depth: number) => ReactNode;
   // The Work group's button with the agents on a pull request, on its row; its rows are then not indented.
   agentIcons?: (p: FolderPr) => ReactNode;
@@ -40,7 +38,7 @@ type PrListProps = {
   children: ReactNode;
 };
 
-export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, commented, below, agentIcons, under, removable, children }: PrListProps) {
+export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, below, agentIcons, under, removable, children }: PrListProps) {
   const statusOf = (p: FolderPr) => {
     const status = prStatus(p, workOn(workers, p.headRefName));
     return !agentIcons && status?.agent && under.get(prKey(p))?.some((w) => w.id === status.agent?.item) ? null : status;
@@ -77,7 +75,7 @@ export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey
         >
           <PrMark p={p} agents={workOn(workers, p.headRefName)} />
           <span className="label">{`${grouping === "branch" ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>
-          <PrBadges p={p} workers={workers} verdicts={verdicts} commented={isCommentedOn(commented, p)} />
+          <PrBadges p={p} workers={workers} verdicts={verdicts} />
         </PrRow>,
         below(p, depth),
       ])}

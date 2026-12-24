@@ -132,7 +132,6 @@ export function SessionPanel(props: SessionPanelProps) {
             repoErrors={repoErrors}
             polls={polls}
             relevant={relevant}
-            commented={commented}
             agentRow={agentRow}
           />
         ) : (
@@ -149,7 +148,6 @@ export function SessionPanel(props: SessionPanelProps) {
               repoErrors={repoErrors}
               polls={polls}
               relevant={relevant}
-              commented={commented}
               under={under}
               below={(p, depth) => <PrAgents key={`agents:${prKey(p)}`} p={p} depth={depth} agents={under.get(prKey(p))} homeward={homeward} home={agentsHead} {...agentRow} />}
             />
