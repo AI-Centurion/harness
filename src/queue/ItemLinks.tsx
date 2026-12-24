@@ -3,14 +3,13 @@ import { hasWorker, type QueueItem } from "../util";
 import { openItemPr } from "./rowClasses";
 import { GITHUB_MARK } from "../icons";
 import { isReadOnly, useMe } from "../sharing";
-import { type CardTarget, cardTarget } from "./cardTargets";
+import { cardTarget } from "./cardTargets";
+import { openLinkOf, type TicketLink } from "./openTicketLink";
 import { type IssueTracker, type RowContext } from "./rowContext";
 
 const ICON = { width: 12, height: 12, viewBox: "0 0 16 16", fill: "currentColor", "aria-hidden": true, className: "queue-brief-icon" } as const;
 
-type LinkKey = CardTarget | IssueTracker;
-
-const LINK_ICONS: Record<LinkKey, ReactNode> = {
+const LINK_ICONS: Record<TicketLink, ReactNode> = {
   github: (
     <svg {...ICON}>
       <path d={GITHUB_MARK} />
@@ -39,13 +38,15 @@ const LINK_ICONS: Record<LinkKey, ReactNode> = {
 };
 
 // An item's brief, agent and pull request, in this order along the foot of its card. One it has none of is disabled; the
-// one a click on the card opens carries a green orb. The GitHub and Jira issue it was made from come after the brief, and
+// one a click on the card opens carries a green orb, and the one whose content the main pane shows is aria-current,
+// which brightens its text. The two may be the same link or different ones. The GitHub and Jira issue it was made from come after the brief, and
 // only when it has one. Jira is left out for someone who may only read, who cannot see its issues.
 export function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
   const target = cardTarget(item, env.unread);
+  const openLink = openLinkOf(item, env.openLink);
   const showsJira = !isReadOnly(useMe()) && !!item.jira_url;
   const issueLink = (key: IssueTracker, label: string) => ({ key, label, enabled: true, open: () => env.onIssue(item, key) });
-  const links: { key: LinkKey; label: string; enabled: boolean; open: () => void }[] = [
+  const links: { key: TicketLink; label: string; enabled: boolean; open: () => void }[] = [
     { key: "brief", label: "Ticket", enabled: item.state !== "triaging" && item.state !== "failed", open: () => env.onOpen(item.id, true) },
     ...(item.issue_url ? [issueLink("github", "GitHub")] : []),
     ...(showsJira ? [issueLink("jira", "Jira")] : []),
@@ -60,7 +61,7 @@ export function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
           className="queue-brief"
           disabled={!enabled}
           data-target={key === target || undefined}
-          aria-current={key === target || undefined}
+          aria-current={key === openLink || undefined}
           onClick={(e) => {
             e.stopPropagation();
             open();
