@@ -1,0 +1,145 @@
+name: Screenshot tests
+
+# Runs the browser checks of e2e/ on a branch in place of this Mac, split over eight runners; see cargo-test.yml. The
+# screenshots are those of these runners, whose Ubuntu version is pinned because its fonts are in every image.
+# `npm run e2e:update` commits the screenshots that changed and pushes them to the branch, never to main, then starts
+# the pull request's checks on that commit: GitHub starts no workflow for a push made with this workflow's token.
+on:
+  # TEMPORARY, removed before review: proves this workflow from its branch, as GitHub dispatches only workflows that
+  # are on the default branch.
+  push:
+    branches: [run-screenshots-on-github]
+  workflow_dispatch:
+    inputs:
+      command:
+        description: The command to run
+        required: true
+        type: choice
+        options:
+          - npm run e2e
+          - npm run e2e:update
+
+run-name: ${{ inputs.command || 'npm run e2e:update' }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  COMMAND: ${{ inputs.command || 'npm run e2e:update' }}
+
+jobs:
+  run:
+    name: Screenshot tests (${{ matrix.part }} of 8)
+    strategy:
+      # Each part reports its own failures.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Refuse to write the screenshots on main
+        if: env.COMMAND == 'npm run e2e:update' && github.ref == 'refs/heads/main'
+        run: |
+          echo "::error::npm run e2e:update pushes to the branch it runs on, so it never runs on main."
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      # COMMAND is one of the options above, so splitting it into words is safe.
+      - run: $COMMAND -- --shard=${{ matrix.part }}/8
+      - name: Keep the screenshots that differ
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-differences-${{ matrix.part }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Gather the screenshots that changed
+        if: env.COMMAND == 'npm run e2e:update'
+        run: git ls-files -z --modified --others --exclude-standard -- 'e2e/*.png' | tar --null -T - -cf "$RUNNER_TEMP/screenshots.tar"
+      - name: Keep the screenshots that changed
+        if: env.COMMAND == 'npm run e2e:update'
+        uses: actions/upload-artifact@v7
+        with:
+          name: changed-screenshots-${{ matrix.part }}
+          path: ${{ runner.temp }}/screenshots.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  commit:
+    name: Commit the changed screenshots
+    needs: run
+    if: github.repository == 'AI-Centurion/harness' && github.ref != 'refs/heads/main' && inputs.command != 'npm run e2e'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The only job that writes: it pushes the screenshots and starts check.yml on their commit.
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: changed-screenshots-*
+          path: ${{ runner.temp }}/screenshots
+      - name: Commit the screenshots
+        id: commit
+        run: |
+          # Only the screenshots, though the archives hold nothing else.
+          for archive in "$RUNNER_TEMP"/screenshots/*/screenshots.tar; do
+            if tar -tf "$archive" | grep -q .; then tar -xf "$archive" --wildcards 'e2e/*.png'; fi
+          done
+          mkdir -p "$RUNNER_TEMP/message"
+          git add -- 'e2e/*.png'
+          if git diff --cached --quiet; then
+            echo "No screenshot changed, so nothing was pushed." | tee "$RUNNER_TEMP/message/message.md" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "test: take the screenshots again on Linux"
+          echo "files=$(git diff --name-only HEAD^1 HEAD | wc -l)" >> "$GITHUB_OUTPUT"
+      - name: Push the commit
+        if: steps.commit.outputs.files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: ${{ steps.commit.outputs.files }}
+        run: |
+          gh auth setup-git
+          if ! git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"; then
+            # The branch got commits during the run: put the screenshots on top of them.
+            git fetch --unshallow origin "refs/heads/$GITHUB_REF_NAME"
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              merge --no-edit FETCH_HEAD
+            git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          fi
+          printf 'Pushed %s changed screenshots to %s as commit %s. Run `git pull` before going on.\n' \
+            "$FILES" "$GITHUB_REF_NAME" "$(git rev-parse --short HEAD)" | tee "$RUNNER_TEMP/message/message.md" >> "$GITHUB_STEP_SUMMARY"
+      # Its jobs report on the pushed commit, which the pull request shows as its checks.
+      - name: Start the pull request's checks on the commit
+        if: steps.commit.outputs.files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run check.yml --ref "$GITHUB_REF_NAME"
+      # Harness puts this artifact's message.md in the message it sends the agent (harness-core run_on_github/result.rs).
+      - name: Leave the message for the agent
+        uses: actions/upload-artifact@v7
+        with:
+          name: message-for-agent
+          path: ${{ runner.temp }}/message/message.md
+          retention-days: 7
+          if-no-files-found: error

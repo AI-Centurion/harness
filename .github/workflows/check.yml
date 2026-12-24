@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Started by e2e.yml on the commit of screenshots it pushes, for which GitHub starts no workflow itself. The jobs
+  # report on that commit, so the pull request shows them as its checks.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -106,13 +109,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # A pull request is checked out as a merge commit; its first parent is the base branch.
-          fetch-depth: 2
+          # A pull request is checked out as a merge commit; its first parent is the base branch. A started run
+          # (workflow_dispatch) needs all the history (0) to find where its branch left main.
+          fetch-depth: ${{ github.event_name != 'workflow_dispatch' && 2 || 0 }}
       - name: Look for changes the Mac app is compiled from
         id: changes
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
+        env:
+          COMPARED: ${{ github.event_name == 'pull_request' && 'HEAD^1..HEAD' || 'origin/main...HEAD' }}
         run: |
-          changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          changed=$(git diff --name-only --no-renames "$COMPARED")
           if ! grep -qvE '^(src|e2e|relay|github-runner)/|^[^/]+\.md$' <<< "$changed"; then
             echo "compiled=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Nothing the Mac app is compiled from changed; it is not built."
