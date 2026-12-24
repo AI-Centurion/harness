@@ -44,10 +44,10 @@ pub(super) fn judge_step(app: &AppHandle) -> Result<(), String> {
                 let key = (folder.to_string(), number, head.to_string());
                 seen.insert(key.clone());
                 let first = *FIRST_SEEN.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_insert_with(Instant::now);
-                // Only ready pull requests the user or a Harness agent opened (an agent may push as a bot account, so
-                // not `mine`): someone else's is theirs to merge. One from an item that waits for the user
-                // (overnight.rs) gets no verdict, so nothing offers to merge it without them.
-                if (pr["mine"] != true && !pr["agentProject"].is_string()) || pr["isDraft"] == true || !heads.insert(head.to_string()) {
+                // Only ready pull requests the user or a Harness agent opened: someone else's is theirs to merge. One
+                // from an item that waits for the user (overnight.rs) gets no verdict, so nothing offers to merge it
+                // without them.
+                if !crate::git::opened_by_user_or_agent(pr) || pr["isDraft"] == true || !heads.insert(head.to_string()) {
                     continue;
                 }
                 if with_db(&db, |c| db::pr_waits_for_user(c, folder, number))? {

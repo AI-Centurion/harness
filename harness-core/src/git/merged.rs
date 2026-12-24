@@ -57,7 +57,7 @@ pub(super) fn clean_up_pull_request(cwd: &Path, number: u32, pr: &Value, head: &
 
 /// Whether the `gh` user (`mine`) or a Harness agent (`agentProject`) opened pull request `pr`. An agent may push as a
 /// bot account, which `mine` does not count.
-fn opened_by_user_or_agent(pr: &Value) -> bool {
+pub fn opened_by_user_or_agent(pr: &Value) -> bool {
     pr["mine"] == true || pr["agentProject"].is_string()
 }
 

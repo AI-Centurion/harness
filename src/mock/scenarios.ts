@@ -164,26 +164,6 @@ const prs: Record<string, PullRequest[]> = {
       agentProject: "site",
       state: "OPEN",
     }),
-    // Opened by this project's agent as the bot account, so my login is not involved: still listed and counted here.
-    makePr(45, {
-      title: "fix: keep the queue's scroll position when an item finishes",
-      headRefName: "queue-scroll-position",
-      baseRefName: "main",
-      url: "https://github.com/me/harness/pull/45",
-      involved: false,
-      agentProject: "harness",
-      state: "OPEN",
-    }),
-    // Opened by the marketing site's agent as the bot account: hidden under "Only relevant" here.
-    makePr(46, {
-      title: "chore: compress the landing page's images",
-      headRefName: "compress-landing-images",
-      baseRefName: "main",
-      url: "https://github.com/me/harness/pull/46",
-      involved: false,
-      agentProject: "site",
-      state: "OPEN",
-    }),
   ],
   [API]: [
     makePr(7, { title: "chore(deps): bump serde from 1.0.1 to 1.0.2", headRefName: "dependabot/cargo/serde-1.0.2", url: "https://github.com/me/billing-api/pull/7", dependabot: true, state: "OPEN" }),
