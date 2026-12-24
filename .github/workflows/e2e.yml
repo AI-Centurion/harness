@@ -5,10 +5,6 @@ name: Screenshot tests
 # `npm run e2e:update` commits the screenshots that changed and pushes them to the branch, never to main, then starts
 # the pull request's checks on that commit: GitHub runs no workflow by itself for a push made with this workflow's token.
 on:
-  # TEMPORARY, removed before review: proves this workflow from its branch, as GitHub dispatches only workflows that
-  # are on the default branch.
-  push:
-    branches: [run-screenshots-on-github]
   workflow_dispatch:
     inputs:
       command:
@@ -19,7 +15,7 @@ on:
           - npm run e2e
           - npm run e2e:update
 
-run-name: ${{ inputs.command || 'npm run e2e:update' }}
+run-name: ${{ inputs.command }}
 
 permissions:
   contents: read
@@ -29,7 +25,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  COMMAND: ${{ inputs.command || 'npm run e2e:update' }}
+  COMMAND: ${{ inputs.command }}
 
 jobs:
   run:
@@ -82,7 +78,7 @@ jobs:
   commit:
     name: Commit the changed screenshots
     needs: run
-    if: github.repository == 'AI-Centurion/harness' && github.ref != 'refs/heads/main' && inputs.command != 'npm run e2e'
+    if: github.repository == 'AI-Centurion/harness' && github.ref != 'refs/heads/main' && inputs.command == 'npm run e2e:update'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # The only job that writes: it pushes the screenshots, starts check.yml on their commit and sets its status.
