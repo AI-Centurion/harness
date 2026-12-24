@@ -125,7 +125,7 @@ function PauseButton({ name, paused, busy, run }: { name: string; paused: boolea
 }
 
 // The main login's name where the back end expects an account (accounts.rs `MAIN`).
-const MAIN = "@main";
+export const MAIN = "@main";
 // The switch threshold of an account the back end has not listed yet (accounts.rs `DEFAULT_THRESHOLD`).
 const DEFAULT_THRESHOLD = 95;
 

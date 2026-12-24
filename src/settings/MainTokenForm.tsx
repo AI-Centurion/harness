@@ -14,8 +14,8 @@ export function MainTokenForm({ cancelLabel, onSaved, onCancel }: { cancelLabel:
   // A new run number starts `claude setup-token` again.
   const [run, setRun] = useState(0);
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function save(event: FormEvent) {
+    event.preventDefault();
     setSaving(true);
     setError(null);
     try {
@@ -36,10 +36,10 @@ export function MainTokenForm({ cancelLabel, onSaved, onCancel }: { cancelLabel:
       </ol>
       <form className="settings-row accounts-form" onSubmit={save}>
         <input ref={token} type="password" aria-label="Main login's token" placeholder="Token" autoComplete="off" spellCheck={false} />
-        <button type="submit" disabled={saving}>
+        <button className="close" type="submit" disabled={saving}>
           Save token
         </button>
-        <button type="button" onClick={onCancel}>
+        <button className="close" type="button" onClick={onCancel}>
           {cancelLabel}
         </button>
       </form>

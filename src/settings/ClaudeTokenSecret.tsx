@@ -1,11 +1,9 @@
 import { type FormEvent, useState } from "react";
+import { MAIN } from "../accounts";
 import { HelpTip } from "../HelpTip";
 import { HELP_LINKS } from "../helpLinks";
 import type { ProjectRepository } from "./RepositoryChoice";
 import type { ClaudeTokenSecretState } from "./useClaudeTokenSecret";
-
-// The main login's name in the back end's answers (accounts.rs `MAIN`).
-const MAIN = "@main";
 
 // The Claude token of the chosen repository's GitHub runs: its project's account, or a field for a token when that
 // account has none; the question before one already there is replaced; and what came of it.

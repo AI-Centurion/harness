@@ -225,7 +225,11 @@
 }
 
 .main-token-setting .main-token {
-  height: 420px;
+  height: 360px;
+}
+
+.main-token .term {
+  margin-top: 12px;
 }
 
 .accounts-form input {
