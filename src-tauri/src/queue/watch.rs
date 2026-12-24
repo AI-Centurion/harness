@@ -83,7 +83,9 @@ fn start_items(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
         with_db(&db, |c| db::pause_waiting(c, id))?;
     }
     for id in gate.start {
-        if let Err(e) = start_worker(app, &projects, id, forced.contains(&id)) {
+        let now = forced.contains(&id);
+        let on_github = items.iter().any(|i| i.id == id && runs_on_github(&i.text));
+        if let Err(e) = start_worker(app, &projects, id, now, on_github && !now) {
             fail_start(app, id, &e)?;
         }
     }

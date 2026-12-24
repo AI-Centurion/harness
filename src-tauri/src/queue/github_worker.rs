@@ -71,10 +71,14 @@ pub(super) fn repository_folder(app: &AppHandle, project: &db::Project, item: &Q
     item.pr_folder.clone().map_or_else(|| main_folder(app, project), Ok)
 }
 
-/// Whether `item`'s worker could run on GitHub: its repository has the workflow and the GitHub App is set up.
+/// Whether `item`'s worker could run on GitHub (`github_is_set_up`).
 pub(super) fn can_run_on_github(app: &AppHandle, project: &db::Project, item: &QueueItem) -> Result<bool, String> {
-    let folder = repository_folder(app, project, item)?;
-    Ok(github_actions::has_workflow(Path::new(&folder)) && with_db(&app.state::<Db>(), github_actions::app_id)?.is_some())
+    github_is_set_up(app, &repository_folder(app, project, item)?)
+}
+
+/// Whether tasks on the repository at `folder` can run on GitHub: it has the workflow and the GitHub App is set up.
+pub(super) fn github_is_set_up(app: &AppHandle, folder: &str) -> Result<bool, String> {
+    Ok(github_actions::has_workflow(Path::new(folder)) && with_db(&app.state::<Db>(), github_actions::app_id)?.is_some())
 }
 
 /// What must be in place for `item` to run on GitHub, so choosing GitHub or starting there says why it cannot.
@@ -89,7 +93,9 @@ pub(super) fn check_ready(app: &AppHandle, item: &QueueItem, folder: &Path) -> R
 
 /// Refuses GitHub for an `item` whose own work cannot be done there, saying why.
 pub(super) fn check_item_fits_github(item: &QueueItem) -> Result<(), String> {
-    if !item.merged_prs.is_empty() {
+    // A conflict item's worker commits on its one pull request's branch, which the runner checks out.
+    let one_conflict = item.kind.as_deref() == Some("conflict") && item.merged_prs.len() == 1;
+    if !item.merged_prs.is_empty() && !one_conflict {
         return Err("A task on several pull requests cannot run on GitHub. Use Local Mac instead.".into());
     }
     match &item.github_blocker {

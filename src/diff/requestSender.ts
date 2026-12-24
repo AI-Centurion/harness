@@ -15,6 +15,8 @@ export function makeRequestSender(cwd: string, number: number, pr: PullRequestDi
           title: pr.title,
           branch: pr.headRefName,
           note: kind === "change" ? instruction : "",
+          // Resolve conflicts pressed again starts the item it added.
+          manual: kind === "conflict" || undefined,
         }).then(describeQueueResult);
 }
 

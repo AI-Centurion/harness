@@ -29,15 +29,14 @@ pub(super) fn checks_brief(number: i64, title: &str, branch: &str, failing: &str
 }
 
 /// What a `conflict` item's worker does to resolve the conflicts of the pull requests `prs` with their base branches
-/// (each one's `note`, when known), one after another, each in its own working tree (`worktree`) or, with none, in the
-/// worker's, which has the first such one's branch checked out detached. One pull request with no tree of its own gets
-/// a one-line brief: the worker's message names its branch and tree. Each brief has the worker merge each pull request
-/// once its checks pass, before the next, except one that waits for the user.
+/// (each one's `note`, when known). One pull request is resolved in the worker's folder, here or on GitHub, and merged by
+/// Harness (`merges_itself`). An item saved by an earlier version may have several: they are resolved one after another,
+/// each in its own working tree (`worktree`) or, with none, in the worker's, which has the first such one's branch checked
+/// out detached, and the worker merges each once its checks pass, before the next, except one that waits for the user.
 pub(super) fn conflict_brief(prs: &[db::MergedPr]) -> String {
     if let [pr] = prs {
-        if pr.worktree.is_none() {
-            return prompts::fill(CONFLICT, &[("number", &pr.number.to_string()), ("waits", waits(pr)), ("merge", CONFLICT_MERGE)]);
-        }
+        let base = if pr.note.is_empty() { "<its base branch>" } else { &pr.note };
+        return prompts::fill(CONFLICT, &[("number", &pr.number.to_string()), ("branch", &pr.branch), ("base", base)]);
     }
     let list: String = prs
         .iter()
@@ -52,7 +51,7 @@ pub(super) fn conflict_brief(prs: &[db::MergedPr]) -> String {
     prompts::fill(CONFLICTS, &[("list", &list), ("number", &number), ("detached", &shared), ("merge", CONFLICT_MERGE)])
 }
 
-/// What follows conflict pull request `pr` where a brief or message names it: that it is not to be merged, when its item
+/// What follows conflict pull request `pr` where a brief names it: that it is not to be merged, when its item
 /// waits for the user; else nothing.
 pub(super) fn waits(pr: &db::MergedPr) -> &'static str {
     if pr.waits_for_user { "; it waits for the user: do not merge it" } else { "" }

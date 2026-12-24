@@ -27,13 +27,13 @@ pub(super) fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, p
 pub(super) fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, pr: &Value) -> Result<(), String> {
     if merges_itself(item, pr) {
         let finished = worker_finished(&with_db(&app.state::<Db>(), |c| Ok(agent_of(c, item.clone())))?);
-        merge_when_ready(app, folder, number, pr, finished)?;
+        merge_when_ready(app, folder, item.id, number, pr, finished)?;
     }
     Ok(())
 }
 
-/// Whether `pr` is the open pull request of an item Harness merges once its checks pass: one the user turned automerge
-/// on for, or a code-quality item, unless its pull requests wait for the user (`no_automerge`).
+/// Whether `pr` is the open pull request of an item Harness merges once its checks pass: one with automerge
+/// on, or a code-quality item, unless its pull requests wait for the user (`no_automerge`).
 pub(super) fn merges_itself(item: &QueueItem, pr: &Value) -> bool {
     ((is_code_quality(item.kind.as_deref()) && !item.no_automerge) || item.automerge) && pr["state"] == "OPEN"
 }
@@ -79,7 +79,8 @@ pub(super) fn close_worker(app: &AppHandle, item: &QueueItem, pane: &str) {
 }
 
 /// Tells `item`'s worker that the checks (`checks`) of its pull request `pr` (`number`) failed when its
-/// pane is in `live`; otherwise puts the item back in the queue for a new worker.
+/// pane is in `live`; otherwise puts the item back in the queue for a new worker, unless another item's worker is on the
+/// branch (`works_on_branch_of`) or queued for it, which fixes the failure itself: the next poll looks again.
 pub(super) fn report_failure(app: &AppHandle, item: &QueueItem, number: i64, live: &std::collections::HashSet<String>, pr: &Value, checks: &Value) -> Result<(), String> {
     let head = pr["headRefOid"].as_str().unwrap_or_default();
     let failing: Vec<&str> = checks["failing"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).collect();
@@ -91,7 +92,7 @@ pub(super) fn report_failure(app: &AppHandle, item: &QueueItem, number: i64, liv
     if live.contains(pane) {
         tmux::send_auto(pane, &[], &format!("{failure} Do not write the report again."))?;
         with_db(&db, |c| db::saw_checks(c, item.id, pr["url"].as_str().unwrap_or_default(), head))?;
-    } else {
+    } else if !with_db(&db, db::all_queue_items)?.iter().any(|b| b.state == "queued" && same_branch(b, item) || works_on_branch_of(b, item)) {
         record_usage(app, item);
         with_db(&db, |c| db::requeue_checks(c, item.id, head, &failure))?;
         nudge();
