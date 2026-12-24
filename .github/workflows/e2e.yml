@@ -102,7 +102,8 @@ jobs:
         run: |
           # Only the screenshots, though the archives hold nothing else.
           for archive in "$RUNNER_TEMP"/screenshots/*/screenshots.tar; do
-            if tar -tf "$archive" | grep -q .; then tar -xf "$archive" --wildcards 'e2e/*.png'; fi
+            # tar fails on a pattern that an empty archive does not match.
+            if [ -n "$(tar -tf "$archive")" ]; then tar -xf "$archive" --wildcards 'e2e/*.png'; fi
           done
           mkdir -p "$RUNNER_TEMP/message"
           git add -- 'e2e/*.png'
