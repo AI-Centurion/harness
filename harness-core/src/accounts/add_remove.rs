@@ -38,21 +38,7 @@ pub fn add(c: &Connection, name: &str, kind: Kind, secret: &str) -> Result<(), S
     if list.iter().any(|n| n.eq_ignore_ascii_case(name)) {
         return Err(format!("There is already an account named {name}."));
     }
-    // `-i` reads commands from stdin. Output is dropped: an error from `security` could quote the line.
-    let mut child = Command::new(security())
-        .arg("-i")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("Could not run {}: {e}", security()))?;
-    // -U replaces an item a removal left behind.
-    let line = format!("add-generic-password -U -s \"{}\" -a \"{name}\" -w \"{token}\"\n", kind.service());
-    let written = child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
-    let ok = child.wait().map(|s| s.success()).unwrap_or(false);
-    if !ok || !matches!(written, Some(Ok(()))) {
-        return Err(format!("The Keychain did not save the {}.", kind.secret_name()));
-    }
+    save_item(kind.service(), name, kind.secret_name(), token)?;
     set_kind(c, name, Some(kind))?;
     list.push(name.to_string());
     save_names(c, &list)

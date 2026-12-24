@@ -400,6 +400,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("wait_to_merge", Write),
     // Act on the Mac's screen. The phone opens addresses itself, see src/transport.ts.
     ("open_artifact", Mac),
+    ("open_claude_setup_token", Mac),
     ("open_gh_login", Mac),
     ("open_pull_request", Mac),
     ("open_setup_terminal", Mac),
@@ -417,6 +418,8 @@ pub const LABELS: &[(&str, Label)] = &[
     ("cancel_own_relay_sign_in", Mac),
     // Claude accounts are managed at the Mac only.
     ("add_claude_account", Mac),
+    ("main_claude_token_saved", Mac),
+    ("save_main_claude_token", Mac),
     ("remove_claude_account", Mac),
     ("set_claude_account_paused", Mac),
     ("set_claude_account_threshold", Mac),

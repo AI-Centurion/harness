@@ -1,4 +1,4 @@
-//! Extra accounts: Claude accounts, and DeepSeek accounts. Their names live in the
+//! Extra accounts: Claude accounts, and DeepSeek accounts; and the main account's token for GitHub. Their names live in the
 //! settings table; their secrets (a Claude token from `claude setup-token`, or a DeepSeek API key) live only in the
 //! macOS Keychain, written and read through `/usr/bin/security` with the secret on its stdin or stdout, never on a
 //! command line, where other processes could read it. No Tauri.
