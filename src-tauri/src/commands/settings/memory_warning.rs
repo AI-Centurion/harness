@@ -28,9 +28,8 @@ pub(super) fn agent_group_names() -> HashMap<i32, &'static str> {
 pub(super) fn agent_group_name(name: &str) -> Option<&'static str> {
     // A debug build's tmux sessions have its prefix before the name (tmux `start_worker`).
     let name = name.strip_prefix("harness-dev-").unwrap_or(name);
-    let starts_with_one_of = |starts: &[&str]| starts.iter().any(|s| name.starts_with(s));
-    if starts_with_one_of(&["queue-item-"]) {
+    if name.starts_with("queue-item-") {
         return Some("Harness workers");
     }
-    starts_with_one_of(&["queue-talk-", "harness-chat", "harness-assistant"]).then_some("Harness conversations")
+    ["queue-talk-", "harness-chat", "harness-assistant"].iter().any(|start| name.starts_with(start)).then_some("Harness conversations")
 }
