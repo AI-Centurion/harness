@@ -32,6 +32,7 @@ export const props = (over: Partial<Props> = {}): Props => ({
   added: 0,
   onOpen: vi.fn(),
   onDelete: vi.fn(),
+  onArchive: vi.fn(),
   onPr: vi.fn(),
   onIssue: vi.fn(),
   unread: new Set(),
