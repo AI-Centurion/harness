@@ -23,7 +23,7 @@ fn a_worker_starts_in_its_own_session_on_its_account() {
             "new-session -d -s harness-dev-w -c /f".to_string(),
             SHELL.into(),
             format!(
-                "source-file - {set} HARNESS_ACCOUNT '@main'\n{set} CLAUDE_CODE_AUTO_COMPACT_WINDOW 150000\n{set} CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS 100000\n{set} CLAUDE_CODE_DISABLE_AUTO_MEMORY 1\nset-environment -r -t '=harness-dev-w' CLAUDE_CODE_OAUTH_TOKEN\n{}",
+                "source-file - {set} HARNESS_ACCOUNT '@main'\n{set} CLAUDE_CODE_AUTO_COMPACT_WINDOW 250000\n{set} CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS 100000\n{set} CLAUDE_CODE_DISABLE_AUTO_MEMORY 1\nset-environment -r -t '=harness-dev-w' CLAUDE_CODE_OAUTH_TOKEN\n{}",
                 no_deepseek("harness-dev-w")
             ),
             "respawn-pane -k -t =harness-dev-w: /bin/zsh -l -i -c claude --x".into(),

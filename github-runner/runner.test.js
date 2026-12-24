@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { claudeArguments, transcriptPath } from "./claude.js";
+import { claudeArguments, claudeEnvironment, transcriptPath } from "./claude.js";
 import { CHUNK, runFiles } from "./files.js";
 import { saveToken, setUpGit } from "./github.js";
 import { keyPair, runPrivateKey } from "./key.js";
@@ -51,6 +51,13 @@ describe("claude on the runner", () => {
     expect(args.join(" ")).toContain("--resume s1");
     expect(args).not.toContain("--session-id");
     expect(transcriptPath("/home/runner/work/harness/harness", "s1")).toMatch(/projects\/-home-runner-work-harness-harness\/s1\.jsonl$/);
+  });
+
+  it("gets the variables Harness gives every agent, over the runner's own", () => {
+    const launch = { environment: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "250000" } };
+    const env = claudeEnvironment(launch, { PATH: "/bin", CLAUDE_CODE_AUTO_COMPACT_WINDOW: "1" });
+    expect(env).toEqual({ PATH: "/bin", CLAUDE_CODE_AUTO_COMPACT_WINDOW: "250000" });
+    expect(claudeEnvironment({}, { PATH: "/bin" })).toEqual({ PATH: "/bin" });
   });
 });
 
