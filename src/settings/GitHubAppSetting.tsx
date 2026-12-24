@@ -61,7 +61,7 @@ export function GitHubAppSetting() {
     <RepositoryChoice repositories={repositories} folder={folder} disabled={waiting || claudeToken.saving} choose={chooseRepository} />
   );
   return (
-    <section>
+    <section className="github-app-settings">
       <h3>Tasks on GitHub</h3>
       {appId && (
         <>

@@ -21,7 +21,7 @@ export function ExistingGitHubAppForm({ onSaved }: { onSaved: (appId: string) =>
   }
 
   return (
-    <details className="existing-github-app">
+    <details>
       <summary>Enter an existing app</summary>
       <form onSubmit={save}>
         <label>

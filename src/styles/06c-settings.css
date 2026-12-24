@@ -246,10 +246,34 @@
   margin: 0;
 }
 
-/* Settings → Slack's sign-in: the accent as an outline, as the tab's one action. */
-.slack-settings button.primary {
+/* Settings → Slack's sign-in, and the steps of Tasks on GitHub: the accent as an outline, as the one action. */
+.slack-settings button.primary,
+.github-app-settings button.primary {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+/* Settings → Remote connection → Tasks on GitHub: a section under the relay's rows, its fields apart. */
+.github-app-settings {
+  margin-top: 20px;
+}
+
+.github-app-settings label,
+.github-app-settings details {
+  display: block;
+  margin-top: 12px;
+}
+
+.github-app-settings select {
+  max-width: 100%;
+}
+
+.github-app-settings label > select {
+  margin-left: 8px;
+}
+
+.github-app-settings summary {
+  cursor: pointer;
 }
 
 /* Settings → Slack's guide to the user's voice: room for a few hundred words. */
