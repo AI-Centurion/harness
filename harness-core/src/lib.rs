@@ -140,8 +140,8 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     },
     HarnessCommand {
         name: "server",
-        usage: "server [--user-facing] <name> <url> \"<command>\"",
-        about: "Copy this working tree and run <command> on the copy as a server at <url>, and print its process id. With --user-facing it is for the user to look at: listed on the project's row until the user deletes it, and opened in the user's browser on its first start, not on a restart. Without, it is yours for tests and builds: hidden, and stopped when you end. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command.",
+        usage: "server [--user-facing] <name> <url> \"<command>\" | server stop <name>",
+        about: "Copy this working tree and run <command> on the copy as a server at <url>, and print its process id. With --user-facing it is for the user to look at: listed on the project's row until the user deletes it, and opened in the user's browser on its first start, not on a restart. Without, it is yours for tests and builds: hidden, and stopped when you end. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command. `server stop <name>` stops the project's server called <name>, with or without --user-facing, deletes its copy and takes it off the project's row, as Delete does; with no such server it lists the names there are.",
         run: |a| print(servers::server_cli(a)),
     },
     HarnessCommand {

@@ -4,7 +4,7 @@
 //! copy (`stop`), and it keeps running when its agent ends. Any other is the agent's own, for its tests and builds:
 //! hidden, and stopped when its agent ends. A user-facing server is stopped once its queue item is archived. The app's
 //! queue watcher does both (`stop_ended_servers`), and ends the processes and deletes the folders no server owns
-//! (`sweep_folders`).
+//! (`sweep_folders`). `harness server stop <name>` stops either kind of server of the agent's project the same way.
 
 use std::fs::File;
 use std::os::unix::process::CommandExt;
