@@ -14,7 +14,7 @@ type Q = ReturnType<typeof useQueueState>;
 type W = ReturnType<typeof useWaiting>;
 
 // The queue column at the right, a drawer in narrow windows: its backdrop, its resize handle and the column.
-export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, prTicket, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, openLink, chat }: {
+export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, ticket, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, openLink, chat }: {
   context: Project;
   queueOpen: boolean;
   closeQueue: D["closeQueue"];
@@ -25,9 +25,8 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   setQueueError: Q["setQueueError"];
   queueListError: Q["queueListError"];
   personas: Persona[] | null;
-  briefId: Q["briefId"];
-  // The id of the queue item on the pull request the main pane shows (prTicket.ts), or null.
-  prTicket: number | null;
+  // The id of the ticket the main pane is about (shownTicket.ts), or null.
+  ticket: number | null;
   openBrief: (id: number, brief?: boolean) => void;
   queueAhead: Q["queueAhead"];
   queuePaused: Q["queuePaused"];
@@ -64,8 +63,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
         personas={personas}
         phone={phoneLayout.matches}
         width={queueLayout.matches ? null : queueWidth}
-        open={briefId}
-        prTicket={archivedItem ? null : prTicket}
+        open={ticket}
         openLink={openLink}
         ahead={queueAhead}
         paused={queuePaused}
