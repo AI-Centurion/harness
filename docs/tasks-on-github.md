@@ -15,10 +15,11 @@ the GitHub and Local Mac buttons on its page change that line.
    browser opens GitHub's page for a new App with everything filled in; create it there.
 3. GitHub sends the browser back to Harness, which keeps the App's private key in the Keychain and opens the page that
    installs the App. Install it on the repository.
-4. Harness saves a Claude account's token to the repository's secrets as `CLAUDE_CODE_OAUTH_TOKEN`. With several accounts
-   you choose one and press **Save Claude token to GitHub**; with none you paste a token (`claude setup-token` makes one).
-   Harness asks before it replaces a token that is already there. To set up another repository on the App's account,
-   install the App on it, choose it and press the same button.
+4. Harness saves the token of the account the repository's project is set to use to the repository's secrets, as
+   `CLAUDE_CODE_OAUTH_TOKEN`. On Automatic it takes the first account that has a token. It asks before it replaces a
+   token that is already there. When the project's account has none, paste one (`claude setup-token` makes it) and press
+   **Save Claude token to GitHub**. To set up another repository on the App's account, install the App on it, choose it
+   and press the same button.
 
 Only accounts added with a token from `claude setup-token` count: not API keys, DeepSeek accounts or the main login.
 Harness sets the other secret, `HARNESS_RUNNER_SECRET`, itself.
@@ -42,7 +43,8 @@ For an App that already exists, or to create one yourself:
 ## Limits
 - Harness holds one App, and an App made with **Set up GitHub** is private: it installs only on the account that owns it.
   So tasks run on GitHub for the repositories of one person or one organisation, not both.
-- Runs use the repository's Claude token, not the account chosen for the project.
+- Runs use the repository's Claude token. After you change the project's account, press **Save Claude token to GitHub**
+  again.
 - The runner has none of the Mac's plugins or skills.
 - A task the triager finds cannot be completed on a runner (it needs a secret, a Mac app, or files only on the Mac) runs
   on the Mac, even if its text said GitHub. Harness does not ask where to run it, and its GitHub button is disabled;

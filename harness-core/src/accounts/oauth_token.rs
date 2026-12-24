@@ -13,6 +13,13 @@ pub fn oauth_token(account: &Saved) -> Option<String> {
     secret(&account.name, account.kind).ok().filter(|s| s.starts_with(PREFIX))
 }
 
+/// The saved accounts `project` is set to use: its own, or on Automatic each one Automatic takes, in its order. The main
+/// login is not a saved account, so a project on it has none.
+pub fn project_accounts(c: &Connection, project: &db::Project) -> Result<Vec<Saved>, String> {
+    let used = if project.automatic { order(c)? } else { project.account.iter().cloned().collect() };
+    Ok(saved(c)?.into_iter().filter(|a| used.contains(&a.name)).collect())
+}
+
 /// Trims `token` and checks it looks like one `claude setup-token` makes. The error never contains it.
 pub fn check_oauth_token(token: &str) -> Result<&str, String> {
     let token = validate_secret(Kind::Claude, token)?;

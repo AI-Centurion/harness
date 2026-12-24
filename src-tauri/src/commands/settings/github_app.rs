@@ -24,19 +24,41 @@ pub(crate) fn remove_github_app(db: State<Db>) -> Result<(), String> {
     with_db(&db, github_actions::forget_app)
 }
 
+/// A repository of a project; one that is in two projects is listed for each.
 #[derive(serde::Serialize)]
 pub(crate) struct ProjectRepository {
+    project_id: String,
+    project_name: String,
     /// `owner/name`, lower case.
     name: String,
     folder: String,
+    /// The account of the project whose Claude token the repository's runs can use; None when it has none.
+    claude_account: Option<String>,
 }
 
-/// The repositories of the projects the user sees, by name, from their `origin` remotes.
+/// The repositories of the projects the user sees, from their `origin` remotes.
 #[tauri::command(async)]
 pub(crate) fn project_repositories(db: State<Db>) -> Result<Vec<ProjectRepository>, String> {
-    let projects = with_db(&db, |c| db::visible_projects(c, false))?;
-    let folders: Vec<String> = projects.into_iter().flat_map(|p| p.project_contexts).map(|f| f.path).collect();
-    Ok(repos_of(&folders).into_iter().map(|(name, folder)| ProjectRepository { name, folder }).collect())
+    let mut repositories = Vec::new();
+    for project in with_db(&db, |c| db::visible_projects(c, false))? {
+        let folders: Vec<String> = project.project_contexts.iter().map(|f| f.path.clone()).collect();
+        let claude_account = claude_token(&db, &project)?.map(|(account, _)| account);
+        repositories.extend(repos_of(&folders).into_iter().map(|(name, folder)| ProjectRepository {
+            project_id: project.id.clone(),
+            project_name: project.name.clone(),
+            name,
+            folder,
+            claude_account: claude_account.clone(),
+        }));
+    }
+    Ok(repositories)
+}
+
+/// The first of the accounts `project` is set to use that holds a token from `claude setup-token`, and the token. The
+/// database is let go before the Keychain is read, which can wait on the user.
+fn claude_token(db: &Db, project: &db::Project) -> Result<Option<(String, String)>, String> {
+    let accounts = with_db(db, |c| accounts::project_accounts(c, project))?;
+    Ok(accounts.into_iter().find_map(|a| accounts::oauth_token(&a).map(|token| (a.name, token))))
 }
 
 /// Opens GitHub's page that creates the App, for the owner of the repository in `folder`, and waits, up to ten minutes,
@@ -51,30 +73,23 @@ pub(crate) fn cancel_github_app_creation() {
     github_actions::cancel_app_creation()
 }
 
-/// The names of the saved accounts that hold a token from `claude setup-token`; never the tokens.
-#[tauri::command(async)]
-pub(crate) fn accounts_with_claude_token(db: State<Db>) -> Result<Vec<String>, String> {
-    let saved = with_db(&db, accounts::saved)?;
-    Ok(saved.into_iter().filter(|a| accounts::oauth_token(a).is_some()).map(|a| a.name).collect())
-}
-
-/// Saves the token of the saved `account`, or else the `token` the user pasted, as the Claude token of the repository in
-/// `folder`. One already there stays unless `replace`.
+/// Saves `token`, which the user pasted, or else the token of the project's own account, as the Claude token of the
+/// repository in `folder`. One already there stays unless `replace`.
 #[tauri::command(async)]
 pub(crate) fn set_repository_claude_token(
     db: State<Db>,
+    project_id: String,
     folder: String,
-    account: Option<String>,
     token: Option<String>,
     replace: bool,
 ) -> Result<SecretResult, String> {
-    let token = match account {
-        Some(name) => with_db(&db, accounts::saved)?
-            .iter()
-            .find(|a| a.name == name)
-            .and_then(accounts::oauth_token)
-            .ok_or_else(|| format!("The account {name} has no Claude token in the Keychain."))?,
-        None => accounts::check_oauth_token(&token.unwrap_or_default())?.to_string(),
+    let token = match token {
+        Some(token) => accounts::check_oauth_token(&token)?.to_string(),
+        None => {
+            let projects = with_db(&db, |c| db::visible_projects(c, false))?;
+            let project = projects.iter().find(|p| p.id == project_id).ok_or("There is no such project.")?;
+            claude_token(&db, project)?.ok_or("The project's account has no Claude token in the Keychain.")?.1
+        }
     };
     github_actions::set_claude_token(Path::new(&folder), &token, replace)
 }

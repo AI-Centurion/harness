@@ -6,15 +6,14 @@ import { expect, test, vi } from "vitest";
 import { GitHubAppSetting } from "./GitHubAppSetting";
 
 const REPOSITORIES = [
-  { name: "acme/app", folder: "/w/app" },
-  { name: "acme/site", folder: "/w/site" },
+  { project_id: "p1", project_name: "App", name: "acme/app", folder: "/w/app", claude_account: "work" },
+  { project_id: "p2", project_name: "Site", name: "acme/site", folder: "/w/site", claude_account: null },
 ];
 
 function answer(over: Record<string, (a: Record<string, unknown>) => unknown> = {}) {
   const answers: typeof over = {
     github_app_id: () => null,
     project_repositories: () => REPOSITORIES,
-    accounts_with_claude_token: () => ["work"],
     create_github_app: () => "42",
     set_repository_claude_token: () => "saved",
     ...over,
@@ -24,19 +23,20 @@ function answer(over: Record<string, (a: Record<string, unknown>) => unknown> = 
 const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
 const press = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
 
-async function setUp(repository = "/w/app") {
+async function setUp(repository = "acme/app") {
   render(<GitHubAppSetting />);
-  fireEvent.change(await screen.findByLabelText("Repository"), { target: { value: repository } });
+  fireEvent.change(await screen.findByLabelText("Repository"), { target: { value: String(REPOSITORIES.findIndex((r) => r.name === repository)) } });
   await press("Set up GitHub");
 }
 
-test("sets up the App for the chosen repository, then saves the only account's token there", async () => {
+test("sets up the App for the chosen repository, then saves the token of its project's account there", async () => {
   answer();
-  await setUp("/w/site");
+  await setUp();
+  expect(await screen.findByText("work")).toBeTruthy();
   expect((await screen.findByRole("status")).textContent).toContain("has the Claude token");
   expect(screen.getByText("42")).toBeTruthy();
-  expect(calls("create_github_app")).toEqual([{ folder: "/w/site" }]);
-  expect(calls("set_repository_claude_token")).toEqual([{ folder: "/w/site", account: "work", token: null, replace: false }]);
+  expect(calls("create_github_app")).toEqual([{ folder: "/w/app" }]);
+  expect(calls("set_repository_claude_token")).toEqual([{ projectId: "p1", folder: "/w/app", token: null, replace: false }]);
 });
 
 test("asks before replacing a token that is already there", async () => {
@@ -47,26 +47,16 @@ test("asks before replacing a token that is already there", async () => {
   await press("Save Claude token to GitHub");
   await press("Replace");
   await screen.findByRole("status");
-  expect(calls("set_repository_claude_token").at(-1)).toEqual({ folder: "/w/app", account: "work", token: null, replace: true });
+  expect(calls("set_repository_claude_token").at(-1)).toEqual({ projectId: "p1", folder: "/w/app", token: null, replace: true });
 });
 
-test("with several accounts, saves the one the user picks", async () => {
-  answer({ accounts_with_claude_token: () => ["work", "home"] });
-  await setUp();
-  fireEvent.change(await screen.findByLabelText("Claude account"), { target: { value: "home" } });
-  expect(calls("set_repository_claude_token")).toEqual([]);
-  await press("Save Claude token to GitHub");
-  await screen.findByRole("status");
-  expect(calls("set_repository_claude_token")).toEqual([{ folder: "/w/app", account: "home", token: null, replace: false }]);
-});
-
-test("asks for a token only when no account has one, and shows why it was not saved", async () => {
-  answer({ accounts_with_claude_token: () => [], set_repository_claude_token: () => Promise.reject("gh: not signed in") });
-  await setUp();
+test("asks for a token when the project's account has none, and shows why it was not saved", async () => {
+  answer({ set_repository_claude_token: () => Promise.reject("gh: not signed in") });
+  await setUp("acme/site");
   fireEvent.change(await screen.findByLabelText("Claude token"), { target: { value: " pasted " } });
   await press("Save Claude token to GitHub");
   expect(await screen.findByText("gh: not signed in")).toBeTruthy();
-  expect(calls("set_repository_claude_token")).toEqual([{ folder: "/w/app", account: null, token: "pasted", replace: false }]);
+  expect(calls("set_repository_claude_token")).toEqual([{ projectId: "p2", folder: "/w/site", token: "pasted", replace: false }]);
 });
 
 test("Cancel ends the wait, and the reason shows under the button", async () => {

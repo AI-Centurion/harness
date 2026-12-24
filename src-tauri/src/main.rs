@@ -215,7 +215,6 @@ fn main() {
             commands::settings::project_repositories,
             commands::settings::create_github_app,
             commands::settings::cancel_github_app_creation,
-            commands::settings::accounts_with_claude_token,
             commands::settings::set_repository_claude_token,
             commands::settings::set_up_own_relay,
             commands::settings::cancel_own_relay_sign_in,

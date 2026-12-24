@@ -12,11 +12,11 @@ import { useClaudeTokenSecret } from "./useClaudeTokenSecret";
 export function GitHubAppSetting() {
   const [appId, setAppId] = useState<string | null>();
   const [repositories, setRepositories] = useState<ProjectRepository[]>();
-  const [chosenFolder, setChosenFolder] = useState<string>();
-  const folder = chosenFolder ?? repositories?.[0]?.folder ?? "";
+  const [chosenRepository, setChosenRepository] = useState<ProjectRepository>();
+  const repository = chosenRepository ?? repositories?.[0];
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const claudeToken = useClaudeTokenSecret(folder);
+  const claudeToken = useClaudeTokenSecret(repository);
 
   useEffect(() => {
     invoke<string | null>("github_app_id").then(setAppId, (e) => setError(String(e)));
@@ -27,8 +27,8 @@ export function GitHubAppSetting() {
     setError(null);
     setWaiting(true);
     try {
-      setAppId(await invoke<string>("create_github_app", { folder }));
-      await claudeToken.saveFromOnlyAccount();
+      setAppId(await invoke<string>("create_github_app", { folder: repository?.folder }));
+      if (repository?.claude_account) await claudeToken.save(null);
     } catch (e) {
       setError(String(e));
       // The App can be saved although a later step failed.
@@ -47,13 +47,13 @@ export function GitHubAppSetting() {
     }
   }
 
-  function chooseRepository(chosen: string) {
-    setChosenFolder(chosen);
+  function chooseRepository(chosen: ProjectRepository) {
+    setChosenRepository(chosen);
     claudeToken.reset();
   }
 
   const repositoryChoice = repositories && (
-    <RepositoryChoice repositories={repositories} folder={folder} disabled={waiting || claudeToken.saving} choose={chooseRepository} />
+    <RepositoryChoice repositories={repositories} chosen={repository} disabled={waiting || claudeToken.saving} choose={chooseRepository} />
   );
   return (
     <section className="github-app-settings">
@@ -69,7 +69,7 @@ export function GitHubAppSetting() {
             </button>
           </div>
           {repositoryChoice}
-          {folder && <ClaudeTokenSecret secret={claudeToken} />}
+          {repository && <ClaudeTokenSecret repository={repository} secret={claudeToken} />}
         </>
       )}
       {appId === null && (
@@ -78,7 +78,7 @@ export function GitHubAppSetting() {
             A task can run on a GitHub Actions runner instead of this Mac. Its access to the repository comes from a GitHub App of yours.
           </p>
           {repositoryChoice}
-          <SetUpGitHub waiting={waiting} disabled={!folder} setUp={setUp} />
+          <SetUpGitHub waiting={waiting} disabled={!repository} setUp={setUp} />
           {!waiting && <ExistingGitHubAppForm onSaved={setAppId} />}
         </>
       )}

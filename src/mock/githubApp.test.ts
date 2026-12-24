@@ -20,8 +20,10 @@ test("creates the App after a while, unless cancelled", async () => {
 
 test("only the first repository already has a Claude token", () => {
   const answers = app();
-  expect(answers.project_repositories({})).toEqual([{ name: "acme/harness", folder: "/harness" }, { name: "acme/api", folder: "/api" }]);
-  expect(answers.accounts_with_claude_token({})).toEqual(["work"]);
+  expect(answers.project_repositories({})).toEqual([
+    { project_id: "harness", project_name: "Harness", name: "acme/harness", folder: "/harness", claude_account: "work" },
+    { project_id: "api", project_name: "API", name: "acme/api", folder: "/api", claude_account: "work" },
+  ]);
   expect(answers.set_repository_claude_token({ folder: "/harness", replace: false })).toBe("already_there");
   expect(answers.set_repository_claude_token({ folder: "/harness", replace: true })).toBe("saved");
   expect(answers.set_repository_claude_token({ folder: "/api", replace: false })).toBe("saved");

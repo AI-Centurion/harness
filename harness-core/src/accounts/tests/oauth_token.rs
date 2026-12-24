@@ -23,3 +23,20 @@ fn an_account_offers_its_token_only_when_the_keychain_holds_one_for_claude() {
     fake_security(44);
     assert_eq!(oauth_token(&account(Kind::Claude)), None);
 }
+
+#[test]
+fn a_project_uses_its_own_account_and_on_automatic_each_unpaused_one() {
+    let c = db::open(":memory:").unwrap();
+    db::create_project(&c, "p").unwrap();
+    save_names(&c, &["a".into(), "b".into(), "d".into()]).unwrap();
+    set_paused(&c, "a", true).unwrap();
+    let mut project = db::list_projects(&c, false).unwrap().remove(0);
+    let mut used = |automatic, account: Option<&str>| {
+        (project.automatic, project.account) = (automatic, account.map(String::from));
+        project_accounts(&c, &project).unwrap().into_iter().map(|a| a.name).collect::<Vec<_>>()
+    };
+    assert_eq!(used(false, Some("b")), ["b"]);
+    assert_eq!(used(false, Some("a")), ["a"]);
+    assert!(used(false, None).is_empty());
+    assert_eq!(used(true, Some("b")), ["b", "d"]);
+}
