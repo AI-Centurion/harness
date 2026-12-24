@@ -43,10 +43,10 @@ fn a_mention_in_a_thread_is_answered_in_the_thread() {
 }
 
 #[test]
-fn a_direct_message_is_answered_in_the_conversation_it_shows() {
+fn a_direct_messages_main_tab_is_answered_in_the_conversation_and_its_thread_tab_in_the_thread() {
     let direct = |in_thread| SlackThread { direct: true, ..thread(in_thread) };
     assert_eq!(answer(&json!({ "reply_to": "thread" }), &[], &direct(false), false).reply_to, "channel");
-    assert_eq!(answer(&json!({ "reply_to": "thread" }), &[], &direct(true), false).reply_to, "channel");
+    assert_eq!(answer(&json!({ "reply_to": "channel" }), &[], &direct(true), false).reply_to, "thread");
 }
 
 fn harness() -> Project {

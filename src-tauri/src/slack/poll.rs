@@ -88,8 +88,8 @@ pub fn since(mut hits: Vec<Hit>, seen: &str) -> Vec<Hit> {
     hits
 }
 
-/// Puts `hit` in its tab, opened again if ended: a direct message's one tab; else the tab of its thread; else for a
-/// message outside a thread, the channel's tab that follows the channel; else a new tab.
+/// Puts `hit` in its tab, opened again if ended: the tab of its thread; else for a message outside a thread, a direct
+/// message's main tab or the channel's tab that follows the channel; else a new tab.
 fn take(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
     if with_db(db, |c| db::slack_message_seen(c, &hit.channel, &hit.ts))? {
         return Ok(());
@@ -121,6 +121,9 @@ fn route(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
 
 /// The tab `hit` belongs in, if it has one.
 pub(super) fn find_tab(c: &Connection, hit: &Hit) -> Result<Option<SlackThread>, String> {
+    if hit.direct && hit.in_thread {
+        return db::direct_thread_slack_thread(c, &hit.channel, &hit.thread_ts);
+    }
     if hit.direct {
         return db::direct_slack_thread(c, &hit.channel);
     }
@@ -179,8 +182,8 @@ fn add_missing_forwards(db: &Db, token: &str, me: &Me, thread: &SlackThread, fol
     with_db(db, |c| db::add_missing_slack_forwards(c, thread.id, &messages))
 }
 
-/// Whether `thread` follows its whole conversation: it is its direct message's one tab, or its replies go to the
-/// channel. A direct message's later tabs, from before it had one, keep to their thread so they do not chime again.
+/// Whether `thread` follows its whole conversation: it is its direct message's main tab, or its replies go to the
+/// channel. A direct message's thread tabs, and its later tabs from before it had a main one, keep to their thread.
 pub(super) fn follows_conversation(c: &Connection, thread: &SlackThread) -> Result<bool, String> {
     if thread.direct {
         return Ok(db::direct_slack_thread(c, &thread.channel)?.is_some_and(|t| t.id == thread.id));

@@ -49,6 +49,9 @@ fn a_reacted_reply_goes_to_its_thread_and_a_dm_is_named_after_the_person() {
     let dm = Reacted { channel: "D1".into(), ts: "3.1".into(), message: json!({ "ts": "3.1", "user": "U2", "text": "hey", "permalink": "" }) };
     let h = as_hit(&dm, &json!({ "is_im": true, "user": "U2" }), &mut |_: &str| "ann".into()).unwrap();
     assert_eq!((h.channel.as_str(), h.channel_name.as_str(), h.thread_ts.as_str(), h.in_thread, h.direct), ("D1", "ann", "3.1", false, true));
+    let dm_reply = Reacted { channel: "D1".into(), ts: "3.3".into(), message: json!({ "ts": "3.3", "thread_ts": "3.2", "user": "U2", "text": "hey", "permalink": "" }) };
+    let h = as_hit(&dm_reply, &json!({ "is_im": true, "user": "U2" }), &mut |_: &str| "ann".into()).unwrap();
+    assert_eq!((h.thread_ts.as_str(), h.in_thread, h.direct), ("3.2", true, true));
 }
 
 #[test]

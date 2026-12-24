@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type ChatProject } from "../chat/types";
-import { channelName } from "./channelName";
+import { tabName } from "./channelName";
 import { type SlackThread } from "./types";
 
 // Changes a Slack conversation's projects, which the triager picked: the ones Bring in Claude tells Claude about, the
@@ -26,7 +26,7 @@ export function SlackProjectsDialog({ thread, projects, onSave, onClose }: { thr
   return (
     <dialog ref={dialog} className="connect" aria-labelledby="slack-projects-title" onClose={onClose}>
       <form onSubmit={save}>
-        <h2 id="slack-projects-title">Projects in {channelName(thread)}</h2>
+        <h2 id="slack-projects-title">Projects in {tabName(thread)}</h2>
         <p>Bring in Claude tells Claude about these projects, and starts it in the first one.</p>
         <ul className="list chat-context-list">
           {projects.map((p) => (
