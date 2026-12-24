@@ -51,12 +51,6 @@ const ReviewIcon = () => (
   </Icon>
 );
 
-const CommentIcon = () => (
-  <Icon label="You have commented">
-    <BubbleShape />
-  </Icon>
-);
-
 // Always green (styles.css .agent-icon): a robot, or GitHub's mark for an agent `onGitHub`. With a running agent's `number`, the digit sits to the left of the head, and the
 // label is "Agent N", followed by the agent's `name` when it has one.
 function AgentIcon({ label, number, name: agent, onGitHub }: { label?: string; number?: number; name?: string | null; onGitHub?: boolean }) {
@@ -373,4 +367,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, GridIcon, Icon, ImageIcon, JiraIcon, LightbulbIcon, ListIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, GridIcon, Icon, ImageIcon, JiraIcon, LightbulbIcon, ListIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon };
