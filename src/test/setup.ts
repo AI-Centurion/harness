@@ -18,6 +18,9 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
+// jsdom has no scrollIntoView, which brings the open ticket into view in the queue; here it does nothing.
+Element.prototype.scrollIntoView ??= () => {};
+
 // Testing Library unmounts after each test only when vitest's globals are on; they are off here.
 import { afterEach } from "vitest";
 import { cleanup } from "@testing-library/react";

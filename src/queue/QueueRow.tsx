@@ -7,7 +7,7 @@ import { fableReason, type RowContext } from "./rowContext";
 import { ItemLinks } from "./ItemLinks";
 import { TicketHeadline } from "./TicketHeadline";
 import { RowMeta } from "./RowMeta";
-import { RowActions } from "./RowActions";
+import { ArchiveAction, RowActions } from "./RowActions";
 import { inWorking, nestedIn } from "./queueSections";
 
 // A triaging item moves too: it still holds every item below it from agents wherever it lands. So does a failed one.
@@ -58,7 +58,9 @@ export function QueueRow({ item, section, to, env }: { item: QueueItem; section:
         </button>
         <RowActions item={item} env={env} />
       </div>
-      <ItemLinks item={item} env={env} />
+      <ItemLinks item={item} env={env}>
+        <ArchiveAction item={item} env={env} />
+      </ItemLinks>
     </li>
   );
 }
