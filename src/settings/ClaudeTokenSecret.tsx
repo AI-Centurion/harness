@@ -8,18 +8,13 @@ import type { ClaudeTokenSecretState, ClaudeTokenSource } from "./useClaudeToken
 // has any; the question before one already there is replaced; and what came of it.
 export function ClaudeTokenSecret({ secret }: { secret: ClaudeTokenSecretState }) {
   const [accounts, setAccounts] = useState<string[]>();
-  const [account, setAccount] = useState("");
+  const [chosenAccount, setChosenAccount] = useState<string>();
+  const account = chosenAccount ?? accounts?.[0];
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    invoke<string[]>("accounts_with_claude_token").then(
-      (found) => {
-        setAccounts(found);
-        setAccount(found[0] ?? "");
-      },
-      (e) => setError(String(e)),
-    );
+    invoke<string[]>("accounts_with_claude_token").then(setAccounts, (e) => setError(String(e)));
   }, []);
 
   function save(e: FormEvent) {
@@ -34,7 +29,7 @@ export function ClaudeTokenSecret({ secret }: { secret: ClaudeTokenSecretState }
       {accounts && accounts.length > 0 && (
         <label>
           Claude account
-          <select value={account} disabled={secret.saving} onChange={(e) => setAccount(e.target.value)}>
+          <select value={account} disabled={secret.saving} onChange={(e) => setChosenAccount(e.target.value)}>
             {accounts.map((name) => (
               <option key={name}>{name}</option>
             ))}

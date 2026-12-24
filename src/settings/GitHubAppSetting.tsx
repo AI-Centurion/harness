@@ -12,20 +12,15 @@ import { useClaudeTokenSecret } from "./useClaudeTokenSecret";
 export function GitHubAppSetting() {
   const [appId, setAppId] = useState<string | null>();
   const [repositories, setRepositories] = useState<ProjectRepository[]>();
-  const [folder, setFolder] = useState("");
+  const [chosenFolder, setChosenFolder] = useState<string>();
+  const folder = chosenFolder ?? repositories?.[0]?.folder ?? "";
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const claudeToken = useClaudeTokenSecret(folder);
 
   useEffect(() => {
     invoke<string | null>("github_app_id").then(setAppId, (e) => setError(String(e)));
-    invoke<ProjectRepository[]>("project_repositories").then(
-      (found) => {
-        setRepositories(found);
-        setFolder(found[0]?.folder ?? "");
-      },
-      (e) => setError(String(e)),
-    );
+    invoke<ProjectRepository[]>("project_repositories").then(setRepositories, (e) => setError(String(e)));
   }, []);
 
   async function setUp() {
@@ -53,7 +48,7 @@ export function GitHubAppSetting() {
   }
 
   function chooseRepository(chosen: string) {
-    setFolder(chosen);
+    setChosenFolder(chosen);
     claudeToken.reset();
   }
 
