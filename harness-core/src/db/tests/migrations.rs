@@ -126,6 +126,32 @@ fn a_direct_messages_tab_from_before_replies_to_the_conversation_unless_an_older
 }
 
 #[test]
+fn a_direct_messages_tab_from_before_stays_its_main_tab_and_its_others_from_thread_replies_answer_in_their_thread() {
+    let mut conn = migrated_until("slack_threads_new");
+    conn.execute_batch(
+        "INSERT INTO slack_threads (id, channel, channel_name, thread_ts, reply_to, in_thread, direct, permalink, created_at, ended_at, unread) VALUES
+             (1, 'D1', 'ann', '1.0', 'channel', 1, 1, '', '', '09:00', 0),
+             (2, 'D1', 'ann', '2.0', 'channel', 1, 1, '', '', NULL, 3),
+             (3, 'D1', 'ann', '3.0', 'thread', 1, 1, '', '', NULL, 0),
+             (4, 'D2', 'bob', '4.0', 'channel', 1, 1, '', '', '10:00', 0),
+             (5, 'C1', '#general', '5.0', 'thread', 1, 0, '', '', NULL, 0);
+         INSERT INTO slack_messages (thread_id, ts, user, name, text, mention) VALUES (2, '2.1', 'U2', 'ann', 'hi', 1);",
+    )
+    .unwrap();
+    migrate(&mut conn).unwrap();
+    let tab = |id: i64| slack_thread(&conn, id).unwrap();
+    let place = |id: i64| (tab(id).in_thread, tab(id).reply_to);
+    assert_eq!(place(1), (true, REPLY_THREAD.into()));
+    assert_eq!(place(2), (false, REPLY_CHANNEL.into()));
+    assert_eq!(place(3), (true, REPLY_THREAD.into()));
+    assert_eq!(place(4), (false, REPLY_CHANNEL.into()));
+    assert_eq!(place(5), (true, REPLY_THREAD.into()));
+    assert_eq!((tab(2).unread, tab(2).mentions), (3, 1));
+    assert_eq!(direct_slack_thread(&conn, "D1").unwrap().map(|t| t.id), Some(2));
+    assert_eq!(direct_thread_slack_thread(&conn, "D1", "3.0").unwrap().map(|t| t.id), Some(3));
+}
+
+#[test]
 fn the_hidden_slack_project_becomes_system_and_keeps_its_slack_conversations_marked() {
     let mut conn = migrated_until("UPDATE projects SET name = 'System'");
     conn.execute_batch(

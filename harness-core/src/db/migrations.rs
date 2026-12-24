@@ -552,4 +552,23 @@ pub(super) const MIGRATIONS: &[&str] = &[
      UPDATE slack_threads SET forwards_missing = 1;",
     // Why the triager found that an item cannot be completed on a GitHub runner; NULL when it can.
     "ALTER TABLE queue_items ADD COLUMN github_blocker TEXT;",
+    // Each thread of a direct or group message gets its own tab, answered in the thread, beside the main tab that holds
+    // the messages outside threads (src-tauri/src/slack/poll.rs `find_tab`). A main tab can start at the first message
+    // of a thread, so a tab is keyed by whether it is a thread's too. Each direct message's tab that held everything
+    // stays its main tab, the oldest open one, else the oldest ended one, even when a thread reply opened it; its other
+    // tabs opened by a thread reply now answer in their thread.
+    "CREATE TABLE slack_threads_new (id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL, channel_name TEXT NOT NULL,
+        thread_ts TEXT NOT NULL, reply_to TEXT NOT NULL, in_thread INTEGER NOT NULL, direct INTEGER NOT NULL, permalink TEXT NOT NULL,
+        created_at TEXT NOT NULL, ended_at TEXT, triaged INTEGER NOT NULL DEFAULT 0, triage_error TEXT,
+        unread INTEGER NOT NULL DEFAULT 0, agent_item INTEGER, seen_ts TEXT, mention_only INTEGER NOT NULL DEFAULT 0,
+        forwards_missing INTEGER NOT NULL DEFAULT 0, UNIQUE (channel, thread_ts, in_thread));
+    INSERT INTO slack_threads_new (id, channel, channel_name, thread_ts, reply_to, in_thread, direct, permalink, created_at,
+            ended_at, triaged, triage_error, unread, agent_item, seen_ts, mention_only, forwards_missing)
+        SELECT id, channel, channel_name, thread_ts, reply_to, in_thread, direct, permalink, created_at,
+            ended_at, triaged, triage_error, unread, agent_item, seen_ts, mention_only, forwards_missing FROM slack_threads;
+    DROP TABLE slack_threads;
+    ALTER TABLE slack_threads_new RENAME TO slack_threads;
+    UPDATE slack_threads SET in_thread = 0, reply_to = 'channel' WHERE id IN (SELECT (SELECT o.id FROM slack_threads o
+        WHERE o.channel = d.channel AND o.direct = 1 ORDER BY o.ended_at IS NOT NULL, o.id LIMIT 1) FROM slack_threads d WHERE d.direct = 1);
+    UPDATE slack_threads SET reply_to = 'thread' WHERE direct = 1 AND in_thread = 1;",
 ];
