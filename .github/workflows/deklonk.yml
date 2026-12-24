@@ -82,19 +82,14 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --unshare-all --ro-bind / / --dev /dev --proc /proc true
-      - name: Install Claude Code and the skills
+      - uses: ./.github/actions/clean-code-skill
+      - name: Install Claude Code and the deklonk skill
         env:
           CLAUDE_CODE_VERSION: 2.1.352
-          # Instructions Claude follows, so pinned to a commit, never a branch.
-          CLEAN_CODE_SHA: c0e36876e87bf399b51a19adbfd9fb903f864b9d
         run: |
           npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
-          skills="$RUNNER_TEMP/agentic-awesome-skills"
-          git init -q "$skills"
-          git -C "$skills" fetch -q --depth 1 --filter=blob:none https://github.com/sickn33/agentic-awesome-skills "$CLEAN_CODE_SHA"
-          git -C "$skills" checkout -q FETCH_HEAD -- skills/clean-code
           mkdir -p ~/.claude/skills
-          cp -R "$skills/skills/clean-code" skills/deklonk ~/.claude/skills/
+          cp -R skills/deklonk ~/.claude/skills/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Run deklonk

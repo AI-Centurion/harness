@@ -36,12 +36,17 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
     let persona = item.persona.as_deref().filter(|p| !p.is_empty() && with_db(&db, personas::load).is_ok_and(|s| s.personas.iter().any(|x| x.name == *p)));
     let agents = std::fs::read_to_string(data.join(crate::commands::settings::AGENTS_FILE)).map_err(|e| e.to_string())?;
     let setting = |key| crate::git::run("git", Path::new(folder), &["config", key]).map(|v| v.trim().to_string());
-    let launch = serde_json::json!({
+    let code_quality = is_code_quality(item.kind.as_deref());
+    let mut launch = serde_json::json!({
         "session": session_id, "model": model, "persona": persona, "agents": agents, "rules": rules, "branch": branch,
         "author": { "name": setting("user.name")?, "email": setting("user.email")? },
         "environment": serde_json::Map::from_iter(tmux::AGENT_ENV.map(|(name, value)| (name.into(), value.into()))),
     });
+    if code_quality {
+        launch["plugin"] = crate::plugins::harness_plugin_files(&crate::plugin_dir(app))?;
+    }
     let run = RemoteRun {
+        code_quality,
         repository_folder: folder.into(),
         transcript: sessions::records_dir(&home(app)?.join(".claude"), folder).join(format!("{session_id}.jsonl")),
         report: report_path(app, item.id)?,
@@ -94,9 +99,10 @@ pub(super) fn check_ready(app: &AppHandle, item: &QueueItem, folder: &Path) -> R
 
 /// Refuses GitHub for an `item` whose own work cannot be done there, saying why.
 pub(super) fn check_item_fits_github(item: &QueueItem) -> Result<(), String> {
-    // A conflict item's worker commits on its one pull request's branch, which the runner checks out.
-    let one_conflict = item.kind.as_deref() == Some("conflict") && item.merged_prs.len() == 1;
-    if !item.merged_prs.is_empty() && !one_conflict {
+    // The runner checks out one branch: that of the pull request a conflict or code-quality item works on.
+    let kind = item.kind.as_deref();
+    let on_one_pr = (kind == Some("conflict") || is_code_quality(kind)) && item.merged_prs.len() == 1;
+    if !item.merged_prs.is_empty() && !on_one_pr {
         return Err("A task on several pull requests cannot run on GitHub. Use Local Mac instead.".into());
     }
     match &item.github_blocker {
@@ -126,10 +132,10 @@ fn start_run(app: &AppHandle, name: &str, run: RemoteRun, first: Option<&str>) -
     with_db(&app.state::<Db>(), |c| agent::reset(c, &handle))?;
     let folder = run.repository_folder.clone();
     let run = RemoteRun { id: uuid::Uuid::new_v4().to_string(), asked_at: now(), ended: false, ..run };
-    let run_id = run.id.clone();
+    let (run_id, code_quality) = (run.id.clone(), run.code_quality);
     let handle = agent::start_remote(name, &accounts::Login::main(), run, first)?;
     crate::remote::link_for_runs(app);
-    let dispatch = Dispatch { run_id: &run_id, relay_origin: &relay_origin, room: &room, mac_key: &mac_key };
+    let dispatch = Dispatch { run_id: &run_id, relay_origin: &relay_origin, room: &room, mac_key: &mac_key, code_quality };
     let asked = github_actions::set_runner_secret(&folder, &runner_secret).and_then(|()| github_actions::start_run(&folder, &dispatch));
     if let Err(e) = asked {
         agent::end_remote_run(&handle);
