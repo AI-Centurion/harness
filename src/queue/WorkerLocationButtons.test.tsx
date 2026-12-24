@@ -35,7 +35,6 @@ test("GitHub cannot be chosen for an item that cannot run there, and says why", 
 });
 
 test.each<Partial<QueueItem>>([
-  { state: "proposed" },
   { state: "triaging" },
   { state: "failed" },
   { state: "clarify" },

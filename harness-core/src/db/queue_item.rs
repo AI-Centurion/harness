@@ -10,9 +10,8 @@ pub struct QueueItem {
     pub position: i64,
     /// `triaging`, `queued`, `hold` (changes being written), `failed` (the triager failed; `error` says why),
     /// `working` (a worker has it), `checks` (its pull request is open and its worker kept while the checks run),
-    /// `work_failed` (its worker failed to start or died twice; `error` says why) or
-    /// `stopped` (the user ended its worker), or `proposed` (a conversation proposed it; nothing happens until the user
-    /// adds or discards it), or `clarify` (the triager found it unclear, and `clarify` holds its questions; or a worker reported `brief wrong`, and `worker_report` holds the report; nothing starts
+    /// `work_failed` (its worker failed to start or died twice; `error` says why),
+    /// `stopped` (the user ended its worker), or `clarify` (the triager found it unclear, and `clarify` holds its questions; or a worker reported `brief wrong`, and `worker_report` holds the report; nothing starts
     /// until a conversation with the user rewrites it and sends it back to triage).
     pub state: String,
     pub text: String,

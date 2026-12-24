@@ -53,20 +53,19 @@ pub fn answer_clarify(conn: &Connection, id: i64, text: &str, triager_session_id
     Ok(n > 0)
 }
 
-/// Replaces the text of an item no worker has taken (proposed, queued, hold or clarify) with `text`. A proposed item has
-/// no brief yet and keeps its state; any other goes back to triage under session `triager_session_id`, as its brief came
-/// from the old text, and a held one goes back on hold once its new brief is written (`finish_triage`). False when a
-/// worker has taken the item since it was read.
+/// Replaces the text of an item no worker has taken (queued, hold or clarify) with `text`. It goes back to triage
+/// under session `triager_session_id`, as its brief came from the old text, and a held one goes back on hold once its
+/// new brief is written (`finish_triage`). False when a worker has taken the item since it was read.
 pub fn edit_queue_text(conn: &Connection, id: i64, text: &str, triager_session_id: &str) -> Result<bool, String> {
     let n = conn
         .execute(
             &format!(
                 "UPDATE queue_items SET text = ?2,
                     hold_after_triage = CASE WHEN state = 'hold' THEN 1 ELSE hold_after_triage END,
-                    triager_session_id = CASE WHEN state = 'proposed' THEN triager_session_id ELSE ?3 END,
-                    state = CASE WHEN state = 'proposed' THEN 'proposed' ELSE 'triaging' END,
+                    triager_session_id = ?3,
+                    state = 'triaging',
                     clarify = NULL, lead_id = NULL, error = NULL, updated_at = {NOW}
-                 WHERE id = ?1 AND state IN ('proposed', 'queued', 'hold', 'clarify')"
+                 WHERE id = ?1 AND state IN ('queued', 'hold', 'clarify')"
             ),
             params![id, text, triager_session_id],
         )

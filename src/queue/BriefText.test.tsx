@@ -54,14 +54,9 @@ test("a triaged item gives the triager's advice on merging by itself", async () 
   expect(screen.queryByText(/^Automerge advice:/)).toBeNull();
 });
 
-test("an empty brief says so, and a proposed item without a description says it is not written yet", async () => {
-  const { rerender } = await brief({ item: item({ model: "opus" }) });
+test("an empty brief says so", async () => {
+  await brief({ item: item({ model: "opus" }) });
   expect(screen.getByText("No ticket.").className).toBe("muted");
-  await rerender({ item: item({ state: "proposed", model: "opus" }) });
-  expect(screen.getByText("Not written yet.").className).toBe("muted");
-  expect(screen.queryByText(/^Model:/)).toBeNull();
-  await rerender({ item: item({ state: "proposed", description: "Fix it" }) });
-  expect(screen.getByText("No ticket.")).toBeTruthy();
 });
 
 test("a brief that cannot be read says why; it is read again when the item changes", async () => {
@@ -145,7 +140,6 @@ test.each([
   ["with a pull request", { state: "checks" }],
   ["in review", { state: "review" }],
   ["archived", { archived_at: "2026-12-01" }],
-  ["proposed", { state: "proposed", description: "d" }],
   ["waiting on questions", { state: "clarify" }],
 ] as const)("the ticket of an item %s is not clickable", async (_, over) => {
   backend({ queue_brief: () => "## Plan\nDo it" });

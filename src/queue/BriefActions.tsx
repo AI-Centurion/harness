@@ -21,11 +21,6 @@ export function BriefActions({ item, projects, call, running, revision, chat, br
       {item.state === "hold" && <HoldButtons note={revision.note} sending={revision.sending || busy} onCancel={cancelHold} onSend={revision.send} />}
       {waiting && <StartNow item={item} call={call} running={running} />}
       {waiting && <MoveToProject item={item} projects={projects} call={call} busy={busy} onMoved={onMoved} />}
-      {item.state === "proposed" && (
-        <button className="primary" disabled={busy} onClick={() => call("confirm_queue_item", { id: item.id })}>
-          Add
-        </button>
-      )}
       {item.state === "checks" && <ChecksButtons item={item} call={call} busy={busy} />}
       <RetryButton item={item} call={call} busy={busy} />
       <ChatButton item={item} projects={projects} brief={brief} chat={chat} busy={busy} />

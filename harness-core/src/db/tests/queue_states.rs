@@ -5,9 +5,9 @@ fn a_moved_item_is_triaged_again_at_the_bottom_and_a_working_one_stays() {
     let conn = open(":memory:").unwrap();
     let a = create_project(&conn, "a").unwrap();
     let b = create_project(&conn, "b").unwrap();
-    let id = add_proposed_queue_item(&conn, &a.id, "Move me").unwrap();
-    add_proposed_queue_item(&conn, &b.id, "One").unwrap();
-    add_proposed_queue_item(&conn, &b.id, "Two").unwrap();
+    let id = add_untriaged_item(&conn, &a.id, "Move me").unwrap();
+    add_untriaged_item(&conn, &b.id, "One").unwrap();
+    add_untriaged_item(&conn, &b.id, "Two").unwrap();
     // Held, and set to go back on hold after a triage: the move drops both, as the brief was written for project a.
     conn.execute("UPDATE queue_items SET state = 'hold', hold_after_triage = 1 WHERE id = ?1", [id]).unwrap();
     move_queue_item_to_project(&conn, id, &b.id, Some("s1")).unwrap();
@@ -27,7 +27,7 @@ fn a_moved_item_is_triaged_again_at_the_bottom_and_a_working_one_stays() {
 fn review_takes_finished_work_and_passed_checks_and_gives_them_back() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let id = add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    let id = add_untriaged_item(&conn, &p.id, "One").unwrap();
     let set = |state: &str| conn.execute("UPDATE queue_items SET state = ?2, worker_pane = '%1' WHERE id = ?1", params![id, state]).unwrap();
     let got = || queue_item(&conn, id).map(|i| (i.state, i.worker_pane)).unwrap();
     set("working");
@@ -50,7 +50,7 @@ fn review_takes_finished_work_and_passed_checks_and_gives_them_back() {
 fn the_user_moves_an_item_out_of_checks_to_failed_or_the_queue() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let id = add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    let id = add_untriaged_item(&conn, &p.id, "One").unwrap();
     let set = |state: &str| conn.execute("UPDATE queue_items SET state = ?2, worker_pane = '%1', attempts = 2 WHERE id = ?1", params![id, state]).unwrap();
     let got = || queue_item(&conn, id).map(|i| (i.state, i.worker_pane, i.error)).unwrap();
     set("checks");
@@ -65,21 +65,6 @@ fn the_user_moves_an_item_out_of_checks_to_failed_or_the_queue() {
     assert_eq!(leave_checks_by_hand(&conn, id, "queued"), Ok(false));
     assert_eq!(got().0, "working");
     assert!(leave_checks_by_hand(&conn, id, "review").is_err());
-}
-
-#[test]
-fn a_proposed_item_is_added_only_from_proposed() {
-    let conn = open(":memory:").unwrap();
-    let p = create_project(&conn, "p").unwrap();
-    let id = add_proposed_queue_item(&conn, &p.id, "Do a thing").unwrap();
-    let item = queue_item(&conn, id).unwrap();
-    assert_eq!((item.state.as_str(), item.triager_session_id), ("proposed", None));
-    confirm_proposed(&conn, id, "s1").unwrap();
-    let item = queue_item(&conn, id).unwrap();
-    assert_eq!((item.state.as_str(), item.triager_session_id.as_deref()), ("triaging", Some("s1")));
-    // Already triaging: refused, and the triager's session is kept.
-    assert!(confirm_proposed(&conn, id, "s2").is_err());
-    assert_eq!(queue_item(&conn, id).unwrap().triager_session_id.as_deref(), Some("s1"));
 }
 
 #[test]
@@ -142,7 +127,7 @@ fn a_json_conversation_keeps_its_agent_folder_through_a_terminal_and_back() {
 fn a_tmux_worker_is_a_terminal_agent_and_stopping_clears_it() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let id = add_proposed_queue_item(&conn, &p.id, "Fix it").unwrap();
+    let id = add_untriaged_item(&conn, &p.id, "Fix it").unwrap();
     conn.execute("UPDATE queue_items SET state = 'queued' WHERE id = ?1", [id]).unwrap();
     assert!(start_work(&conn, id, "%3", "sess", "b", "/w").unwrap());
     let item = queue_item(&conn, id).unwrap();
@@ -158,7 +143,7 @@ fn a_tmux_worker_is_a_terminal_agent_and_stopping_clears_it() {
 fn a_working_pane_is_a_cleanup_caller_and_not_a_conversation() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let id = add_proposed_queue_item(&conn, &p.id, "Survey\nthe code").unwrap();
+    let id = add_untriaged_item(&conn, &p.id, "Survey\nthe code").unwrap();
     let set = |state: &str| conn.execute("UPDATE queue_items SET state = ?1, worker_pane = '%9', model = 'fable' WHERE id = ?2", params![state, id]).unwrap();
     set("working");
     assert_eq!(cleanup_caller(&conn, "%9").unwrap(), Some((p.id, Some("fable".into()), "Survey".into())));
@@ -173,7 +158,7 @@ fn a_working_pane_is_a_cleanup_caller_and_not_a_conversation() {
 fn a_merged_item_kept_in_review_is_marked_merged_for_that_pull_request_only() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let id = add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    let id = add_untriaged_item(&conn, &p.id, "One").unwrap();
     conn.execute("UPDATE queue_items SET state = 'checks', pr_number = 7 WHERE id = ?1", [id]).unwrap();
     keep_merged_in_review(&conn, id, 7).unwrap();
     let item = queue_item(&conn, id).unwrap();

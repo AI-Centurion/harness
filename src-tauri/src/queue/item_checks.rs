@@ -6,7 +6,7 @@ use super::*;
 /// conversation whose pane closed or whose timer run answered, follows a pull request's checks.
 pub(super) fn check_items(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
     let db = app.state::<Db>();
-    // Cleanup items a conversation added from outside the app (main.rs `queue_cleanup`) wait here for a triager.
+    // Items a conversation added from outside the app (harness-core cli.rs `queue_add`, `queue_cleanup`) wait here for a triager.
     for id in with_db(&db, db::untriaged)? {
         let session = uuid::Uuid::new_v4().to_string();
         with_db(&db, |c| db::start_triage(c, id, &session, None))?;

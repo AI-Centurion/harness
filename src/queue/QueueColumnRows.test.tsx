@@ -26,9 +26,9 @@ test("a queued row shows its number, state, menus and brief", () => {
   expect(p.onOpen).toHaveBeenLastCalledWith(12, true);
 });
 
-// An item marked overnight after it stopped or failed, or one whose triage failed or that a worker proposed, waits in
+// An item marked overnight after it stopped or failed, or one whose triage failed, waits in
 // Overnight without a worker: its model, persona and size can still be changed there.
-const OVERNIGHT_WAITING = ["stopped", "work_failed", "failed", "proposed"] as const;
+const OVERNIGHT_WAITING = ["stopped", "work_failed", "failed"] as const;
 
 const devPersona = [{ name: "dev", description: "", model: "", tools: "", body: "", role: "" }];
 

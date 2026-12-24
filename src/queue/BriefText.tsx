@@ -3,10 +3,9 @@ import { type QueueCall, type QueueItem } from "../util";
 import { Markdown } from "../markdown";
 import { DictatedTextarea } from "../dictation";
 
-// The brief, the model picked for it and the triager's advice on automerge (the title's flame turns it on), or that a proposed item has none yet. An `editable` item's brief opens for
+// The brief, the model picked for it and the triager's advice on automerge (the title's flame turns it on). An `editable` item's brief opens for
 // editing when clicked (`TicketEditor`).
 export function BriefText({ item, brief, call, running, editable }: { item: QueueItem; brief: string | null; call: QueueCall; running: string | undefined; editable: boolean }) {
-  if (item.state === "proposed" && !item.description) return <p className="muted">Not written yet.</p>;
   const ticket = brief ? <Markdown text={brief} /> : <p className="muted">No ticket.</p>;
   return (
     <>

@@ -12,7 +12,7 @@ pub fn pane_action(conn: &Connection, pane: &str, action: &str) -> Result<(), St
     pane_item(conn, pane)?.map_or(Ok(()), |id| add_event(conn, id, "action", Some(action)))
 }
 
-/// Marks item `id` as spawned by item `parent` (`kind`: proposed, cleanup, checks, conflict, change or merged): it
+/// Marks item `id` as spawned by item `parent` (`kind`: added, cleanup, checks, conflict, change or merged): it
 /// joins the parent's group, as a follow-up if the parent had opened its pull request, else as before it.
 pub fn set_spawn(conn: &Connection, id: i64, parent: i64, kind: &str) -> Result<(), String> {
     conn.execute(

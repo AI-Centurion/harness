@@ -53,13 +53,13 @@ pub fn add_queue_item(conn: &Connection, project: &str, text: &str, images: &[St
     conn.query_row(&sql, params![project, text, images, triager_session_id, agent_written], to_queue_item).map_err(err)
 }
 
-/// Adds an item a conversation proposed, at the bottom of the project's queue: state `proposed`, which nothing starts
-/// until the user confirms it (`confirm_queue_item`). Returns its number.
-pub fn add_proposed_queue_item(conn: &Connection, project: &str, text: &str) -> Result<i64, String> {
+/// Adds an item from a conversation at the bottom of the project's queue: Triaging with no triager yet, which the app's
+/// queue loop starts (queue.rs `step`). Returns its number.
+pub fn add_untriaged_item(conn: &Connection, project: &str, text: &str) -> Result<i64, String> {
     conn.query_row(
         &format!(
             "INSERT INTO queue_items (project_id, position, state, text, images, agent_written, production, created_at, updated_at)
-             VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?1), 'proposed', ?2, '[]', 1, {PRODUCTION_NOW}, {NOW}, {NOW})
+             VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?1), 'triaging', ?2, '[]', 1, {PRODUCTION_NOW}, {NOW}, {NOW})
              RETURNING id"
         ),
         params![project, text],
@@ -145,25 +145,11 @@ pub fn merge_left_to_user(conn: &Connection, folder: &str, number: i64) -> Resul
     .map_err(err)
 }
 
-/// Items in Triaging with no triager: cleanup items a conversation added while the app could not start one.
+/// Items in Triaging with no triager: those added from outside the app (`harness queue add`) or by Harness itself.
 pub fn untriaged(conn: &Connection) -> Result<Vec<i64>, String> {
     let mut stmt = conn.prepare("SELECT id FROM queue_items WHERE state = 'triaging' AND triager_session_id IS NULL AND archived_at IS NULL ORDER BY id").map_err(err)?;
     let ids = stmt.query_map([], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err);
     ids
-}
-
-/// Moves a proposed item to Triaging under `triager_session_id`; refused for an item in any other state.
-pub fn confirm_proposed(conn: &Connection, id: i64, triager_session_id: &str) -> Result<(), String> {
-    let n = conn
-        .execute(
-            &format!("UPDATE queue_items SET state = 'triaging', triager_session_id = ?2, error = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'proposed'"),
-            params![id, triager_session_id],
-        )
-        .map_err(err)?;
-    if n == 0 {
-        return Err("This item is no longer waiting to be added.".into());
-    }
-    Ok(())
 }
 
 /// Adds a conversation: a row of kind `conversation`, in state `talking`, outside the queue and its limit.
