@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import { type View, type Worker } from "../util";
 import { QueueIcon } from "../icons";
 import { Group } from "./Group";
@@ -10,8 +9,10 @@ import { PrList } from "./PrList";
 import { PrNotes } from "./PrNotes";
 import { PrListFoot } from "./PrListFoot";
 import { type ShownPrs } from "./useShownPrs";
-import { PrAgents } from "./PrAgents";
-import { type AgentRowProps, AgentWithTree } from "./AgentWithTree";
+import { PrAgentIcons } from "./PrAgentIcons";
+import { toggleExpandedWorkRow, useExpandedWorkRows } from "./expandedWorkRows";
+import { type AgentRowProps } from "./AgentWithTree";
+import { WorkAgent } from "./WorkAgent";
 import { pickAgentsDot } from "./AgentsGroup";
 import { placeWork } from "./workRows";
 
@@ -30,23 +31,26 @@ type WorkGroupProps = {
   polls: PullRequestPolls;
   relevant: (p: FolderPr) => boolean;
   commented: Record<string, number[] | string>;
-  agentRow: Omit<AgentRowProps, "holdsTree">;
+  agentRow: AgentRowProps;
 };
 
 // The Work group, shown in place of Pull requests, Agents and Working trees while Settings' switch is on (workView.ts):
-// pull requests, each with its agents (conversations among them) and their trees under it; then the workers with no
-// pull request, and the conversations with none. A tree shows only under the agent that holds it. Pull requests and trees have a trash button.
+// pull requests, each with an icon per agent on it (conversations among them) at the right of its row, which show the
+// agents under it; then the workers with no pull request, and the conversations with none. An agent's tree icon shows
+// its working tree under it.
 export function WorkGroup({ project, shown, polls, running, repoList, agentRow, ...props }: WorkGroupProps) {
   const { arranged, loaded, grouping } = shown;
-  const head = useRef<HTMLElement>(null);
   const { under, loose, talks } = placeWork(running, loaded ? (arranged.visible?.map((r) => r.pr) ?? []) : [], repoList);
-  // Every tree an agent holds shows under it.
-  const row = {
-    ...agentRow,
-    holdsTree: (path: string | null) => !!path,
-    inWork: true,
-  };
   const count = (arranged.count ?? 0) + running.length;
+  const agentsOn = (p: FolderPr) => under.get(prKey(p)) ?? [];
+  const { rows: expandedRows, error } = useExpandedWorkRows();
+  const prRowName = (p: FolderPr) => `${project}/${prKey(p)}`;
+  const isExpanded = (p: FolderPr) => expandedRows.includes(prRowName(p));
+  const { branchOf, holdsTree: _, ...agentProps } = agentRow;
+  const renderAgent = (w: Worker, branch?: string) => {
+    const agentRowName = `${project}/agent-${w.id}`;
+    return <WorkAgent key={`worker-${w.id}`} w={w} branch={branch} treeShown={expandedRows.includes(agentRowName)} onToggleTree={() => toggleExpandedWorkRow(agentRowName)} {...agentProps} />;
+  };
   return (
     <Group
       project={project}
@@ -54,12 +58,12 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
       icon={<QueueIcon />}
       fetches={polls.prsFetch}
       busy={polls.prsBusy}
-      headRef={head}
       count={loaded ? count : undefined}
       dot={pickAgentsDot(running, agentRow.unread) ?? arranged.dot}
-      action={<GroupingSelect grouping={grouping} onChoose={shown.setGrouping} label="Group PRs by:" />}
+      action={<GroupingSelect grouping={grouping} onChoose={shown.setGrouping} />}
     >
       <div className="work">
+        {error && <p className="error" role="alert">{error}</p>}
         <PrNotes loaded={loaded} repoErrors={props.repoErrors} polls={polls} pre={props.pre} />
         {loaded && arranged.visible && (
           <PrList
@@ -71,21 +75,19 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
             isOpen={shown.isOpen}
             under={under}
             removable
-            below={(p, depth) => (
-              <PrAgents key={`agents:${prKey(p)}`} p={p} depth={depth} agents={under.get(prKey(p))} homeward={() => undefined} home={head} {...row} />
-            )}
+            agentIcons={(p) => <PrAgentIcons pr={p.number} agents={agentsOn(p)} unread={agentRow.unread} expanded={isExpanded(p)} onToggle={() => toggleExpandedWorkRow(prRowName(p))} />}
+            below={(p) =>
+              agentsOn(p).length > 0 && (
+                <li key={`agents:${prKey(p)}`} className="pr-agents slide" data-open={isExpanded(p)} inert={!isExpanded(p)}>
+                  <ul>{agentsOn(p).map((w) => renderAgent(w))}</ul>
+                </li>
+              )
+            }
           >
             <PrListFoot arranged={arranged} all={shown.all} onToggle={() => shown.setAll(!shown.all)} />
           </PrList>
         )}
-        <ul className="work-unlinked">
-          {loose.map((w) => (
-            <AgentWithTree key={`worker-${w.id}`} w={w} {...row} />
-          ))}
-          {talks.map((w) => (
-            <AgentWithTree key={`worker-${w.id}`} w={w} {...row} />
-          ))}
-        </ul>
+        <ul className="work-unlinked">{[...loose, ...talks].map((w) => renderAgent(w, branchOf?.(w)))}</ul>
       </div>
     </Group>
   );

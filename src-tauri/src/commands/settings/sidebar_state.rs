@@ -1,4 +1,4 @@
-//! The sidebar's collapsed groups, seen marks and Work group switch.
+//! The sidebar's collapsed groups, expanded Work rows, seen marks and Work group switch.
 
 use super::*;
 
@@ -23,6 +23,39 @@ pub(super) fn check_collapsed_groups(groups: &[String]) -> Result<(), String> {
         return Err("Each group name must be 1 to 100 bytes.".into());
     }
     Ok(())
+}
+
+const EXPANDED_WORK_ROWS: &str = "expanded_work_rows";
+
+/// The Work group's rows that show what is under them, shared by the Mac's window and the phone: a pull request with its
+/// agents and an agent with its working tree, named as in expandedWorkRows.ts.
+#[tauri::command(async)]
+pub(crate) fn get_expanded_work_rows(db: State<Db>) -> Result<Vec<String>, String> {
+    with_db(&db, expanded_work_rows)
+}
+
+/// Adds or removes one row under the database lock, so two devices saving at once each keep the other's rows.
+#[tauri::command(async)]
+pub(crate) fn save_expanded_work_row(db: State<Db>, row: String, expanded: bool) -> Result<(), String> {
+    with_db(&db, |c| set_work_row_expanded(c, row, expanded))
+}
+
+pub(super) fn expanded_work_rows(c: &rusqlite::Connection) -> Result<Vec<String>, String> {
+    let saved = db::get_setting(c, EXPANDED_WORK_ROWS)?;
+    saved.map_or(Ok(Vec::new()), |v| serde_json::from_str(&v).map_err(|e| e.to_string()))
+}
+
+pub(super) fn set_work_row_expanded(c: &rusqlite::Connection, row: String, expanded: bool) -> Result<(), String> {
+    // A pull request's row holds its repository's path.
+    if row.is_empty() || row.len() > 2000 {
+        return Err("A row's name must be 1 to 2000 bytes.".into());
+    }
+    let mut rows = expanded_work_rows(c)?;
+    rows.retain(|r| *r != row);
+    if expanded {
+        rows.push(row);
+    }
+    db::set_setting(c, EXPANDED_WORK_ROWS, &serde_json::to_string(&rows).map_err(|e| e.to_string())?)
 }
 
 /// What the user last saw of each thing that can turn blue (`unreadKey` → rank, see `seen` in App.tsx), shared by

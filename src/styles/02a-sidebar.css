@@ -10,17 +10,22 @@
   --heading-bg: var(--sidebar-panel-bg);
 }
 
-/* Rows run edge to edge, so square them off and draw focus inside the column's clip. */
-.sidebar .list button:not([role^="menuitem"]) {
-  border-radius: 0;
+.sidebar {
+  --row-hover: color-mix(in srgb, var(--fg) 3.5%, transparent);
+  -webkit-font-smoothing: antialiased;
 }
 
+.sidebar .list button:not([role^="menuitem"]) {
+  border-radius: 6px;
+}
+
+/* Draw focus inside the column's clip. */
 .sidebar :focus-visible {
   outline-offset: -2px;
 }
 
 .sidebar-top {
-  padding: 8px;
+  padding: 12px 10px 8px;
   display: flex;
   gap: 8px;
 }
@@ -32,7 +37,11 @@
 
 .new {
   width: 100%;
-  border-color: var(--border);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--quiet);
+  font-size: 13px;
   color: var(--muted); /* resting text of the name field, so it reads as a placeholder */
 }
 
@@ -44,7 +53,9 @@
 
 .sidebar > .list {
   flex: 1;
+  padding: 0 8px;
   overflow-y: auto;
+  scrollbar-width: none;
 }
 
 /* A project, or the agent work line, being dragged in the sidebar, and a line where it will land. */
@@ -76,10 +87,10 @@
   bottom: 0;
 }
 
-/* The agent work line: a dotted rule with its name in the middle; only the projects above it get agents. It drags like
+/* The agent work line: its name, then a rule to the column's edge; only the projects above it get agents. It drags like
    a project's name. */
 .agent-line {
-  padding: 6px 16px;
+  padding: 10px;
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
@@ -90,102 +101,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--muted);
+  color: var(--sidebar-muted);
   font-size: 11px;
   white-space: nowrap;
 }
 
-.agent-line-label::before,
 .agent-line-label::after {
   content: "";
   flex: 1;
-  border-top: 1px dotted var(--muted);
-}
-
-/* Before a paused project's name. */
-.name > svg.icon.paused-icon {
-  margin: 0 4px 0 0;
-  padding: 0;
-  vertical-align: -1px;
-}
-
-.row-main {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.row .name {
-  padding-left: 16px;
-  /* A long press drags the project on a phone, so it does not select the name or open the callout. */
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-span.name {
-  padding: 4px 8px;
-  color: var(--muted);
-}
-
-/* Under the project's name: its share of the Claude account's 5-hour limit, then of its weekly limit, 2px each. */
-.usage-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0 16px 4px;
-}
-
-.usage-bars > div {
-  height: 2px;
-  background: var(--border);
-}
-
-.usage-bars span {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-}
-
-/* The whole row, so the band also runs behind the menu button to the column's edge. */
-.row-main:has(> .name[aria-current="true"]) {
-  background: var(--selected);
-}
-
-.more {
-  flex: none;
-  padding-right: 16px;
-  color: var(--muted);
-}
-
-/* The running agents' speech bubbles, right before the menu button: they keep their size while the name shrinks. */
-.row-main > .agent-bubbles {
-  flex: none;
-}
-
-/* The server icon and its count, after the agents' bubbles: as they do, it keeps its size while the name shrinks. */
-.row-main > .servers {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 0 0 4px;
-  font-size: 11px;
-  color: var(--artifact);
-}
-
-.servers .icon {
-  padding: 0;
-}
-
-/* Centred on the text line, without the panel icons' left padding. */
-.more .icon {
-  padding: 0;
-  vertical-align: middle;
+  border-top: 1px solid var(--line);
 }

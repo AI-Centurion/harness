@@ -203,6 +203,8 @@ fn main() {
             commands::projects::set_project_production,
             commands::settings::get_collapsed_groups,
             commands::settings::save_collapsed_groups,
+            commands::settings::get_expanded_work_rows,
+            commands::settings::save_expanded_work_row,
             commands::settings::get_seen,
             commands::settings::save_seen,
             commands::settings::remote_access,

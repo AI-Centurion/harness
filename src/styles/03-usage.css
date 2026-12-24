@@ -1,16 +1,26 @@
-/* Above the version line, in its style: per Claude account, the five-hour and weekly usage, each over a 2px bar. */
+/* Above the version line, in its style: per Claude account, the five-hour and weekly usage, each over a thin bar. */
 .account-usage {
-  padding: 4px 16px 0;
+  padding: 6px 16px 0;
   font-size: 11px;
-  background: var(--version-bg);
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-actions + .account-usage {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
 
 .account-usage-row {
   display: grid;
   /* The first column holds the arrow on the account new sessions start on. */
   grid-template-columns: 10px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
   gap: 8px;
   padding-bottom: 4px;
+}
+
+.account-usage-row > span:first-child {
+  color: var(--accent);
 }
 
 .account-usage-name {
@@ -25,36 +35,43 @@
 }
 
 .account-usage-bar {
-  height: 2px;
-  background: var(--border);
+  height: 3px;
+  margin-top: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--quiet);
 }
 
 .account-usage-bar span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 75%, var(--fg));
 }
 
 .hands-on-charts {
   display: flex;
-  gap: 6px;
+  gap: 14px;
+  padding-bottom: 14px; /* the hours, under the bars */
 }
 
 .hands-on-bars {
   flex: 1;
   min-width: 0;
   display: flex;
-  gap: 1px;
-  height: 20px;
+  gap: 1.5px;
+  height: 24px;
   position: relative;
 }
 
-.hands-on-bars > div {
+.hands-on-bars > div:not(.hour-labels) {
   flex: 1;
   display: flex;
   align-items: flex-end;
   position: relative;
-  background: var(--border);
+  overflow: hidden;
+  border-radius: 1.5px;
+  background: var(--row-hover);
 }
 
 .hands-on-bars .break-line {
@@ -68,36 +85,34 @@
 .hands-on-bars .hour-labels {
   position: absolute;
   inset: 0;
-  flex: none;
-  display: block;
-  background: none;
   pointer-events: none;
 }
 
 .hands-on-bars .hour-labels b {
   position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  color: white;
-  font-size: 10px;
+  bottom: -13px;
+  transform: translateX(-50%);
+  color: var(--sidebar-muted);
+  font-size: 9px;
   font-weight: normal;
 }
 
 .hands-on-bars .hour-labels b:first-child {
-  transform: translateY(-50%);
+  transform: none;
 }
 
 .hands-on-bars .hour-labels b:last-child {
-  transform: translate(-100%, -50%);
+  transform: translateX(-100%);
 }
 
 .hands-on-bars span {
   width: 100%;
-  background: var(--accent);
+  border-radius: 1.5px;
+  background: color-mix(in srgb, var(--accent) 75%, var(--fg));
 }
 
 .hands-on-bars .closed-bar {
-  background: var(--closed-bar);
+  background: var(--sidebar-muted);
 }
 
 .main {
@@ -109,13 +124,6 @@
   overflow: auto;
 }
 
-
 .hands-on {
   cursor: pointer;
-  border-radius: 4px;
-}
-
-.hands-on:hover,
-.hands-on:focus-visible {
-  background: var(--hover);
 }

@@ -9,8 +9,8 @@
   --line: color-mix(in srgb, var(--fg) 9%, transparent);
   --bg: #1c1c1e;
   --ticket-bg: #0f1420; /* a queue ticket: darker than the column, which is --sidebar-bg */
-  --sidebar-bg: #1a2030; /* blue-tinted near-black; the tones drawn on it are tinted in 02a-sidebar.css */
-  --version-bg: #0a0a0c; /* the version row at the sidebar's foot; --muted is 7.8:1 on it, --error 7.2:1 */
+  --sidebar-bg: #1a2030; /* a blue-tinted near-black; the tones drawn on it are near the end of this list */
+  --sidebar-muted: color-mix(in srgb, var(--fg) 61%, var(--sidebar-bg)); /* the sidebar's headings and second lines */
   --fg: #e7e5e4;
   --muted: #a8a29e;
   --border: #3a3a3c;
@@ -35,10 +35,7 @@
   --series-2: #e76624;
   --series-3: #00a888;
   --series-4: #d28e05;
-  --agent: #86e3a0;
-  --tree: #f0a8a0;
   --pr: #c9b8f5;
-  --branch: #e2dfdb;
   --file: #f2ec9b;
   --artifact: #9ddcf0;
   /* Agent log: message blocks, code, and tool names by family (files, edits, shell, search; agents reuse --pr). */
@@ -69,17 +66,17 @@
   --tok-built-in: #e3a9f0;
   --tok-meta: #b8b3ad;
   --tok-regexp: #f0b8d8;
-  /* Sidebar panel tones, tinted like --sidebar-bg (02a-sidebar.css). */
+  /* Sidebar panel tones, beside --sidebar-bg (02a-sidebar.css). */
   --sidebar-panel-bg: #141926;
   --sidebar-border: #343c50;
   --sidebar-hover: #283043;
   --sidebar-menu-bg: #252c3d;
+  --row-button-hover: rgb(0 0 0 / 28%); /* a sidebar row's icon button under the pointer, over any row background */
   /* Text on the filled chips and buttons (--badge, --unread, --collab, --read-only) and on --accent. */
   --on-fill: #fff;
   --on-accent: #0b1220;
   --unread-hover: #1d4ed8; /* white text on it is 6.7:1 */
   --ring: #6b6b6e; /* the full ring of an idle row */
-  --closed-bar: #1f3a93; /* Hands-on time's closed bar, beside --accent */
   --read-only-fg: #fdba74; /* the Read only chip's text; 10:1 on --bg */
   /* The shared chat's guests: violet, yellow, green and pink. */
   --guest-1: #c4b5fd;
@@ -154,4 +151,3 @@ input[aria-invalid="true"] {
   background: var(--sidebar-bg);
   border-right: 1px solid var(--sidebar-border);
 }
-

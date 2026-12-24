@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { agentStep, useRefocus, type Worker } from "../util";
 import { AgentIcon, ConversationIcon } from "../icons";
 import { AgentDot, Dot } from "../queue";
@@ -24,11 +24,13 @@ type WorkerRowProps = {
   onRenameWorker?: RenameWorker;
   // The branch a conversation works on; it names the row in place of the label.
   branch?: string;
+  // Buttons between the row's line and its trash button.
+  children?: ReactNode;
 };
 
 // A queue worker, from Harness's own record of each item's pane and transcript. Double-clicking a conversation's row
 // renames it in place, as double-clicking a project's name does.
-export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRenameWorker, branch }: WorkerRowProps) {
+export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRenameWorker, branch, children }: WorkerRowProps) {
   const [renaming, setRenaming] = useState(false);
   const renameFocus = useRefocus();
 
@@ -70,6 +72,7 @@ export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRename
         onDoubleClick={w.state === "talking" && onRenameWorker ? () => setRenaming(true) : undefined}
         lineRef={renameFocus.ref}
       />
+      {children}
       {w.worker_pane && <EndWorkerButton w={w} onEnd={onEndWorker} />}
     </li>
   );

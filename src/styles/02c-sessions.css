@@ -11,9 +11,9 @@
   color: inherit;
 }
 
-/* Inset the text, not the row: .sessions has no padding so the row's background reaches both edges. */
+/* Every row in an open project starts at the project name's left edge. */
 .sessions .line {
-  padding: 1px 16px 1px 26px;
+  padding: 3px 16px 3px 10px;
 }
 
 .line[aria-current="true"] {
@@ -52,9 +52,9 @@
   color: var(--muted);
 }
 
-/* The line under a pull request's row: its spinner under the start of the row's title (the row's 1px border and padding,
-   27px, plus the mark's 11px and the row's 6px gap: a row with a status line always has a mark or its blank
-   stand-in), the agent's number, and what is running, on one line. A button when an agent is working: it opens the agent. */
+/* The line under a pull request's row: its spinner under the start of the row's title (the row's 11px, the mark's 11px
+   and the row's 6px gap: a row with a status line always has a mark or its blank stand-in), the agent's number, and
+   what is running, on one line. A button when an agent is working: it opens the agent. */
 .pr-status {
   display: flex;
   flex-wrap: nowrap;
@@ -64,10 +64,11 @@
   border: 0;
   border-radius: 0;
   background: none;
-  font: inherit;
+  font-family: inherit;
   text-align: left;
-  padding: 0 16px 1px calc(44px + var(--depth, 0) * 14px);
-  color: var(--muted);
+  padding: 0 16px 1px calc(28px + var(--depth, 0) * 14px);
+  color: var(--sidebar-muted);
+  font-size: 11px;
 }
 
 button.pr-status:hover {
@@ -93,13 +94,22 @@ button.pr-status:hover {
   min-width: 0;
 }
 
-/* An agent's intent, on its own line under the name. */
+/* What a working agent does, on its own line under the name, after its spinner. */
+.line .step {
+  display: flex;
+  align-items: center;
+}
+
+.line .step .spinner {
+  margin: 0 5px 0 1px; /* 1px for the ring, drawn that much over its box */
+}
+
 .line .intent {
-  display: block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--sidebar-muted);
 }
 
 /* With the log's Trail switch on, a run of tool calls: one green box per call with the first letter of its tool's name,

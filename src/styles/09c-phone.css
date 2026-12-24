@@ -12,6 +12,7 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     height: 100dvh;
     overflow: hidden;
+    overflow: clip; /* hidden can still be scrolled by code, which shifts the whole app towards a closed drawer */
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 
@@ -194,6 +195,9 @@
   .diff-note,
   .diff-body table,
   .counts,
+  .panel > .shut,
+  .pr-status,
+  .item.tree,
   .item.pr-branch {
     font-size: 14px;
   }

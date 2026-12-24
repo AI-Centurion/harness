@@ -1,0 +1,74 @@
+/* The icon buttons on the sidebar's rows: a trash at the right end, an artifact's open in browser, a Jira project's
+   filters, an agent's tree and a pull request's agents. The icon sits in the middle; under the pointer it brightens on
+   a chip that suits any row's background. */
+.sessions :is(.row-toggle, .remove) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  margin-block: -3px; /* no taller than the row's text and padding */
+  padding: 0;
+  border: 0;
+  color: var(--sidebar-muted);
+  transition: background 120ms ease, opacity 120ms ease;
+}
+
+.sessions .remove {
+  width: 26px;
+}
+
+.sessions .row-toggle {
+  min-width: 26px;
+  padding: 0 3px;
+}
+
+.sessions :is(.row-toggle, .remove) .icon {
+  margin: 0;
+  padding: 0;
+  transition: color 120ms ease, filter 120ms ease;
+}
+
+.sessions :is(.row-toggle, .remove):hover {
+  background: var(--row-button-hover);
+}
+
+.sessions :is(.row-toggle, .remove):active .icon {
+  opacity: 0.7;
+}
+
+.sessions .remove:hover .icon {
+  color: var(--fg);
+}
+
+/* The trash button shows while the pointer or the keyboard is on its row. */
+.sessions .trash {
+  margin-left: auto;
+  opacity: 0;
+}
+
+.sessions .trash .icon {
+  color: inherit;
+}
+
+.sessions .trash:hover .icon {
+  color: var(--error);
+}
+
+.sessions :is(.agent-row, .item.tree, .artifact-row, .removable):hover > .trash,
+.sessions .trash:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none), (max-width: 700px) {
+  .sessions .trash {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 700px) {
+  .sessions :is(.row-toggle, .remove) {
+    height: 44px;
+    min-width: 44px;
+  }
+}

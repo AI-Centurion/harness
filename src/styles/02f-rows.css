@@ -15,33 +15,29 @@
   padding-right: 6px; /* .item's gap */
 }
 
-/* An artifact row's open-in-browser button: right after the name, which truncates before it; no taller than the row.
-   Trash buttons are placed in 02h-work.css. */
-.item .remove,
-.artifact-row .remove,
-.agent-row .remove {
-  flex: none;
-  padding: 0 4px;
-  color: var(--muted);
-}
-
-.item .remove .icon,
-.artifact-row .remove .icon,
-.agent-row .remove .icon {
-  padding: 0;
-}
-
-/* An agent row: its line, then the button that ends an agent.
-   The row, not the line, carries the selected band, so it runs to the panel's edge. */
+/* An agent row: its line, which takes the free width, then its buttons. The row, not the line, carries the hover and
+   selected bands, so they run behind the buttons. */
 .agent-row {
   display: flex;
-  padding-right: 15px;
+  align-items: center;
+  padding-right: 6px;
+  border-radius: 6px;
+  transition: background 180ms ease;
 }
 
 .agent-row .line {
+  flex: 1;
   width: auto;
   min-width: 0;
-  padding-right: 6px; /* .item's gap, as before an artifact row's button */
+  padding-right: 6px;
+}
+
+.agent-row .line:is(:hover, [aria-current="true"]) {
+  background: none;
+}
+
+.agent-row:hover {
+  background: var(--row-hover);
 }
 
 /* A little space between the agent's kind (robot or chat bubble) and its state mark. */
@@ -53,17 +49,21 @@
 .agent-row > .field {
   flex: 1;
   min-width: 0;
-  padding-left: 26px; /* .sessions .line's inset */
+  padding-left: 10px; /* .sessions .line's inset */
 }
 
 .agent-row:has(> .line[aria-current="true"]) {
-  background: var(--selected);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.item.pr,
+.item.branch {
+  color: var(--fg);
 }
 
 .item.pr {
-  color: var(--pr);
   /* A pull request into another's branch sits under it, one step further in per level (App.tsx `nestPrs`). */
-  padding-left: calc(27px + var(--depth, 0) * 14px);
+  padding-left: calc(10px + var(--depth, 0) * 14px);
 }
 
 /* The title takes the free width, so the badges after it sit at the right edge on every row, wrapped or not. */
@@ -86,10 +86,6 @@
   color: var(--artifact);
 }
 
-.item.branch {
-  color: var(--branch);
-}
-
 .item.branch:hover {
   background: var(--hover);
   cursor: pointer;
@@ -100,25 +96,18 @@
   flex: 1 1 auto;
 }
 
-/* A pull request row is a button: the same box as the plain rows (1px border + 26px padding). */
+/* A pull request row is a button: the same box as the plain rows (1px border + 10px padding). */
 button.item {
   width: 100%;
-  padding: 0 15px 0 26px;
+  padding: 2px 15px 2px 10px;
 }
 
-/* A file under a context name (App.tsx `fileBlocks`), one step in from it. */
-button.item.nested {
-  padding-left: 38px;
+button.item:hover {
+  background: var(--row-hover);
 }
 
 .item[aria-current="true"] {
   background: var(--selected);
-}
-
-/* Every other pull request is a shade lighter, so adjacent rows are easy to tell apart. On the li, so the
-   button's own hover and selected backgrounds paint over it. */
-.stripe {
-  background: color-mix(in srgb, var(--hover) 45%, transparent);
 }
 
 /* A pull request's checks mark, as wide as the spinner (8px plus its borders); .item's gap spaces it. */

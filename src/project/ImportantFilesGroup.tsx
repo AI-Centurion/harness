@@ -45,12 +45,12 @@ export function ImportantFilesGroup({ project, fetches, busy, count, blocks, cwd
           ),
           ...b.found.map((f) => (
             <li key={f.path} title={f.path}>
-              <FileButton label={f.label} nested={!!b.heading} current={currentFile === f.path} onOpen={() => onView({ session: rowKey, file: f.path, label: f.label, cwd: f.cwd })} />
+              <FileButton label={f.label} current={currentFile === f.path} onOpen={() => onView({ session: rowKey, file: f.path, label: f.label, cwd: f.cwd })} />
             </li>
           )),
           ...b.added.map((f) => (
             <li key={f.path} className="artifact-row" title={f.path}>
-              <FileButton label={f.label} nested={!!b.heading} current={currentFile === f.path} onOpen={() => onView({ session: rowKey, file: f.path, label: f.label, cwd: f.cwd ?? cwds[0] })} />
+              <FileButton label={f.label} current={currentFile === f.path} onOpen={() => onView({ session: rowKey, file: f.path, label: f.label, cwd: f.cwd ?? cwds[0] })} />
               <button
                 className="remove trash"
                 aria-label={`Remove ${f.label} from important files (the file stays on disk)`}

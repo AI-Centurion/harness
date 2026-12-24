@@ -31,6 +31,8 @@ type PrListProps = {
   verdicts: Verdicts;
   commented: Record<string, number[] | string>;
   below: (p: FolderPr, depth: number) => ReactNode;
+  // The Work group's button with the agents on a pull request, on its row; its rows are then not indented.
+  agentIcons?: (p: FolderPr) => ReactNode;
   // The agents shown under each pull request's row (by `prKey`); an agent there is not repeated in the row's status line.
   under: Map<string, Worker[]>;
   // Whether each row has a trash button, as in the Work group.
@@ -38,10 +40,10 @@ type PrListProps = {
   children: ReactNode;
 };
 
-export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, commented, below, under, removable, children }: PrListProps) {
+export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, commented, below, agentIcons, under, removable, children }: PrListProps) {
   const statusOf = (p: FolderPr) => {
     const status = prStatus(p, workOn(workers, p.headRefName));
-    return status?.agent && under.get(prKey(p))?.some((w) => w.id === status.agent?.item) ? null : status;
+    return !agentIcons && status?.agent && under.get(prKey(p))?.some((w) => w.id === status.agent?.item) ? null : status;
   };
   return (
     <ul>
@@ -63,8 +65,7 @@ export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey
         <PrRow
           key={prKey(p)}
           p={p}
-          depth={depth}
-          stripe={i % 2 === 1}
+          depth={agentIcons ? 0 : depth}
           relevant={relevant(p)}
           current={isOpen(p)}
           status={statusOf(p)}
@@ -72,6 +73,7 @@ export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey
           onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
           onOpenAgent={(item) => onWorker?.(item)}
           remove={removable && <RemoveButton label={`Close #${p.number}`} />}
+          agentIcons={agentIcons?.(p)}
         >
           <PrMark p={p} agents={workOn(workers, p.headRefName)} />
           <span className="label">{`${grouping === "branch" ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>

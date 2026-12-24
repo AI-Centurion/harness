@@ -56,7 +56,7 @@ test("lists pull requests that share no file first, with each row's marks", asyn
   expect(prButton("#2 b2").getAttribute("style")).toBeNull();
   expect(prButton("#2 b2").className).toBe("item pr relevant");
   expect(prButton("#2 b2").parentElement!.className).toBe("");
-  expect(prButton("#5 b5").parentElement!.className).toBe("stripe");
+  expect(prButton("#5 b5").parentElement!.className).toBe("");
   expect(prButton("#2 b2").parentElement!.title).toBe("Title 2");
   expect(screen.getByText("No shared files", { selector: ".pr-branch .label" }).closest("li")!.title).toBe("No shared files");
   // #6 is the sixth row and is listed with no button to reveal it.

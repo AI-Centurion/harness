@@ -26,13 +26,13 @@
 }
 
 .jira-empty {
-  padding: 4px 16px 4px 27px; /* in line with the heading's text */
+  padding: 4px 16px 4px 11px; /* in line with the rows */
   font-size: 0.8em;
 }
 
 /* What a Jira project's issues are filtered by, under its name; the whole text is in its tooltip. */
 .issue-filters-text {
-  padding: 0 16px 4px 27px;
+  padding: 0 16px 4px 11px;
   overflow: hidden;
   font-size: 0.8em;
   text-overflow: ellipsis;

@@ -14,7 +14,7 @@ const WAVE_STEP = 25;
 // `busy` 2 s after the wave ends, a spinner shows until it finishes. Collapsed, neither plays, and
 // expanding plays one pass. Screen readers get the words from the label. Collapsed, the group is only a
 // small button with its icon and `count`, the rows it hides (undefined while the list is not loaded yet),
-// which the panel's styles move to a row at its foot; a red or blue `dot` sits inside the parentheses. `waiting`, how
+// which the panel's styles move to a row at its foot; a red or blue `dot` follows the count. `waiting`, how
 // many rows wait for the user, is a red count after the heading's words, and takes the dot's place while collapsed.
 // `headRef` gets the heading, or the small button while collapsed.
 export function Group({
@@ -61,9 +61,9 @@ export function Group({
         {icon}
         {(count !== undefined || dot || shownWaiting) && (
           <span aria-hidden="true">
-            ({count}
+            {count}
             {dot && <Dot kind={dot} />}
-            {shownWaiting && <span className="waiting">{shownWaiting.count}</span>})
+            {shownWaiting && <span className="waiting">{shownWaiting.count}</span>}
           </span>
         )}
       </button>
@@ -72,6 +72,7 @@ export function Group({
   return (
     <>
       <h3 ref={headRef as Ref<HTMLHeadingElement>}>
+        {icon}
         <button aria-label={text} aria-expanded onClick={() => toggleCollapsed(key)}>
           <span key={fetches} className="wave" aria-hidden="true">
             {[...text].map((c, i) => (
@@ -88,7 +89,6 @@ export function Group({
         )}
         {action}
         {slow && <span className="spinner" role="status" aria-label={`Loading ${text.toLowerCase()}`} />}
-        {icon}
       </h3>
       {children}
     </>

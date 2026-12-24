@@ -37,7 +37,6 @@ export function TimersGroup({ project, open, rowKey, view, onView }: TimersGroup
           <li key={t.id} title={t.cron}>
             <FileButton
               label={timerName(t)}
-              nested={false}
               current={current === t.id}
               onOpen={() => onView({ session: rowKey, timer: t.id, label: timerName(t) })}
               dot={t.unread > 0 && <Dot kind="asking" label="Unread runs" />}

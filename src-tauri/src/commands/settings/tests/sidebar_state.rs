@@ -1,4 +1,4 @@
-//! Checking collapsed groups and seen marks.
+//! Checking collapsed groups and seen marks, and storing expanded Work rows.
 
 use super::*;
 
@@ -25,4 +25,20 @@ fn seen_rejects_empty_keys_and_unknown_ranks() {
     assert!(check_seen(&one("", 1)).is_err());
     assert!(check_seen(&one("q\n1", 4)).is_err());
     assert!(check_seen(&one("q\n1", -2)).is_err());
+}
+
+#[test]
+fn expanded_work_rows_are_added_and_removed_one_at_a_time() {
+    let c = memory_db();
+    let set = |row: &str, expanded| set_work_row_expanded(&c, row.to_string(), expanded);
+    assert_eq!(expanded_work_rows(&c), Ok(vec![]));
+    set("p1//repo#4", true).unwrap();
+    set("p1/agent-7", true).unwrap();
+    set("p1//repo#4", true).unwrap();
+    assert_eq!(expanded_work_rows(&c), Ok(vec!["p1/agent-7".to_string(), "p1//repo#4".to_string()]));
+    set("p1/agent-7", false).unwrap();
+    set("p1/never-shown", false).unwrap();
+    assert_eq!(expanded_work_rows(&c), Ok(vec!["p1//repo#4".to_string()]));
+    assert!(set("", true).is_err());
+    assert!(set(&"x".repeat(2001), true).is_err());
 }

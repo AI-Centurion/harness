@@ -102,13 +102,25 @@
   position: relative;
 }
 
+/* The sidebar's rows have less room there. */
+.sessions .gutter {
+  left: 1px;
+}
+
+.sessions .gutter .dot {
+  width: 6px;
+  height: 6px;
+}
+
 .item.pr > .gutter {
-  left: calc(4px + var(--depth, 0) * 14px);
+  left: calc(1px + var(--depth, 0) * 14px);
 }
 
 .fable {
   flex: none;
   margin-left: 4px;
+  font-size: 11px;
+  opacity: 0.75;
   filter: grayscale(1) sepia(1) hue-rotate(180deg) saturate(2) brightness(0.95); /* colour emoji ignore `color`: tint 🧠 and 💪 to --icon */
 }
 
@@ -121,4 +133,15 @@
 
 .slide[data-open="true"] {
   grid-template-rows: 1fr;
+}
+
+.slide > ul {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide {
+    transition: none;
+  }
 }

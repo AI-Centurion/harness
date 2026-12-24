@@ -174,6 +174,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("commented_pull_requests", Read),
     ("folder_repos", Read),
     ("get_collapsed_groups", Read),
+    ("get_expanded_work_rows", Read),
     ("get_pr_pins", Read),
     ("get_project_settings", Read),
     ("get_project_state", Read),
@@ -290,6 +291,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("invites", Private),
     // The owner's own view.
     ("save_collapsed_groups", Own),
+    ("save_expanded_work_row", Own),
     ("save_project_state", Own),
     ("save_seen", Own),
     ("set_pr_pins", Own),

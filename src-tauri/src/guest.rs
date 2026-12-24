@@ -99,6 +99,7 @@ pub const GUEST: &[(&str, Scope)] = &[
     ("checkout_folder", Refuse),
     ("folder_repos", Refuse),
     ("get_collapsed_groups", Refuse),
+    ("get_expanded_work_rows", Refuse),
     ("get_pr_pins", Refuse),
     ("get_project_settings", Refuse),
     ("get_project_state", Refuse),
