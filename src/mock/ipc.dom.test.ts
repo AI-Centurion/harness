@@ -108,9 +108,9 @@ test("answers the settings and the app's state", async () => {
   expect(await send("pane_prompting")).toBe(false);
   for (const cmd of ["markdown_files", "commented_pull_requests", "pr_verdicts", "health", "account_usage", "secret_requests"])
     expect(await send(cmd)).toEqual([]);
-  for (const cmd of ["list_paused_claude_accounts", "pending_plugins", "session_artifacts"])
+  for (const cmd of ["get_expanded_work_rows", "list_paused_claude_accounts", "pending_plugins", "session_artifacts"])
     expect(await send(cmd)).toEqual([]);
-  for (const cmd of ["origin_url", "save_seen", "save_collapsed_groups", "get_seen", "get_collapsed_groups", "pane_dialog"])
+  for (const cmd of ["origin_url", "save_seen", "save_collapsed_groups", "save_expanded_work_row", "get_seen", "get_collapsed_groups", "pane_dialog"])
     expect(await send(cmd)).toBeNull();
 });
 

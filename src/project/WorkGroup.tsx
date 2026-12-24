@@ -10,7 +10,7 @@ import { PrNotes } from "./PrNotes";
 import { PrListFoot } from "./PrListFoot";
 import { type ShownPrs } from "./useShownPrs";
 import { PrAgentIcons } from "./PrAgentIcons";
-import { toggleExpandedRow, useExpandedRows } from "./expandedRows";
+import { toggleExpandedWorkRow, useExpandedWorkRows } from "./expandedWorkRows";
 import { type AgentRowProps } from "./AgentWithTree";
 import { WorkAgent } from "./WorkAgent";
 import { pickAgentsDot } from "./AgentsGroup";
@@ -43,13 +43,13 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
   const { under, loose, talks } = placeWork(running, loaded ? (arranged.visible?.map((r) => r.pr) ?? []) : [], repoList);
   const count = (arranged.count ?? 0) + running.length;
   const agentsOn = (p: FolderPr) => under.get(prKey(p)) ?? [];
-  const expandedRows = useExpandedRows();
+  const { rows: expandedRows, error } = useExpandedWorkRows();
   const prRow = (p: FolderPr) => `${project}/${prKey(p)}`;
   const isExpanded = (p: FolderPr) => expandedRows.includes(prRow(p));
   const { branchOf, holdsTree: _, ...agentProps } = agentRow;
   const renderAgent = (w: Worker, branch?: string) => {
     const name = `${project}/agent-${w.id}`;
-    return <WorkAgent key={`worker-${w.id}`} w={w} branch={branch} treeShown={expandedRows.includes(name)} onToggleTree={() => toggleExpandedRow(name)} {...agentProps} />;
+    return <WorkAgent key={`worker-${w.id}`} w={w} branch={branch} treeShown={expandedRows.includes(name)} onToggleTree={() => toggleExpandedWorkRow(name)} {...agentProps} />;
   };
   return (
     <Group
@@ -63,6 +63,7 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
       action={<GroupingSelect grouping={grouping} onChoose={shown.setGrouping} label="Group PRs by:" />}
     >
       <div className="work">
+        {error && <p className="error" role="alert">{error}</p>}
         <PrNotes loaded={loaded} repoErrors={props.repoErrors} polls={polls} pre={props.pre} />
         {loaded && arranged.visible && (
           <PrList
@@ -74,7 +75,7 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
             isOpen={shown.isOpen}
             under={under}
             removable
-            agentIcons={(p) => <PrAgentIcons pr={p.number} agents={agentsOn(p)} unread={agentRow.unread} expanded={isExpanded(p)} onToggle={() => toggleExpandedRow(prRow(p))} />}
+            agentIcons={(p) => <PrAgentIcons pr={p.number} agents={agentsOn(p)} unread={agentRow.unread} expanded={isExpanded(p)} onToggle={() => toggleExpandedWorkRow(prRow(p))} />}
             below={(p) =>
               agentsOn(p).length > 0 && (
                 <li key={`agents:${prKey(p)}`} className="pr-agents slide" data-open={isExpanded(p)} inert={!isExpanded(p)}>

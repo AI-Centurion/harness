@@ -5,8 +5,8 @@ import { AgentDot, Dot } from "../queue";
 type PrAgentIconsProps = { pr: number; agents: Worker[]; unread: Set<string>; expanded: boolean; onToggle: () => void };
 
 // The agents on a pull request, at the right end of its row as on a project's: a speech bubble per conversation and a
-// robot head per queue worker (GitHub's mark for one that runs on GitHub). The dot says that the agent waits for the user or has news. Together they are one
-// button, which shows and hides the agents' rows under the pull request.
+// robot head per queue worker, or GitHub's mark for a worker that runs there. The dot says that the agent waits for the
+// user or has news. Together they are one button, which shows and hides the agents' rows under the pull request.
 export function PrAgentIcons({ pr, agents, unread, expanded, onToggle }: PrAgentIconsProps) {
   if (!agents.length) return null;
   const label = `${expanded ? "Hide" : "Show"} the agents on #${pr}`;
