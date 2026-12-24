@@ -44,12 +44,12 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
   const count = (arranged.count ?? 0) + running.length;
   const agentsOn = (p: FolderPr) => under.get(prKey(p)) ?? [];
   const { rows: expandedRows, error } = useExpandedWorkRows();
-  const prRow = (p: FolderPr) => `${project}/${prKey(p)}`;
-  const isExpanded = (p: FolderPr) => expandedRows.includes(prRow(p));
+  const prRowName = (p: FolderPr) => `${project}/${prKey(p)}`;
+  const isExpanded = (p: FolderPr) => expandedRows.includes(prRowName(p));
   const { branchOf, holdsTree: _, ...agentProps } = agentRow;
   const renderAgent = (w: Worker, branch?: string) => {
-    const name = `${project}/agent-${w.id}`;
-    return <WorkAgent key={`worker-${w.id}`} w={w} branch={branch} treeShown={expandedRows.includes(name)} onToggleTree={() => toggleExpandedWorkRow(name)} {...agentProps} />;
+    const agentRowName = `${project}/agent-${w.id}`;
+    return <WorkAgent key={`worker-${w.id}`} w={w} branch={branch} treeShown={expandedRows.includes(agentRowName)} onToggleTree={() => toggleExpandedWorkRow(agentRowName)} {...agentProps} />;
   };
   return (
     <Group
@@ -75,7 +75,7 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
             isOpen={shown.isOpen}
             under={under}
             removable
-            agentIcons={(p) => <PrAgentIcons pr={p.number} agents={agentsOn(p)} unread={agentRow.unread} expanded={isExpanded(p)} onToggle={() => toggleExpandedWorkRow(prRow(p))} />}
+            agentIcons={(p) => <PrAgentIcons pr={p.number} agents={agentsOn(p)} unread={agentRow.unread} expanded={isExpanded(p)} onToggle={() => toggleExpandedWorkRow(prRowName(p))} />}
             below={(p) =>
               agentsOn(p).length > 0 && (
                 <li key={`agents:${prKey(p)}`} className="pr-agents slide" data-open={isExpanded(p)} inert={!isExpanded(p)}>

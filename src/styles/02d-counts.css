@@ -107,6 +107,11 @@
   left: 1px;
 }
 
+.sessions .gutter .dot {
+  width: 6px;
+  height: 6px;
+}
+
 .item.pr > .gutter {
   left: calc(1px + var(--depth, 0) * 14px);
 }
