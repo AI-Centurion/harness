@@ -1,16 +1,15 @@
-/* The shared chat (chat.tsx). On a desktop it is the queue column's last child, kept at the column's foot while the
-   queue scrolls above it, half the column high until its top edge is dragged. */
+/* The shared chat (chat.tsx). On a desktop it is the queue column's last child, under its tickets and
+   the archive, half the column high until its top edge is dragged. */
 .chat {
-  position: sticky;
-  bottom: 0;
+  position: relative;
   z-index: 2;
-  flex: none;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   height: 50%;
   min-height: 120px;
   border-top: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--sidebar-bg);
   font-size: 13px;
 }
 

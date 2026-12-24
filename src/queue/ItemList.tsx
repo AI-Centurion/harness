@@ -1,21 +1,15 @@
 import { type QueueItem } from "../util";
 import { type RowContext } from "./rowContext";
 import { QueueRow } from "./QueueRow";
-import { Fold } from "./Fold";
 
-// A section's items, folded away while Archive is open; with none, the line `empty`.
-export function ItemList({ section, empty, to, archive, env }: { section: QueueItem[]; empty?: string; to?: string; archive: boolean; env: RowContext }) {
+// A section's items; with none, the line `empty`.
+export function ItemList({ section, empty, to, env }: { section: QueueItem[]; empty?: string; to?: string; env: RowContext }) {
+  if (!section.length) return <p className="muted queue-empty">{empty}</p>;
   return (
-    <Fold open={!archive}>
-      {section.length > 0 ? (
-        <ol className="list">
-          {section.map((i) => (
-            <QueueRow key={i.id} item={i} section={section} to={to} env={env} />
-          ))}
-        </ol>
-      ) : (
-        <p className="muted queue-empty">{empty}</p>
-      )}
-    </Fold>
+    <ol className="list">
+      {section.map((i) => (
+        <QueueRow key={i.id} item={i} section={section} to={to} env={env} />
+      ))}
+    </ol>
   );
 }

@@ -5,10 +5,10 @@ import { item, show } from "./QueueColumn.helpers";
 
 test("scrolls to the bottom once the item the user added arrives", () => {
   const a = item();
-  const { aside, rerender } = show({ items: [a] });
+  const { tickets, rerender } = show({ items: [a] });
   let top = 0;
-  Object.defineProperty(aside, "scrollTop", { get: () => top, set: (v) => (top = v), configurable: true });
-  Object.defineProperty(aside, "scrollHeight", { value: 500, configurable: true });
+  Object.defineProperty(tickets, "scrollTop", { get: () => top, set: (v) => (top = v), configurable: true });
+  Object.defineProperty(tickets, "scrollHeight", { value: 500, configurable: true });
   // A new item that the user did not add does not scroll.
   const b = item();
   rerender({ items: [a, b] });

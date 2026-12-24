@@ -1,11 +1,11 @@
-import { itemTitle, type QueueItem } from "../util";
+import { type QueueItem } from "../util";
 import { RobotHead } from "./RobotHead";
-import { AutomergeFlame } from "./AutomergeFlame";
 import { hasOrb, ItemOrbs } from "./ItemOrbs";
 import { rowClass, tileTitle } from "./rowClasses";
 import { showItem, showItemHint } from "./cardTargets";
 import { fableReason, type RowContext } from "./rowContext";
 import { ItemLinks } from "./ItemLinks";
+import { TicketHeadline } from "./TicketHeadline";
 import { RowMeta } from "./RowMeta";
 import { RowActions } from "./RowActions";
 import { inWorking, nestedIn } from "./queueSections";
@@ -38,8 +38,7 @@ export function QueueRow({ item, section, to, env }: { item: QueueItem; section:
     return (
       <li {...liProps} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
         <ItemOrbs item={item} unread={env.unread} />
-        <span className="muted">T{item.id}</span> <AutomergeFlame item={item} />
-        {itemTitle(item)}
+        <TicketHeadline item={item} />
       </li>
     );
   const why = fableReason(item, env.verdicts);
@@ -55,9 +54,7 @@ export function QueueRow({ item, section, to, env }: { item: QueueItem; section:
             showItem(item, env);
           }}
         >
-          {why && <RobotHead title={why} />}
-          <AutomergeFlame item={item} />
-          {itemTitle(item)}
+          <TicketHeadline item={item} marks={why && <RobotHead title={why} />} />
         </button>
         <RowActions item={item} env={env} />
       </div>
