@@ -381,6 +381,11 @@ dialog.zoom.full img {
   cursor: not-allowed;
 }
 
+.segmented-buttons button[aria-disabled="true"][aria-checked="true"] {
+  color: var(--on-fill);
+  opacity: 0.85;
+}
+
 .waiting-tree {
   display: flex;
   align-items: center;

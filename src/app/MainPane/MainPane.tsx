@@ -141,6 +141,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
         <BriefView
           key={briefItem.id}
           item={briefItem}
+          lead={allQueue.find((i) => i.id === briefItem.lead_id)}
           error={queueError}
           personas={personas}
           projects={projects}
