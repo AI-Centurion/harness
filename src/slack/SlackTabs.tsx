@@ -3,7 +3,7 @@ import { tabDotLabel } from "../chat/ChatButton";
 import { ContextButton } from "../chat/ContextButton";
 import { type ChatProject } from "../chat/types";
 import { SlackIcon } from "../icons";
-import { channelName } from "./channelName";
+import { tabName } from "./channelName";
 import { SlackProjectsDialog } from "./SlackProjectsDialog";
 import { type SlackThread } from "./types";
 
@@ -22,13 +22,13 @@ export function SlackTabs({ threads, waiting, current, projects, onPick, onEnd, 
           <div key={t.id} className="chat-tab slack-tab" data-selected={picked}>
             <button role="tab" aria-selected={picked} className="chat-tab-pick" onClick={() => onPick(t.id)}>
               <SlackIcon />
-              <span>{channelName(t)}</span>
+              <span>{tabName(t)}</span>
               <TabDot unread={t.unread} claudeWaiting={waiting.has(t.id)} />
             </button>
             {picked && (
               <>
                 <ContextButton named={named(t)} onClick={() => setChoosing(true)} />
-                <button className="chat-tab-icon chat-end" aria-label={`End ${channelName(t)}`} title={t.agent_item === null ? "End: a new mention opens it again" : "End, with its Claude: a new mention opens it again"} onClick={() => onEnd(t.id)}>
+                <button className="chat-tab-icon chat-end" aria-label={`End ${tabName(t)}`} title={t.agent_item === null ? "End: a new mention opens it again" : "End, with its Claude: a new mention opens it again"} onClick={() => onEnd(t.id)}>
                   ×
                 </button>
               </>

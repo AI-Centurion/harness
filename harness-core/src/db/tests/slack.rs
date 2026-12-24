@@ -104,7 +104,7 @@ fn the_users_pick_of_projects_replaces_the_triagers_and_keeps_its_answer() {
 }
 
 #[test]
-fn a_direct_message_has_one_tab_the_oldest_open_else_the_oldest_ended() {
+fn a_direct_messages_main_tab_is_the_oldest_open_else_the_oldest_ended() {
     let conn = open(":memory:").unwrap();
     let direct = |ts| add_slack_thread(&conn, &NewSlackThread { channel: "D1", channel_name: "ann", thread_ts: ts, in_thread: false, direct: true, permalink: "" }).unwrap();
     assert!(direct_slack_thread(&conn, "D1").unwrap().is_none());
@@ -119,6 +119,18 @@ fn a_direct_message_has_one_tab_the_oldest_open_else_the_oldest_ended() {
 }
 
 #[test]
+fn a_direct_messages_thread_has_its_own_tab_even_from_the_main_tabs_first_message() {
+    let conn = open(":memory:").unwrap();
+    let tab = |in_thread| add_slack_thread(&conn, &NewSlackThread { channel: "D1", channel_name: "ann", thread_ts: "1700000001.000000", in_thread, direct: true, permalink: "" }).unwrap();
+    let main = tab(false);
+    assert!(direct_thread_slack_thread(&conn, "D1", "1700000001.000000").unwrap().is_none());
+    let thread = tab(true);
+    assert_eq!(direct_thread_slack_thread(&conn, "D1", "1700000001.000000").unwrap().map(|t| t.id), Some(thread));
+    assert_eq!(direct_slack_thread(&conn, "D1").unwrap().map(|t| t.id), Some(main));
+    assert_eq!((slack_thread(&conn, main).unwrap().reply_to, slack_thread(&conn, thread).unwrap().reply_to), (REPLY_CHANNEL.into(), REPLY_THREAD.into()));
+}
+
+#[test]
 fn a_direct_messages_tab_replies_to_the_conversation_from_the_start() {
     let conn = open(":memory:").unwrap();
     let id = add_slack_thread(&conn, &NewSlackThread { channel: "D1", channel_name: "ann", thread_ts: "1700000001.000000", in_thread: false, direct: true, permalink: "" }).unwrap();
@@ -126,9 +138,9 @@ fn a_direct_messages_tab_replies_to_the_conversation_from_the_start() {
 }
 
 #[test]
-fn where_replies_go_is_fixed_for_a_direct_message_and_a_channel_thread_only() {
+fn where_replies_go_is_fixed_for_a_thread_and_a_direct_messages_main_tab_only() {
     assert_eq!(fixed_reply_to(true, false), Some(REPLY_CHANNEL));
-    assert_eq!(fixed_reply_to(true, true), Some(REPLY_CHANNEL));
+    assert_eq!(fixed_reply_to(true, true), Some(REPLY_THREAD));
     assert_eq!(fixed_reply_to(false, true), Some(REPLY_THREAD));
     assert_eq!(fixed_reply_to(false, false), None);
 }

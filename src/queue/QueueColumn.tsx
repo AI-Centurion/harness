@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type ArchiveTarget, type FullLimits, type Persona, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, useSavedScroll, useVerdicts } from "../util";
 import type { OpenArchived } from "../metrics";
 import { type IssueTracker, type RowContext } from "./rowContext";
+import { type OpenTicketLink } from "./openTicketLink";
 import { useQueueDrag } from "./useQueueDrag";
 import { queueSections } from "./queueSections";
 import { DropSection } from "./DropSection";
@@ -32,6 +33,7 @@ export function QueueColumn({
   phone,
   width,
   open,
+  openLink,
   ahead,
   paused,
   limit,
@@ -70,6 +72,8 @@ export function QueueColumn({
   personas: Persona[] | null;
   phone: boolean;
   open: number | null;
+  // What the main pane shows that one of a ticket's links opens; that link is brightened.
+  openLink: OpenTicketLink;
   ahead: Ahead | null;
   paused: boolean;
   // How many items may be worked on at a time, and the "Agents in parallel" setting that bounds it.
@@ -106,7 +110,7 @@ export function QueueColumn({
   useScrollToAdded(listEl, added, items.length);
   useScrollToOpen(listEl, phone ? open : null);
   const { review, working, next, clarify, overnight } = queueSections(items);
-  const env: RowContext = { items, phone, grid, open, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onPr, onIssue };
+  const env: RowContext = { items, phone, grid, open, openLink, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onPr, onIssue };
 
   return (
     <aside id="queue" className={queueClass(archive, grid, fit, width)} aria-label={`Queue of ${name}`} tabIndex={-1}>

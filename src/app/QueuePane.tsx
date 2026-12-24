@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { itemTitle, phoneLayout, type Persona, type Project, QUEUE_BREAKS, type View } from "../util";
 import { QueueColumn } from "../queue";
 import { IssueErrors } from "../queue/IssueErrors";
+import type { OpenTicketLink } from "../queue/openTicketLink";
 import { ResizeHandle } from "./ResizeHandle";
 import type { Setter } from "./types";
 import type { useQueueState } from "./useQueueState";
@@ -13,7 +14,7 @@ type Q = ReturnType<typeof useQueueState>;
 type W = ReturnType<typeof useWaiting>;
 
 // The queue column at the right, a drawer in narrow windows: its backdrop, its resize handle and the column.
-export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, chat }: {
+export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, openLink, chat }: {
   context: Project;
   queueOpen: boolean;
   closeQueue: D["closeQueue"];
@@ -42,6 +43,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   archivedItem: Q["archivedItem"];
   openArchived: Q["openArchived"];
   openNewItem: Q["openNewItem"];
+  openLink: OpenTicketLink;
   chat?: ReactNode;
 }) {
   return (
@@ -60,6 +62,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
         phone={phoneLayout.matches}
         width={queueLayout.matches ? null : queueWidth}
         open={briefId}
+        openLink={openLink}
         ahead={queueAhead}
         paused={queuePaused}
         limit={queueLimit}

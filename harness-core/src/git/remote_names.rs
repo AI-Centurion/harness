@@ -4,7 +4,7 @@ use super::*;
 
 /// `text` for a URL path: `/` kept between segments, every other byte outside the unreserved set percent-encoded,
 /// since git allows `#`, `%` and `?` in a branch name.
-pub(super) fn url_path(text: &str) -> String {
+pub(crate) fn url_path(text: &str) -> String {
     text.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => (b as char).to_string(),
@@ -43,7 +43,7 @@ pub fn repo_name(repo: &str) -> Result<&str, String> {
 }
 
 /// Whether `s` can be a GitHub owner or repository name: letters, digits, `.`, `_` and `-`, and not `.` or `..`.
-pub(super) fn name_part(s: &str) -> bool {
+pub(crate) fn name_part(s: &str) -> bool {
     !s.is_empty() && s != "." && s != ".." && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
 

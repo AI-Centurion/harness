@@ -1,5 +1,5 @@
 export { prVisibility, showsDependabot } from "./util/types";
-export type { Account, AccountKind, Asked, Cold, Conflict, Folder, PrVisibility, Project, PullRequest, Repo, Row, Server, Session, SetupCheck } from "./util/types";
+export type { Account, AccountKind, Asked, Cold, Conflict, Folder, MergeBlock, PrVisibility, Project, PullRequest, Repo, Row, Server, Session, SetupCheck } from "./util/types";
 export { readView } from "./util/view";
 export type { View } from "./util/view";
 export { baseName } from "./util/baseName";

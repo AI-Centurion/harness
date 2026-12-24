@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { invoke, isRemote, shown } from "./transport";
-import { collapsedError, focusMessageBox, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, readView, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, subscribeCollapsed, usePhone, useRefocus, type View, workPersonas } from "./util";
+import { collapsedError, focusMessageBox, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, readView, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, subscribeCollapsed, usePhone, useRefocus, unreadKey, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
 import { type ContextProgress, type ContextTab, type ContextToAdd, DevicePrompt } from "./dialogs";
@@ -27,6 +27,7 @@ import { issueReport } from "./app/issueReport";
 import { MainPane } from "./app/MainPane";
 import { reloadJiraLists } from "./jira/jira";
 import { QueuePane } from "./app/QueuePane";
+import { paneTicketLink } from "./app/openTicketLink";
 import { FindBar } from "./app/FindBar";
 import { PRODUCTION_QUALITY_KEY, readIds, readSelection, SELECTION_KEY } from "./app/storedSelection";
 import { accountChange, patchProject } from "./app/projectChange";
@@ -185,7 +186,8 @@ export default function App() {
   }, [selectedId, view]);
   // Shows the view last open in project `id`, on any device, when none is open; a view the user opened while it loaded
   // stays.
-  const restoreView = (id: string) => {
+  // `unreadSession` names a view not to show because showing it would mark its session read.
+  const restoreView = (id: string, unreadSession?: (view: View) => boolean) => {
     viewLoading.current = id;
     invoke<Record<string, unknown>>("get_project_state", { id })
       .then((s) => readView(s.view), () => null)
@@ -194,7 +196,7 @@ export default function App() {
         if (viewLoading.current !== id) return;
         viewLoading.current = null;
         if (selectedNow.current !== id) return;
-        if (v) setView((cur) => cur ?? v);
+        if (v && !unreadSession?.(v)) setView((cur) => cur ?? v);
       });
   };
   useEffect(() => {
@@ -422,16 +424,18 @@ export default function App() {
     setView(null);
     restoreView(id);
   };
-  // Selecting another project replaces the old one's page, brief and terminal with its own last view, or opens the one
-  // question, PR or brief waiting in it.
+  // Selecting another project replaces the old one's page, brief and terminal with its own last view, or on a desktop
+  // opens the one question, PR or brief waiting in it. On a phone the menu stays open, showing the project's rows, and
+  // nothing is opened for the user; the last view loads behind the menu, unless it is an unread session, which opening
+  // would mark read.
   const selectProject = (p: Project) => {
     if (p.id === selectedId) return;
-    const target = pickSoleTarget(waitingTargets(p), [...unread(p)]);
+    const target = phone ? null : pickSoleTarget(waitingTargets(p), [...unread(p)]);
     setSelectedId(p.id);
     if (target === null) {
       setView(null);
-      restoreView(p.id);
-      closeNav();
+      const unreadKeys = unread(p);
+      restoreView(p.id, phone ? (v) => v.pr === undefined && v.file === undefined && v.artifact === undefined && unreadKeys.has(unreadKey.session(v.session)) : undefined);
       return;
     }
     // Not the project's last view: a restore still loading would replace the target.
@@ -446,7 +450,6 @@ export default function App() {
       setView(target);
       if (target.pr === undefined) focusMessageBox();
     }
-    closeNav();
   };
   const { folded, toggleFolded } = useChatSwitch({ tab: projectsLoaded ? openTab(shared, guest) : null, guest, active, allQueue, selectedId, view, briefId, showBrief, briefNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, closeArchived, openChatProject });
   const { terminals, viewRow, viewSession, openTerminalLink } = useNotificationTargets({ projectsLoaded, active: live, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setArchiveTarget, openQueue, closeQueue });
@@ -507,7 +510,7 @@ export default function App() {
     >
       {!guest && <Sidebar chatFocus={shared.focus} slack={shared.showing ? { threads: shared.slack.threads, current: shared.slack.current, open: shared.openSlack } : undefined} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, folded, toggleFolded, view, setView, briefId, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue }} />}
       <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unreadConversations} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} collabUnread={chatEmbedded && shared.on ? shared.unreadConversations : 0} {...{ waitingTotal, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects: visible, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
-      {queueShown && <QueuePane {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, openBrief, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
+      {queueShown && <QueuePane openLink={paneTicketLink({ openWorker, briefId, briefItem, archivedItem, metricsShown, view })} {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, openBrief, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
       {!chatEmbedded && shared.on && <ChatDrawer shared={shared} projects={chatProjects} selected={selectedId} onProject={openChatProject} />}
       {context && newItemOpen && (
         <NewItemDialog
@@ -564,7 +567,9 @@ export default function App() {
           }}
           onPick={(id) => {
             const p = active.find((p) => p.id === id);
-            if (p) selectProject(p);
+            if (!p) return;
+            selectProject(p);
+            closeNav();
           }}
           onClose={() => setSwitcherOpen(false)}
         />

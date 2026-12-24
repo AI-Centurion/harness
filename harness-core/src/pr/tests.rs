@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 
 use super::pr_cli;
 use super::report::*;
+use crate::poll_github::RUNS_APPEAR;
 
 fn job(name: &str, status: &str, conclusion: &str, url: &str) -> Value {
     json!({"__typename": "CheckRun", "name": name, "status": status, "conclusion": conclusion, "detailsUrl": url})
@@ -75,7 +76,7 @@ fn waiting_goes_on_while_a_check_runs_or_an_open_pull_request_has_none_yet() {
     assert!(pending(&running, Duration::from_secs(600)));
     assert!(!pending(&done, Duration::ZERO));
     assert!(pending(&none, Duration::ZERO));
-    assert!(!pending(&none, CHECKS_APPEAR));
+    assert!(!pending(&none, RUNS_APPEAR));
     let mut merged = none.clone();
     merged["state"] = "MERGED".into();
     assert!(!pending(&merged, Duration::ZERO));

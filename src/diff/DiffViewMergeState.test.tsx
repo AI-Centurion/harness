@@ -58,7 +58,11 @@ test.each([
   [{ isDraft: true }, "Draft"],
   [{ mergeable: "CONFLICTING" }, "Has conflicts"],
   [{ mergeStateStatus: "DIRTY" }, "Has conflicts"],
-  [{ mergeStateStatus: "BLOCKED" }, "Blocked by branch rules"],
+  [{ mergeStateStatus: "BLOCKED", mergeBlock: "rule" }, "Blocked by branch rules"],
+  [{ mergeStateStatus: "BLOCKED", mergeBlock: "workflow_scope" }, "The GitHub login may lack permission to merge workflow changes. Run gh auth refresh -h github.com -s workflow"],
+  [{ mergeStateStatus: "BLOCKED", mergeBlock: "unknown" }, "GitHub reports the merge as blocked"],
+  // A view saved before the reason was read.
+  [{ mergeStateStatus: "BLOCKED" }, "GitHub reports the merge as blocked"],
 ])("%o blocks Merge with %s", async (over, why) => {
   backend({ pull_request_diff: () => prd(over) });
   view();

@@ -14,11 +14,24 @@ pub fn queue_items(conn: &Connection, project: &str) -> Result<Vec<QueueItem>, S
     items
 }
 
+/// A project's live items in order, its conversations (`talking`) among them: every agent that may hold a branch.
+pub fn items_with_conversations(conn: &Connection, project: &str) -> Result<Vec<QueueItem>, String> {
+    let sql = format!("SELECT {QUEUE_COLUMNS} FROM queue_items WHERE project_id = ?1 AND archived_at IS NULL ORDER BY position");
+    let mut stmt = conn.prepare(&sql).map_err(err)?;
+    let items = stmt.query_map([project], to_queue_item).map_err(err)?.collect::<Result<_, _>>().map_err(err);
+    items
+}
+
 pub fn queue_item(conn: &Connection, id: i64) -> Result<QueueItem, String> {
     conn.query_row(&format!("SELECT {QUEUE_COLUMNS} FROM queue_items WHERE id = ?1 AND archived_at IS NULL"), [id], to_queue_item)
         .optional()
         .map_err(err)?
         .ok_or_else(|| "This item is no longer in the queue.".to_string())
+}
+
+/// Whether item `id` is archived; None when there has never been one with that number.
+pub fn item_is_archived(conn: &Connection, id: i64) -> Result<Option<bool>, String> {
+    conn.query_row("SELECT archived_at IS NOT NULL FROM queue_items WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(err)
 }
 
 /// An archived item, as the archive opens it.
