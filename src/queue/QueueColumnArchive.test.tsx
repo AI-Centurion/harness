@@ -1,29 +1,29 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
-import { item, show, settle, heading, btn } from "./QueueColumn.helpers";
+import { item, show, settle, btn } from "./QueueColumn.helpers";
 
 // --- the archive ---
 
-test("opening the archive folds the other sections under headings that close it", async () => {
-  const { aside } = show({ items: [item({ id: 9 })], limit: [1, 2] });
+test("opening the archive leaves one Queue row above it, which closes it", async () => {
+  const { aside, tickets } = show({ items: [item({ id: 9 })], limit: [1, 2] });
   const archive = btn("Archive");
   expect(archive.getAttribute("aria-expanded")).toBe("false");
-  const folds = () => [...aside.querySelectorAll<HTMLElement>(".slide.queue-fold")].map((f) => [f.dataset.open, f.hasAttribute("inert")]);
-  expect(folds()).toEqual([["true", false], ["true", false], ["true", false], ["false", true]]);
+  const inert = () => [tickets, aside.querySelector(".queue-archive-tickets")!].map((el) => el.hasAttribute("inert"));
+  expect(inert()).toEqual([false, true]);
   expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("list_archived_queue", expect.anything());
-  expect(within(heading("Todo")).queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Queue" })).toBeNull();
   fireEvent.click(archive);
   await settle();
   expect(archive.getAttribute("aria-expanded")).toBe("true");
   expect(aside.className).toBe("queue archive-open");
-  expect(folds()).toEqual([["false", true], ["false", true], ["false", true], ["true", false]]);
-  expect(screen.queryByRole("combobox", { name: /^Work in Progress Limit/ })).toBeNull();
+  expect(inert()).toEqual([true, false]);
+  expect(screen.queryByRole("button", { name: /New item/ })).toBeNull();
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: false, search: null, offset: 0, limit: 100, untilId: null });
-  fireEvent.click(btn("Todo", heading("Todo")));
+  fireEvent.click(btn("Queue"));
   expect(archive.getAttribute("aria-expanded")).toBe("false");
   expect(aside.className).toBe("queue");
-  expect(folds()).toEqual([["true", false], ["true", false], ["true", false], ["false", true]]);
+  expect(inert()).toEqual([false, true]);
   // Reopening keeps the archive it fetched.
   fireEvent.click(archive);
   fireEvent.click(archive);
@@ -36,7 +36,7 @@ test("the archive keeps a narrow queue's grid", () => {
   expect(aside.className).toBe("queue grid fit");
   fireEvent.click(btn("Archive"));
   expect(aside.className).toBe("queue archive-open grid fit");
-  fireEvent.click(btn("Review", heading("Review")));
+  fireEvent.click(btn("Queue"));
   expect(aside.className).toBe("queue grid fit");
 });
 

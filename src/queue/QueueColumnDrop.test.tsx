@@ -3,83 +3,83 @@ import { expect, test, vi } from "vitest";
 import { li, section, btn, under, down, moveTo, up, dragSetup } from "./QueueColumn.helpers";
 
 test("a row in Next shows the drop on the row, not the section", () => {
-  const { aside } = dragSetup();
+  const { tickets } = dragSetup();
   under(li(51));
   down(li(52));
-  moveTo(aside, 10, 30);
+  moveTo(tickets, 10, 30);
   expect(section("next").className).toBe("queue-section");
   under(li(53));
-  moveTo(aside, 10, 31);
+  moveTo(tickets, 10, 31);
   expect(section("overnight").className).toBe("queue-section");
   expect(li(53).className).toBe("queue-item queued movable drop");
 });
 
 test("dropping outside any section, or with nothing under the pointer, does nothing", () => {
-  const { aside, p } = dragSetup();
+  const { tickets, p } = dragSetup();
   under(document.querySelector(".queue-head"));
   down(li(51));
-  moveTo(aside, 10, 30);
-  up(aside);
+  moveTo(tickets, 10, 30);
+  up(tickets);
   under(null);
   down(li(51));
-  moveTo(aside, 10, 30);
-  up(aside);
+  moveTo(tickets, 10, 30);
+  up(tickets);
   expect(p.call).not.toHaveBeenCalled();
 });
 
 test("a row under the pointer that takes no drop counts as its section", () => {
-  const { aside, p } = dragSetup();
+  const { tickets, p } = dragSetup();
   under(li(54));
   down(li(51));
-  moveTo(aside, 10, 30);
+  moveTo(tickets, 10, 30);
   expect(section("working").className).toBe("queue-section drop");
-  up(aside);
+  up(tickets);
   expect(p.call).toHaveBeenCalledWith("start_queue_item", { id: 51 });
 });
 
 test("only a left mouse press on a movable row, outside menus and links, starts a drag", () => {
-  const { aside, p } = dragSetup();
+  const { tickets, p } = dragSetup();
   under(li(51));
   const tries: [Element, Partial<PointerEventInit>][] = [
     [li(52), { button: 2 }],
     [li(52), { pointerType: "touch" }],
     [li(54), {}],
     [li(52).querySelector("select")!, {}],
-    [aside.querySelector(".queue-head")!, {}],
+    [tickets.querySelector("h3")!, {}],
   ];
   for (const [el, over] of tries) {
     down(el, over);
-    moveTo(aside, 10, 40);
+    moveTo(tickets, 10, 40);
     expect(document.querySelector(".dragging")).toBeNull();
-    up(aside);
+    up(tickets);
   }
   expect(p.call).not.toHaveBeenCalled();
   // A move without a press first does nothing.
-  moveTo(aside, 50, 50);
+  moveTo(tickets, 50, 50);
   expect(document.querySelector(".dragging")).toBeNull();
 });
 
 test("a press released outside the queue ends the drag on the next move", () => {
-  const { aside, p } = dragSetup();
+  const { tickets, p } = dragSetup();
   under(li(51));
   down(li(52));
-  moveTo(aside, 10, 40, 0);
+  moveTo(tickets, 10, 40, 0);
   expect(document.querySelector(".dragging")).toBeNull();
-  moveTo(aside, 10, 50);
+  moveTo(tickets, 10, 50);
   expect(document.querySelector(".dragging")).toBeNull();
-  up(aside);
+  up(tickets);
   expect(p.call).not.toHaveBeenCalled();
 });
 
 test("the click that ends a drag does not open the item; the next one does", async () => {
   vi.useFakeTimers();
   try {
-    const { aside, p } = dragSetup();
+    const { tickets, p } = dragSetup();
     under(li(51));
-    const title = btn("B", li(52));
+    const title = btn("T52 B", li(52));
     down(title);
-    moveTo(aside, 10, 40);
-    up(aside);
+    moveTo(tickets, 10, 40);
+    up(tickets);
     fireEvent.click(title);
     expect(p.onOpen).not.toHaveBeenCalled();
     act(() => vi.runAllTimers());
@@ -87,7 +87,7 @@ test("the click that ends a drag does not open the item; the next one does", asy
     expect(p.onOpen).toHaveBeenCalledWith(52, true);
     // A press without a drag is a click.
     down(title);
-    up(aside);
+    up(tickets);
     fireEvent.click(title);
     expect(p.onOpen).toHaveBeenCalledTimes(2);
   } finally {

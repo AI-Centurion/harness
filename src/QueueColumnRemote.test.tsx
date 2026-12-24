@@ -15,7 +15,7 @@ test("on the phone a pull request opens in the middle pane", () => {
       {...({ items: [base], onPr, onOpen, projects: [], unread: new Set(), verdicts: [], width: 600, busy: { items: new Map(), project: false } } as any)}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Merge me" }));
+  fireEvent.click(screen.getByRole("button", { name: "T1 Merge me" }));
   expect(onPr).toHaveBeenCalledWith(9, "/repo");
   expect(onOpen).not.toHaveBeenCalled();
   expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("open_url", expect.anything());

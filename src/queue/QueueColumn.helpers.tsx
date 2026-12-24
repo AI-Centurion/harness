@@ -45,7 +45,7 @@ export const props = (over: Partial<Props> = {}): Props => ({
 export const show = (over: Partial<Props> = {}) => {
   const p = props(over);
   const r = render(<QueueColumn {...p} />);
-  return { ...r, p, aside: r.container.querySelector("aside")!, rerender: (more: Partial<Props>) => r.rerender(<QueueColumn {...p} {...more} />) };
+  return { ...r, p, aside: r.container.querySelector("aside")!, tickets: r.container.querySelector<HTMLElement>(".queue-tickets")!, rerender: (more: Partial<Props>) => r.rerender(<QueueColumn {...p} {...more} />) };
 };
 
 export const settle = () => act(async () => {});
@@ -92,9 +92,9 @@ export const capture = vi.fn();
 
 export const down = (el: Element, over: Partial<PointerEventInit> = {}) => fireEvent.pointerDown(el, { button: 0, pointerType: "mouse", clientX: 10, clientY: 10, pointerId: 1, ...over });
 
-export const moveTo = (aside: Element, x: number, y: number, buttons = 1) => fireEvent.pointerMove(aside, { clientX: x, clientY: y, buttons, pointerId: 1 });
+export const moveTo = (tickets: Element, x: number, y: number, buttons = 1) => fireEvent.pointerMove(tickets, { clientX: x, clientY: y, buttons, pointerId: 1 });
 
-export const up = (aside: Element) => fireEvent.pointerUp(aside, { pointerId: 1 });
+export const up = (tickets: Element) => fireEvent.pointerUp(tickets, { pointerId: 1 });
 
 beforeEach(() => {
   HTMLElement.prototype.setPointerCapture = capture;
@@ -106,10 +106,10 @@ export const dragSetup = (over: Partial<Props> = {}) => {
 };
 
 // The pane scrolls while the pointer is within 40 px of its top or bottom edge, faster the nearer.
-export const box = (aside: HTMLElement, height: number) => {
+export const box = (tickets: HTMLElement, height: number) => {
   let top = 0;
-  Object.defineProperty(aside, "scrollTop", { get: () => top, set: (v) => (top = Math.max(0, Math.min(v, height))), configurable: true });
-  aside.getBoundingClientRect = () => ({ top: 100, bottom: 300, left: 0, right: 200, width: 200, height: 200, x: 0, y: 100, toJSON() {} });
+  Object.defineProperty(tickets, "scrollTop", { get: () => top, set: (v) => (top = Math.max(0, Math.min(v, height))), configurable: true });
+  tickets.getBoundingClientRect = () => ({ top: 100, bottom: 300, left: 0, right: 200, width: 200, height: 200, x: 0, y: 100, toJSON() {} });
   return () => top;
 };
 

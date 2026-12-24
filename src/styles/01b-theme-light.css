@@ -6,6 +6,7 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --bg: #ffffff;
+  --ticket-bg: #ffffff;
   --sidebar-bg: #eef2f8;
   --version-bg: #dde3ec;
   --fg: #1c1917;

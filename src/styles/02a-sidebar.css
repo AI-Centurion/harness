@@ -1,5 +1,8 @@
-/* Sidebar tones tinted like --sidebar-bg; the Settings dialog, also in the aside, keeps the neutral ones. */
-.sidebar > :not(dialog) {
+/* Tones tinted like --sidebar-bg, the background of the sidebar, the queue column and the shared chat. The dialogs
+   opened inside them keep the neutral ones. */
+.sidebar > :not(dialog),
+.queue > :not(.chat, dialog),
+.chat > :not(dialog) {
   --bg: var(--sidebar-panel-bg);
   --border: var(--sidebar-border);
   --hover: var(--sidebar-hover);

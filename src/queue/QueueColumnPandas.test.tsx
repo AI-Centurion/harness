@@ -1,6 +1,5 @@
-import { fireEvent } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { item, show, section, btn, pandas } from "./QueueColumn.helpers";
+import { item, show, section, pandas } from "./QueueColumn.helpers";
 
 test("the Todo heading shows one sad panda for each full limit, with what is full as its hover text", () => {
   show({ items: [item({ waiting: "all 4 in use" })], full: { agents: [4, 4], wip: [2, 2], trees: [5, 4] } });
@@ -25,11 +24,4 @@ test("the Todo heading shows only the full limits' pandas, and none while every 
   expect(section("next").querySelector(".queue-pandas")).toBeNull();
   rerender({ full: null });
   expect(pandas()).toEqual([]);
-});
-
-test("the pandas stay on Next's heading while Archive is open", () => {
-  show({ full: { agents: [3, 3], wip: null, trees: null } });
-  fireEvent.click(btn("Archive"));
-  expect(btn("Todo")).toBeTruthy();
-  expect(pandas()).toEqual([["robot", "All 3 workers busy"]]);
 });

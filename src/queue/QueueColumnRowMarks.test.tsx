@@ -43,7 +43,7 @@ test("the state line marks what waits, what is unread and the item's kind, and n
   expect(li(1).className).toBe("has-orb queue-item queued movable");
   expect(s1.querySelector(".sad-panda")).toBeNull();
   expect(s1.querySelector(".kind-bug")!.textContent).toBe("Bug");
-  expect(s1.textContent).toBe("T1 Bug");
+  expect(s1.textContent).toBe("Bug");
   const s2 = li(2).querySelector(".queue-state")!;
   expect(li(2).querySelector('.gutter > [aria-label="Waiting for you"]')).toBeTruthy();
   expect(li(2).querySelector('.gutter > [aria-label="Unread"]')!.className).toBe("dot unread");
@@ -51,7 +51,7 @@ test("the state line marks what waits, what is unread and the item's kind, and n
   expect(s2.querySelector(".sad-panda")).toBeNull();
   const s3 = li(3).querySelector(".queue-state")!;
   expect(li(3).querySelector(".dot")).toBeNull();
-  expect(s3.textContent).toBe("T3 ChorePaused");
+  expect(s3.textContent).toBe("ChorePaused");
   expect(s3.querySelector(".kind-paused")!.textContent).toBe("Paused");
   expect(li(3).className).toBe("queue-item queued paused movable");
 });
@@ -61,7 +61,7 @@ test("a triaging row spins and says what the triager does", () => {
   const s1 = li(1).querySelector(".queue-state")!;
   expect(s1.querySelector(".spinner")!.getAttribute("aria-hidden")).toBe("true");
   expect(s1.querySelector(".queue-step")!.textContent).toBe(": Reading");
-  expect(s1.textContent).toBe("T1 Triaging: Reading");
+  expect(s1.textContent).toBe("Triaging: Reading");
   expect(li(2).querySelector(".queue-step")).toBeNull();
   expect(li(2).className).toBe("queue-item triaging movable");
   // Triaging rows are neither queued nor hold: the state line and the links, no menus.

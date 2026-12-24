@@ -280,23 +280,46 @@ test.describe("desktop", () => {
     await expect.poll(async () => (await page.locator("#chat").boundingBox())!.height - 1).toBe(archiveBar);
   });
 
-  test("busy-queue's closed Archive bar sits on Collaborate, with the chat open or folded", async ({ page }) => {
+  test("busy-queue's closed Archive bar stays on Collaborate while the tickets scroll", async ({ page }) => {
     await open(page, "busy-queue");
-    const gap = () =>
-      page.evaluate(() => {
-        const queue = document.getElementById("queue")!;
-        // The open chat stays at the column's foot while it scrolls, so Archive meets it only at the end.
-        queue.scrollTo(0, queue.scrollHeight);
-        const archive = queue.querySelector(".queue-archive")!.getBoundingClientRect();
-        return document.getElementById("chat")!.getBoundingClientRect().top - archive.bottom;
-      });
-    await expect.poll(gap).toBe(0);
+    const gapAt = (end: "top" | "bottom") =>
+      page.evaluate((at) => {
+        const tickets = document.querySelector("#queue .queue-tickets")!;
+        tickets.scrollTo(0, at === "top" ? 0 : tickets.scrollHeight);
+        return document.getElementById("chat")!.getBoundingClientRect().top - document.querySelector("#queue .queue-archive")!.getBoundingClientRect().bottom;
+      }, end);
+    await expect.poll(() => gapAt("top")).toBe(0);
+    await expect.poll(() => gapAt("bottom")).toBe(0);
     await page.locator("#chat .chat-head h2 button").click();
-    await expect.poll(gap).toBe(0);
-    // Tall enough that the column does not scroll: the spare space goes above Archive, not below it.
+    await expect.poll(() => gapAt("top")).toBe(0);
+    // Taller than its tickets: the spare space goes above Archive, not below it.
     await page.setViewportSize({ width: 1440, height: 3000 });
-    await expect.poll(gap).toBe(0);
-    await expect.poll(() => page.locator("#queue").evaluate((q) => q.scrollHeight - q.clientHeight)).toBe(0);
+    await expect.poll(() => gapAt("top")).toBe(0);
+    await expect.poll(() => page.locator("#queue .queue-tickets").evaluate((t) => t.scrollHeight - t.clientHeight)).toBe(0);
+  });
+
+  test("busy-queue's tickets all show Ticket, Agent and PR, in Archive too", async ({ page }) => {
+    await open(page, "busy-queue");
+    const expectLinksOn = async (tickets: Locator) => {
+      await expect(tickets.first()).toBeVisible();
+      const count = await tickets.count();
+      for (const label of [/^Ticket$/, /^Agent$/, /^PR/])
+        await expect(tickets.locator(".queue-links .queue-brief").filter({ hasText: label, visible: true })).toHaveCount(count);
+    };
+    await expectLinksOn(page.locator("#queue .queue-tickets .queue-item"));
+    await page.locator("#queue .queue-archive h3 button").click();
+    await expectLinksOn(page.locator("#queue .queue-archive .queue-item"));
+  });
+
+  test("busy-queue's open Archive leaves only the Queue row above it, which brings the tickets back", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator("#queue .queue-archive h3 button").click();
+    const reopen = page.locator("#queue .queue-reopen");
+    const gap = async () => (await page.locator("#queue .queue-archive").boundingBox())!.y - (await reopen.boundingBox())!.y - (await reopen.boundingBox())!.height;
+    await expect.poll(gap).toBeCloseTo(0, 0);
+    await reopen.getByRole("button", { name: "Queue" }).click();
+    await expect(reopen).toHaveCount(0);
+    await expect.poll(() => page.locator("#queue .queue-tickets").evaluate((t) => t.clientHeight)).toBeGreaterThan(200);
   });
 
   test("a sidebar dragged closed is gone at 730px, and the top bar's button opens it again", async ({ page }) => {
