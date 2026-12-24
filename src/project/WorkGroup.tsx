@@ -30,7 +30,6 @@ type WorkGroupProps = {
   repoErrors: string[];
   polls: PullRequestPolls;
   relevant: (p: FolderPr) => boolean;
-  commented: Record<string, number[] | string>;
   agentRow: AgentRowProps;
 };
 
