@@ -15,9 +15,10 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_REQUEST: usize = 8192;
 
 /// Where one service sends the browser back: the ports registered with it, tried in order until one is free, and the
-/// path. `service` names it in what the user reads.
+/// path. `service` and `activity` ("sign-in") name it in what the user reads.
 pub struct Redirect {
     pub service: &'static str,
+    pub activity: &'static str,
     pub ports: &'static [u16],
     pub path: &'static str,
 }
@@ -26,6 +27,13 @@ pub struct Listener {
     sockets: Vec<TcpListener>,
     port: u16,
     redirect: &'static Redirect,
+    start_page: Option<StartPage>,
+}
+
+/// A page the listener also answers with, for a service that must be sent a form rather than opened by a link.
+struct StartPage {
+    path: &'static str,
+    html: String,
 }
 
 /// Listens on the first of the redirect's ports that is free.
@@ -37,7 +45,7 @@ pub fn bind(redirect: &'static Redirect) -> Result<Listener, String> {
         for s in &sockets {
             s.set_nonblocking(true).map_err(|e| e.to_string())?;
         }
-        return Ok(Listener { sockets, port, redirect });
+        return Ok(Listener { sockets, port, redirect, start_page: None });
     }
     Err(format!(
         "Ports {} to {} are all in use, so {} could not send the browser back to Harness. Close what uses them and try again.",
@@ -52,16 +60,22 @@ impl Listener {
         format!("http://localhost:{}{}", self.port, self.redirect.path)
     }
 
+    /// Answers a GET of `path` with `html` while `wait` runs; the address to open.
+    pub fn serve_start_page(&mut self, path: &'static str, html: String) -> String {
+        self.start_page = Some(StartPage { path, html });
+        format!("http://localhost:{}{path}", self.port)
+    }
+
     /// The query of the first request for the redirect's path, waiting until `deadline` or until `cancelled` says so. Any other
-    /// request (a favicon) gets a 404 and the wait goes on.
+    /// request (the start page, a favicon) is answered and the wait goes on.
     pub fn wait(&self, deadline: Instant, cancelled: impl Fn() -> bool) -> Result<HashMap<String, String>, String> {
         while Instant::now() < deadline {
             if cancelled() {
-                return Err(format!("{} sign-in was cancelled.", self.redirect.service));
+                return Err(format!("{} {} was cancelled.", self.redirect.service, self.redirect.activity));
             }
             for socket in &self.sockets {
                 if let Ok((stream, _)) = socket.accept() {
-                    if let Some(query) = answer(stream, self.redirect) {
+                    if let Some(query) = answer(stream, self.redirect, self.start_page.as_ref()) {
                         return Ok(query);
                     }
                 }
@@ -72,9 +86,9 @@ impl Listener {
     }
 }
 
-/// Reads one request from `stream` and answers it: a page saying the service has answered for the redirect's path, a 404
-/// for anything else.
-fn answer(mut stream: TcpStream, redirect: &Redirect) -> Option<HashMap<String, String>> {
+/// Reads one request from `stream` and answers it: a page saying the service has answered for the redirect's path, the
+/// start page for its own, a 404 for anything else.
+fn answer(mut stream: TcpStream, redirect: &Redirect, start_page: Option<&StartPage>) -> Option<HashMap<String, String>> {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
     let mut buf = vec![0u8; MAX_REQUEST];
@@ -86,16 +100,20 @@ fn answer(mut stream: TcpStream, redirect: &Redirect) -> Option<HashMap<String, 
         }
     }
     let request = String::from_utf8_lossy(&buf[..len]);
-    let query = query(request.lines().next().unwrap_or_default(), redirect.path);
-    let response = match query {
-        Some(_) => {
-            let page = page(redirect.service);
+    let request_line = request.lines().next().unwrap_or_default();
+    let answered = query(request_line, redirect.path);
+    let page = match &answered {
+        Some(_) => Some(page(redirect.service)),
+        None => start_page.filter(|p| query(request_line, p.path).is_some()).map(|p| p.html.clone()),
+    };
+    let response = match page {
+        Some(page) => {
             format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len())
         }
         None => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
     };
     let _ = stream.write_all(response.as_bytes());
-    query
+    answered
 }
 
 fn page(service: &str) -> String {

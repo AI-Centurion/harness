@@ -5,11 +5,13 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use harness_core::git::run;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 const WORKFLOW: &str = "claude-worker.yml";
 /// The repository secret each run makes its key from (github-runner/key.js).
 const RUNNER_SECRET: &str = "HARNESS_RUNNER_SECRET";
+/// The repository secret each run's Claude signs in with.
+const CLAUDE_TOKEN_SECRET: &str = "CLAUDE_CODE_OAUTH_TOKEN";
 
 /// Whether the repository in `folder` can run a task on GitHub.
 pub(crate) fn has_workflow(folder: &Path) -> bool {
@@ -22,11 +24,43 @@ pub(crate) fn repository(folder: &Path) -> Result<String, String> {
     Ok(name.trim().to_string())
 }
 
-/// Saves `value` as the repository's runner secret. It goes to `gh` on stdin, never on a command line.
+/// The organisation that owns the repository in `folder`; None when a person does.
+pub(super) fn organization(folder: &Path) -> Result<Option<String>, String> {
+    let filter = "if .isInOrganization then .owner.login else \"\" end";
+    let login = run("gh", folder, &["repo", "view", "--json", "owner,isInOrganization", "--jq", filter])?;
+    Ok(Some(login.trim().to_string()).filter(|l| !l.is_empty()))
+}
+
 pub(crate) fn set_runner_secret(folder: &Path, value: &str) -> Result<(), String> {
+    set_secret(folder, RUNNER_SECRET, value)
+}
+
+/// What became of a secret that is not to be replaced without asking.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SecretResult {
+    Saved,
+    AlreadyThere,
+}
+
+/// Saves `token` as the secret the repository's runs sign in to Claude with; one already there stays unless `replace`.
+pub(crate) fn set_claude_token(folder: &Path, token: &str, replace: bool) -> Result<SecretResult, String> {
+    if !replace && has_secret(folder, CLAUDE_TOKEN_SECRET)? {
+        return Ok(SecretResult::AlreadyThere);
+    }
+    set_secret(folder, CLAUDE_TOKEN_SECRET, token).map(|()| SecretResult::Saved)
+}
+
+fn has_secret(folder: &Path, name: &str) -> Result<bool, String> {
+    let listed = run("gh", folder, &["secret", "list", "--json", "name", "--jq", ".[].name"])?;
+    Ok(listed.lines().any(|l| l.trim() == name))
+}
+
+/// Saves `value` as the repository's secret `name`. It goes to `gh` on stdin, never on a command line.
+fn set_secret(folder: &Path, name: &str, value: &str) -> Result<(), String> {
     let failed = |e: std::io::Error| format!("Could not run gh: {e}");
     let mut child = Command::new("gh")
-        .args(["secret", "set", RUNNER_SECRET])
+        .args(["secret", "set", name])
         .current_dir(folder)
         .env("GH_PROMPT_DISABLED", "1")
         .stdin(Stdio::piped())
@@ -37,7 +71,7 @@ pub(crate) fn set_runner_secret(folder: &Path, value: &str) -> Result<(), String
     child.stdin.take().map(|mut s| s.write_all(value.as_bytes())).transpose().map_err(failed)?;
     let out = child.wait_with_output().map_err(failed)?;
     if !out.status.success() {
-        return Err(format!("GitHub did not save the runner secret: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!("GitHub did not save the secret {name}: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     Ok(())
 }

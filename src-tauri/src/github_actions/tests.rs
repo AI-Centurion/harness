@@ -25,3 +25,39 @@ fn a_listed_run_is_matched_by_the_id_in_its_title() {
     assert!(run.is_run("abc") && !run.is_run("ab") && run.is_over());
     assert!(!has_workflow(Path::new("/nonexistent")));
 }
+
+#[test]
+fn the_manifest_asks_for_a_private_app_with_no_webhook() {
+    let manifest = super::manifest::manifest("a1B2_-", "http://localhost:1/github-app");
+    assert!(manifest["name"].as_str().unwrap().len() <= 34);
+    assert_eq!(manifest["public"], false);
+    assert_eq!(manifest["redirect_url"], "http://localhost:1/github-app");
+    assert_eq!(manifest["default_permissions"], serde_json::json!({ "contents": "write", "pull_requests": "write", "actions": "read", "checks": "read" }));
+    assert!(manifest.get("hook_attributes").is_none());
+}
+
+#[test]
+fn the_start_page_sends_the_manifest_to_the_owners_page() {
+    let manifest = serde_json::json!({ "name": "a\"<&" });
+    let page = super::manifest::start_page(None, "st", &manifest);
+    assert!(page.contains("action=\"https://github.com/settings/apps/new?state=st\""));
+    assert!(page.contains("value=\"{&quot;name&quot;:&quot;a\\&quot;&lt;&amp;&quot;}\""));
+    assert!(super::manifest::start_page(Some("acme"), "st", &manifest).contains("\"https://github.com/organizations/acme/settings/apps/new?state=st\""));
+}
+
+#[test]
+fn a_code_is_taken_only_with_this_creations_state() {
+    let query = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    assert_eq!(super::manifest::code(&query(&[("code", "c"), ("state", "s")]), "s"), Ok("c".into()));
+    assert!(super::manifest::code(&query(&[("code", "c"), ("state", "other")]), "s").unwrap_err().contains("did not belong"));
+    assert!(super::manifest::code(&query(&[("code", "c")]), "s").is_err());
+    assert!(super::manifest::code(&query(&[("state", "s")]), "s").unwrap_err().contains("without a code"));
+}
+
+#[test]
+fn an_answer_that_cannot_be_read_is_not_quoted() {
+    let created = super::manifest::created_app(serde_json::json!({ "id": 7, "slug": "harness", "pem": "key", "client_secret": "x" })).ok().unwrap();
+    assert_eq!((created.id, created.slug.as_str(), created.pem.as_str()), (7, "harness", "key"));
+    let error = super::manifest::created_app(serde_json::json!({ "id": "hidden", "slug": "harness", "pem": "key" })).err().unwrap();
+    assert!(!error.contains("hidden"));
+}
