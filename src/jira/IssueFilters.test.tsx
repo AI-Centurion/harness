@@ -41,7 +41,8 @@ test("a Jira project is added with the filters filled in, without the spaces aro
   click("Add");
   expect(await screen.findByTitle("Text: refund · JQL: priority = High")).toBeTruthy();
   expect(calls("add_jira_project")).toEqual([{ project: "harness", code: "PAY", name: "Payments", filters: { ...NO_FILTERS, search_term: "refund", jql: "priority = High" } }]);
-  expect(screen.getByText("No open issues assigned to you match the filters.")).toBeTruthy();
+  // The new row lists its issues after it appears.
+  expect(await screen.findByText("No open issues assigned to you match the filters.")).toBeTruthy();
 });
 
 test("filters narrow the user's issues and the others', and clearing them lists all again", async () => {

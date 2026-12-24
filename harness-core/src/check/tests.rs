@@ -21,7 +21,7 @@ fn the_repositorys_workflow_gives_its_checks_and_the_build_each_with_its_job_and
         [
             step("typecheck", "npx tsc --noEmit", Side::Ui),
             step("typecheck", "npm run lint", Side::Ui),
-            step("typecheck", "npm test", Side::Ui),
+            step("ui-tests", "npm test", Side::Ui),
             step("rust", "npm run build", Side::Ui),
             step("rust", "cargo test --workspace", Side::Rust),
         ]
@@ -32,6 +32,12 @@ fn the_repositorys_workflow_gives_its_checks_and_the_build_each_with_its_job_and
 fn runs_outside_jobs_multi_line_runs_and_comments_are_no_steps() {
     let text = "on:\n  - run: echo not a job\njobs:\n  a:\n    steps:\n      # - run: commented\n      - run: |\n          echo many\n      - run: cargo fmt --check\n";
     assert_eq!(steps_from_workflow(text), [Step::new("a", "cargo fmt --check")]);
+}
+
+#[test]
+fn a_step_split_across_machines_by_its_environment_is_run_whole() {
+    let text = "jobs:\n  a:\n    steps:\n      - run: npm test -- $SHARD\n      - run: cargo test -- --ignored\n";
+    assert_eq!(steps_from_workflow(text), [Step::new("a", "npm test"), Step::new("a", "cargo test -- --ignored")]);
 }
 
 #[test]
