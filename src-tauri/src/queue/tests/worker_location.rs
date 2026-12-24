@@ -36,7 +36,8 @@ fn the_triager_is_asked_whenever_the_item_could_run_on_github() {
     assert_eq!(asked(&text("Fix it."), false).0, "");
     // The text names a place already: what stops it running on GitHub is still asked.
     assert_eq!(asked(&text("Fix it.\nWorker location: GitHub"), true), (rules, schema));
-    assert_eq!(asked(&QueueItem { merged_prs: vec![merged(1, "b1")], ..text("Fix it.") }, true).0, "");
+    assert_eq!(asked(&QueueItem { merged_prs: vec![merged(1, "b1")], ..text("Fix it.") }, true), asked(&text("Fix it."), true));
+    assert_eq!(asked(&QueueItem { merged_prs: vec![merged(1, "b1"), merged(2, "b2")], ..text("Fix it.") }, true).0, "");
 }
 
 #[test]

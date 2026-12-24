@@ -33,6 +33,19 @@ pub fn dir(resources: Option<&Path>) -> PathBuf {
     bundled.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("skills"))
 }
 
+/// The files of the `harness` plugin in folder `dir`, each path within it with its text, for a GitHub runner, whose
+/// repository may not hold them.
+pub fn files(dir: &Path) -> Result<Value, String> {
+    let paths = std::iter::once(".claude-plugin/plugin.json".to_string()).chain(SKILLS.iter().map(|skill| format!("{skill}/SKILL.md")));
+    paths
+        .map(|path| match std::fs::read_to_string(dir.join(&path)) {
+            Ok(text) => Ok((path, Value::from(text))),
+            Err(e) => Err(format!("Could not read {path} of the harness plugin: {e}")),
+        })
+        .collect::<Result<serde_json::Map<_, _>, _>>()
+        .map(Value::from)
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Access {
     /// The user's plugins Harness has seen, answered for or there when Harness first looked.

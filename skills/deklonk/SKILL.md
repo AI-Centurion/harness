@@ -47,9 +47,21 @@ completion notice arrives. Never wait with `pgrep`, `sleep` or a loop.
 
 ## On a GitHub runner
 
-When the environment variable `GITHUB_ACTIONS` is `true`, the workflow
-`.github/workflows/deklonk.yml` started this run and nobody answers questions. Follow the
-steps below with these changes:
+This section applies when the environment variable `GITHUB_ACTIONS` is `true`. Nobody
+answers questions there.
+
+**With an item number and a brief** in your first message, you are a Harness worker.
+Follow the steps the brief names, with these changes:
+
+- **Tools:** all are installed; skip step 0. `gh` is signed in.
+- **Branch:** work on the new branch the brief has you make; skip step 2.
+- **Mutate:** run every `mutator` command on this machine, never through `mutate.yml`,
+  which your GitHub login may not start, with `--max-workers 2`.
+- **Committing:** commit and push each time a gate passes, as the runner can be replaced.
+- **Pull request:** open it as the brief says.
+
+**Without them**, the workflow `.github/workflows/deklonk.yml` started this run. Follow
+the steps below with these changes:
 
 - **Tools:** all are installed; skip step 0. There is no GitHub login: read the pull
   request's diff from the file the request names.
