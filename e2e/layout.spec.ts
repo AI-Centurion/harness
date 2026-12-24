@@ -95,6 +95,17 @@ for (const scenario of SCENARIOS) {
   });
 }
 
+test("busy-queue's Work group shows a pull request's agent and the agent's working tree under it", async ({ page }) => {
+  await open(page, "busy-queue&work");
+  if (await page.locator(".nav-open-button").isVisible()) await page.locator(".nav-open-button").click();
+  const nav = page.locator("#nav");
+  await nav.getByRole("button", { name: "Show the agents on #42" }).click();
+  await nav.locator(".pr-agents").getByRole("button", { name: /^Show the working tree of/ }).click();
+  await withinWidth(page, nav.locator(".pr-agents .agent-row, .pr-agents .item.tree").filter({ visible: true }));
+  await checkLayout(page);
+  await expect(nav).toHaveScreenshot("busy-queue-work.png");
+});
+
 test("the About dialog links a fork contributor's GitHub profile on their change's row", async ({ page }) => {
   await open(page, "busy-queue");
   if (await page.locator(".nav-open-button").isVisible()) await page.locator(".nav-open-button").click();

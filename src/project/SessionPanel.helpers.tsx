@@ -21,6 +21,7 @@ export function backend(handlers: Record<string, Handler> = {}) {
     list_queue: () => [],
     list_all_queue: () => [],
     queue_ahead: () => null,
+    get_expanded_work_rows: () => [],
     queue_paused: () => false,
     queue_working_limit: () => [1, 4],
     queue_full_limits: () => ({ agents: null, wip: null, trees: null }),

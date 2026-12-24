@@ -8,6 +8,7 @@
   --bg: #ffffff;
   --ticket-bg: #ffffff;
   --sidebar-bg: #eef2f8;
+  --sidebar-muted: var(--muted); /* the sidebar's headings and second lines */
   --fg: #1c1917;
   --muted: #57534e;
   --border: #d6d3d1;

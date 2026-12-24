@@ -11,8 +11,6 @@
 }
 
 .sidebar {
-  /* Text beside the names: headings, counts, what an agent does. */
-  --sidebar-muted: color-mix(in srgb, var(--fg) 58%, var(--sidebar-bg));
   --row-hover: color-mix(in srgb, var(--fg) 3.5%, transparent);
   -webkit-font-smoothing: antialiased;
 }
