@@ -23,7 +23,7 @@ use super::repo_copies::{copies_of, owner_in_copies, with_items};
 #[allow(clippy::too_many_arguments)]
 pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
     // A few seconds old will do: the conflicts a merge finds come in one after another, right after `update_open` read them.
-    let rest = if kind == "conflict" { crate::git::conflicting_open(Path::new(folder), Duration::from_secs(10)) } else { Vec::new() };
+    let rest = if kind == "conflict" { crate::git::conflicting_open(Path::new(folder), Duration::from_secs(10), &agent_project_marker(&app.state::<Db>(), folder)) } else { Vec::new() };
     let s = |pr: &Value, k: &str| pr[k].as_str().unwrap_or_default().to_string();
     // The Resolve conflicts button sends no base branch; the list has it.
     let base = rest.iter().find(|pr| pr["number"].as_i64() == Some(number)).map(|pr| s(pr, "baseRefName")).filter(|b| note.is_empty() && !b.is_empty());

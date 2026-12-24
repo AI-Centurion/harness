@@ -173,8 +173,9 @@ fn weekly_used(c: &Connection, account: &str) -> Result<Option<f64>, String> {
     Ok(usage::windows(c, account)?.into_iter().find(|w| w.2 == "weekly" && w.1 > now).map(|w| w.0))
 }
 
-/// Whether project `project`'s sidebar lists open pull request `pr`: one the user is involved in there
-/// (queue.rs `involved_in`), or Dependabot's when the repository shows those (`dependabot`).
+/// Whether project `project`'s sidebar lists open pull request `pr`: one that concerns the user there, such as one this
+/// project's agent opened under any account (queue.rs `involved_in`), or Dependabot's when the repository shows those
+/// (`dependabot`).
 fn listed(pr: &Value, project: &str, dependabot: bool) -> bool {
     queue::involved_in(pr, project) || (dependabot && pr["dependabot"] == true)
 }
