@@ -19,6 +19,7 @@ import { Time } from "./Time";
 import { touch } from "./touch";
 import { useTrail } from "./useTrail";
 import { useUserScroll } from "./useUserScroll";
+import { onTopLine } from "./caretLine";
 import { useImagesBlocked } from "./useImagesBlocked";
 import { SlackReplyContext } from "../slack/SendToSlack";
 import { useSlackReply } from "../slack/useSlackReply";
@@ -517,8 +518,8 @@ export function LogView({
                     const at = recall.current;
                     const t = e.currentTarget;
                     const next = up ? (at ?? sent.length) - 1 : at === null ? null : at + 1;
-                    const placed = up ? !text.slice(0, t.selectionStart).includes("\n") : !text.slice(t.selectionEnd).includes("\n");
-                    if (next !== null && next >= 0 && placed) {
+                    const placed = next !== null && next >= 0 && (up ? onTopLine(t) : !text.slice(t.selectionEnd).includes("\n"));
+                    if (next !== null && placed) {
                       e.preventDefault();
                       if (at === null) draft.current = text;
                       recall.current = next < sent.length ? next : null;

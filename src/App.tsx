@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { invoke, isRemote, shown } from "./transport";
-import { collapsedError, focusMessageBox, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, readView, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, subscribeCollapsed, usePhone, useRefocus, type View, workPersonas } from "./util";
+import { collapsedError, focusMessageBox, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, readView, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, subscribeCollapsed, usePhone, useRefocus, unreadKey, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
 import { type ContextProgress, type ContextTab, type ContextToAdd, DevicePrompt } from "./dialogs";
@@ -186,7 +186,8 @@ export default function App() {
   }, [selectedId, view]);
   // Shows the view last open in project `id`, on any device, when none is open; a view the user opened while it loaded
   // stays.
-  const restoreView = (id: string) => {
+  // `unreadSession` names a view not to show because showing it would mark its session read.
+  const restoreView = (id: string, unreadSession?: (view: View) => boolean) => {
     viewLoading.current = id;
     invoke<Record<string, unknown>>("get_project_state", { id })
       .then((s) => readView(s.view), () => null)
@@ -195,7 +196,7 @@ export default function App() {
         if (viewLoading.current !== id) return;
         viewLoading.current = null;
         if (selectedNow.current !== id) return;
-        if (v) setView((cur) => cur ?? v);
+        if (v && !unreadSession?.(v)) setView((cur) => cur ?? v);
       });
   };
   useEffect(() => {
@@ -423,16 +424,18 @@ export default function App() {
     setView(null);
     restoreView(id);
   };
-  // Selecting another project replaces the old one's page, brief and terminal with its own last view, or opens the one
-  // question, PR or brief waiting in it.
+  // Selecting another project replaces the old one's page, brief and terminal with its own last view, or on a desktop
+  // opens the one question, PR or brief waiting in it. On a phone the menu stays open, showing the project's rows, and
+  // nothing is opened for the user; the last view loads behind the menu, unless it is an unread session, which opening
+  // would mark read.
   const selectProject = (p: Project) => {
     if (p.id === selectedId) return;
-    const target = pickSoleTarget(waitingTargets(p), [...unread(p)]);
+    const target = phone ? null : pickSoleTarget(waitingTargets(p), [...unread(p)]);
     setSelectedId(p.id);
     if (target === null) {
       setView(null);
-      restoreView(p.id);
-      closeNav();
+      const unreadKeys = unread(p);
+      restoreView(p.id, phone ? (v) => v.pr === undefined && v.file === undefined && v.artifact === undefined && unreadKeys.has(unreadKey.session(v.session)) : undefined);
       return;
     }
     // Not the project's last view: a restore still loading would replace the target.
@@ -447,7 +450,6 @@ export default function App() {
       setView(target);
       if (target.pr === undefined) focusMessageBox();
     }
-    closeNav();
   };
   const { folded, toggleFolded } = useChatSwitch({ tab: projectsLoaded ? openTab(shared, guest) : null, guest, active, allQueue, selectedId, view, briefId, showBrief, briefNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, closeArchived, openChatProject });
   const { terminals, viewRow, viewSession, openTerminalLink } = useNotificationTargets({ projectsLoaded, active: live, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setArchiveTarget, openQueue, closeQueue });
@@ -565,7 +567,9 @@ export default function App() {
           }}
           onPick={(id) => {
             const p = active.find((p) => p.id === id);
-            if (p) selectProject(p);
+            if (!p) return;
+            selectProject(p);
+            closeNav();
           }}
           onClose={() => setSwitcherOpen(false)}
         />
