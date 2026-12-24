@@ -27,6 +27,14 @@ pub fn save_usage(conn: &Connection, id: i64, role: &str, session: &str, u: &cra
     tx.commit().map_err(err)
 }
 
+/// The sessions recorded for item `id`, each with its role (triager, worker or conversation), in the order the roles and
+/// their sessions started. A session is recorded when it ends, so one still running may be missing.
+pub fn recorded_sessions(conn: &Connection, id: i64) -> Result<Vec<(String, String)>, String> {
+    let mut stmt = conn.prepare("SELECT role, session FROM queue_usage WHERE item_id = ?1 ORDER BY role <> 'triager', role, attempt").map_err(err)?;
+    let rows = stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
+}
+
 /// An item's usage summed over its sessions; `models` lists each model it ran on once.
 #[derive(Serialize, Default)]
 pub struct ItemUsage {

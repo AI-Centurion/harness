@@ -105,3 +105,16 @@ fn a_server_that_is_not_user_facing_never_opens() {
     stop(&conn, &home, &db::all_servers(&conn).unwrap()[0]).unwrap();
     std::fs::remove_dir_all(&home).unwrap();
 }
+
+#[test]
+fn a_server_that_exits_while_waited_for_fails_with_its_log() {
+    let (home, conn, _) = home_with_worker("caller-wait");
+    let plain = home.join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    // Port 9 (discard) has no web server.
+    let waiting = Launch { wait: true, user_facing: false, ..launch("own", "http://localhost:9", "echo no such script; exit 1") };
+    let e = start_for_caller(&waiting, home.to_str().unwrap(), Some("%7".into()), here(&plain), unopened).unwrap_err();
+    assert!(e.starts_with("own exited before") && e.ends_with("no such script"), "{e}");
+    stop(&conn, &home, &db::all_servers(&conn).unwrap()[0]).unwrap();
+    std::fs::remove_dir_all(&home).unwrap();
+}

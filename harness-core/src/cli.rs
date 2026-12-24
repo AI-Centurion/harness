@@ -1,6 +1,6 @@
 //! The commands an agent or a script runs as `harness <command>` that work on the app's database and files without the
-//! app: `queue add`, `queue cleanup`, `item tick`, `message`, `worktree`, `conversation move`
-//! (cli/conversation_move.rs) and the `timer` commands (cli/timers.rs).
+//! app: `queue add`, `queue cleanup`, `item tick`, `item show` (cli/item_show.rs), `message`, `worktree`,
+//! `conversation move` (cli/conversation_move.rs) and the `timer` commands (cli/timers.rs).
 
 use std::path::Path;
 
@@ -12,6 +12,8 @@ mod timers;
 pub use timers::*;
 mod conversation_move;
 pub use conversation_move::*;
+mod item_show;
+pub use item_show::item_show;
 
 /// The most bytes of free text a tool takes.
 pub const MAX_TEXT: usize = 20_000;
@@ -89,9 +91,14 @@ fn item_tick_in(home: Option<&str>, args: &[String]) -> Result<(), String> {
     let [number, text] = args else { return Err(crate::usage("item tick")) };
     let number = item_number(number)?;
     let home = home.ok_or("HOME is not set.")?;
-    // queue.rs `brief_path`, under `data_dir` on macOS.
-    let path = app_data(home).join(format!("queue-briefs/{number}.md"));
+    let path = brief_path(home, number);
     tick_brief(&app_db_in(home)?, &path, number, text)
+}
+
+/// Item `number`'s brief file under home folder `home`: src-tauri queue/brief_files.rs `brief_path`, under `data_dir` on
+/// macOS.
+fn brief_path(home: &str, number: i64) -> std::path::PathBuf {
+    app_data(home).join(format!("queue-briefs/{number}.md"))
 }
 
 /// A queue item's number written as `12`, `#12` or `T12`.

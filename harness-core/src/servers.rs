@@ -1,4 +1,4 @@
-//! Servers agents start. `harness server [--user-facing] <name> <url> "<command>"` (cli.rs) copies the working tree it
+//! Servers agents start. `harness server [--user-facing] [--wait] <name> <url> "<command>"` (cli.rs) copies the working tree it
 //! runs in and starts the command on the copy, apart from the agent: a server never holds a working tree of the pools.
 //! A user-facing server is for the user to look at: the project's row lists it, where Delete stops it and deletes its
 //! copy (`stop`), and it keeps running when its agent ends. Any other is the agent's own, for its tests and builds:
@@ -22,7 +22,9 @@ mod cli;
 mod ending;
 mod leftover_processes;
 mod sweep;
+mod waiting;
 pub use browser::open_in_browser;
+pub(crate) use cli::is_web_address;
 pub use cli::{check_launch, server_cli, Launch};
 pub use ending::{servers_to_stop, stop_ended_servers};
 pub use sweep::sweep_folders;
@@ -43,12 +45,16 @@ pub fn servers_root(home: &Path) -> PathBuf {
 
 /// Starts server `launch` of project `project`, for the agent of queue item `item`, from a copy of the git working tree
 /// `cwd` is in (all of `cwd` outside one), in the same folder of the copy as `cwd`, and records it. A server of the
-/// project already running under the name is stopped and deleted first.
+/// project already running under the name is stopped and deleted first. A launch that is to be waited for fails when its
+/// address still answers after that, as the wait could not tell the new server from the program that answers.
 pub fn start(conn: &Connection, home: &Path, project: &str, item: i64, launch: &Launch, cwd: &Path) -> Result<Started, String> {
     let old = db::server_named(conn, project, launch.name)?;
     let opens_browser = browser::should_open(launch.user_facing, old.as_ref().is_some_and(|o| is_running(o.pid)));
     if let Some(old) = old {
         stop(conn, home, &old)?;
+    }
+    if launch.wait && waiting::answers(launch.url) {
+        return Err(format!("Another program already answers at {}, so {} was not started. Give it a port no other program uses, or leave out --wait if that is a proxy in front of it.", launch.url, launch.name));
     }
     let folder = servers_root(home).join(project).join(launch.name);
     // A folder left without a row, as when Harness stopped mid-start.

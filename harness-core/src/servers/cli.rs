@@ -1,11 +1,11 @@
-//! `harness server [--user-facing] <name> <url> "<command>"` and `harness server stop <name>`: reads the arguments,
+//! `harness server [--user-facing] [--wait] <name> <url> "<command>"` and `harness server stop <name>`: reads the arguments,
 //! finds the agent that ran it, and starts the server (`start`) or stops one of its project's (`stop`).
 
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
-use super::{open_in_browser, start, Started};
+use super::{open_in_browser, start, waiting, Started};
 use crate::db;
 
 /// The longest a server's name may be.
@@ -14,16 +14,20 @@ pub(super) const MAX_NAME_CHARS: usize = 64;
 /// The flag that makes a server one for the user to look at.
 const USER_FACING: &str = "--user-facing";
 
-/// What `harness server` starts: the server's name, its address, the shell command that runs it, and whether it is
-/// for the user to look at.
+/// The flag that makes the command return only once the server's address answers.
+const WAIT: &str = "--wait";
+
+/// What `harness server` starts: the server's name, its address, the shell command that runs it, whether it is for the
+/// user to look at, and whether to wait until its address answers.
 pub struct Launch<'a> {
     pub name: &'a str,
     pub url: &'a str,
     pub command: &'a str,
     pub user_facing: bool,
+    pub wait: bool,
 }
 
-/// `harness server [--user-facing] <name> <url> "<command>"`, run by a queue worker or a conversation: starts the
+/// `harness server [--user-facing] [--wait] <name> <url> "<command>"`, run by a queue worker or a conversation: starts the
 /// server (`start`) for the caller's project and item, and says where it runs, its process id, and how long it lasts.
 pub fn server_cli(args: &[String]) -> Result<String, String> {
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
@@ -40,7 +44,7 @@ pub fn server_cli(args: &[String]) -> Result<String, String> {
 
 /// Starts `launch` for the item whose agent runs in tmux pane `pane`, from the folder `cwd` gives, with the app's
 /// database under home folder `home`; hands its address to `open` when `start` says to open it in the browser, and
-/// says where it runs (`started_reply`).
+/// says where it runs (`started_reply`), once it answers when `launch` says to wait.
 pub(super) fn start_for_caller(launch: &Launch, home: &str, pane: Option<String>, cwd: impl FnOnce() -> std::io::Result<PathBuf>, open: impl FnOnce(&str)) -> Result<String, String> {
     let conn = crate::cli::app_db_in(home)?;
     let (project, item) = caller(&conn, pane)?;
@@ -48,6 +52,10 @@ pub(super) fn start_for_caller(launch: &Launch, home: &str, pane: Option<String>
     let started = start(&conn, Path::new(home), &project, item, launch, &cwd)?;
     if started.opens_browser {
         open(&started.server.url);
+    }
+    if launch.wait {
+        waiting::wait_until_it_answers(&started.server)?;
+        return Ok(format!("{} It answers now.", started_reply(&started)));
     }
     Ok(started_reply(&started))
 }
@@ -67,12 +75,12 @@ pub(super) fn stop_for_caller(name: &str, home: &str, pane: Option<String>) -> R
     Ok(format!("Stopped {name} and deleted its copy of the working tree."))
 }
 
-/// `harness server`'s arguments: `--user-facing` anywhere, and the name, address and command in that order.
+/// `harness server`'s arguments: `--user-facing` and `--wait` anywhere, and the name, address and command in that order.
 pub(super) fn parse(args: &[String]) -> Result<Launch<'_>, String> {
-    let user_facing = args.iter().any(|a| a == USER_FACING);
-    let rest: Vec<&str> = args.iter().map(String::as_str).filter(|a| *a != USER_FACING).collect();
+    let has = |flag: &str| args.iter().any(|a| a == flag);
+    let rest: Vec<&str> = args.iter().map(String::as_str).filter(|a| ![USER_FACING, WAIT].contains(a)).collect();
     let [name, url, command] = rest[..] else { return Err(crate::usage("server")) };
-    Ok(Launch { name, url, command, user_facing })
+    Ok(Launch { name, url, command, user_facing: has(USER_FACING), wait: has(WAIT) })
 }
 
 /// What `harness server` tells the agent once the server started.
@@ -106,7 +114,7 @@ pub fn check_launch(launch: &Launch) -> Result<(), String> {
 }
 
 /// Whether `url` is an http(s) address with a host and no whitespace.
-fn is_web_address(url: &str) -> bool {
+pub(crate) fn is_web_address(url: &str) -> bool {
     let rest = url.strip_prefix("http://").or_else(|| url.strip_prefix("https://"));
     let host = rest.and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or_default();
     !host.is_empty() && !url.contains(char::is_whitespace)
