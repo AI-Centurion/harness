@@ -36,6 +36,7 @@ export type RowContext = {
   busy: QueueBusy;
   onOpen: (id: number, brief?: boolean) => void;
   onDelete: (item: QueueItem) => void;
+  onArchive: (item: QueueItem) => void;
   onPr: (number: number, cwd: string) => void;
   onIssue: (item: QueueItem, tracker: IssueTracker) => void;
 };

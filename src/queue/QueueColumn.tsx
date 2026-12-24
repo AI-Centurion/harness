@@ -43,6 +43,7 @@ export function QueueColumn({
   added,
   onOpen,
   onDelete,
+  onArchive,
   onPr,
   onIssue,
   issueErrors,
@@ -87,6 +88,7 @@ export function QueueColumn({
   added: number;
   onOpen: (id: number, brief?: boolean) => void;
   onDelete: (item: QueueItem) => void;
+  onArchive: (item: QueueItem) => void;
   onPr: (number: number, cwd: string) => void;
   // Opens the GitHub or Jira issue linked to an item.
   onIssue: (item: QueueItem, tracker: IssueTracker) => void;
@@ -110,7 +112,7 @@ export function QueueColumn({
   useScrollToAdded(listEl, added, items.length);
   useScrollToOpen(listEl, phone ? open : null);
   const { review, working, next, clarify, overnight } = queueSections(items);
-  const env: RowContext = { items, phone, grid, open, openLink, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onPr, onIssue };
+  const env: RowContext = { items, phone, grid, open, openLink, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onArchive, onPr, onIssue };
 
   return (
     <aside id="queue" className={queueClass(archive, grid, fit, width)} aria-label={`Queue of ${name}`} tabIndex={-1}>
