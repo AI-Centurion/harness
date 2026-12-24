@@ -18,6 +18,7 @@ import { systemAnswers } from "./system";
 import { RELEASE_HISTORY } from "./releases";
 import { timerAnswers } from "./timers";
 import { githubRunAnswers } from "./githubRuns";
+import { workerLocation } from "../util/workerLocation";
 import { fileAnswers } from "./files";
 import { backupAnswers } from "./backup";
 import { archivedItems } from "./archive";
@@ -131,11 +132,11 @@ function thresholds(s: Scenario, set: Map<string, number>) {
 }
 
 // The limits that are full for project `project` (queue.rs `full_limits`): every one, while it has a queued item that
-// could start, so the Todo heading shows each sad panda; none otherwise.
+// could start on this Mac, so the Todo heading shows each sad panda; none otherwise.
 function fullLimits(s: Scenario, project: unknown) {
   const p = s.projects.find((p) => p.id === project);
   const stopped = !!p && (p.paused || p.below_line);
-  const waits = !stopped && s.items.some((i) => i.project_id === project && i.state === "queued" && !i.paused && !i.overnight);
+  const waits = !stopped && s.items.some((i) => i.project_id === project && i.state === "queued" && !i.paused && !i.overnight && workerLocation(i.text) === "Mac");
   return waits ? { agents: [4, 4], wip: [1, 1], trees: [4, 4] } : { agents: null, wip: null, trees: null };
 }
 

@@ -3,11 +3,12 @@
 use super::*;
 
 /// Items that hold lower projects back until they leave the queue: any state but a conversation or an item it proposed
-/// that the user has not added yet. Overnight items do not, so that a running one does not stop the next one at night.
+/// that the user has not added yet. Overnight items do not, so that a running one does not stop the next one at night, nor
+/// do items whose worker runs on GitHub, which take no place on this Mac.
 pub(super) fn holds(i: &QueueItem) -> bool {
     // A `merged` clean-up saved before Harness cleaned up after merges itself never starts, so it holds nothing. A
     // nested ticket holds nothing of its own: its lead holds for the bundle.
-    i.lead_id.is_none() && !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !i.overnight && i.kind.as_deref() != Some("merged")
+    i.lead_id.is_none() && !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !i.overnight && i.kind.as_deref() != Some("merged") && !runs_on_github(&i.text)
 }
 
 /// The local hours, from `NIGHT_START` up to `NIGHT_END`, in which an overnight item may start.
@@ -30,7 +31,8 @@ pub(super) fn night() -> bool {
 /// that a running item or one started in this pass does; one that cannot is passed over. A bundle (db/bundles.rs) is one
 /// item, its lead: the tickets nested under it take no place, and it waits while one of them is still being triaged.
 /// A draft (`triaging`) or held (`hold`) item stops every item of its project below it; others, paused ones included,
-/// do not. An overnight item takes no place in the order until it runs: when `night` is true and no project has an item
+/// do not. An item whose worker runs on GitHub counts toward no limit, and none of the limits, nor a draft or held item
+/// above it, keeps it from starting. An overnight item takes no place in the order until it runs: when `night` is true and no project has an item
 /// that holds, the first overnight queued item (project order, then queue order) starts instead. Also returns the first project with an item that
 /// holds, and its count of such items.
 /// shortcut: workers kept while their checks run (`checks`) take no place, so more panes than the limit may be open;
@@ -45,15 +47,19 @@ pub fn to_start(
 ) -> (Vec<i64>, Option<(String, usize)>) {
     let busy: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working" && i.lead_id.is_none()).collect();
     let triaging_nested = |i: &QueueItem| items.iter().any(|n| n.lead_id == Some(i.id) && n.state == "triaging");
-    let can_start = |i: &QueueItem, picked: &[&QueueItem]| starts_beside(i, &busy, picked, limit(&i.project_id), total, files) && !triaging_nested(i);
-    let Some(first) = projects.iter().find(|p| holding_count(items, p) > 0) else {
-        return (pick_overnight_item(projects, items, night, &can_start), None);
-    };
+    // A worker kept while its checks run may still push, such as the one that resolves another item's conflicts.
+    let kept_on_branch = |i: &QueueItem| items.iter().any(|b| b.id != i.id && b.state == "checks" && b.worker_pane.is_some() && same_branch(i, b));
+    // The tickets nested under an item that starts on GitHub leave its bundle then, so it waits for none of them.
+    let can_start = |i: &QueueItem, picked: &[&QueueItem]| starts_beside(i, &busy, picked, limit(&i.project_id), total, files) && !kept_on_branch(i) && (runs_on_github(&i.text) || !triaging_nested(i));
     let mut picked: Vec<&QueueItem> = Vec::new();
     for project in projects {
         pick_project_items(items.iter().filter(|i| &i.project_id == project), &mut picked, &can_start);
     }
-    (picked.iter().map(|i| i.id).collect(), Some((first.clone(), holding_count(items, first))))
+    let first = projects.iter().map(|p| (p.clone(), holding_count(items, p))).find(|(_, count)| *count > 0);
+    if first.is_none() && night {
+        picked.extend(next_overnight_item(projects, items).filter(|i| can_start(i, &picked)));
+    }
+    (picked.iter().map(|i| i.id).collect(), first)
 }
 
 /// How many of project `project`'s items `holds`.
@@ -61,23 +67,32 @@ pub(super) fn holding_count(items: &[QueueItem], project: &str) -> usize {
     items.iter().filter(|i| i.project_id == project && holds(i)).count()
 }
 
-/// Whether queued item `i` may start in `to_start` beside the `busy` and `picked` items: fewer than `total` of them
-/// and fewer than `limit` of its own project's.
+/// Whether queued item `i` may start in `to_start` beside the `busy` and `picked` items: it changes no part of a file nor
+/// a branch that one of them does, and it runs on GitHub or `has_free_place` on this Mac.
 pub(super) fn starts_beside(i: &QueueItem, busy: &[&QueueItem], picked: &[&QueueItem], limit: usize, total: usize, files: &dyn Fn(i64) -> Vec<String>) -> bool {
-    let own = busy.iter().chain(picked).filter(|b| b.project_id == i.project_id).count();
-    i.state == "queued" && i.lead_id.is_none() && !i.paused && busy.len() + picked.len() < total && own < limit && !busy.iter().chain(picked).any(|b| same_part(&files(i.id), &files(b.id)))
+    let mut running = busy.iter().chain(picked);
+    i.state == "queued" && i.lead_id.is_none() && !i.paused && (runs_on_github(&i.text) || has_free_place(i, busy, picked, limit, total))
+        && !running.any(|b| same_branch(i, b) || same_part(&files(i.id), &files(b.id)))
         // A clean-up item saved before Harness cleaned up after merges itself never starts.
         && i.kind.as_deref() != Some("merged")
 }
 
-/// With no project holding the queue: at `night`, the first overnight queued item (project order, then queue order),
-/// if it can start; otherwise nothing.
-pub(super) fn pick_overnight_item(projects: &[String], items: &[QueueItem], night: bool, can_start: &dyn Fn(&QueueItem, &[&QueueItem]) -> bool) -> Vec<i64> {
-    if !night {
-        return Vec::new();
-    }
-    let next = projects.iter().find_map(|p| items.iter().find(|i| &i.project_id == p && i.overnight && i.state == "queued" && i.lead_id.is_none()));
-    next.filter(|i| can_start(i, &[])).map(|i| i.id).into_iter().collect()
+/// Whether this Mac has a place for item `i` beside the `busy` and `picked` items: fewer than `total` of them run on it,
+/// and fewer than `limit` of its own project's.
+fn has_free_place(i: &QueueItem, busy: &[&QueueItem], picked: &[&QueueItem], limit: usize, total: usize) -> bool {
+    let on_mac: Vec<_> = busy.iter().chain(picked).filter(|b| !runs_on_github(&b.text)).collect();
+    on_mac.len() < total && on_mac.iter().filter(|b| b.project_id == i.project_id).count() < limit
+}
+
+/// Whether items `a` and `b` work on the same branch, as an item and the one that resolves its pull request's conflicts
+/// do; two workers never push to one branch.
+fn same_branch(a: &QueueItem, b: &QueueItem) -> bool {
+    a.project_id == b.project_id && a.branch.is_some() && a.branch == b.branch
+}
+
+/// The first overnight queued item: project order, then queue order.
+fn next_overnight_item<'a>(projects: &[String], items: &'a [QueueItem]) -> Option<&'a QueueItem> {
+    projects.iter().find_map(|p| items.iter().find(|i| &i.project_id == p && i.overnight && i.state == "queued" && i.lead_id.is_none()))
 }
 
 /// Whether item `i` takes a place in a project's order. A conversation, an item it proposed that the user has not added
@@ -87,14 +102,13 @@ pub(super) fn takes_place(i: &QueueItem) -> bool {
     i.lead_id.is_none() && !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !(i.overnight && i.state != "working")
 }
 
-/// Walks one project's `items` in order, adding to `picked` each that `can_start`, until a draft (`triaging`) or held
-/// (`hold`) item stops the rest.
+/// Walks one project's `items` in order, adding to `picked` each that `can_start`. After a draft (`triaging`) or held
+/// (`hold`) item, only those whose worker runs on GitHub do.
 pub(super) fn pick_project_items<'a>(items: impl Iterator<Item = &'a QueueItem>, picked: &mut Vec<&'a QueueItem>, can_start: &dyn Fn(&QueueItem, &[&QueueItem]) -> bool) {
+    let mut stopped = false;
     for i in items.filter(|i| takes_place(i)) {
-        if matches!(i.state.as_str(), "triaging" | "hold") {
-            break;
-        }
-        if can_start(i, picked) {
+        stopped |= matches!(i.state.as_str(), "triaging" | "hold");
+        if (!stopped || runs_on_github(&i.text)) && can_start(i, picked) {
             picked.push(i);
         }
     }

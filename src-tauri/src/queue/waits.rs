@@ -41,18 +41,19 @@ pub(crate) fn project_ahead(c: &rusqlite::Connection, project: &str, files: &dyn
     Ok(holder.and_then(|(id, n)| projects.into_iter().find(|p| p.id == id).map(|p| Ahead::Waits(p.name, n))))
 }
 
-/// Whether project `project` has items queued in `items` and none working.
+/// Whether project `project` has items queued in `items` and none working, those whose worker runs on GitHub left out:
+/// they wait for no limit.
 pub(super) fn waits_to_start(items: &[QueueItem], project: &str) -> bool {
-    let mine = |i: &&QueueItem| i.project_id == project;
+    let mine = |i: &&QueueItem| i.project_id == project && !runs_on_github(&i.text);
     !items.iter().filter(mine).any(|i| i.state == "working") && items.iter().filter(mine).any(|i| i.state == "queued")
 }
 
 /// The id of the project in `ids` (the projects that get agents, in order) that project `project` waits for, with its
 /// count of items left: when `to_start` with these limits would start none of `project`'s items, the first project
-/// above it that has items that hold. Nothing when one of its items would start, or no project above it has items.
+/// above it that has items that hold. Nothing when one of its items would start on this Mac, or no project above it has items.
 pub(super) fn holding_project(ids: &[String], items: &[QueueItem], project: &str, limit: &dyn Fn(&str) -> usize, total: usize, files: &dyn Fn(i64) -> Vec<String>) -> Option<(String, usize)> {
     let picked = to_start(ids, items, limit, total, false, files).0;
-    if items.iter().any(|i| i.project_id == project && picked.contains(&i.id)) {
+    if items.iter().any(|i| i.project_id == project && !runs_on_github(&i.text) && picked.contains(&i.id)) {
         return None;
     }
     let above = &ids[..ids.iter().position(|p| p == project)?];

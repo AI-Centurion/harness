@@ -28,7 +28,7 @@ pub fn force_start(app: &AppHandle, id: i64) {
     FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
     let app = app.clone();
     std::thread::spawn(move || {
-        let started = with_db(&app.state::<Db>(), |c| db::list_projects(c, false)).and_then(|projects| start_worker(&app, &projects, id, true));
+        let started = with_db(&app.state::<Db>(), |c| db::list_projects(c, false)).and_then(|projects| start_worker(&app, &projects, id, true, false));
         FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
         if let Err(e) = started.or_else(|e| fail_start(&app, id, &e)) {
             eprintln!("queue: item {id}: {e}");

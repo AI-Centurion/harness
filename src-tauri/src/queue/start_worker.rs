@@ -6,12 +6,13 @@ use super::*;
 /// the project's account. Its fixed instructions go in a file passed as the system prompt;
 /// what varies (the working tree, the item and its brief) is its first message.
 /// Starts item `id`'s worker, or leaves it queued, waiting for a working tree (`take_slot`); `now`: "do it now".
-pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -> Result<(), String> {
+/// `only_on_github`: this Mac's limits were not checked for it, so it stays queued if it was moved to the Mac meanwhile.
+pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool, only_on_github: bool) -> Result<(), String> {
     let _starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
     let db = app.state::<Db>();
     let mut item = with_db(&db, |c| db::queue_item(c, id))?;
     // Another start got here first.
-    if item.state != "queued" {
+    if item.state != "queued" || (only_on_github && !runs_on_github(&item.text)) {
         return Ok(());
     }
     if item.kind.as_deref() == Some("merged") {
