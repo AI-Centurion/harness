@@ -88,7 +88,7 @@ fn queue_items_lose_their_foreign_key_and_keep_their_rows_and_triggers() {
     conn.execute("INSERT INTO projects (id, name, archived, created_at, updated_at) VALUES ('p', 'p', 0, 'c', 'u')", []).unwrap();
     conn.execute(
         "INSERT INTO queue_items (project_id, position, state, text, images, agent_written, agent_name, paused, created_at, updated_at)
-         VALUES ('p', 1, 'proposed', 'One', '[]', 1, 'odd-yak', 1, 'c', 'u')",
+         VALUES ('p', 1, 'queued', 'One', '[]', 1, 'odd-yak', 1, 'c', 'u')",
         [],
     )
     .unwrap();
