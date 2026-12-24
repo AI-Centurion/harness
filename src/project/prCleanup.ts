@@ -22,8 +22,8 @@ export function replaceFolderError(errors: Record<string, string>, cwd: string, 
 // Merge button does. The cached list survives a restart, so a merge while the app was closed
 // is cleaned up on the folder's first fetch. shortcut: only for pull requests in the last list
 // stored for the folder, and only once a panel for it is fetching; a merge from the app's own
-// button also comes through here once and finds nothing left. Only pull requests I am involved in, as the
-// list's filter decides: a colleague's merge is no news to the queue and its branches are not mine to delete.
+// button also comes through here once and finds nothing left. Only pull requests relevant here, as the
+// list's filter decides (mine, my agents' whichever account opened them, or ones I review): a colleague's merge is no news to the queue and its branches are not mine to delete.
 // One merged into its parent's branch stays in the list as merged: it is cleaned up when it turns merged, not again.
 export function cleanUpMergedPrs(
   cwd: string,
@@ -55,10 +55,10 @@ function forgetToldPrs(cwd: string, fresh: PullRequest[]) {
     for (const key of Object.keys(told)) if (key.startsWith(`${cwd}\n`) && !fresh.some((p) => formatToldKey(cwd, p.number) === key)) delete told[key];
 }
 
-// Failed checks or a conflict on a pull request I opened: an item at the front of the queue fixes them, unless
+// Failed checks or a conflict on a pull request I or a Harness agent opened (an agent may push as a bot): an item at the front of the queue fixes them, unless
 // a queue worker already has the pull request (queue.rs `add_finishing`). One item per head commit.
 function queueFixesForPr(cwd: string, p: PullRequest) {
-  if (!p.mine || !p.headRefOid || p.state === "MERGED") return;
+  if (!(p.mine || p.agentProject) || !p.headRefOid || p.state === "MERGED") return;
   const told = formatToldKey(cwd, p.number);
   // A conflict with the base branch, however it came (a push to it outside the app, a merge on GitHub), gets
   // the same item a merge's clean-up adds.

@@ -8,9 +8,10 @@ export const isCommentedOn = (commented: Record<string, number[] | string>, p: F
   return Array.isArray(c) && c.includes(p.number);
 };
 
-// Whether a pull request concerns me in project `project` by its own fields: I reviewed it or was asked to, or I opened
-// it, unless a Harness agent of another project did (`agentProject`). A list from before `involved` counts every one.
-const isInvolvedIn = (p: PullRequest, project: string) => p.involved !== false && (!!p.reviewer || !p.agentProject || p.agentProject === project);
+// Whether a pull request concerns me in project `project` by its own fields: a Harness agent of this project opened it
+// (`agentProject`), under my login or a bot's; or my login is involved (`involved`) and I reviewed it or was asked to,
+// or no agent of another project opened it. A list from before `involved` counts every one.
+const isInvolvedIn = (p: PullRequest, project: string) => p.agentProject === project || (p.involved !== false && (!!p.reviewer || !p.agentProject));
 
 // Whether a pull request is relevant in project `project`: involved (`isInvolvedIn`), Dependabot's when the
 // repository shows those, commented on, or its branch checked out in a working tree. The list and the count beside

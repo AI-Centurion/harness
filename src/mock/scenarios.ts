@@ -153,13 +153,34 @@ const prs: Record<string, PullRequest[]> = {
       checks: { state: "failed", failing: ["test"], running: [] },
       readyToMerge: false,
     }),
-    // Opened in this repository by the marketing site's agent, under my login: hidden under "Only relevant" here.
+    // Opened in this repository by the marketing site's agent, under my login (an agent may also open one as a bot
+    // account): hidden under "Only relevant" here.
     makePr(44, {
       title: "feat: link the landing page from the docs",
       headRefName: "new-landing-page",
       baseRefName: "main",
       url: "https://github.com/me/harness/pull/44",
       mine: true,
+      agentProject: "site",
+      state: "OPEN",
+    }),
+    // Opened by this project's agent as the bot account, so my login is not involved: still listed and counted here.
+    makePr(45, {
+      title: "fix: keep the queue's scroll position when an item finishes",
+      headRefName: "queue-scroll-position",
+      baseRefName: "main",
+      url: "https://github.com/me/harness/pull/45",
+      involved: false,
+      agentProject: "harness",
+      state: "OPEN",
+    }),
+    // Opened by the marketing site's agent as the bot account: hidden under "Only relevant" here.
+    makePr(46, {
+      title: "chore: compress the landing page's images",
+      headRefName: "compress-landing-images",
+      baseRefName: "main",
+      url: "https://github.com/me/harness/pull/46",
+      involved: false,
       agentProject: "site",
       state: "OPEN",
     }),
