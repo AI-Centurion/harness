@@ -128,7 +128,7 @@ export type PullRequest = {
   baseRefName?: string;
   // Both missing from lists stored by an older version of the app.
   headRefOid?: string;
-  // Whether I opened it.
+  // Whether my GitHub login opened it; false for one a Harness agent opened as a bot account (see `agentProject`).
   mine?: boolean;
   url: string;
   // OPEN, or MERGED for one merged into the branch of a listed open pull request; missing from older lists.
@@ -136,14 +136,15 @@ export type PullRequest = {
   // `running` names every check still running, even when `state` is "failed"; missing from lists
   // stored by an older version of the app.
   checks: { state: "pending" | "passed" | "failed" | "none"; failing: string[]; running?: string[] };
-  // Missing from lists stored by an older version of the app; counted as involved until the first fetch.
+  // Whether my GitHub login opened, reviewed or was asked to review it; missing from lists stored by an older version
+  // of the app, then counted as involved until the first fetch.
   involved?: boolean;
   // Whether Dependabot opened it; missing from lists stored by an older version of the app.
   dependabot?: boolean;
   // The id of the project whose Harness agent opened it; missing when none did. Agents open pull requests under my
-  // login, so `mine` alone cannot tell them from those I opened.
+  // login or under a bot account, so neither `mine` nor `involved` tells them apart; this field alone does.
   agentProject?: string;
-  // Whether a review is asked of me or I have reviewed it; missing like `involved`, then no icon shows.
+  // Whether a review is asked of my login or I have reviewed it; missing like `involved`, then no icon shows.
   reviewer?: boolean;
   // Whether a review is asked of someone but me and not given yet; missing from older lists.
   awaitingReview?: boolean;

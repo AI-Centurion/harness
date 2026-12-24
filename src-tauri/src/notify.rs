@@ -125,7 +125,8 @@ fn check_sessions(app: &AppHandle, seen: &HashMap<(i64, String), bool>) -> HashM
 }
 
 /// One pass, taking `PR_PASS`: compares each pull request in each project context's GitHub repository that is marked
-/// `involved` or has its branch checked out in a linked working tree (as the page's count) with `seen` (by `origin`
+/// `involved`, was opened by an agent of a listed project (`agentProject`, whichever account it pushed as), or has its
+/// branch checked out in a linked working tree (as the page's count) with `seen` (by `origin`
 /// URL, then number: whether it was ready to merge), records the new state there, and notifies when it became ready,
 /// under the project whose agent opened it (`agentProject`), else the first project that holds the repository. A
 /// repository missing from `seen` has not been read yet. Each repository is read once, the reads spread across the
@@ -161,7 +162,8 @@ fn check_pull_requests(app: &AppHandle, seen: &mut HashMap<String, HashMap<u64, 
                 let checked_out = |pr: &serde_json::Value| trees.iter().any(|w| w.branch.is_some() && w.branch.as_deref() == pr["headRefName"].as_str());
                 // A pull request a Harness agent opened belongs to that agent's project, which may not be the first to hold the repository.
                 let owner = |pr: &serde_json::Value| pr["agentProject"].as_str().and_then(|id| projects.iter().find(|p| p.id == id)).unwrap_or(*project);
-                for pr in prs.as_array().into_iter().flatten().filter(|pr| pr["involved"] == true || checked_out(pr)) {
+                let by_agent = |pr: &serde_json::Value| pr["agentProject"].as_str() == Some(owner(pr).id.as_str());
+                for pr in prs.as_array().into_iter().flatten().filter(|pr| pr["involved"] == true || by_agent(pr) || checked_out(pr)) {
                     let Some(n) = pr["number"].as_u64() else { continue };
                     let project = owner(pr);
                     let ready = crate::queue::ready_to_merge(pr, &crate::queue::busy_branches(&items, &project.id));

@@ -167,7 +167,8 @@ pub(crate) async fn merge_pull_request(app: AppHandle, cwd: String, number: u32,
 /// that opened it, deletes its saved view and adds a sweep of every project's working trees to the note.
 fn merge_and_clean(app: &AppHandle, cwd: &str, number: u32, head: &str) -> Result<serde_json::Value, String> {
     let folders = all_folders(&app.state::<Db>());
-    git::merge_pull_request(Path::new(cwd), number, head).map(|mut r| {
+    let mark = queue::agent_project_marker(&app.state::<Db>(), cwd);
+    git::merge_pull_request(Path::new(cwd), number, head, &mark).map(|mut r| {
         pr_action(app, cwd, number.into(), "merge");
         if let Err(e) = with_db(&app.state::<Db>(), |c| db::delete_pr_view(c, cwd, number.into())) {
             eprintln!("pull request #{number}: could not delete its saved view: {e}");
@@ -340,8 +341,9 @@ pub(crate) async fn ready_pull_request(cwd: String, number: u32) -> Result<(), S
 #[tauri::command]
 pub(crate) async fn update_and_merge(app: AppHandle, db: State<'_, Db>, cwd: String, number: u32, head: String) -> Result<serde_json::Value, String> {
     let folders = all_folders(&db);
+    let mark = queue::agent_project_marker(&db, &cwd);
     tauri::async_runtime::spawn_blocking(move || {
-        git::update_and_merge(Path::new(&cwd), number, &head).map(|mut r| {
+        git::update_and_merge(Path::new(&cwd), number, &head, &mark).map(|mut r| {
             if r["state"] == "merged" {
                 pr_action(&app, &cwd, number.into(), "merge");
                 if let Err(e) = with_db(&app.state::<Db>(), |c| db::delete_pr_view(c, &cwd, number.into())) {
@@ -374,8 +376,9 @@ pub(crate) async fn disable_auto_merge(cwd: String, number: u32) -> Result<(), S
 #[tauri::command]
 pub(crate) async fn clean_up_merged(db: State<'_, Db>, cwd: String, number: u32) -> Result<Option<serde_json::Value>, String> {
     let folders = all_folders(&db);
+    let mark = queue::agent_project_marker(&db, &cwd);
     tauri::async_runtime::spawn_blocking(move || {
-        git::clean_up_merged(Path::new(&cwd), number).map(|r| {
+        git::clean_up_merged(Path::new(&cwd), number, &mark).map(|r| {
             r.map(|mut r| {
                 r["note"] = swept(r["note"].as_str().unwrap_or(""), &folders).into();
                 r
