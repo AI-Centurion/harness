@@ -3,7 +3,7 @@ import { useShowPane } from "../chat";
 import type { ChatStarter } from "../diff";
 import { ItemBadges } from "./ItemBadges";
 import { hasMenus } from "./RowMeta";
-import { canChooseWorkerLocation, WorkerLocationButtons } from "./WorkerLocationButtons";
+import { WorkerLocationButtons } from "./WorkerLocationButtons";
 import { ItemHistory } from "./ItemHistory";
 import { BriefStateLine } from "./BriefStateLine";
 import { useRevision } from "./useRevision";
@@ -21,6 +21,7 @@ import { inNextOrOvernight } from "./queueSections";
 // An item in the middle pane: Request changes, Archive and Delete, then what the user wrote, then the brief.
 export function BriefView({
   item,
+  lead,
   error,
   personas,
   projects,
@@ -33,6 +34,8 @@ export function BriefView({
   onPr,
 }: {
   item: QueueItem;
+  // The ticket this one is nested under, whose worker does it.
+  lead?: QueueItem;
   error: string | null;
   personas: Persona[] | null;
   projects: Project[];
@@ -47,7 +50,7 @@ export function BriefView({
 }) {
   const revision = useRevision(item, call);
   const brief = useBrief(item);
-  const locationButtons = canChooseWorkerLocation(item) && <WorkerLocationButtons item={item} call={call} busy={!!running} />;
+  const locationButtons = <WorkerLocationButtons item={item} lead={lead} call={call} busy={!!running} />;
   useShowPane({ kind: "brief", key: String(item.id), name: itemTitle(item), pane: null });
   return (
     <div className="brief">
@@ -61,7 +64,7 @@ export function BriefView({
           {locationButtons}
         </ItemBadges>
       ) : (
-        locationButtons && <span className="queue-badges">{locationButtons}</span>
+        <span className="queue-badges">{locationButtons}</span>
       )}
       <BriefNotices item={item} onPr={onPr} />
       <BriefActions item={item} projects={projects} call={call} running={running} revision={revision} chat={chat} brief={brief} onMoved={onMoved} onArchive={onArchive} onDelete={onDelete} />

@@ -49,18 +49,25 @@ test.each<Partial<QueueItem>>([
   expect(choice()).not.toBeNull();
 });
 
-test.each<Partial<QueueItem>>([
-  { state: "working", worker_started: true },
-  { state: "checks", worker_started: true },
-  { state: "review", worker_started: true },
-  { state: "stopped", worker_started: true },
-  { state: "queued", worker_started: true },
-  { state: "work_failed", worker_started: true },
-  { state: "queued", starting: true },
-  { state: "queued", archived_at: "2026-12-01T12:00:00Z" },
-  { state: "queued", kind: "merged" },
-  { state: "queued", lead_id: 3 },
-])("the worker location buttons are hidden once a worker started, or when there is no choice: %o", async (over) => {
-  await brief({ item: item(over) });
-  expect(choice()).toBeNull();
+test.each<[Partial<QueueItem>, string]>([
+  [{ state: "working", worker_started: true }, "A worker has already started"],
+  [{ state: "checks", worker_started: true }, "A worker has already started"],
+  [{ state: "review", worker_started: true }, "A worker has already started"],
+  [{ state: "stopped", worker_started: true }, "A worker has already started"],
+  [{ state: "queued", worker_started: true }, "A worker has already started"],
+  [{ state: "work_failed", worker_started: true }, "A worker has already started"],
+  [{ state: "queued", starting: true }, "A worker is starting"],
+  [{ state: "queued", archived_at: "2026-12-01T12:00:00Z" }, "archived"],
+  [{ state: "queued", kind: "merged" }, "Harness does this item itself"],
+  [{ state: "queued", lead_id: 3 }, "nested under"],
+  [{ state: "talking" }, "conversation"],
+])("the worker location buttons are disabled, with the reason, once a worker started or when there is no choice: %o", async (over, reason) => {
+  const { p } = await brief({ item: item(over) });
+  expect(choice()).not.toBeNull();
+  for (const name of ["GitHub", "Local Mac"]) {
+    expect(button(name).getAttribute("aria-disabled")).toBe("true");
+    expect(button(name).title).toContain(reason);
+    fireEvent.click(button(name));
+  }
+  expect(p.call).not.toHaveBeenCalled();
 });
