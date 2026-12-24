@@ -3,7 +3,11 @@
 A task whose text says `Worker location: GitHub` runs its Claude on a GitHub Actions runner
 (`.github/workflows/claude-worker.yml`, `github-runner/`). Harness watches it and talks to it through the Mac's
 Cloudflare relay, so it looks like any other worker. For each new task the triager recommends GitHub or the Mac, and
-Harness asks. Until a worker has started on a task, the GitHub and Local Mac buttons on its page change that line.
+Harness asks. When the triager is very sure the task can be done and checked on a runner and its pull request can merge
+without review, Harness asks neither where it runs nor whether it merges by itself: it adds `Automerge: yes` and
+`Worker location: GitHub` to the task's text, and a task with no other questions goes straight into the queue. A
+`Worker location: Mac` or `Automerge: no` line already in the text always wins. Until a worker has started on a task,
+the GitHub and Local Mac buttons on its page change that line.
 
 ## Setting up
 1. Set up the relay: Settings → Remote connection.
