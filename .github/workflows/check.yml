@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Started by e2e.yml on the commit of screenshots it pushes, for which GitHub runs no workflow by itself.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -106,13 +108,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # A pull request is checked out as a merge commit; its first parent is the base branch.
-          fetch-depth: 2
+          # A pull request is checked out as a merge commit; its first parent is the base branch. A started run
+          # (workflow_dispatch) needs all the history (0) to find where its branch left main.
+          fetch-depth: ${{ github.event_name != 'workflow_dispatch' && 2 || 0 }}
       - name: Look for changes the Mac app is compiled from
         id: changes
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
+        env:
+          COMPARED: ${{ github.event_name == 'pull_request' && 'HEAD^1..HEAD' || 'origin/main...HEAD' }}
         run: |
-          changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          changed=$(git diff --name-only --no-renames "$COMPARED")
           if ! grep -qvE '^(src|e2e|relay|github-runner)/|^[^/]+\.md$' <<< "$changed"; then
             echo "compiled=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Nothing the Mac app is compiled from changed; it is not built."
@@ -154,3 +159,21 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ steps.rust-cache.outputs.key }}
+
+  started-run-result:
+    # A pull request does not show the jobs of a run started by workflow_dispatch, but does show its commit's statuses.
+    # e2e.yml sets this status to pending when it starts the run.
+    name: Show a started run's result on the pull request
+    needs: [typecheck, ui-tests, rust, mac]
+    if: always() && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Set the commit's status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f context=Check -f state="$STATE" -f target_url="$RUN_URL"

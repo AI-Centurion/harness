@@ -75,6 +75,10 @@ mod tests {
         for command in ["/harness:deklonk changed functions", "/harness:deklonk worst function"] {
             assert_eq!(accepted(command), Some((command.to_string(), "deklonk.yml".to_string())));
         }
+        for command in ["npm run e2e", "npm run e2e:update"] {
+            assert_eq!(accepted(command), Some((command.to_string(), "e2e.yml".to_string())));
+        }
+        assert_eq!(accepted("npm run e2e -- --update-snapshots"), None);
         assert_eq!(accepted("cargo test one_test"), None);
         assert_eq!(accepting_workflow(&root.join("harness-core"), "cargo test"), None);
     }
