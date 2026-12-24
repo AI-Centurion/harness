@@ -39,7 +39,8 @@ test("a queued row has Brief with the orb, and Agent and PR disabled", () => {
   expect([...row.querySelectorAll("button.queue-brief")].map((b) => b.textContent)).toEqual(["Ticket", "Agent", "PR"]);
   expect([enabled("Ticket", row), enabled("Agent", row), enabled("PR", row)]).toEqual([true, false, false]);
   expect(orbed(row)).toEqual(["Ticket"]);
-  expect(btn("Ticket", row).getAttribute("aria-current")).toBe("true");
+  // The orb marks what a click opens; with nothing of this ticket in the pane, no link is current.
+  expect(btn("Ticket", row).getAttribute("aria-current")).toBeNull();
   expect(btn("Agent", row).getAttribute("aria-current")).toBeNull();
 });
 

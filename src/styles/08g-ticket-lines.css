@@ -169,8 +169,8 @@ select.queue-badge:hover {
   display: none;
 }
 
-/* The link a click on the ticket opens: brighter, with a green dot. */
-.queue-badges .queue-brief[data-target] {
+/* The link whose content the main pane shows: brighter. The link a click on the ticket opens has the green dot below. */
+.queue-links .queue-brief[aria-current] {
   color: var(--fg);
   font-weight: 500;
 }
