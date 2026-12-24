@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { invoke, isRemote } from "../transport";
 import { HelpTip } from "../HelpTip";
+import { SettingsCard, SettingsCardBody } from "./window/SettingsCard";
 
 // The guide to how the user writes (slack/store.rs `Voice`): learned from `messages` of their messages at
 // `learned_at` (seconds), both 0 when the user wrote it.
 export type SlackVoice = { guide: string; messages: number; learned_at: number };
 
-// Settings → Slack's voice section: Learn my voice reads the user's messages in public channels and has Claude write a
+// The user's voice, in Settings under Slack: Learn my voice reads the user's messages in public channels and has Claude write a
 // guide to how they write, which the user can edit. Learning and saving work on the Mac only; the phone shows the guide.
-export function SlackVoiceSection() {
+export function SlackVoiceCard() {
   const [voice, setVoice] = useState<SlackVoice | null>(null);
   const [draft, setDraft] = useState("");
   const [learning, setLearning] = useState(false);
@@ -40,35 +41,42 @@ export function SlackVoiceSection() {
 
   const edited = draft.trim() !== (voice?.guide ?? "");
   return (
-    <section className="slack-voice">
-      <div className="settings-heading">
-        <h3>Your voice</h3>
+    <SettingsCard
+      icon="pen"
+      tone="series-3"
+      title="Your voice"
+      help={
         <HelpTip about="Your voice">
-          Learn my voice reads your last 200 messages in public channels, never direct messages or private channels. You
-          can edit the guide.
+          A guide to how you write, for Claude. Learn my voice reads your last 200 messages in public channels, never direct messages or private
+          channels. You can edit the guide.
         </HelpTip>
-      </div>
-      <p className="muted">
-        A guide to how you write, which Claude learns from your Slack messages.
-      </p>
-      {!isRemote && (
-        <div className="settings-row">
-          {learning ? (
-            <span className="muted">Reading your messages and writing the guide…</span>
-          ) : (
-            <button onClick={learn}>{voice ? "Learn again" : "Learn my voice"}</button>
-          )}
-        </div>
-      )}
-      {(voice || !isRemote) && (
-        <textarea className="slack-voice-guide" aria-label="Your voice" readOnly={isRemote || learning} spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} />
-      )}
-      <div className="settings-row">
-        <span className="muted">{learnedFrom(voice)}</span>
-        {!isRemote && edited && <button onClick={save}>Save guide</button>}
-      </div>
-      {error && <p className="error">{error}</p>}
-    </section>
+      }
+      end={
+        !isRemote &&
+        (learning ? (
+          <span className="settings-hint">Reading your messages…</span>
+        ) : (
+          <button className="close" onClick={learn}>
+            {voice ? "Learn again" : "Learn my voice"}
+          </button>
+        ))
+      }
+    >
+      <SettingsCardBody>
+        {(voice || !isRemote) && (
+          <textarea aria-label="Your voice" readOnly={isRemote || learning} spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} />
+        )}
+        <p className="settings-note">{learnedFrom(voice)}</p>
+        {!isRemote && edited && (
+          <div className="settings-buttons">
+            <button className="close" data-primary onClick={save}>
+              Save guide
+            </button>
+          </div>
+        )}
+        {error && <p className="error">{error}</p>}
+      </SettingsCardBody>
+    </SettingsCard>
   );
 }
 

@@ -2,6 +2,7 @@ import { type ReactNode } from "react";
 import { newShortcut } from "../newShortcut";
 import { TALK_HINT } from "../../queue";
 import { isReadOnly, useMe } from "../../sharing";
+import { SettingsIcon } from "../../settings/window/SettingsIcon";
 import { ReadOnlyChip } from "../../readonly";
 import { QUALITY_HELP, QualityLabel } from "./QualityLabel";
 
@@ -27,7 +28,7 @@ export function AskControls({ name, onTalk, production, busy, onToggleProduction
           <QualityLabel production={production} />
         </button>
         <button className="help" aria-label="What does this switch do?" aria-describedby="quality-help-bar">
-          ?
+          <SettingsIcon name="info" />
         </button>
         <span id="quality-help-bar" role="tooltip" className="tip">
           {QUALITY_HELP}

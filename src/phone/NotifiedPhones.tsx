@@ -25,7 +25,7 @@ export function NotifiedPhones({ phones, run }: { phones: PushPhone[]; run: RunR
           ))}
         </ul>
       ) : (
-        <p className="muted">None. On the phone, in Harness: Settings, then Turn on notifications.</p>
+        <p className="muted">None. On the phone, in Harness: Settings, General, then switch on Notifications.</p>
       )}
     </>
   );

@@ -26,7 +26,7 @@ export function phoneAnswers(s: Shared): Record<string, (a: Args) => unknown> {
     sharing: s.sharing,
     relay: { state: s.sharing && s.relaySetUp ? "connected" : "off", error: null, retryIn: null },
     relayOrigin: s.relaySetUp ? RELAY : null,
-    ownRelay: { account: s.relaySetUp ? "Will's Account" : null, signingIn: false, error: null },
+    ownRelay: { account: s.relaySetUp ? "Will's Account" : null, signingIn: false, error: null, signInNeeded: false },
   });
   return {
     remote_access: remoteAccess,

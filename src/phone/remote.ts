@@ -5,8 +5,9 @@ export type PushPhone = { id: number; label: string; added_at: string };
 export type RelayLink = { state: "off" | "connecting" | "connected"; error: string | null; retryIn: number | null };
 
 // The relay on the owner's own Cloudflare account (src-tauri/src/remote/own_relay.rs). `account`: the
-// account it runs on, once it is set up; `error`: why the last update of it failed.
-export type OwnRelay = { account: string | null; signingIn: boolean; error: string | null };
+// account it runs on, once it is set up; `error`: why the last update of it failed; `signInNeeded`: Cloudflare no longer
+// accepts the saved sign-in, so only the user can get updates going again.
+export type OwnRelay = { account: string | null; signingIn: boolean; error: string | null; signInNeeded: boolean };
 
 // Phone access and sharing as switched on this Mac, the relay link that either keeps open, and the relay's address, null
 // until one is set up.

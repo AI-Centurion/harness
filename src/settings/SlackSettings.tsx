@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { invoke, isRemote } from "../transport";
-import { SlackVoiceSection } from "./SlackVoice";
+import { SettingsCard, SettingsRows } from "./window/SettingsCard";
+import { SettingsRow, SwitchRow } from "./window/SettingsRow";
+import { StatusPill } from "./window/StatusPill";
+import { SlackVoiceCard } from "./SlackVoice";
 import { SlackReaction } from "./SlackReaction";
 import { SignInAgain } from "../slack/SignInAgain";
 import { HelpTip } from "../HelpTip";
@@ -12,15 +15,17 @@ type Workspace = { team_id: string; team: string; url: string; user_id: string; 
 // reactions, custom emoji), so it needs a new sign-in. `reaction`: the emoji's name, without colons, that pulls a thread in.
 export type SlackStatus = { workspace: Workspace | null; mentions: boolean; needs_resign_in: boolean; reaction: string };
 
-// The Settings tab for Slack: signing in to a workspace in the browser, signing out, the mentions box, the reaction
-// emoji, and the guide to the user's voice. Signing in and out, the box and the emoji work on the Mac only; the phone
-// shows the state.
-export function SlackSettings() {
+// The Settings tab for Slack: signing in to a workspace in the browser, signing out, the mentions switch, the reaction
+// emoji, and the guide to the user's voice. Signing in and out, the switch and the emoji work on the Mac only; the phone
+// shows the state. `showSignedIn` gets whether someone is signed in.
+export function SlackSettings({ showSignedIn }: { showSignedIn: (signedIn: boolean) => void }) {
   const [status, setStatus] = useState<SlackStatus | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => void invoke<SlackStatus>("slack_status").then(setStatus, (e) => setError(String(e))), []);
+
+  useEffect(() => void (status && showSignedIn(!!status.workspace)), [status]);
 
   async function run(call: () => Promise<SlackStatus>) {
     setError(null);
@@ -39,93 +44,86 @@ export function SlackSettings() {
 
   const workspace = status?.workspace;
   return (
-    <div className="slack-settings">
-      <Account status={status} waiting={waiting} signIn={signIn} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />
-      {status?.needs_resign_in && <SignInAgain waiting={waiting} signIn={signIn} />}
+    <>
+      <SettingsCard
+        icon="hash"
+        tone="tok-built-in"
+        title="Slack"
+        help={
+          <HelpTip about="Slack">
+            Harness reads and sends Slack messages as you. You allow it for your workspace on Slack's page in your browser. The token stays in this
+            Mac's Keychain.
+          </HelpTip>
+        }
+        end={status && (workspace ? <StatusPill tone="ok">Signed in</StatusPill> : !waiting && <SignIn signIn={signIn} />)}
+      >
+        {workspace && <SignedIn workspace={workspace} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />}
+        {status?.needs_resign_in && <SignInAgain waiting={waiting} signIn={signIn} place="settings-line" />}
+        {waiting && (
+          <SettingsRow name="Answer on Slack's page in your browser">
+            <button className="close" onClick={() => void invoke("slack_cancel_sign_in")}>
+              Cancel
+            </button>
+          </SettingsRow>
+        )}
+        {error && <p className="error">{error}</p>}
+      </SettingsCard>
       {workspace && (
-        <MentionsBox
-          on={status.mentions}
-          set={(on) => run(() => invoke("set_slack_mentions", { on }).then(() => ({ ...status, mentions: on })))}
-        />
+        <SettingsRows>
+          <MentionsSwitch
+            on={status.mentions}
+            set={(on) => run(() => invoke("set_slack_mentions", { on }).then(() => ({ ...status, mentions: on })))}
+          />
+          <SlackReaction
+            emoji={status.reaction}
+            save={(typed) => run(() => invoke<string>("set_slack_reaction", { emoji: typed }).then((reaction) => ({ ...status, reaction })))}
+          />
+        </SettingsRows>
       )}
-      {workspace && (
-        <SlackReaction
-          emoji={status.reaction}
-          save={(typed) => run(() => invoke<string>("set_slack_reaction", { emoji: typed }).then((reaction) => ({ ...status, reaction })))}
-        />
-      )}
-      {error && <p className="error">{error}</p>}
-      {workspace && <SlackVoiceSection />}
-    </div>
+      {workspace && <SlackVoiceCard />}
+      {isRemote && status && <p className="settings-note">{workspace ? "Change these" : "Sign in to Slack"} in Harness on your Mac.</p>}
+    </>
   );
 }
 
-// Who is signed in, or once the back end says no one is, how to sign in; nothing before it answers.
-function Account({ status, waiting, signIn, signOut }: { status: SlackStatus | null; waiting: boolean; signIn: () => void; signOut: () => void }) {
-  if (status?.workspace) return <SignedIn workspace={status.workspace} signOut={signOut} />;
-  return status && <SignIn waiting={waiting} signIn={signIn} />;
-}
-
-// Signed in: the workspace and the user, and on the Mac the Sign out button.
+// The workspace and the user, and on the Mac the Sign out button.
 function SignedIn({ workspace, signOut }: { workspace: Workspace; signOut: () => void }) {
   return (
-    <div className="settings-row">
-      <span>
-        Signed in to <strong>{workspace.team}</strong> as {workspace.user}
-      </span>
+    <SettingsRow icon="person" name={workspace.team}>
+      <span className="muted">{workspace.user}</span>
       {!isRemote && (
         <button className="close" onClick={signOut}>
           Sign out
         </button>
       )}
-    </div>
+    </SettingsRow>
   );
 }
 
-// Signed out, once the back end says so: what signing in does, and its button; while the browser is open, a Cancel
-// button instead. Nothing shows before the back end answers, which can be slow just after Harness starts.
-function SignIn({ waiting, signIn }: { waiting: boolean; signIn: () => void }) {
-  if (isRemote) return <p className="muted">Not signed in. You can sign in to Slack in Harness on your Mac.</p>;
+function SignIn({ signIn }: { signIn: () => void }) {
+  if (isRemote) return <StatusPill tone="muted">Signed out</StatusPill>;
   return (
-    <>
-      <p className="muted">
-        Connect your workspace so Harness can read and send Slack messages as you.
-      </p>
-      <div className="settings-row">
-        {waiting ? (
-          <>
-            <span className="muted">Waiting for you to answer on Slack's page in your browser…</span>
-            <button className="close" onClick={() => void invoke("slack_cancel_sign_in")}>
-              Cancel
-            </button>
-          </>
-        ) : (
-          <button className="primary" onClick={signIn}>
-            Authorize with Slack
-          </button>
-        )}
-        <HelpTip about="Authorize with Slack">
-          Harness opens Slack in your browser, where you allow it for your workspace. The token stays in this Mac's
-          Keychain.
-        </HelpTip>
-      </div>
-    </>
+    <button className="close" data-primary onClick={signIn}>
+      Sign in with Slack
+    </button>
   );
 }
 
-function MentionsBox({ on, set }: { on: boolean; set: (on: boolean) => void }) {
+function MentionsSwitch({ on, set }: { on: boolean; set: (on: boolean) => void }) {
   return (
-    <>
-      <div className="settings-row">
-        <label>
-          <input type="checkbox" aria-describedby="slack-mentions-help" disabled={isRemote} checked={on} onChange={(e) => set(e.target.checked)} />{" "}
-          Process new mentions and integrate with Collaborate
-        </label>
+    <SwitchRow
+      icon="at"
+      name="Process new mentions"
+      help={
         <HelpTip about="Process new mentions" id="slack-mentions-help" links={[HELP_LINKS.slackGroups]}>
-          When someone mentions you or one of your user groups, or a person or app sends you a direct message, Harness
-          opens a Collaborate tab for that thread.
+          When someone mentions you or one of your user groups, or a person or app sends you a direct message, Harness opens a Collaborate tab for that
+          thread.
         </HelpTip>
-      </div>
-    </>
+      }
+      describedBy="slack-mentions-help"
+      disabled={isRemote}
+      on={on}
+      setOn={set}
+    />
   );
 }

@@ -18,7 +18,7 @@ export function MainTokenStep({ onDone }: { onDone: () => void }) {
         <h2>Create a token for GitHub</h2>
         <p>
           Tasks that run on GitHub sign in to Claude with a token, which Harness keeps in this Mac's Keychain. Sessions on this Mac do not use
-          it. You can skip this and create it later in Settings → Accounts.
+          it. You can skip this and create it later in Settings → Remote work.
         </p>
       </div>
       <MainTokenForm cancelLabel="Skip" onSaved={onDone} onCancel={onDone} />

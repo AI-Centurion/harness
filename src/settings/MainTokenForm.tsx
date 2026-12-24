@@ -3,7 +3,7 @@ import { invoke } from "../transport";
 import { SessionTerminal } from "../terminal";
 import { openLink } from "../util";
 
-// Gets the main Claude account's token for tasks on GitHub, on the setup page and in Settings → Accounts: runs
+// Gets the main Claude account's token for tasks on GitHub, on the setup page and in Settings → Remote work: runs
 // `claude setup-token` in a terminal and takes the token it prints in a field, from which it goes to the Keychain
 // without being kept in React state. `cancelLabel` names the button that leaves without a token.
 export function MainTokenForm({ cancelLabel, onSaved, onCancel }: { cancelLabel: string; onSaved: () => void; onCancel: () => void }) {

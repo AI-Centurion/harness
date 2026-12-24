@@ -230,7 +230,6 @@ function answers(s: Scenario): Record<string, Answer> {
     nest_item: (a) => setLead(s, a.id, a.lead as number),
     unnest_item: (a) => setLead(s, a.id, null),
     list_archived_queue: (a) => (s.items.length > 0 ? archivedItems(a as { deleted?: boolean; search?: string | null }) : []),
-    get_project_settings: () => ({ instructions: "" }),
     get_plugins: () => settings.plugins,
     pull_request_diff: (a) => pullRequestDiff(s, a),
     saved_pull_request_diff: nothing,
@@ -263,7 +262,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...jiraAnswers(s.name === "busy-queue"),
     ...timerAnswers(s.name === "busy-queue"),
     ...githubRunAnswers(s.name === "busy-queue"),
-    ...githubAppAnswers(() => s.projects, s.accounts),
+    ...githubAppAnswers(() => s.projects),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
   };

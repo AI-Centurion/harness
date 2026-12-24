@@ -1,4 +1,4 @@
-// The pages the "?" bubbles link to: official documentation only.
+// The pages the help bubbles link to: official documentation only.
 export const HELP_LINKS = {
   worktrees: { label: "Git: working trees", url: "https://git-scm.com/docs/git-worktree" },
   tools: { label: "Claude Code: tool names", url: "https://code.claude.com/docs/en/tools-reference" },

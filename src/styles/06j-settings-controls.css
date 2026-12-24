@@ -1,0 +1,183 @@
+/* The controls of a settings window (settings/window). */
+.settings-window .close {
+  padding: 4px 11px;
+  border-color: color-mix(in srgb, var(--fg) 22%, transparent);
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.settings-window .close[data-primary] {
+  border-color: var(--accent);
+  font-weight: 600;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.settings-window .close[data-primary]:hover:enabled {
+  filter: brightness(1.08);
+}
+
+.settings-window button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings-window .settings-icon-button {
+  flex: none;
+  padding: 5px;
+  border-radius: 50%;
+  color: var(--muted);
+}
+
+.settings-window .settings-icon-button:hover:enabled {
+  color: var(--fg);
+}
+
+.settings-window .switch:not(:checked) {
+  border-color: var(--ring);
+}
+
+.settings-window :is(select, input:not([type="checkbox"], [type="range"], [type="file"])) {
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+}
+
+.settings-window select {
+  max-width: 100%;
+}
+
+.settings-line select {
+  max-width: 240px;
+}
+
+.settings-window input[type="number"] {
+  width: 64px;
+  text-align: right;
+}
+
+.settings-window input[type="file"] {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.settings-window input[type="range"] {
+  width: 150px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: var(--accent);
+}
+
+.settings-window output {
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.settings-window textarea {
+  display: block;
+  width: 100%;
+  height: 130px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: 12px/1.5 ui-monospace, Menlo, monospace;
+  background: var(--bg);
+  resize: vertical;
+}
+
+/* Up to the head and foot of the window, for the text that is the page's whole subject. */
+.settings-window textarea.settings-tall {
+  height: 320px;
+}
+
+.theme-choices {
+  display: flex;
+  gap: 8px;
+}
+
+.theme-choices button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--ring);
+  border-radius: 50%;
+}
+
+.theme-choices [aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The personas a plugin is on for, each a button. */
+.settings-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 14px 14px 54px;
+}
+
+.settings-choices button {
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings-choices [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* The circled "i" that opens a control's help (HelpTip.tsx). */
+.help {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+}
+
+.help:hover,
+.help:focus-visible {
+  background: none;
+  color: var(--accent);
+}
+
+.help-bubble > button {
+  margin-top: 8px;
+}
+
+@media (min-width: 701px) {
+  .settings-pages > [aria-selected="true"],
+  .settings-pages > [aria-selected="true"] > .settings-icon {
+    color: var(--accent);
+  }
+
+  .settings-pages > [aria-selected="true"] {
+    font-weight: 600;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  [data-drags-dialog] {
+    cursor: move;
+    user-select: none;
+  }
+}
+
+.settings-percent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}

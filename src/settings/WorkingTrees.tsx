@@ -1,58 +1,53 @@
-import { type CSSProperties } from "react";
 import { type Settings } from "./types";
-import { type SaveSettings, type SaveSettingsWhenIdle } from "./useSavedSettings";
+import { type SaveSettingsWhenIdle } from "./useSavedSettings";
 import { HelpTip } from "../HelpTip";
 import { HELP_LINKS } from "../helpLinks";
+import { Recommended } from "./AgentsInParallel";
+import { SettingsCard } from "./window/SettingsCard";
 
 const TREES_MIN = 4;
 const TREES_MAX = 16;
 export const clampTrees = (n: number) => Math.min(TREES_MAX, Math.max(TREES_MIN, n));
 
-// The working trees queue workers and conversations share: a field to type the total in and a slider that sets it.
-// Typing passes through numbers below 4 ("12" starts with "1"), so the total is clamped when the field loses focus, and
-// the slider shows the clamped total meanwhile.
-export function WorkingTrees({ settings, save, saveWhenIdle }: { settings: Settings | null; save: SaveSettings; saveWhenIdle: SaveSettingsWhenIdle }) {
-  const total = settings?.working_trees_total ?? 8;
-  const setTotal = (n: number) => saveWhenIdle({ working_trees_total: n });
-  const shown = clampTrees(total);
+// How many working trees queue workers and conversations share.
+export function WorkingTrees({ settings, saveWhenIdle }: { settings: Settings | null; saveWhenIdle: SaveSettingsWhenIdle }) {
+  const total = clampTrees(settings?.working_trees_total ?? 8);
   return (
-    <div className="settings-row count-row working-trees">
-      <label>
-        Working trees{" "}
-        <input
-          type="number"
-          min={TREES_MIN}
-          max={TREES_MAX}
-          aria-describedby="working-trees-help"
-          disabled={!settings}
-          value={total}
-          onChange={(e) => setTotal(Math.min(TREES_MAX, Math.max(1, Math.floor(Number(e.target.value)) || 1)))}
-          onBlur={() => save({ working_trees_total: shown })}
-        />
-      </label>
-      <HelpTip about="Working trees" id="working-trees-help" links={[HELP_LINKS.worktrees]}>
-        <p>
-          Each queue item and each conversation that changes files works in a working tree of its own, a separate
-          checkout of the repository. Queue workers and conversations take any free one.
-        </p>
-        <p>The build caches of free working trees are cleared when free disk space falls below 10 GB.</p>
-      </HelpTip>
-      <input
-        type="range"
-        min={TREES_MIN}
-        max={TREES_MAX}
-        aria-label="Working trees in total"
-        aria-valuetext={`${shown} working trees`}
-        disabled={!settings}
-        value={shown}
-        style={{ "--fill": `${((shown - TREES_MIN) / (TREES_MAX - TREES_MIN)) * 100}%` } as CSSProperties}
-        onChange={(e) => setTotal(Number(e.target.value))}
-      />
+    <SettingsCard
+      icon="branch"
+      tone="series-1"
+      title="Working trees"
+      help={
+        <HelpTip about="Working trees" id="working-trees-help" links={[HELP_LINKS.worktrees]}>
+          <p>
+            Each queue item and each conversation that changes files works in a working tree of its own, a separate checkout of the repository.
+            The recommended number is the free disk space divided by 4 GB.
+          </p>
+          <p>The build caches of free working trees are cleared when less than 10 GB is free.</p>
+        </HelpTip>
+      }
+      end={
+        <>
+          <input
+            type="range"
+            min={TREES_MIN}
+            max={TREES_MAX}
+            aria-label="Working trees"
+            aria-valuetext={`${total} working trees`}
+            aria-describedby="working-trees-help"
+            disabled={!settings}
+            value={total}
+            onChange={(e) => saveWhenIdle({ working_trees_total: Number(e.target.value) })}
+          />
+          <output>
+            <strong>{total}</strong>
+          </output>
+        </>
+      }
+    >
       {settings?.free_disk_gb != null && settings.recommended_trees != null && (
-        <span className="muted">
-          free disk space {settings.free_disk_gb} GB / 4 GB = {settings.recommended_trees} working trees
-        </span>
+        <Recommended what={`${settings.free_disk_gb} GB of free disk space`} count={settings.recommended_trees} />
       )}
-    </div>
+    </SettingsCard>
   );
 }

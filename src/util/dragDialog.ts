@@ -3,7 +3,8 @@ import { phoneLayout } from "./layout";
 // How much of a dragged dialog stays inside the window, in pixels, so its heading can always be grabbed again.
 const DIALOG_KEEP = 48;
 
-// A press on an open dialog's heading (its `h2`), or on its top edge above it, moves the dialog with the pointer, by
+// A press on an open dialog's heading (its `h2`, or what is marked
+// `data-drags-dialog`), or on its top edge above it, moves the dialog with the pointer, by
 // its `translate`, until let go; closing it puts it back in the middle. Not the full-window image (`dialog.zoom`), the
 // full-screen "Can't connect" pages (`.offline`), or the phone layout, where a dialog is about as wide as the screen.
 export function dragDialog(e: PointerEvent) {
@@ -12,7 +13,7 @@ export function dragDialog(e: PointerEvent) {
   const d = t.closest("dialog");
   if (!d?.open || d.matches(".zoom, .offline")) return;
   const box = d.getBoundingClientRect();
-  const onHeading = !!t.closest("dialog > h2") && !t.closest("button, a, input, select, textarea");
+  const onHeading = !!t.closest("dialog > h2, [data-drags-dialog]") && !t.closest("button, a, input, select, textarea");
   if (!onHeading && !(t === d && e.clientY - box.top < parseFloat(getComputedStyle(d).paddingTop))) return;
   e.preventDefault();
   const [x0, y0] = (d.style.translate || "0px 0px").split(" ").map((v) => parseFloat(v) || 0);

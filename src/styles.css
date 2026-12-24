@@ -40,6 +40,8 @@
 @import "./styles/06f-lists.css";
 @import "./styles/06g-context.css";
 @import "./styles/06h-fields.css";
+@import "./styles/06i-settings-window.css";
+@import "./styles/06j-settings-controls.css";
 @import "./styles/07-ask-bar.css";
 @import "./styles/08a-queue.css";
 @import "./styles/08b-limit.css";
@@ -52,6 +54,7 @@
 @import "./styles/09b-narrow.css";
 @import "./styles/09c-phone.css";
 @import "./styles/10-phone.css";
+@import "./styles/10b-phone-settings.css";
 @import "./styles/11a-shared.css";
 @import "./styles/11b-shared-chat.css";
 @import "./styles/11c-tabs.css";
