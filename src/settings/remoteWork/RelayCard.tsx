@@ -89,19 +89,17 @@ export function RelayCard({ status, setStatus }: { status: RemoteStatus | null; 
 }
 
 function RelayPill({ status }: { status: RemoteStatus }) {
-  const { relay, relayOrigin, ownRelay } = status;
-  const [tone, text] = ownRelay.signInNeeded
-    ? (["error", "Sign-in expired"] as const)
-    : relay.state === "connected"
-      ? (["ok", "Connected"] as const)
-      : relay.state === "off"
-        ? (["muted", "Off"] as const)
-        : relay.error
-          ? (["error", "Reconnecting"] as const)
-          : (["muted", "Connecting"] as const);
+  const { relay, relayOrigin } = status;
   return (
     <span role="status" title={relayOrigin ? relayText(relay, relayOrigin) : undefined}>
-      <StatusPill tone={tone}>{text}</StatusPill>
+      <RelayState status={status} />
     </span>
   );
+}
+
+function RelayState({ status: { relay, ownRelay } }: { status: RemoteStatus }) {
+  if (ownRelay.signInNeeded) return <StatusPill tone="error">Sign-in expired</StatusPill>;
+  if (relay.state === "connected") return <StatusPill tone="ok">Connected</StatusPill>;
+  if (relay.state === "off") return <StatusPill tone="muted">Off</StatusPill>;
+  return relay.error ? <StatusPill tone="error">Reconnecting</StatusPill> : <StatusPill tone="muted">Connecting</StatusPill>;
 }
