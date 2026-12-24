@@ -63,17 +63,6 @@ test("a failed triage shows why and retries or deletes", () => {
   expect(btn("Retry", li(12))).toBeTruthy();
 });
 
-test("a proposed item is added or discarded", () => {
-  const { p } = show({ items: [item({ id: 13, state: "proposed" })] });
-  const row = li(13);
-  expect(row.className).toBe("queue-item proposed");
-  expect(row.querySelector(".queue-state")!.textContent).toBe("Proposed");
-  fireEvent.click(btn("Add", row));
-  expect(p.call).toHaveBeenLastCalledWith("confirm_queue_item", { id: 13 });
-  fireEvent.click(btn("Discard", row));
-  expect(p.call).toHaveBeenLastCalledWith("delete_queue_item", { id: 13 });
-});
-
 test("failed and stopped work retries or deletes; only failed work shows its error", () => {
   const wf = item({ id: 14, state: "work_failed", error: "Crashed" });
   const st = item({ id: 15, state: "stopped", error: "Old" });

@@ -63,7 +63,8 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
 pub(super) fn resume_on_github(app: &AppHandle, pane: &str, message: Option<&str>) -> Result<(), String> {
     let run = agent::remote_run(pane).ok_or("This agent is not on GitHub.")?;
     agent::stop(pane)?;
-    start_run(app, pane.strip_prefix(agent::PREFIX).unwrap_or(pane), run, message).map(drop)
+    let message = message.map(|message| format!("{}{message}", tmux::HORSE));
+    start_run(app, pane.strip_prefix(agent::PREFIX).unwrap_or(pane), run, message.as_deref()).map(drop)
 }
 
 /// The checkout on this Mac of the repository `item`'s worker changes: its pull request's, else the project's.

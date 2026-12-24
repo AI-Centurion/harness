@@ -110,7 +110,7 @@ fn a_repositorys_commands_are_proposed_once_in_one_item() {
     assert!(propose(&conn, &commands).unwrap().is_empty());
     assert_eq!(items.len(), 1);
     let item = db::queue_item(&conn, items[0]).unwrap();
-    assert_eq!((item.state.as_str(), item.text.lines().next()), ("proposed", Some("Run o/app's go test, cargo test on GitHub instead of this Mac")));
+    assert_eq!((item.state.as_str(), item.no_automerge, item.text.lines().next()), ("triaging", true, Some("Run o/app's go test, cargo test on GitHub instead of this Mac")));
     std::fs::remove_dir_all(&checkout).unwrap();
 }
 

@@ -1,4 +1,4 @@
-//! Proposes the found commands as queue items, which wait for the user to add or discard them.
+//! Proposes the found commands as queue items, which go straight to triage and whose pull requests wait for the user to merge them.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -29,7 +29,7 @@ pub fn propose(conn: &Connection, commands: &[CommandToMove]) -> Result<Vec<i64>
             }
         }
         if !new.is_empty() {
-            items.push(db::add_proposed_queue_item(conn, project, &proposal(repository, &new))?);
+            items.push(db::add_harness_item(conn, project, &proposal(repository, &new), None)?);
         }
     }
     Ok(items)

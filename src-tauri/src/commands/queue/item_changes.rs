@@ -4,7 +4,7 @@ use super::*;
 
 /// Replaces the text of item `id`, which no worker has taken, with `text`, and keeps the old text in its history. A
 /// clarify item is answered (`answer_clarify`); a queued or held one is triaged again, as its brief came from the old
-/// text (`db::edit_queue_text`); a proposed one has no brief yet and only takes the new text.
+/// text (`db::edit_queue_text`).
 #[tauri::command]
 pub(crate) async fn edit_queue_text(app: AppHandle, id: i64, text: String) -> Result<(), String> {
     let old = with_db(&app.state::<Db>(), |c| db::queue_item(c, id))?;
@@ -23,10 +23,7 @@ pub(crate) async fn edit_queue_text(app: AppHandle, id: i64, text: String) -> Re
         }
         with_db(&db, |c| db::add_queue_note(c, id, &format!("Text before it was edited:\n\n{}", old.text)))?;
         with_db(&db, |c| db::add_event(c, id, "action", Some("edited")))?;
-        if with_db(&db, |c| db::queue_item(c, id))?.state == "triaging" {
-            return start_triager(&app, id, &session);
-        }
-        Ok(())
+        start_triager(&app, id, &session)
     })
     .await
     .map_err(|e| e.to_string())?

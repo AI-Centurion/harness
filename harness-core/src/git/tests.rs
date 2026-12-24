@@ -10,6 +10,7 @@ mod sweep;
 mod take_slot;
 mod pool_upkeep;
 mod checks;
+mod merge_block;
 mod branch_cleanup;
 mod cleanup_trees;
 mod repo_search;

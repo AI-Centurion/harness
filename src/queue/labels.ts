@@ -2,10 +2,10 @@ import { type QueueItem } from "../util";
 
 export const SIZES = ["paper cut", "small", "large", "x-large"];
 
-// Whether a queue item shows its blue dot: 1 while it is proposed or in Clarify, 0 in every other state. An item turns
-// blue when it becomes proposed or moves to Clarify; leaving those states drops the rank to 0, which is saved as seen,
+// Whether a queue item shows its blue dot: 1 while it is in Clarify, 0 in every other state. An item turns
+// blue when it moves to Clarify; leaving it drops the rank to 0, which is saved as seen,
 // so a later return to Clarify turns it blue again.
-export const itemRank = (i: QueueItem) => (i.state === "proposed" || i.state === "clarify" ? 1 : 0);
+export const itemRank = (i: QueueItem) => (i.state === "clarify" ? 1 : 0);
 
 export const CATEGORY_LABEL = { bug: "Bug", feature: "Feature", chore: "Chore" };
 
@@ -20,7 +20,6 @@ export const QUEUE_LABEL: Record<QueueItem["state"], string> = {
   work_failed: "Work failed",
   stopped: "Stopped",
   talking: "Chat",
-  proposed: "Proposed",
   clarify: "Questions for you",
 };
 

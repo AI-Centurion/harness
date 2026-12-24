@@ -32,7 +32,8 @@ pub(super) fn judge_step(app: &AppHandle) -> Result<(), String> {
     for project in &projects {
         for folder in project.project_contexts.iter().map(|f| f.path.as_str()) {
             // Not a GitHub repository, or GitHub did not answer: its verdicts stay until it does.
-            let Ok(prs) = crate::git::pull_requests(Path::new(folder)) else { continue };
+            let Ok(mut prs) = crate::git::pull_requests(Path::new(folder)) else { continue };
+            mark_agent_projects_in(&db, folder, &mut prs)?;
             let prs = prs.as_array().map_or(&[][..], |v| v);
             let open = |n: i64, head: &str| prs.iter().any(|p| p["number"] == n && p["headRefOid"] == head);
             for v in verdicts.iter().filter(|v| v.folder == folder && !open(v.number, &v.head)) {
@@ -43,9 +44,10 @@ pub(super) fn judge_step(app: &AppHandle) -> Result<(), String> {
                 let key = (folder.to_string(), number, head.to_string());
                 seen.insert(key.clone());
                 let first = *FIRST_SEEN.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_insert_with(Instant::now);
-                // Only the user's own, ready pull requests: someone else's is theirs to merge. One from an item that
-                // waits for the user (overnight.rs) gets no verdict, so nothing offers to merge it without them.
-                if pr["mine"] != true || pr["isDraft"] == true || !heads.insert(head.to_string()) {
+                // Only ready pull requests the user or a Harness agent opened: someone else's is theirs to merge. One
+                // from an item that waits for the user (overnight.rs) gets no verdict, so nothing offers to merge it
+                // without them.
+                if !crate::git::opened_by_user_or_agent(pr) || pr["isDraft"] == true || !heads.insert(head.to_string()) {
                     continue;
                 }
                 if with_db(&db, |c| db::pr_waits_for_user(c, folder, number))? {

@@ -1,5 +1,7 @@
 // Screenshots and layout checks of the UI on the mocked back end (mock.html), for each scenario, at the desktop and
-// phone sizes of playwright.config.ts. `npm run e2e:update` writes the screenshots again after an intended change.
+// phone sizes of playwright.config.ts. The screenshots are taken on GitHub's Linux runners and compared only on Linux:
+// after an intended change, `harness-command run-on-github "npm run e2e:update"` writes them again and pushes them to
+// the branch.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { NOW, SCENARIOS } from "../src/mock/scenarios";
 

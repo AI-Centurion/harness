@@ -1,6 +1,6 @@
 //! The commands an agent or a script runs as `harness <command>` that work on the app's database and files without the
-//! app: `queue add`, `queue cleanup`, `item tick`, `message`, `worktree`, `conversation move`
-//! (cli/conversation_move.rs) and the `timer` commands (cli/timers.rs).
+//! app: `queue add`, `queue cleanup`, `item tick`, `item show` (cli/item_show.rs), `message`, `worktree`,
+//! `conversation move` (cli/conversation_move.rs) and the `timer` commands (cli/timers.rs).
 
 use std::path::Path;
 
@@ -12,17 +12,20 @@ mod timers;
 pub use timers::*;
 mod conversation_move;
 pub use conversation_move::*;
+mod item_show;
+pub use item_show::item_show;
 
 /// The most bytes of free text a tool takes.
 pub const MAX_TEXT: usize = 20_000;
 
-/// `harness queue add <file>`, run by a conversation: proposes the file's text as an item of the conversation's
-/// project, found from `caller_pane`, and prints its number. Writes to the database without the app.
+/// `harness queue add <file>`, run by a conversation: adds the file's text as an item of the conversation's project,
+/// found from `caller_pane`, and prints its number. Writes to the database without the app, whose queue loop starts the
+/// item's triager.
 pub fn queue_add(args: &[String]) -> Result<i64, String> {
     let (conn, text) = queue_cli(args, "add")?;
     let (project, ..) = conversation(&conn)?;
-    let id = db::add_proposed_queue_item(&conn, &project, &text)?;
-    spawned_by_pane(&conn, id, "proposed")?;
+    let id = db::add_untriaged_item(&conn, &project, &text)?;
+    spawned_by_pane(&conn, id, "added")?;
     Ok(id)
 }
 
@@ -33,7 +36,7 @@ fn spawned_by_pane(conn: &Connection, id: i64, kind: &str) -> Result<(), String>
 }
 
 /// `harness queue cleanup <file>`, run by a conversation or a queue worker on Fable: adds the file's text to the
-/// caller's project as a chore, without the user, marked as added by that caller, found from `caller_pane`. The app's
+/// caller's project as a chore, without the user asking, marked as added by that caller, found from `caller_pane`. The app's
 /// queue loop starts its triager.
 pub fn queue_cleanup(args: &[String]) -> Result<i64, String> {
     let (conn, text) = queue_cli(args, "cleanup")?;
@@ -46,14 +49,14 @@ pub fn queue_cleanup(args: &[String]) -> Result<i64, String> {
     Ok(id)
 }
 
-/// Only a conversation or a queue worker Harness started on Fable may queue without the user; the model is the one Harness recorded at
+/// Only a conversation or a queue worker Harness started on Fable may queue without the user asking; the model is the one Harness recorded at
 /// its start, never one the caller names.
 fn cleanup_allowed(model: Option<&str>) -> Result<(), String> {
     if model == Some("fable") {
         return Ok(());
     }
-    Err("Only a conversation or queue worker running on Fable may add a cleanup item without the user. Propose it instead with \
-`harness-command queue add <file>`: it waits in the queue until the user adds or discards it."
+    Err("Only a conversation or queue worker running on Fable may add a cleanup item without the user asking. When the user \
+asks for it, add it with `harness-command queue add <file>`."
         .into())
 }
 
@@ -89,9 +92,14 @@ fn item_tick_in(home: Option<&str>, args: &[String]) -> Result<(), String> {
     let [number, text] = args else { return Err(crate::usage("item tick")) };
     let number = item_number(number)?;
     let home = home.ok_or("HOME is not set.")?;
-    // queue.rs `brief_path`, under `data_dir` on macOS.
-    let path = app_data(home).join(format!("queue-briefs/{number}.md"));
+    let path = brief_path(home, number);
     tick_brief(&app_db_in(home)?, &path, number, text)
+}
+
+/// Item `number`'s brief file under home folder `home`: src-tauri queue/brief_files.rs `brief_path`, under `data_dir` on
+/// macOS.
+fn brief_path(home: &str, number: i64) -> std::path::PathBuf {
+    app_data(home).join(format!("queue-briefs/{number}.md"))
 }
 
 /// A queue item's number written as `12`, `#12` or `T12`.

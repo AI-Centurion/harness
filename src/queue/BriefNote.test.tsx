@@ -20,7 +20,7 @@ test("Move to project lists the other live projects and moves the item to the on
   expect(p.onMoved).toHaveBeenCalledTimes(1);
   await rerender({ item: item({ state: "hold" }) });
   expect(screen.getByRole("combobox", { name: "Move to project" })).toBeTruthy();
-  await rerender({ item: item({ state: "proposed" }) });
+  await rerender({ item: item({ state: "triaging" }) });
   expect(screen.queryByRole("combobox", { name: "Move to project" })).toBeNull();
 });
 
@@ -81,12 +81,8 @@ test("a note being sent is not sent twice", async () => {
   expect(box.readOnly).toBe(false);
 });
 
-test("a proposed item is added; failed and stopped items retry", async () => {
-  const { p, rerender } = await brief({ item: item({ state: "proposed" }) });
-  expect(btn("Add").className).toBe("primary");
-  fireEvent.click(btn("Add"));
-  expect(p.call).toHaveBeenLastCalledWith("confirm_queue_item", { id: 7 });
-  await rerender({ item: item({ state: "failed" }) });
+test("failed and stopped items retry", async () => {
+  const { p, rerender } = await brief({ item: item({ state: "failed" }) });
   expect(buttons().map((b) => b.textContent)).toEqual(["Retry", "Archive", "Delete"]);
   fireEvent.click(btn("Retry"));
   expect(p.call).toHaveBeenLastCalledWith("retry_queue_item", { id: 7 });

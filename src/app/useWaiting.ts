@@ -43,7 +43,7 @@ export function useWaiting({ projects, projectRows, selectedId, swept, allQueue,
     return { questions: t.questions.length, prs: t.prs.length, blocked: t.blocked };
   };
   // How far each thing that can turn blue has come (`unreadKey` → rank), by project: a session or queue
-  // worker is 1 once it stops working (it has replied), a queue item `itemRank` (1 while proposed or in Clarify).
+  // worker is 1 once it stops working (it has replied), a queue item `itemRank` (1 while in Clarify).
   const ranks = (p: Project): [string, number][] => [
     ...projectRows(p).flatMap((r) =>
       r.session
@@ -56,7 +56,7 @@ export function useWaiting({ projects, projectRows, selectedId, swept, allQueue,
   const allRanks = active.flatMap(ranks);
   // The rank the user last saw of each key, stored so what changed while the app was closed is still blue. A session or
   // worker key seen for the first time is taken as seen; a queue item's key seen for the first time with a rank above 0
-  // (one that arrives already proposed) is saved as 0, so it is unread, unless it is open. A rank that falls (an item
+  // (one that arrives already in Clarify) is saved as 0, so it is unread, unless it is open. A rank that falls (an item
   // leaving Clarify, an agent working again) is saved too, so its next rise shows; but one that falls while unread is
   // saved as UNOPENED, so it stays blue until it is opened.
   // shortcut: keys of things gone from the lists stay stored; prune them if the stored list grows large.

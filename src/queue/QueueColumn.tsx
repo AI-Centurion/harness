@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type ArchiveTarget, type FullLimits, type Persona, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, useSavedScroll, useVerdicts } from "../util";
 import type { OpenArchived } from "../metrics";
 import { type IssueTracker, type RowContext } from "./rowContext";
+import { type OpenTicketLink } from "./openTicketLink";
 import { useQueueDrag } from "./useQueueDrag";
 import { queueSections } from "./queueSections";
 import { DropSection } from "./DropSection";
@@ -32,6 +33,7 @@ export function QueueColumn({
   phone,
   width,
   open,
+  openLink,
   ahead,
   paused,
   limit,
@@ -41,6 +43,7 @@ export function QueueColumn({
   added,
   onOpen,
   onDelete,
+  onArchive,
   onPr,
   onIssue,
   issueErrors,
@@ -69,7 +72,10 @@ export function QueueColumn({
   error: string | null;
   personas: Persona[] | null;
   phone: boolean;
+  // The id of the item the main pane is about: its brief, agent or pull request shows. It is selected and scrolled to.
   open: number | null;
+  // What the main pane shows that one of a ticket's links opens; that link is brightened.
+  openLink: OpenTicketLink;
   ahead: Ahead | null;
   paused: boolean;
   // How many items may be worked on at a time, and the "Agents in parallel" setting that bounds it.
@@ -83,6 +89,7 @@ export function QueueColumn({
   added: number;
   onOpen: (id: number, brief?: boolean) => void;
   onDelete: (item: QueueItem) => void;
+  onArchive: (item: QueueItem) => void;
   onPr: (number: number, cwd: string) => void;
   // Opens the GitHub or Jira issue linked to an item.
   onIssue: (item: QueueItem, tracker: IssueTracker) => void;
@@ -104,9 +111,9 @@ export function QueueColumn({
   const listEl = useRef<HTMLDivElement>(null);
   useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);
   useScrollToAdded(listEl, added, items.length);
-  useScrollToOpen(listEl, phone ? open : null);
+  useScrollToOpen(listEl, open, phone ? "center" : "nearest", archive, () => setArchive(false));
   const { review, working, next, clarify, overnight } = queueSections(items);
-  const env: RowContext = { items, phone, grid, open, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onPr, onIssue };
+  const env: RowContext = { items, phone, grid, open, openLink, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onArchive, onPr, onIssue };
 
   return (
     <aside id="queue" className={queueClass(archive, grid, fit, width)} aria-label={`Queue of ${name}`} tabIndex={-1}>

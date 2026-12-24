@@ -19,7 +19,8 @@ pub(super) fn runs_on_github(text: &str) -> bool {
     location_line(text).is_some_and(|value| value.starts_with("github"))
 }
 
-fn location_line(text: &str) -> Option<String> {
+/// The place item text `text` names in its last `Worker location: …` line, in lower case.
+pub(super) fn location_line(text: &str) -> Option<String> {
     text.lines().rev().find_map(line_location)
 }
 
@@ -66,8 +67,9 @@ pub fn set_worker_location(app: &AppHandle, id: i64, location: &str) -> Result<(
     Ok(())
 }
 
-/// Asks `item`'s triager whether anything stops it running on GitHub and to recommend a place, when its worker could run
-/// there (`github_is_set_up`): adds to its `rules` and its output `schema`. Asked too when the item's text names a place,
+/// Asks `item`'s triager whether anything stops it running on GitHub, to recommend a place, and whether it is sure enough
+/// of GitHub and automerge for Harness to answer both questions itself (`answers_automatically`), when its worker could
+/// run there (`github_is_set_up`): adds to its `rules` and its output `schema`. Asked too when the item's text names a place,
 /// which a blocker overrides. An item on several pull requests runs on the Mac.
 pub(super) fn ask_triager_for_location(item: &QueueItem, github_is_set_up: bool, rules: &mut String, schema: &mut Value) {
     if !github_is_set_up || !item.merged_prs.is_empty() {
@@ -77,13 +79,15 @@ pub(super) fn ask_triager_for_location(item: &QueueItem, github_is_set_up: bool,
     schema["properties"]["github_blocker"] = json!({ "type": "string" });
     schema["properties"]["worker_location"] = json!({ "enum": [ON_GITHUB, ON_MAC] });
     schema["properties"]["worker_location_reason"] = json!({ "type": "string" });
+    schema["properties"]["github_automerge_sure"] = json!({ "type": "boolean" });
     if let Some(required) = schema["required"].as_array_mut() {
-        required.extend([json!("github_blocker"), json!("worker_location"), json!("worker_location_reason")]);
+        required.extend([json!("github_blocker"), json!("worker_location"), json!("worker_location_reason"), json!("github_automerge_sure")]);
     }
 }
 
 /// `clarify` with the question of where the worker runs, when the triager's output `brief` recommends a place, the
-/// item could run on either, and its `text` does not say where: the user may have chosen while it was triaged.
+/// item could run on either, and its `text` does not say where: the user may have chosen while it was triaged, or
+/// Harness answered itself (`with_automatic_answers`).
 pub(super) fn settle_worker_location(text: &str, brief: &Value, mut clarify: Vec<Ask>) -> Vec<Ask> {
     clarify.retain(|a| !a.header.trim().eq_ignore_ascii_case(HEADER));
     let github_is_blocked = !brief["github_blocker"].as_str().unwrap_or_default().trim().is_empty();

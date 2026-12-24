@@ -11,10 +11,10 @@ pub(super) const MOVED_TO_TERMINAL: &str = "Your last turn was cut off because y
 /// What an agent whose turn `back_to_json` cut off is told first.
 pub(super) const MOVED_FROM_TERMINAL: &str = "Your last turn was cut off because you were moved out of the terminal. Check what you had done, including any command that was running, then go on.";
 
-/// `command`, a `claude` command line, with `message` as its first message. The `--` ends its options: `--add-dir`, often
+/// `command`, a `claude` command line, with `message` as its first message, marked as from Harness by `tmux::HORSE`. The `--` ends its options: `--add-dir`, often
 /// the last, takes every word up to the next option.
 pub(super) fn add_first_message(command: &str, message: &str) -> String {
-    format!("{command} -- {}", tmux::shell_quote(message))
+    format!("{command} -- {}", tmux::shell_quote(&format!("{}{message}", tmux::HORSE)))
 }
 
 /// The `claude` command a worker or a conversation starts with, before its first message: its session, the agents
@@ -66,8 +66,8 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
 }
 
 /// The rules a conversation gets after the Settings rules, the project's and the secrets rules: how to talk, and how
-/// to propose a queue item (`harness queue add`, main.rs `queue_add`), and on Fable how to add a cleanup item without
-/// the user (`harness queue cleanup`, main.rs `queue_cleanup`), and how to have conversation `id` woken on a schedule
+/// to add a queue item (`harness queue add`, main.rs `queue_add`), and on Fable how to add a cleanup item without
+/// the user asking (`harness queue cleanup`, main.rs `queue_cleanup`), and how to have conversation `id` woken on a schedule
 /// (`harness message`, main.rs `message_cli`). With `tools`, how to operate Harness for project `project` through the
 /// Harness tools (tools.rs).
 pub(super) fn conversation_rules(id: i64, fable: bool, tools: bool, project: &str) -> String {

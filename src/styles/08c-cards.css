@@ -108,7 +108,7 @@
   --state: var(--pr);
 }
 
-.queue-item:is(.triaging, .proposed, .archived) {
+.queue-item:is(.triaging, .archived) {
   --state: var(--muted);
 }
 
@@ -123,12 +123,6 @@
 
 .queue-item.triaging {
   opacity: 0.7;
-}
-
-/* Proposed by a conversation: waits for Add or Discard. */
-.queue-item.proposed:not(.open) {
-  outline: 1px dashed var(--border);
-  outline-offset: -1px;
 }
 
 .queue-pr {

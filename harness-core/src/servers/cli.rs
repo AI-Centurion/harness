@@ -1,11 +1,11 @@
-//! `harness server [--user-facing] <name> <url> "<command>"`: reads its arguments, finds the agent that ran it, and
-//! starts the server (`start`).
+//! `harness server [--user-facing] [--wait] <name> <url> "<command>"` and `harness server stop <name>`: reads the arguments,
+//! finds the agent that ran it, and starts the server (`start`) or stops one of its project's (`stop`).
 
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
-use super::{open_in_browser, start, Started};
+use super::{open_in_browser, start, waiting, Started};
 use crate::db;
 
 /// The longest a server's name may be.
@@ -14,27 +14,37 @@ pub(super) const MAX_NAME_CHARS: usize = 64;
 /// The flag that makes a server one for the user to look at.
 const USER_FACING: &str = "--user-facing";
 
-/// What `harness server` starts: the server's name, its address, the shell command that runs it, and whether it is
-/// for the user to look at.
+/// The flag that makes the command return only once the server's address answers.
+const WAIT: &str = "--wait";
+
+/// What `harness server` starts: the server's name, its address, the shell command that runs it, whether it is for the
+/// user to look at, and whether to wait until its address answers.
 pub struct Launch<'a> {
     pub name: &'a str,
     pub url: &'a str,
     pub command: &'a str,
     pub user_facing: bool,
+    pub wait: bool,
 }
 
-/// `harness server [--user-facing] <name> <url> "<command>"`, run by a queue worker or a conversation: starts the
+/// `harness server [--user-facing] [--wait] <name> <url> "<command>"`, run by a queue worker or a conversation: starts the
 /// server (`start`) for the caller's project and item, and says where it runs, its process id, and how long it lasts.
 pub fn server_cli(args: &[String]) -> Result<String, String> {
+    let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
+    // Starting takes three arguments, so a server named `stop` can still be started.
+    if let [stop, name] = args {
+        if stop == "stop" {
+            return stop_for_caller(name, &home, crate::cli::caller_pane());
+        }
+    }
     let launch = parse(args)?;
     check_launch(&launch)?;
-    let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
     start_for_caller(&launch, &home, crate::cli::caller_pane(), std::env::current_dir, open_in_browser)
 }
 
 /// Starts `launch` for the item whose agent runs in tmux pane `pane`, from the folder `cwd` gives, with the app's
 /// database under home folder `home`; hands its address to `open` when `start` says to open it in the browser, and
-/// says where it runs (`started_reply`).
+/// says where it runs (`started_reply`), once it answers when `launch` says to wait.
 pub(super) fn start_for_caller(launch: &Launch, home: &str, pane: Option<String>, cwd: impl FnOnce() -> std::io::Result<PathBuf>, open: impl FnOnce(&str)) -> Result<String, String> {
     let conn = crate::cli::app_db_in(home)?;
     let (project, item) = caller(&conn, pane)?;
@@ -43,15 +53,34 @@ pub(super) fn start_for_caller(launch: &Launch, home: &str, pane: Option<String>
     if started.opens_browser {
         open(&started.server.url);
     }
+    if launch.wait {
+        waiting::wait_until_it_answers(&started.server)?;
+        return Ok(format!("{} It answers now.", started_reply(&started)));
+    }
     Ok(started_reply(&started))
 }
 
-/// `harness server`'s arguments: `--user-facing` anywhere, and the name, address and command in that order.
+/// Stops the server called `name` of the project of the agent in tmux pane `pane`, user-facing or not, and deletes its
+/// copy and its row (`stop`), with the app's database under home folder `home`. Names the project's servers when
+/// there is none called `name`.
+pub(super) fn stop_for_caller(name: &str, home: &str, pane: Option<String>) -> Result<String, String> {
+    let conn = crate::cli::app_db_in(home)?;
+    let (project, _) = caller(&conn, pane)?;
+    let Some(server) = db::server_named(&conn, &project, name)? else {
+        let names = db::server_names_of_project(&conn, &project)?;
+        let known = if names.is_empty() { "This project has no servers.".to_string() } else { format!("This project's servers: {}.", names.join(", ")) };
+        return Err(format!("No server is called {name}. {known}"));
+    };
+    super::stop(&conn, Path::new(home), &server)?;
+    Ok(format!("Stopped {name} and deleted its copy of the working tree."))
+}
+
+/// `harness server`'s arguments: `--user-facing` and `--wait` anywhere, and the name, address and command in that order.
 pub(super) fn parse(args: &[String]) -> Result<Launch<'_>, String> {
-    let user_facing = args.iter().any(|a| a == USER_FACING);
-    let rest: Vec<&str> = args.iter().map(String::as_str).filter(|a| *a != USER_FACING).collect();
+    let has = |flag: &str| args.iter().any(|a| a == flag);
+    let rest: Vec<&str> = args.iter().map(String::as_str).filter(|a| ![USER_FACING, WAIT].contains(a)).collect();
     let [name, url, command] = rest[..] else { return Err(crate::usage("server")) };
-    Ok(Launch { name, url, command, user_facing })
+    Ok(Launch { name, url, command, user_facing: has(USER_FACING), wait: has(WAIT) })
 }
 
 /// What `harness server` tells the agent once the server started.
@@ -59,9 +88,9 @@ pub(super) fn started_reply(started: &Started) -> String {
     let s = &started.server;
     let (name, url, folder, pid) = (&s.name, &s.url, &s.folder, s.pid);
     let lasts = if s.user_facing {
-        "It keeps running after you end, until the user deletes it from the project's row.".to_string()
+        format!("It keeps running after you end, until the user deletes it from the project's row. To stop it sooner, run `harness-command server stop {name}`.")
     } else {
-        format!("It is yours alone: the user does not see it, and it stops when you end. To stop it sooner, run `kill -TERM -{pid}`.")
+        format!("It is yours alone: the user does not see it, and it stops when you end. To stop it sooner, run `harness-command server stop {name}`.")
     };
     let opened = if started.opens_browser { " Harness opens it in the user's browser once it answers." } else { "" };
     format!("{name} runs at {url} as process {pid} from a copy of this folder at {folder}, apart from you. {lasts}{opened} Its output goes to {folder}/server.log.")
@@ -85,7 +114,7 @@ pub fn check_launch(launch: &Launch) -> Result<(), String> {
 }
 
 /// Whether `url` is an http(s) address with a host and no whitespace.
-fn is_web_address(url: &str) -> bool {
+pub(crate) fn is_web_address(url: &str) -> bool {
     let rest = url.strip_prefix("http://").or_else(|| url.strip_prefix("https://"));
     let host = rest.and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or_default();
     !host.is_empty() && !url.contains(char::is_whitespace)
@@ -93,7 +122,7 @@ fn is_web_address(url: &str) -> bool {
 
 /// The project and queue item of the queue worker or conversation in tmux pane `pane`.
 pub(super) fn caller(conn: &Connection, pane: Option<String>) -> Result<(String, i64), String> {
-    let pane = pane.ok_or("Not run by Harness: only a Harness worker or conversation can start a server.")?;
-    let item = db::pane_item(conn, &pane)?.ok_or("This pane is not a Harness worker or conversation: only those can start a server.")?;
+    let pane = pane.ok_or("Not run by Harness: only a Harness worker or conversation can start or stop a server.")?;
+    let item = db::pane_item(conn, &pane)?.ok_or("This pane is not a Harness worker or conversation: only those can start or stop a server.")?;
     Ok((db::queue_item(conn, item)?.project_id, item))
 }

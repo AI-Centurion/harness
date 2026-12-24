@@ -2,20 +2,19 @@
 
 use super::*;
 
-/// Refuses to edit task `id`'s text unless it is in `state` proposed, queued, hold or clarify, with the reason.
+/// Refuses to edit task `id`'s text unless it is in `state` queued, hold or clarify, with the reason.
 pub(super) fn refuse_edit(id: i64, state: &str) -> Result<(), String> {
     match state {
-        "proposed" | "queued" | "hold" | "clarify" => Ok(()),
+        "queued" | "hold" | "clarify" => Ok(()),
         "working" | "checks" => Err(format!("Task {id} is {state}: a worker has taken it, so its text can't change. Add a note instead.")),
         "triaging" => Err(format!("Task {id} is triaging: its brief is being written from its text. Edit it once it is queued.")),
-        _ => Err(format!("Task {id} is {state}: only a proposed, queued, held or clarify task's text can change. Add a note instead.")),
+        _ => Err(format!("Task {id} is {state}: only a queued, held or clarify task's text can change. Add a note instead.")),
     }
 }
 
 /// What `edit_task` did to task `id`, which was in `state`.
 pub(super) fn edited_reply(id: i64, state: &str) -> String {
     match state {
-        "proposed" => format!("Task {id} has its new text."),
         "hold" => format!("Task {id} has its new text and is being triaged again; it goes back on hold after."),
         _ => format!("Task {id} has its new text and is being triaged again."),
     }

@@ -35,7 +35,7 @@ fn a_workers_report_file_is_in_the_apps_queue_reports_folder() {
 fn waiting_item() -> (Connection, db::QueueItem) {
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
-    let id = db::add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    let id = db::add_untriaged_item(&conn, &p.id, "One").unwrap();
     let item = db::queue_item(&conn, id).unwrap();
     (conn, item)
 }
@@ -261,7 +261,7 @@ fn tick_home(label: &str) -> (std::path::PathBuf, i64) {
     std::fs::create_dir_all(data.join("queue-briefs")).unwrap();
     let conn = db::open(data.join("harness.db").to_str().unwrap()).unwrap();
     let p = db::create_project(&conn, "p").unwrap();
-    let id = db::add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    let id = db::add_untriaged_item(&conn, &p.id, "One").unwrap();
     conn.execute("UPDATE queue_items SET updated_at = 'old' WHERE id = ?1", [id]).unwrap();
     std::fs::write(data.join(format!("queue-briefs/{id}.md")), "- [ ] Add the line\n").unwrap();
     (home, id)
@@ -323,7 +323,7 @@ fn message_home(label: &str) -> (std::path::PathBuf, [i64; 3]) {
     let talking = db::add_conversation(&conn, &p.id, "Watch the logs", &[], "").unwrap().id;
     let ended = db::add_conversation(&conn, &p.id, "Old talk", &[], "").unwrap().id;
     db::archive_queue_item(&conn, ended, false).unwrap();
-    let queued = db::add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    let queued = db::add_untriaged_item(&conn, &p.id, "One").unwrap();
     (home, [talking, ended, queued])
 }
 

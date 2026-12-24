@@ -175,7 +175,7 @@ fn an_automatic_project_uses_the_account_automatic_would_pick() {
 fn a_project_with_queue_items_is_skipped() {
     let db = memory_db();
     let id = project(&db, "p");
-    let item = db::add_proposed_queue_item(&db.lock().unwrap(), &id, "Fix it").unwrap();
+    let item = db::add_untriaged_item(&db.lock().unwrap(), &id, "Fix it").unwrap();
     assert!(!is_eligible(&db, &id, &no_prs));
     db::archive_queue_item(&db.lock().unwrap(), item, false).unwrap();
     assert!(is_eligible(&db, &id, &no_prs), "an archived item does not count");
@@ -306,4 +306,18 @@ fn a_pull_request_another_projects_agent_opened_does_not_count_unless_the_user_r
     assert!(is_eligible(&db, &id, &with(json!({"number": 1, "involved": true}))));
     assert!(!is_eligible(&db, &id, &with(json!({"number": 1, "involved": true, "reviewer": true}))));
     assert!(!is_eligible(&db, &id, &with(json!({"number": 2, "involved": true}))), "one no agent opened");
+}
+
+#[test]
+fn a_pull_request_the_projects_agent_opened_as_a_bot_account_counts_there_only() {
+    let db = memory_db();
+    let (id, other) = (project(&db, "p"), project(&db, "q"));
+    {
+        let c = db.lock().unwrap();
+        let item = db::add_queue_item(&c, &id, "t", &[], "s", false).unwrap().id;
+        c.execute("UPDATE queue_items SET pr_folder = '/r/p', pr_number = 1 WHERE id = ?1", [item]).unwrap();
+    }
+    let by_bot = prs_from(HashMap::from([("/r/p", vec![json!({"number": 1, "involved": false})]), ("/r/q", vec![json!({"number": 1, "involved": false})])]));
+    assert!(!is_eligible(&db, &id, &by_bot), "this project's agent opened it");
+    assert!(is_eligible(&db, &other, &by_bot), "in another repository, no agent opened its #1");
 }

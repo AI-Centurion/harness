@@ -1,4 +1,4 @@
-//! Adding, confirming and retrying items, each followed by a triager run.
+//! Adding and retrying items, each followed by a triager run.
 
 use super::*;
 
@@ -32,7 +32,7 @@ pub(super) fn describe_failed_start(id: i64, started: Result<(), String>) -> Opt
     started.err().map(|e| format!("queue: item {id}: {e}"))
 }
 
-/// What Add, Accept, Retry and Request changes share: runs `write`, the button's checks and database writes, off the
+/// What Add, Retry and Request changes share: runs `write`, the button's checks and database writes, off the
 /// async runtime, then `start`s the triager of the item and session it returns (`spawn_triager`, which returns at
 /// once). An error from `write` reaches the button, and no triager starts.
 pub(crate) async fn write_then_triage<H: Send + 'static>(
@@ -76,20 +76,6 @@ pub(crate) fn record_add(db: &Db, project: &str, text: &str, images: &[String], 
     let item = with_db(db, |c| db::add_queue_item(c, project, text, images, &session, agent_written))?;
     with_db(db, |c| db::add_event(c, item.id, "action", Some("add")))?;
     Ok((item.id, session))
-}
-
-/// Adds an item a conversation proposed: Triaging, with its triager started. Refused unless it is still proposed.
-#[tauri::command]
-pub(crate) async fn confirm_queue_item(app: AppHandle, id: i64) -> Result<(), String> {
-    write_then_triage(app, move |app| record_accept(&app.state::<Db>(), id).map(|session| (id, session)), spawn_triager).await
-}
-
-/// Moves proposed item `id` to Triaging with its "accept" event; returns its triager's session.
-pub(super) fn record_accept(db: &Db, id: i64) -> Result<String, String> {
-    let session = uuid::Uuid::new_v4().to_string();
-    with_db(db, |c| db::confirm_proposed(c, id, &session))?;
-    with_db(db, |c| db::add_event(c, id, "action", Some("accept")))?;
-    Ok(session)
 }
 
 /// Runs the triager again on an item whose triager failed.

@@ -111,7 +111,6 @@ const items: QueueItem[] = [
   item({ state: "failed", text: "Something the triager could not read", error: "The triager stopped: no answer within 10 minutes", description: null }),
   item({ state: "work_failed", name: "flaky-test", description: "Fix the flaky terminal test", error: "The worker stopped without a report 3 times" }),
   item({ state: "stopped", name: "big-refactor", description: "Split project.tsx into smaller files" }),
-  item({ state: "proposed", name: "add-metrics", description: "Count merged pull requests per week" }),
   // A conversation whose context filled up: Claude Code is compacting it.
   item({ state: "talking", name: "long-design-talk", description: "Talking about the queue's design", agent_working: true, agent_compacting: true, agent_name: "sly-newt", worker_pane: "%8", worker_session_id: "sid-long-design-talk", agent_kind: "terminal" }),
   item({ state: "talking", name: "chat-about-layout", description: "Talking about the layout", agent_working: false, agent_asking: true, agent_name: "calm-lynx", worker_pane: "%5", agent_kind: "terminal" }),
@@ -154,7 +153,8 @@ const prs: Record<string, PullRequest[]> = {
       checks: { state: "failed", failing: ["test"], running: [] },
       readyToMerge: false,
     }),
-    // Opened in this repository by the marketing site's agent, under my login: hidden under "Only relevant" here.
+    // Opened in this repository by the marketing site's agent, under my login (an agent may also open one as a bot
+    // account): hidden under "Only relevant" here.
     makePr(44, {
       title: "feat: link the landing page from the docs",
       headRefName: "new-landing-page",

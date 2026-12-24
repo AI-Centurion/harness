@@ -49,7 +49,7 @@ test("several merge notes dismiss one at a time", async () => {
   expect(screen.queryByText("#2: note 2")).toBeNull();
 });
 
-test("my pull requests with failed checks or a conflict add one item each per head commit", async () => {
+test("my or my agents' pull requests with failed checks or a conflict add one item each per head commit", async () => {
   const cwd = folder("r");
   localStorage.setItem("checksTold", "{}");
   backend({
@@ -60,6 +60,8 @@ test("my pull requests with failed checks or a conflict add one item each per he
       pr(4, { mine: true, mergeable: "CONFLICTING", checks: { state: "failed", failing: ["x"] } }),
       pr(5, { mine: true, headRefOid: "h5", state: "MERGED", mergeable: "CONFLICTING", checks: { state: "failed", failing: ["x"] } }),
       pr(6, { mine: true, headRefOid: "h6", checks: { state: "passed", failing: [] } }),
+      // Opened by an agent as a bot account, so not mine on GitHub.
+      pr(7, { mine: false, involved: false, agentProject: "p", headRefOid: "h7", checks: { state: "failed", failing: ["e2e"] } }),
     ],
   });
   const first = panel({ cwds: [cwd] });
@@ -68,6 +70,7 @@ test("my pull requests with failed checks or a conflict add one item each per he
     { cwd, kind: "checks", number: 1, title: "Title 1", branch: "b1", note: "lint, test" },
     { cwd, kind: "conflict", number: 2, title: "Title 2", branch: "b2", note: "" },
     { cwd, kind: "checks", number: 2, title: "Title 2", branch: "b2", note: "build" },
+    { cwd, kind: "checks", number: 7, title: "Title 7", branch: "b7", note: "e2e" },
   ];
   expect(calls("add_finishing_item")).toEqual(items);
   expect(JSON.parse(localStorage.getItem("checksTold")!)).toMatchObject({ [`${cwd}\n1`]: "h1", [`${cwd}\n2`]: "h2" });

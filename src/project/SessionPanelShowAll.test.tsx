@@ -57,7 +57,8 @@ test("with only my pull requests on, the others come after Show all", async () =
   const all = screen.getByText("Show all").closest("button")!;
   expect(all.querySelector("span.mark")).toBeNull();
   fireEvent.click(all);
-  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#4 b4", "#5 b5", "#6 b6", "#2 b2", "#3 b3"]);
+  // The open #6 sits among the others, where it stays when another pull request is opened.
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#4 b4", "#5 b5", "#2 b2", "#3 b3", "#6 b6"]);
   expect(screen.queryByText("Show all")).toBeNull();
   fireEvent.click(screen.getByText("Show fewer"));
   expect(prList()).toEqual(["[No shared files]", "#1 b1", "#4 b4", "#5 b5", "#6 b6"]);
@@ -139,4 +140,14 @@ test("a pull request another project's agent opened comes after Show all unless 
   expect(prList()).toEqual(["[No shared files]", "#1 b1", "#3 b3", "#4 b4"]);
   fireEvent.click(screen.getByText("Show all"));
   expect(prList()).toEqual(["[No shared files]", "#1 b1", "#3 b3", "#4 b4", "#2 b2"]);
+});
+
+test("a pull request an agent opened as a bot account is listed in the agent's project only, and one no agent opened stays hidden", async () => {
+  const cwd = folder("r");
+  backend({ pull_requests: () => [pr(1, { involved: false, agentProject: id }), pr(2, { involved: false, agentProject: "other" }), pr(3, { involved: false })] });
+  panel({ cwds: [cwd] });
+  await screen.findByText("#1 b1");
+  expect(prList()).toEqual(["[No shared files]", "#1 b1"]);
+  fireEvent.click(screen.getByText("Show all"));
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#2 b2", "#3 b3"]);
 });

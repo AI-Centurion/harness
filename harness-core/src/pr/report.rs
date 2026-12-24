@@ -5,9 +5,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::git;
-
-/// How long `--wait` takes a pull request with no checks yet as checks still to come, as GitHub may not list them yet.
-pub const CHECKS_APPEAR: Duration = Duration::from_secs(90);
+use crate::poll_github::RUNS_APPEAR;
 
 /// The most lines of a failed job's log the report shows (`failing_lines`).
 pub const LOG_LINES: usize = 40;
@@ -51,14 +49,17 @@ pub fn report(f: &Facts) -> String {
     if f.timed_out {
         lines.push("checks still running when the wait ended".into());
     }
-    for (name, log) in f.logs {
-        lines.push(format!("--- {name} failing log ---"));
-        lines.push(match log {
-            Ok(log) => failing_lines(log, LOG_LINES),
-            Err(e) => format!("log unavailable: {e}"),
-        });
-    }
+    lines.extend(log_lines(f.logs));
     lines.join("\n")
+}
+
+/// Each failed job's name as a heading, then its failing lines or why its log could not be read.
+pub fn log_lines(logs: &[(String, Result<String, String>)]) -> Vec<String> {
+    let text = |log: &Result<String, String>| match log {
+        Ok(log) => failing_lines(log, LOG_LINES),
+        Err(e) => format!("log unavailable: {e}"),
+    };
+    logs.iter().flat_map(|(name, log)| [format!("--- {name} failing log ---"), text(log)]).collect()
 }
 
 /// `#12 draft`, `#12 open`, `#12 merged` or `#12 closed`.
@@ -96,17 +97,22 @@ pub fn rollup(pr: &Value) -> &[Value] {
 
 /// One `check <name>: <result>` line per check, or `no checks`.
 pub fn check_lines(rollup: &[Value]) -> Vec<String> {
+    result_lines("check", rollup)
+}
+
+/// One `<word> <name>: <result>` line per check in `rollup`, or `no <word>s`.
+pub fn result_lines(word: &str, rollup: &[Value]) -> Vec<String> {
     let runs = git::runs(rollup, |_| None);
-    let lines: Vec<String> = runs.as_array().into_iter().flatten().map(|r| format!("check {}: {}", r["name"].as_str().unwrap_or("?"), r["result"].as_str().unwrap_or("?"))).collect();
-    if lines.is_empty() { vec!["no checks".into()] } else { lines }
+    let lines: Vec<String> = runs.as_array().into_iter().flatten().map(|r| format!("{word} {}: {}", r["name"].as_str().unwrap_or("?"), r["result"].as_str().unwrap_or("?"))).collect();
+    if lines.is_empty() { vec![format!("no {word}s")] } else { lines }
 }
 
 /// Whether `--wait` should go on waiting: a check is running, or an open pull request has no checks yet and was first
-/// read under `CHECKS_APPEAR` ago.
+/// read under `RUNS_APPEAR` ago.
 pub fn pending(pr: &Value, waited: Duration) -> bool {
     let runs = git::runs(rollup(pr), |_| None);
     let runs = runs.as_array().map_or(&[][..], |v| v);
-    runs.iter().any(|r| r["state"] == "running") || (runs.is_empty() && pr["state"] == "OPEN" && waited < CHECKS_APPEAR)
+    runs.iter().any(|r| r["state"] == "running") || (runs.is_empty() && pr["state"] == "OPEN" && waited < RUNS_APPEAR)
 }
 
 /// Each failed GitHub Actions job: its name and the `gh run view` arguments that print its failing log lines. A
@@ -166,7 +172,7 @@ pub(crate) fn without_timestamp(line: &str) -> String {
 }
 
 /// `text` without ANSI escape sequences (`ESC [ … letter`), ESC written as a byte or, as `gh` writes it in a log, `^[`.
-fn strip_colour(text: &str) -> String {
+pub(crate) fn strip_colour(text: &str) -> String {
     let text = text.replace("^[", "\u{1b}");
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();

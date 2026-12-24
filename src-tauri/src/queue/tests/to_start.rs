@@ -127,15 +127,6 @@ fn a_held_item_stops_every_item_below_it_and_an_overlapping_one_does_not() {
 }
 
 #[test]
-fn a_proposed_item_neither_starts_nor_counts_nor_holds_lower_items() {
-    let projects = vec!["a".to_string(), "b".to_string()];
-    let only = vec![item(1, "a", "proposed"), item(2, "b", "queued")];
-    assert_eq!(to_start(&projects, &only, &|_| usize::MAX, 4, false, &|_| Vec::new()), (vec![2], Some(("b".into(), 1))));
-    let above = vec![item(1, "a", "proposed"), item(2, "a", "queued"), item(3, "a", "queued")];
-    assert_eq!(to_start(&projects, &above, &|_| usize::MAX, 2, false, &|_| Vec::new()), (vec![2, 3], Some(("a".into(), 2))));
-}
-
-#[test]
 fn a_clarify_item_neither_starts_nor_counts_nor_holds_lower_items() {
     let projects = vec!["a".to_string(), "b".to_string()];
     let only = vec![item(1, "a", "clarify"), item(2, "b", "queued")];
@@ -185,7 +176,7 @@ fn an_overnight_item_waits_while_another_item_is_queued_or_working() {
 #[test]
 fn an_overnight_item_starts_at_night_once_the_queues_are_empty() {
     let projects = vec!["a".to_string(), "b".to_string()];
-    let items = vec![item(1, "a", "proposed"), overnight(2, "b", "queued"), overnight(3, "b", "queued")];
+    let items = vec![item(1, "a", "clarify"), overnight(2, "b", "queued"), overnight(3, "b", "queued")];
     assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 4, true, &|_| Vec::new()), (vec![2], None));
     assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 4, false, &|_| Vec::new()), (vec![], None));
     // A running overnight item does not stop the next one.

@@ -1,4 +1,4 @@
-import { type PullRequest } from "../util";
+import { type MergeBlock, type PullRequest } from "../util";
 import { type Person } from "./who";
 import { type RunResult } from "./RunMark";
 
@@ -14,6 +14,8 @@ export type PullRequestDiff = {
   isDraft: boolean;
   mergeable: string;
   mergeStateStatus: string;
+  // Why a BLOCKED one cannot merge; null for any other state, missing from views saved by an older version.
+  mergeBlock?: MergeBlock | null;
   // Non-null once auto-merge is on: GitHub merges the pull request when its requirements are met.
   autoMergeRequest: object | null;
   // Whether the repository allows auto-merge.

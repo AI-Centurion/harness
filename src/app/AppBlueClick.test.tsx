@@ -140,4 +140,5 @@ test("a click on an unread Review row opens its ticket and clears its blue dot f
   await new Promise((r) => setTimeout(r, 5500));
   expect(stored()?.view).toEqual({ session: "project", pr: 101, cwd: "/p1" });
   expect(row().querySelector(".dot.unread")).toBeNull();
+  expect(row().classList).toContain("open");
 }, 10000);

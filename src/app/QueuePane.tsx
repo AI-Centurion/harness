@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { itemTitle, phoneLayout, type Persona, type Project, QUEUE_BREAKS, type View } from "../util";
 import { QueueColumn } from "../queue";
 import { IssueErrors } from "../queue/IssueErrors";
+import type { OpenTicketLink } from "../queue/openTicketLink";
 import { ResizeHandle } from "./ResizeHandle";
 import type { Setter } from "./types";
 import type { useQueueState } from "./useQueueState";
@@ -13,7 +14,7 @@ type Q = ReturnType<typeof useQueueState>;
 type W = ReturnType<typeof useWaiting>;
 
 // The queue column at the right, a drawer in narrow windows: its backdrop, its resize handle and the column.
-export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, chat }: {
+export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, ticket, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, openLink, chat }: {
   context: Project;
   queueOpen: boolean;
   closeQueue: D["closeQueue"];
@@ -24,7 +25,8 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   setQueueError: Q["setQueueError"];
   queueListError: Q["queueListError"];
   personas: Persona[] | null;
-  briefId: Q["briefId"];
+  // The id of the ticket the main pane is about (shownTicket.ts), or null.
+  ticket: number | null;
   openBrief: (id: number, brief?: boolean) => void;
   queueAhead: Q["queueAhead"];
   queuePaused: Q["queuePaused"];
@@ -34,6 +36,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   queueBusy: Q["queueBusy"];
   queueAdded: D["queueAdded"];
   setDeleteItem: Q["setDeleteItem"];
+  setArchiveItem: Q["setArchiveItem"];
   setSelectedId: Setter<string | null>;
   setView: Setter<View | null>;
   unread: W["unread"];
@@ -42,6 +45,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   archivedItem: Q["archivedItem"];
   openArchived: Q["openArchived"];
   openNewItem: Q["openNewItem"];
+  openLink: OpenTicketLink;
   chat?: ReactNode;
 }) {
   return (
@@ -59,7 +63,8 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
         personas={personas}
         phone={phoneLayout.matches}
         width={queueLayout.matches ? null : queueWidth}
-        open={briefId}
+        open={ticket}
+        openLink={openLink}
         ahead={queueAhead}
         paused={queuePaused}
         limit={queueLimit}
@@ -69,6 +74,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
         added={queueAdded}
         onOpen={(id, brief) => (openBrief(id, brief), closeQueue())}
         onDelete={(item) => (setQueueError(null), setDeleteItem(item))}
+        onArchive={(item) => (setQueueError(null), setArchiveItem(item))}
         onPr={(pr, cwd) => (setSelectedId(context.id), setView({ session: "project", pr, cwd }), closeQueue())}
         onIssue={(item, tracker) => {
           setSelectedId(context.id);

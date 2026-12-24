@@ -31,7 +31,7 @@ fn a_queue_item_gives_each_part_its_pane_shows_that_it_has() {
 fn a_brief_is_read_from_the_queue_and_an_archived_item_from_the_archive() {
     let c = db::open(":memory:").unwrap();
     let p = db::create_project(&c, "Harness").unwrap();
-    let id = db::add_proposed_queue_item(&c, &p.id, "Add dark mode").unwrap();
+    let id = db::add_untriaged_item(&c, &p.id, "Add dark mode").unwrap();
     let brief = |n: i64| format!("ticket {n}");
     let snap = item_snapshot(&c, "brief", &id.to_string(), &brief).unwrap();
     assert!(snap.text.ends_with(&format!("## Ticket\n\nticket {id}")));

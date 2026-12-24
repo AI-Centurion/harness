@@ -9,7 +9,7 @@ import { item, props, show, settle, li, btn, quiet, pandas } from "./QueueColumn
 // The column as the app runs it: its items, call and busy state from useQueueState, over the mocked back end.
 function Connected() {
   const q = useQueueState({ wasOpen: readOpen(), savedBrief: null, dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: false, view: null, selectedId: "proj", contextId: "proj" });
-  return <QueueColumn {...props()} items={q.queueHere} error={q.queueError ?? q.queueListError} paused={q.queuePaused} limit={q.queueLimit} full={q.queueFull} call={q.queueCall} busy={q.queueBusy} />;
+  return <QueueColumn {...props()} items={q.queueHere} error={q.queueError ?? q.queueListError} paused={q.queuePaused} limit={q.queueLimit} full={q.queueFull} call={q.queueCall} busy={q.queueBusy} onDelete={(i) => q.queueCall("delete_queue_item", { id: i.id })} />;
 }
 
 // A back end with `items` in the queue whose command `cmd` waits until the test settles it.
@@ -36,12 +36,12 @@ test("the Todo heading shows the pandas of the limits the queue's load says are 
   expect(pandas()).toEqual([["wip", "All 1 of this project's workers busy"]]);
 });
 
-test("Discard removes the row at once and the next load keeps it gone", async () => {
-  const items = [item({ id: 91, project_id: "proj", state: "proposed" }), item({ id: 92, project_id: "proj" })];
+test("Delete removes the row at once and the next load keeps it gone", async () => {
+  const items = [item({ id: 91, project_id: "proj", state: "stopped" }), item({ id: 92, project_id: "proj" })];
   const back = slowBackend(items, "delete_queue_item");
   render(<Connected />);
   await settle();
-  fireEvent.click(btn("Discard", li(91)));
+  fireEvent.click(btn("Delete", li(91)));
   expect(li(91)).toBeNull();
   expect(li(92)).toBeTruthy();
   back.list([items[1]]);
@@ -51,11 +51,11 @@ test("Discard removes the row at once and the next load keeps it gone", async ()
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("a Discard the back end refuses brings the row back with the error", async () => {
-  const back = slowBackend([item({ id: 93, project_id: "proj", state: "proposed" })], "delete_queue_item");
+test("a Delete the back end refuses brings the row back with the error", async () => {
+  const back = slowBackend([item({ id: 93, project_id: "proj", state: "stopped" })], "delete_queue_item");
   render(<Connected />);
   await settle();
-  fireEvent.click(btn("Discard", li(93)));
+  fireEvent.click(btn("Delete", li(93)));
   expect(li(93)).toBeNull();
   await act(async () => back.done.reject("No such item"));
   expect(li(93)).toBeTruthy();

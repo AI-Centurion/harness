@@ -7,14 +7,14 @@ use super::*;
 pub const REPLY_THREAD: &str = "thread";
 pub const REPLY_CHANNEL: &str = "channel";
 
-/// Where a thread's replies go whatever the triager says, if fixed: a direct or group message's tab shows its whole
-/// conversation, so its replies go there, not into a thread under its first message; a mention in a channel's thread
-/// is answered in the thread.
+/// Where a thread's replies go whatever the triager says, if fixed: a tab of a thread, in a channel or a direct or
+/// group message, is answered in the thread; a direct or group message's main tab shows the messages outside its
+/// threads, so its replies go to the conversation, not into a thread under its first message.
 pub fn fixed_reply_to(direct: bool, in_thread: bool) -> Option<&'static str> {
-    if direct {
-        Some(REPLY_CHANNEL)
-    } else if in_thread {
+    if in_thread {
         Some(REPLY_THREAD)
+    } else if direct {
+        Some(REPLY_CHANNEL)
     } else {
         None
     }
@@ -122,11 +122,18 @@ pub fn channel_slack_thread(conn: &Connection, channel: &str) -> Result<Option<S
     Ok(threads_where(conn, "channel = ?1 AND ended_at IS NULL AND reply_to = ?2", params![channel, REPLY_CHANNEL])?.pop())
 }
 
-/// The tab of direct or group message `channel`, which holds the whole conversation: the oldest open one, else the
-/// oldest ended one.
+/// The main tab of direct or group message `channel`, which holds the messages outside its threads: the oldest open
+/// one, else the oldest ended one.
 pub fn direct_slack_thread(conn: &Connection, channel: &str) -> Result<Option<SlackThread>, String> {
-    let open = threads_where(conn, "channel = ?1 AND direct = 1 AND ended_at IS NULL", [channel])?;
-    Ok(open.into_iter().next().or(threads_where(conn, "channel = ?1 AND direct = 1", [channel])?.into_iter().next()))
+    let main = "channel = ?1 AND direct = 1 AND in_thread = 0";
+    let open = threads_where(conn, &format!("{main} AND ended_at IS NULL"), [channel])?;
+    Ok(open.into_iter().next().or(threads_where(conn, main, [channel])?.into_iter().next()))
+}
+
+/// The tab of the thread of direct or group message `channel` that starts at `thread_ts`, ended or not; never the main
+/// tab, whose first message can start a thread too.
+pub fn direct_thread_slack_thread(conn: &Connection, channel: &str, thread_ts: &str) -> Result<Option<SlackThread>, String> {
+    Ok(threads_where(conn, "channel = ?1 AND thread_ts = ?2 AND direct = 1 AND in_thread = 1", params![channel, thread_ts])?.pop())
 }
 
 /// Adds a thread, its replies going where `fixed_reply_to` says, else into the thread until the triager says

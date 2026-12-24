@@ -22,8 +22,8 @@ test("deleting an item takes it out of this project's queue and every project's"
   expect(ids(d.allQueue)).toEqual([9]);
 });
 
-test("Add, Request changes and Cancel set the item's state", () => {
-  expect(after("confirm_queue_item", { id: 2 }).queue[1].state).toBe("triaging");
+test("Retry, Request changes and Cancel set the item's state", () => {
+  expect(after("retry_queue_item", { id: 2 }).queue[1].state).toBe("triaging");
   expect(after("hold_queue_item", { id: 2 }).queue[1].state).toBe("hold");
   const held = { ...data(), queue: [makeItem({ id: 2, state: "hold" })] };
   expect(after("unhold_queue_item", { id: 2 }, held).queue[0].state).toBe("queued");

@@ -39,7 +39,7 @@ fn restart_notes_and_slash_commands_are_not_sent_on() {
 
 #[test]
 fn the_first_message_is_not_taken_for_a_folder_the_agent_may_use() {
-    assert_eq!(add_first_message("claude --resume s --add-dir '/wt-1'", "Go on."), "claude --resume s --add-dir '/wt-1' -- 'Go on.'");
+    assert_eq!(add_first_message("claude --resume s --add-dir '/wt-1'", "Go on."), format!("claude --resume s --add-dir '/wt-1' -- '{}Go on.'", tmux::HORSE));
 }
 
 /// A fresh folder `name` for one test's transcript and usage records, and the agents' folder, shared by the tests

@@ -59,9 +59,12 @@ fn sorts_open_pull_requests_after_a_merge() {
         pr(4, "main", "UNKNOWN", true),
         pr(5, "main", "MERGEABLE", false),
     ];
+    // Opened by an agent as a bot account: not `mine`, but still updated.
+    let by_agent = serde_json::json!({ "number": 6, "baseRefName": "main", "mergeable": "MERGEABLE", "mine": false, "agentProject": "p" });
+    let prs = [prs.as_slice(), &[by_agent]].concat();
     let (update, conflicting, unknown) = sort_open(&prs, "main");
     let numbers = |v: Vec<&Value>| v.iter().map(|p| p["number"].as_u64().unwrap()).collect::<Vec<_>>();
-    assert_eq!(numbers(update), [1]);
+    assert_eq!(numbers(update), [1, 6]);
     assert_eq!(numbers(conflicting), [2]);
     assert_eq!(numbers(unknown), [4]);
 }

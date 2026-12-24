@@ -1,4 +1,5 @@
 import { itemTitle, type Persona, type QueueBusy, type QueueCall, type QueueItem, useVerdicts } from "../util";
+import { type OpenTicketLink } from "./openTicketLink";
 import { type QueueDrag } from "./rowClasses";
 
 // The running items a queued item waits for, as pick-up decides it (queue.rs `to_start`): their briefs change the
@@ -26,6 +27,7 @@ export type RowContext = {
   phone: boolean;
   grid: boolean;
   open: number | null;
+  openLink: OpenTicketLink;
   drag: QueueDrag | null;
   unread: Set<string>;
   personas: Persona[] | null;
@@ -34,6 +36,7 @@ export type RowContext = {
   busy: QueueBusy;
   onOpen: (id: number, brief?: boolean) => void;
   onDelete: (item: QueueItem) => void;
+  onArchive: (item: QueueItem) => void;
   onPr: (number: number, cwd: string) => void;
   onIssue: (item: QueueItem, tracker: IssueTracker) => void;
 };

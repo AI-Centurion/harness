@@ -16,13 +16,14 @@ use super::repo_copies::{copies_of, owner_in_copies, with_items};
 /// `manual`: the user pressed a button. A code-quality step from the pull request's Code quality menu is recorded as a
 /// press (`db::add_quality_press`), skips the triager and starts its worker at once, whatever the project's pause and the
 /// "Agents in parallel" limit; so does a conflict item that is queued already, when Resolve conflicts is pressed again.
-/// A follow-up for a pull request whose branch has a live agent in the same copy (`branch_agent`) adds no item: its
-/// brief goes to that agent as a message (`hand_to_agent`).
+/// A follow-up for a pull request whose branch has a live agent in the same copy (`branch_agent`), a worker's or an
+/// open conversation's, adds no item: its brief goes to that agent as a message (`hand_to_agent`), delivered when it
+/// can take one.
 /// Returns `added`, `started`, `joined` or `skipped`, for pull request `number`.
 #[allow(clippy::too_many_arguments)]
 pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
     // A few seconds old will do: the conflicts a merge finds come in one after another, right after `update_open` read them.
-    let rest = if kind == "conflict" { crate::git::conflicting_open(Path::new(folder), Duration::from_secs(10)) } else { Vec::new() };
+    let rest = if kind == "conflict" { crate::git::conflicting_open(Path::new(folder), Duration::from_secs(10), &agent_project_marker(&app.state::<Db>(), folder)) } else { Vec::new() };
     let s = |pr: &Value, k: &str| pr[k].as_str().unwrap_or_default().to_string();
     // The Resolve conflicts button sends no base branch; the list has it.
     let base = rest.iter().find(|pr| pr["number"].as_i64() == Some(number)).map(|pr| s(pr, "baseRefName")).filter(|b| note.is_empty() && !b.is_empty());
