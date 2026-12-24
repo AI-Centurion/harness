@@ -54,8 +54,8 @@ pub fn answer_clarify(conn: &Connection, id: i64, text: &str, triager_session_id
 }
 
 /// Replaces the text of an item no worker has taken (queued, hold or clarify) with `text`. It goes back to triage
-/// under session `triager_session_id`, as its brief came from the old text, and a held one goes back on hold once its new brief is written (`finish_triage`). False when a
-/// worker has taken the item since it was read.
+/// under session `triager_session_id`, as its brief came from the old text, and a held one goes back on hold once its
+/// new brief is written (`finish_triage`). False when a worker has taken the item since it was read.
 pub fn edit_queue_text(conn: &Connection, id: i64, text: &str, triager_session_id: &str) -> Result<bool, String> {
     let n = conn
         .execute(

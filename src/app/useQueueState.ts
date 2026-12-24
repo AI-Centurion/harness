@@ -38,8 +38,7 @@ const inBoth = (data: QueueData, f: (items: QueueItem[]) => QueueItem[]) => ({ .
 const removeItem = (id: unknown): Change => (data) => inBoth(data, (items) => items.filter((i) => i.id !== id));
 const setItem = (id: unknown, change: Partial<QueueItem>): Change => (data) => inBoth(data, (items) => items.map((i) => (i.id === id ? { ...i, ...change } : i)));
 
-// Item `id` back in triage with no error, as the back end leaves it when its triager is started again (db.rs
-// `start_triage`).
+// Item `id` back in triage with no error, as the back end leaves it when its triager is started again (db.rs `start_triage`).
 const toTriage = (id: unknown): Change => setItem(id, { state: "triaging", error: null });
 
 // The item `id` moved before the item `before`, or to the end when `before` is null or not in the list.

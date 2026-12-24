@@ -101,8 +101,8 @@ fn next_overnight_item<'a>(projects: &[String], items: &'a [QueueItem]) -> Optio
     projects.iter().find_map(|p| items.iter().find(|i| &i.project_id == p && i.overnight && i.state == "queued" && i.lead_id.is_none()))
 }
 
-/// Whether item `i` takes a place in a project's order. A conversation, an item waiting for the user's answers, an overnight item not yet running, and a nested ticket, whose lead takes
-/// the bundle's place, take none.
+/// Whether item `i` takes a place in a project's order. A conversation, an item waiting for the user's answers, an
+/// overnight item not yet running, and a nested ticket, whose lead takes the bundle's place, take none.
 pub(super) fn takes_place(i: &QueueItem) -> bool {
     i.lead_id.is_none() && !matches!(i.state.as_str(), "talking" | "clarify") && !(i.overnight && i.state != "working")
 }
