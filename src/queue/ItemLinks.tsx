@@ -40,8 +40,9 @@ const LINK_ICONS: Record<TicketLink, ReactNode> = {
 // An item's brief, agent and pull request, in this order along the foot of its card. One it has none of is disabled; the
 // one a click on the card opens carries a green orb, and the one whose content the main pane shows is aria-current,
 // which brightens its text. The two may be the same link or different ones. The GitHub and Jira issue it was made from come after the brief, and
-// only when it has one. Jira is left out for someone who may only read, who cannot see its issues.
-export function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
+// only when it has one. Jira is left out for someone who may only read, who cannot see its issues. Any children come after the
+// links.
+export function ItemLinks({ item, env, children }: { item: QueueItem; env: RowContext; children?: ReactNode }) {
   const target = cardTarget(item, env.unread);
   const openLink = openLinkOf(item, env.openLink);
   const showsJira = !isReadOnly(useMe()) && !!item.jira_url;
@@ -72,6 +73,7 @@ export function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
           {label}
         </button>
       ))}
+      {children}
     </span>
   );
 }
