@@ -50,7 +50,7 @@ test("Resolve conflicts adds a conflict item once per head commit", async () => 
   view();
   fireEvent.click(await screen.findByRole("button", { name: "Resolve conflicts" }));
   expect((button("Resolve conflicts") as HTMLButtonElement).disabled).toBe(true);
-  expect(calls("add_finishing_item")).toEqual([{ cwd: "/src/widgets", kind: "conflict", number: 5, title: "Add things", branch: "feat-x", note: "" }]);
+  expect(calls("add_finishing_item")).toEqual([{ cwd: "/src/widgets", kind: "conflict", number: 5, title: "Add things", branch: "feat-x", note: "", manual: true }]);
   await act(async () => added.resolve("added"));
   expect(status()).toContain("Added to the front of the queue.");
 });

@@ -20,7 +20,6 @@ mod limits;
 mod memory_gate;
 mod disk;
 mod slots;
-mod conflicts;
 mod conflict_items;
 mod quality_items;
 mod repo_copies;
@@ -132,19 +131,6 @@ fn merged(number: i64, branch: &str) -> db::MergedPr {
 
 fn conflicting(number: i64, branch: &str) -> db::MergedPr {
     db::MergedPr { note: "main".into(), ..merged(number, branch) }
-}
-
-/// An in-memory database with a conflict item for pull request #1 (branch `b1`) in `/r`, in state `state`, with
-/// worker pane `pane`; returns it, the item's id and the project's items.
-fn conflict_db(state: &str, pane: Option<&str>) -> (rusqlite::Connection, i64, Vec<QueueItem>) {
-    let (c, p) = projects_db(&["A"]);
-    let first = conflicting(1, "b1");
-    let description = prs_description(std::slice::from_ref(&first));
-    let n = db::NewFinishing { project: &p[0], position: 1, kind: "conflict", text: CONFLICT_TITLE, description: &description, model: "opus", branch: Some("b1"), worktree: None, number: 1, folder: "/r", triager: None, merged: Some(&first) };
-    let id = db::add_finishing_item(&c, &n).unwrap();
-    c.execute("UPDATE queue_items SET state = ?2, worker_pane = ?3 WHERE id = ?1", rusqlite::params![id, state, pane]).unwrap();
-    let items = db::queue_items(&c, &p[0]).unwrap();
-    (c, id, items)
 }
 
 /// An in-memory database with projects named `names`, in that order in the sidebar; returns it and their ids.

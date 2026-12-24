@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Why an item waits while another item's worker is on its branch.
+const BRANCH_IN_USE: &str = "Another task's worker is still on this task's branch.";
+
 /// Starts a worker for a queued item: `claude` with the item's persona and model, in the project's main folder, on
 /// the project's account. Its fixed instructions go in a file passed as the system prompt;
 /// what varies (the working tree, the item and its brief) is its first message.
@@ -14,6 +17,10 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
     // Another start got here first.
     if item.state != "queued" || (only_on_github && !runs_on_github(&item.text)) {
         return Ok(());
+    }
+    // "Do it now" too waits for the other worker, and is tried again at each `step`.
+    if with_db(&db, db::all_queue_items)?.iter().any(|b| works_on_branch_of(b, &item)) {
+        return with_db(&db, |c| db::set_waiting(c, id, Some(BRANCH_IN_USE)));
     }
     if item.kind.as_deref() == Some("merged") {
         return Err("Harness cleans up after a merged pull request itself; this item has nothing to run.".into());

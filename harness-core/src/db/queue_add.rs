@@ -119,6 +119,19 @@ pub fn pr_waits_for_user(conn: &Connection, folder: &str, number: i64) -> Result
     .map_err(err)
 }
 
+/// Whether pull request `number` in `folder` stays open until the user merges it: the first item that opened it, archived
+/// or not, must not merge by itself, or has automerge off after triage asked about it, which items that follow fixed steps
+/// (any `kind` but `change`) never are.
+pub fn merge_left_to_user(conn: &Connection, folder: &str, number: i64) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT COALESCE((SELECT no_automerge OR (NOT automerge AND COALESCE(kind, 'change') = 'change')
+            FROM queue_items WHERE pr_folder = ?1 AND pr_number = ?2 ORDER BY id LIMIT 1), 0)",
+        params![folder, number],
+        |r| r.get(0),
+    )
+    .map_err(err)
+}
+
 /// Items in Triaging with no triager: cleanup items a conversation added while the app could not start one.
 pub fn untriaged(conn: &Connection) -> Result<Vec<i64>, String> {
     let mut stmt = conn.prepare("SELECT id FROM queue_items WHERE state = 'triaging' AND triager_session_id IS NULL AND archived_at IS NULL ORDER BY id").map_err(err)?;

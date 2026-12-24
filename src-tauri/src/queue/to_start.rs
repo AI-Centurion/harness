@@ -48,7 +48,7 @@ pub fn to_start(
     let busy: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working" && i.lead_id.is_none()).collect();
     let triaging_nested = |i: &QueueItem| items.iter().any(|n| n.lead_id == Some(i.id) && n.state == "triaging");
     // A worker kept while its checks run may still push, such as the one that resolves another item's conflicts.
-    let kept_on_branch = |i: &QueueItem| items.iter().any(|b| b.id != i.id && b.state == "checks" && b.worker_pane.is_some() && same_branch(i, b));
+    let kept_on_branch = |i: &QueueItem| items.iter().any(|b| works_on_branch_of(b, i));
     // The tickets nested under an item that starts on GitHub leave its bundle then, so it waits for none of them.
     let can_start = |i: &QueueItem, picked: &[&QueueItem]| starts_beside(i, &busy, picked, limit(&i.project_id), total, files) && !kept_on_branch(i) && (runs_on_github(&i.text) || !triaging_nested(i));
     let mut picked: Vec<&QueueItem> = Vec::new();
@@ -84,10 +84,16 @@ fn has_free_place(i: &QueueItem, busy: &[&QueueItem], picked: &[&QueueItem], lim
     on_mac.len() < total && on_mac.iter().filter(|b| b.project_id == i.project_id).count() < limit
 }
 
-/// Whether items `a` and `b` work on the same branch, as an item and the one that resolves its pull request's conflicts
-/// do; two workers never push to one branch.
-fn same_branch(a: &QueueItem, b: &QueueItem) -> bool {
-    a.project_id == b.project_id && a.branch.is_some() && a.branch == b.branch
+/// Whether `a` and `b` are two items that push to the same branch, as an item and the one that resolves its pull request's
+/// conflicts do; two workers never do so at once. A code-quality item starts from a branch but pushes to one of its own.
+pub(super) fn same_branch(a: &QueueItem, b: &QueueItem) -> bool {
+    let own_branch = |i: &QueueItem| is_code_quality(i.kind.as_deref());
+    a.id != b.id && a.project_id == b.project_id && a.branch.is_some() && a.branch == b.branch && !own_branch(a) && !own_branch(b)
+}
+
+/// Whether item `other` has a worker open, at work or kept while its checks run, on the branch of `item`.
+pub(super) fn works_on_branch_of(other: &QueueItem, item: &QueueItem) -> bool {
+    matches!(other.state.as_str(), "working" | "checks") && other.worker_pane.is_some() && same_branch(other, item)
 }
 
 /// The first overnight queued item: project order, then queue order.

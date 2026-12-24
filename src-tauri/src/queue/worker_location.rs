@@ -9,7 +9,7 @@ use sessions::{Ask, Choice};
 const WORKER_LOCATION: &str = "Worker location";
 /// The header of the question that asks for it; AskUserQuestion takes at most 12 characters.
 const HEADER: &str = "Runs on";
-const ON_GITHUB: &str = "GitHub";
+pub(super) const ON_GITHUB: &str = "GitHub";
 const ON_MAC: &str = "Mac";
 const TRIAGE_WORKER_LOCATION: &str = prompts::text(include_str!("../../../prompts/triage-worker-location.md"));
 
