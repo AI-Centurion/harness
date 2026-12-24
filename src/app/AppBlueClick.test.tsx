@@ -135,9 +135,16 @@ test("a click on an unread Review row opens its ticket and clears its blue dot f
   await waitFor(() => expect(row().querySelector(".dot.unread")).toBeNull());
   expect(backend.seen).toEqual({ "q\n12": 0 });
   expect(row().querySelector("[data-target]")!.textContent).toBe("PR #101");
-  // Past the next read of the seen ranks, with the pull request open in place of the ticket.
-  fireEvent.click(row());
-  await new Promise((r) => setTimeout(r, 5500));
-  expect(stored()?.view).toEqual({ session: "project", pr: 101, cwd: "/p1" });
-  expect(row().querySelector(".dot.unread")).toBeNull();
+  // Past the next read of the seen ranks, with the pull request open in place of the ticket. jsdom has no
+  // scrollIntoView, which brings the pull request's ticket into view.
+  Element.prototype.scrollIntoView = vi.fn();
+  try {
+    fireEvent.click(row());
+    await new Promise((r) => setTimeout(r, 5500));
+    expect(stored()?.view).toEqual({ session: "project", pr: 101, cwd: "/p1" });
+    expect(row().querySelector(".dot.unread")).toBeNull();
+    expect(row().classList).toContain("open");
+  } finally {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  }
 }, 10000);
