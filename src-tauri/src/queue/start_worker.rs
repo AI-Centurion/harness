@@ -2,17 +2,25 @@
 
 use super::*;
 
+/// Why an item waits while another item's worker is on its branch.
+const BRANCH_IN_USE: &str = "Another task's worker is still on this task's branch.";
+
 /// Starts a worker for a queued item: `claude` with the item's persona and model, in the project's main folder, on
 /// the project's account. Its fixed instructions go in a file passed as the system prompt;
 /// what varies (the working tree, the item and its brief) is its first message.
 /// Starts item `id`'s worker, or leaves it queued, waiting for a working tree (`take_slot`); `now`: "do it now".
-pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -> Result<(), String> {
+/// `only_on_github`: this Mac's limits were not checked for it, so it stays queued if it was moved to the Mac meanwhile.
+pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool, only_on_github: bool) -> Result<(), String> {
     let _starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
     let db = app.state::<Db>();
     let mut item = with_db(&db, |c| db::queue_item(c, id))?;
     // Another start got here first.
-    if item.state != "queued" {
+    if item.state != "queued" || (only_on_github && !runs_on_github(&item.text)) {
         return Ok(());
+    }
+    // "Do it now" too waits for the other worker, and is tried again at each `step`.
+    if with_db(&db, db::all_queue_items)?.iter().any(|b| works_on_branch_of(b, &item)) {
+        return with_db(&db, |c| db::set_waiting(c, id, Some(BRANCH_IN_USE)));
     }
     if item.kind.as_deref() == Some("merged") {
         return Err("Harness cleans up after a merged pull request itself; this item has nothing to run.".into());

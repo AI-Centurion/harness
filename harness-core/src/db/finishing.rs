@@ -17,8 +17,8 @@ pub struct MergedPr {
     /// one the pull request's branch is checked out in (queue.rs `own_trees`); None when it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<String>,
-    /// For a `conflict` item's pull request, whether the item that opened it waits for the user to merge
-    /// (`pr_waits_for_user`): its worker leaves it open once its checks pass.
+    /// For a `conflict` item's pull request, whether the item that opened it leaves the merge to the user
+    /// (`merge_left_to_user`): it stays open once its checks pass.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waits_for_user: bool,
 }
@@ -42,8 +42,10 @@ pub struct NewFinishing<'a> {
     pub merged: Option<&'a MergedPr>,
 }
 
-/// Inserts the item at `position`, moving the items there and below down one; returns its id.
+/// Inserts the item at `position`, moving the items there and below down one; returns its id. A `conflict` item has
+/// automerge on, unless its pull request waits for the user.
 pub fn add_finishing_item(conn: &Connection, n: &NewFinishing) -> Result<i64, String> {
+    let waits_for_user = n.merged.filter(|_| n.kind == "conflict").map(|pr| pr.waits_for_user);
     let tx = conn.unchecked_transaction().map_err(err)?;
     // Found before the insert, which would match itself; a pull request no item opened starts its own group.
     let parent = item_for_pr(&tx, n.folder, n.number)?;
@@ -52,9 +54,9 @@ pub fn add_finishing_item(conn: &Connection, n: &NewFinishing) -> Result<i64, St
         .query_row(
             &format!(
                 "INSERT INTO queue_items (project_id, position, state, text, images, description, persona, model, size, overlaps,
-                    branch, worktree, kind, pr_number, pr_folder, triager_session_id, merged_prs, agent_written, production, created_at, updated_at)
+                    branch, worktree, kind, pr_number, pr_folder, triager_session_id, merged_prs, automerge, no_automerge, agent_written, production, created_at, updated_at)
                  VALUES (?1, ?2, CASE WHEN ?10 IS NULL THEN 'queued' ELSE 'triaging' END, ?3, '[]', ?12, 'coder', ?4, 'small', '[]',
-                    ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, {PRODUCTION_NOW}, {NOW}, {NOW}) RETURNING id"
+                    ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?13, ?14, 1, {PRODUCTION_NOW}, {NOW}, {NOW}) RETURNING id"
             ),
             params![
                 n.project,
@@ -68,7 +70,9 @@ pub fn add_finishing_item(conn: &Connection, n: &NewFinishing) -> Result<i64, St
                 n.folder,
                 n.triager,
                 n.merged.map(|m| serde_json::to_string(&[m]).unwrap_or_default()),
-                n.description
+                n.description,
+                waits_for_user == Some(false),
+                waits_for_user == Some(true)
             ],
             |r| r.get(0),
         )
@@ -87,24 +91,6 @@ pub fn update_merged_item(conn: &Connection, id: i64, text: &str, description: &
     let n = conn
         .execute(
             &format!("UPDATE queue_items SET text = ?2, description = ?3, merged_prs = ?4, updated_at = {NOW} WHERE id = ?1 AND state = 'queued' AND worker_pane IS NULL"),
-            params![id, text, description, prs],
-        )
-        .map_err(err)?;
-    Ok(n > 0)
-}
-
-/// Conflict item `id`, whose worker is running, resolves pull requests `prs` too, under the new text `text` and
-/// description `description`. A worker that reported done goes back to `working`, so the item waits for its next
-/// report. False when the worker was closed in between.
-pub fn update_started_merged_item(conn: &Connection, id: i64, text: &str, description: &str, prs: &[MergedPr]) -> Result<bool, String> {
-    let prs = serde_json::to_string(prs).map_err(|e| e.to_string())?;
-    let n = conn
-        .execute(
-            &format!(
-                "UPDATE queue_items SET text = ?2, description = ?3, merged_prs = ?4,
-                    state = CASE WHEN state IN ('checks', 'review') THEN 'working' ELSE state END, updated_at = {NOW}
-                 WHERE id = ?1 AND state IN ('working', 'checks', 'review', 'talking') AND worker_pane IS NOT NULL"
-            ),
             params![id, text, description, prs],
         )
         .map_err(err)?;

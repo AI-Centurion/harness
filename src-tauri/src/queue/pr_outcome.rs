@@ -11,7 +11,7 @@ pub(super) static CHECKED: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::ne
 /// functions after it only fetch and act. Merged closes the worker and archives the item, except one run on GitHub, which waits in
 /// review until the user archives it (`waits_for_archive`); closed closes the worker and
 /// stops the item, noting it in the brief; checks passed (or none), not a draft and no conflict close the worker and put the
-/// item in review until the merge (a conflict or checks item run on the Mac is archived instead: the pull request's own item waits for the merge). Harness merges the
+/// item in review until the merge (a conflict or checks item run on the Mac with automerge off is archived instead: the pull request's own item waits for the merge). Harness merges the
 /// pull request of a code-quality item, or of an item with automerge on, once its checks pass and its worker has finished
 /// (`merge_when_ready`; a conflict gets a conflict item instead). Failed checks on a head not yet seen go to the worker
 /// as a message, or, if its pane is gone, back to the queue for a new worker. Still running: wait, and an item in
@@ -56,9 +56,10 @@ pub(super) enum PrOutcome {
     Failed,
 }
 
-/// Conflict and checks items fix a pull request that has its own item, so they skip review once the work is done.
+/// Conflict and checks items fix a pull request that has its own item, so they skip review once the work is done. One with
+/// automerge on stays, for Harness to merge the pull request once the worker is closed (`add_pr_follow_ups`).
 pub(super) fn archives_when_ready(item: &QueueItem) -> bool {
-    matches!(item.kind.as_deref(), Some("conflict" | "checks")) && !waits_for_archive(item)
+    matches!(item.kind.as_deref(), Some("conflict" | "checks")) && !item.automerge && !waits_for_archive(item)
 }
 
 /// An item run on GitHub has no pane on this Mac to watch, so only the user archives it, once they have looked.

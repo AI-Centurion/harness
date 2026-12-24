@@ -10,29 +10,27 @@ use super::repo_copies::{copies_of, owner_in_copies, with_items};
 /// branch; refused while any code-quality item for the pull request is live). `merged` is refused: Harness cleans up after a merge itself. Nothing is added when the folder is no
 /// project's, when an item for the same pull request and event exists in any project's copy of its GitHub repository
 /// (`owner_in_copies`), or, for checks, when any item has the pull
-/// request or its branch (a worker kept for it gets a checks failure from `check_pr`). Every `change` is added. A
-/// conflict item that exists already and has no worker is started at once instead, whatever the project's pause.
-/// A repository has one conflict item: a new conflict joins the one queued or running there (`join_conflict`). A
-/// conflict also finds the rest: every other open pull request of the user's that conflicts joins the same item.
-/// `manual`: a code-quality step the user pressed in the pull request's Code quality menu, which is recorded as a press
-/// (`db::add_quality_press`), skips the triager and starts its worker at once, whatever the project's pause and the
-/// "Agents in parallel" limit.
+/// request or its branch (a worker kept for it gets a checks failure from `check_pr`). Every `change` is added.
+/// Each conflicting pull request gets an item of its own, run on GitHub when the repository is set up for it. A
+/// conflict also finds the rest: every other open pull request of the user's that conflicts gets one too.
+/// `manual`: the user pressed a button. A code-quality step from the pull request's Code quality menu is recorded as a
+/// press (`db::add_quality_press`), skips the triager and starts its worker at once, whatever the project's pause and the
+/// "Agents in parallel" limit; so does a conflict item that is queued already, when Resolve conflicts is pressed again.
 /// A follow-up for a pull request whose branch has a live agent in the same copy (`branch_agent`) adds no item: its
 /// brief goes to that agent as a message (`hand_to_agent`).
 /// Returns `added`, `started`, `joined` or `skipped`, for pull request `number`.
 #[allow(clippy::too_many_arguments)]
 pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
-    // Read before the first add, which wakes the queue, so the rest join before its worker can start. A few seconds old
-    // will do: the conflicts a merge finds come in one after another, right after `update_open` read them.
+    // A few seconds old will do: the conflicts a merge finds come in one after another, right after `update_open` read them.
     let rest = if kind == "conflict" { crate::git::conflicting_open(Path::new(folder), Duration::from_secs(10)) } else { Vec::new() };
     let s = |pr: &Value, k: &str| pr[k].as_str().unwrap_or_default().to_string();
     // The Resolve conflicts button sends no base branch; the list has it.
     let base = rest.iter().find(|pr| pr["number"].as_i64() == Some(number)).map(|pr| s(pr, "baseRefName")).filter(|b| note.is_empty() && !b.is_empty());
-    let done = add_one(app, folder, kind, number, title, branch, base.as_deref().unwrap_or(note), true, manual)?;
+    let done = add_one(app, folder, kind, number, title, branch, base.as_deref().unwrap_or(note), manual)?;
     for pr in &rest {
         match pr["number"].as_i64() {
             Some(n) if n != number => {
-                add_one(app, folder, kind, n, &s(pr, "title"), &s(pr, "headRefName"), &s(pr, "baseRefName"), false, false)?;
+                add_one(app, folder, kind, n, &s(pr, "title"), &s(pr, "headRefName"), &s(pr, "baseRefName"), false)?;
             }
             _ => {}
         }
@@ -40,11 +38,11 @@ pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, tit
     Ok(done)
 }
 
-/// `add_finishing` for the one pull request `number`; a conflict item that has it already is started only when `start`.
+/// `add_finishing` for the one pull request `number`.
 /// Every project's copy of `folder`'s repository is checked for an item that owns the pull request; with none, the item
 /// is added to the project of `folder`.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, start: bool, manual: bool) -> Result<&'static str, String> {
+pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
     let db = app.state::<Db>();
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
     let Some(project) = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == folder)) else { return Ok("skipped") };
@@ -52,10 +50,10 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
     let copies = if kind == "change" { Vec::new() } else { copies_of(&projects, folder) };
     // The working tree is a slot taken when the worker starts (`start_worker`).
     let pr = db::MergedPr { number, title: title.to_string(), branch: branch.to_string(), note: note.to_string(), into_branch: None, worktree: None, waits_for_user: false };
-    let pr = if kind == "conflict" { conflict_pr(app, &project.id, folder, pr)? } else { pr };
+    let pr = if kind == "conflict" { conflict_pr(app, folder, pr)? } else { pr };
     let (text, md, model) = match kind {
         "conflict" => (
-            CONFLICT_TITLE.to_string(),
+            if github_is_set_up(app, folder)? { with_worker_location(CONFLICT_TITLE, ON_GITHUB) } else { CONFLICT_TITLE.to_string() },
             conflict_brief(std::slice::from_ref(&pr)),
             // Opus, not sonnet: a conflict is resolved by reading what both sides meant.
             "opus",
@@ -71,7 +69,12 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
         },
     };
     if let Some(agent) = live_branch_agent(app, project, folder, branch)? {
-        with_db(&db, |c| hand_to_agent(c, agent, kind, &text, &md))?;
+        // Its worker is resolving them already.
+        if kind == "conflict" && agent.kind.as_deref() == Some("conflict") && agent.state == "working" {
+            return Ok("skipped");
+        }
+        let title = if kind == "conflict" { CONFLICT_TITLE } else { &text };
+        with_db(&db, |c| hand_to_agent(c, agent.id, kind, title, &md))?;
         return Ok("joined");
     }
     let quality = is_code_quality(Some(kind));
@@ -85,16 +88,11 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
         let items = db::queue_items(c, &project.id)?;
         let copies = with_items(c, &copies, &project.id, &items)?;
         let taken = owner_in_copies(&copies, kind, number, branch).map(|(_, i)| i);
-        if let Some(i) = taken.filter(|i| start && kind == "conflict" && i.state == "queued" && i.worker_pane.is_none()) {
+        if let Some(i) = taken.filter(|i| manual && kind == "conflict" && i.state == "queued" && i.worker_pane.is_none()) {
             return Ok(Err(i.id));
         }
         if taken.is_some() {
             return Ok(Ok(None));
-        }
-        if kind == "conflict" {
-            if let Some(joined) = join_conflict(c, &items, folder, &pr)? {
-                return Ok(Ok(Some(joined)));
-            }
         }
         let at = front_position(&items.iter().map(|i| (i.position, i.kind.is_some())).collect::<Vec<_>>());
         let item = db::NewFinishing {
@@ -117,7 +115,7 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
         if quality && manual {
             db::add_quality_press(c, folder, number, kind)?;
         }
-        Ok(Ok(Some((id, md.clone()))))
+        Ok(Ok(Some(id)))
     })?;
     // Outside `with_db`: `force_start` takes its own locks.
     let added = match added {
@@ -127,13 +125,13 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
         }
         Ok(added) => added,
     };
-    let Some((id, md)) = added else { return Ok("skipped") };
+    let Some(id) = added else { return Ok("skipped") };
     let dir = brief_dir(app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the ticket: {e}"))?;
     std::fs::write(brief_path(app, id)?, md).map_err(|e| format!("Could not save the ticket: {e}"))?;
     match &triager {
         Some(session) => crate::commands::queue::start_triager(app, id, session)?,
-        None if manual => {
+        None if quality && manual => {
             force_start(app, id);
             return Ok("started");
         }

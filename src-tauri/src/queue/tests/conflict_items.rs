@@ -1,4 +1,4 @@
-//! Combined conflict items: their briefs, descriptions and joined messages.
+//! Combined conflict items: their briefs and descriptions.
 
 use super::*;
 
@@ -59,7 +59,7 @@ fn only_a_conflict_item_for_the_pull_request_takes_a_conflict() {
     assert!(super::taken_by(&both, "conflict", "/repo", 8, "feat-b").is_none());
     assert!(super::taken_by(&both, "change", "/repo", 7, "feat-a").is_none());
     let brief = super::conflict_brief(&[conflicting(7, "feat-a")]);
-    assert!(brief.contains("## Approach\nResolve the conflicts in pull request #7.\n\nAfter you push") && brief.trim_end().ends_with("Then go on to the next."), "{brief}");
+    assert!(brief.contains("## Approach\nPull request #7 conflicts with its base branch.") && brief.contains("`git merge origin/main`") && brief.contains("`git push origin HEAD:feat-a`"), "{brief}");
 }
 
 #[test]
@@ -101,22 +101,9 @@ fn a_conflict_brief_merges_each_pull_request_once_its_checks_pass_before_the_nex
     // One whose item waits for the user is left open for them.
     assert!(brief.contains("- #1 (Title 1): branch `b1`, base branch `main`, in your working tree\n"), "{brief}");
     assert!(brief.contains("- #2 (Title 2): branch `b2`, base branch `main`, in your working tree; it waits for the user: do not merge it\n"), "{brief}");
-    // A brief for one pull request says the same.
+    // Harness merges the only pull request of an item itself.
     let one = conflict_brief(&prs[..1]);
-    assert!(one.contains("Resolve the conflicts in pull request #1.\n") && one.contains("gh pr merge <number>"), "{one}");
-    assert!(conflict_brief(&prs[1..]).contains("pull request #2; it waits for the user: do not merge it."));
-}
-
-#[test]
-fn the_joined_message_says_to_merge_it_unless_it_waits_for_the_user() {
-    let (c, _, items) = conflict_db("working", Some("%1"));
-    join_conflict(&c, &items, "/r", &conflicting(2, "b2")).unwrap();
-    let text = &db::pending_messages(&c).unwrap()[0].text;
-    assert!(text.contains("merge it once its checks pass") && !text.contains("waits for the user"), "{text}");
-    let (c, _, items) = conflict_db("working", Some("%1"));
-    join_conflict(&c, &items, "/r", &db::MergedPr { waits_for_user: true, ..conflicting(2, "b2") }).unwrap();
-    let text = &db::pending_messages(&c).unwrap()[0].text;
-    assert!(text.contains("it waits for the user: do not merge it"), "{text}");
+    assert!(one.contains("Do not merge the pull request") && !one.contains("gh pr merge"), "{one}");
 }
 
 #[test]

@@ -2,10 +2,12 @@
 
 use super::*;
 
-/// The item of project `project` whose agent runs on pull request branch `branch` in `folder` (`branch_agent`).
-pub(super) fn live_branch_agent(app: &AppHandle, project: &db::Project, folder: &str, branch: &str) -> Result<Option<i64>, String> {
+/// The item of project `project` whose agent runs on pull request branch `branch` in `folder` (`branch_agent`), on this
+/// Mac or on GitHub, where it has no working tree here to tell its repository from.
+pub(super) fn live_branch_agent(app: &AppHandle, project: &db::Project, folder: &str, branch: &str) -> Result<Option<QueueItem>, String> {
     let items = with_db(&app.state::<Db>(), |c| db::queue_items(c, &project.id))?;
-    Ok(branch_agent(&items, folder, branch, repo_folder).map(|i| i.id))
+    let on_github = |i: &QueueItem| i.worker_pane.as_deref().and_then(crate::agent::remote_run).map(|run| run.repository_folder.to_string_lossy().into_owned());
+    Ok(branch_agent(&items, folder, branch, |i| repo_folder(i).or_else(|| on_github(i))).cloned())
 }
 
 const PR_FOLLOW_UP: &str = prompts::text(include_str!("../../../prompts/messages/pr-follow-up.md"));

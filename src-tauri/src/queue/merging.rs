@@ -2,13 +2,21 @@
 
 use super::*;
 
+/// For each item whose pull request conflicted, the head commit and whether its worker had finished when that was last
+/// passed on, so the polls that follow neither tell the same worker again nor add an item after one that failed.
+static CONFLICTS_SEEN: LazyLock<Mutex<HashMap<i64, (String, bool)>>> = LazyLock::new(Default::default);
+
 /// Merges open pull request `number` in `folder`, as `gh` gives it in `pr`, once its checks pass (or it has none), it is
 /// no draft and its item's worker has `finished`; a conflict goes to the front of the queue instead (`add_finishing` adds
-/// one item per pull request).
-pub(super) fn merge_when_ready(app: &AppHandle, folder: &str, number: i64, pr: &Value, finished: bool) -> Result<(), String> {
+/// one item per pull request), once for each head commit and again when the worker of `item` closed without a push.
+pub(super) fn merge_when_ready(app: &AppHandle, folder: &str, item: i64, number: i64, pr: &Value, finished: bool) -> Result<(), String> {
     let s = |k: &str| pr[k].as_str().unwrap_or_default();
     if pr["mergeable"] == "CONFLICTING" {
-        add_finishing(app, folder, "conflict", number, s("title"), s("headRefName"), "", false)?;
+        let seen = (s("headRefOid").to_string(), finished);
+        if CONFLICTS_SEEN.lock().unwrap_or_else(|e| e.into_inner()).get(&item) != Some(&seen) {
+            add_finishing(app, folder, "conflict", number, s("title"), s("headRefName"), "", false)?;
+            CONFLICTS_SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(item, seen);
+        }
     } else if finished && pr["isDraft"] != true && matches!(pr_checks(pr)["state"].as_str(), Some("passed" | "none")) {
         merge_ready_pr(app, folder, number, s("headRefOid"));
     }

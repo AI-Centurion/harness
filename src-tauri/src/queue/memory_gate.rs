@@ -29,7 +29,7 @@ pub(super) fn memory_short(level: u32) -> bool {
 /// What a start pass does with the items it would start (`starts`) when memory is `short` or not (`memory_gate`).
 #[derive(Debug, PartialEq)]
 pub(super) struct MemoryGate {
-    /// The items to start: all of `starts`, or none while memory is short.
+    /// The items to start: all of `starts`, or only those whose worker runs on GitHub while memory is short.
     pub(super) start: Vec<i64>,
     /// The items of `starts` to mark as waiting on memory, while it is short.
     pub(super) mark: Vec<i64>,
@@ -38,13 +38,14 @@ pub(super) struct MemoryGate {
     pub(super) clear: Vec<i64>,
 }
 
-/// Holds back every start, "Start now" ones too, while memory is `short`, marking the items held so their panda says
+/// Holds back every start on this Mac, "Start now" ones too, while memory is `short`, marking the items held so their panda says
 /// why; running workers, checks and conversations carry on. Once it is not, the items start and the marks go.
 pub(super) fn memory_gate(starts: &[i64], items: &[QueueItem], short: bool) -> MemoryGate {
-    let held = if short { starts.to_vec() } else { Vec::new() };
+    let on_github = |id: &i64| items.iter().any(|i| i.id == *id && runs_on_github(&i.text));
+    let (start, held): (Vec<i64>, Vec<i64>) = starts.iter().partition(|id| !short || on_github(id));
     let marked = |i: &&QueueItem| i.waiting.as_deref() == Some(MEMORY_SHORT);
     MemoryGate {
-        start: if short { Vec::new() } else { starts.to_vec() },
+        start,
         mark: held.iter().copied().filter(|id| !items.iter().filter(marked).any(|i| i.id == *id)).collect(),
         clear: items.iter().filter(marked).map(|i| i.id).filter(|id| !held.contains(id)).collect(),
     }
