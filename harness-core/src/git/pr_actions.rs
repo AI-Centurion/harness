@@ -36,8 +36,8 @@ pub fn update_pull_request_branch(cwd: &Path, number: u32) -> Result<(), String>
 /// and otherwise when the requirements are met, so the merge happens even if the app is closed.
 /// `head` is the head commit the view showed. Returns "merged" with the clean-up note (see
 /// `merge_pull_request`) and conflicts, "scheduled" if GitHub will merge it later, or "wait" if the repository
-/// does not allow auto-merge, so the view starts `wait_to_merge`.
-pub fn update_and_merge(cwd: &Path, number: u32, head: &str) -> Result<Value, String> {
+/// does not allow auto-merge, so the view starts `wait_to_merge`. `mark_agent_projects` as `clean_up_merged` takes it.
+pub fn update_and_merge(cwd: &Path, number: u32, head: &str, mark_agent_projects: &dyn Fn(&mut Value)) -> Result<Value, String> {
     let n = number.to_string();
     update_pull_request_branch(cwd, number)?;
     let _forget = Forget(cwd);
@@ -65,7 +65,7 @@ pub fn update_and_merge(cwd: &Path, number: u32, head: &str) -> Result<Value, St
     Ok(match pr {
         Some(pr) if pr["state"] == "MERGED" => {
             note_merged(cwd, number);
-            let (note, conflicts) = clean_up_pull_request(cwd, number, &pr, &new_head);
+            let (note, conflicts) = clean_up_pull_request(cwd, number, &pr, &new_head, mark_agent_projects);
             serde_json::json!({ "state": "merged", "note": note, "conflicts": conflicts })
         }
         // Not merged yet (or unknown): the pull request list tidies up once GitHub has merged it.
@@ -171,11 +171,12 @@ pub(super) fn add_me_as_reviewer(cwd: &Path, n: &str) -> String {
 /// GitHub, then tidies the local repository (see `clean_up`) and updates the other open pull requests (see
 /// `update_open`). Returns `reviewer`, why the user was not added, `note`, whatever clean-up was left undone, each
 /// empty if none, and `conflicts`, the open pull requests that conflict with the base branch. `head` is the commit whose
-/// diff was shown; GitHub refuses the merge if the branch has moved past it.
+/// diff was shown; GitHub refuses the merge if the branch has moved past it. `mark_agent_projects` as `clean_up_merged`
+/// takes it.
 ///
 /// Not `gh pr merge --delete-branch`: it deletes the local branch with `git branch -D` even when that
 /// branch has commits the pull request lacks.
-pub fn merge_pull_request(cwd: &Path, number: u32, head: &str) -> Result<Value, String> {
+pub fn merge_pull_request(cwd: &Path, number: u32, head: &str, mark_agent_projects: &dyn Fn(&mut Value)) -> Result<Value, String> {
     check_head(head)?;
     let n = number.to_string();
     let _forget = Forget(cwd);
@@ -188,7 +189,7 @@ pub fn merge_pull_request(cwd: &Path, number: u32, head: &str) -> Result<Value, 
         .ok()
         .and_then(|out| serde_json::from_str::<Value>(&out).ok());
     let (note, conflicts) = match pr {
-        Some(pr) => clean_up_pull_request(cwd, number, &pr, head),
+        Some(pr) => clean_up_pull_request(cwd, number, &pr, head, mark_agent_projects),
         None => ("The branch was not cleaned up: GitHub did not say which branch it was.".into(), Vec::new()),
     };
     Ok(serde_json::json!({ "reviewer": reviewer, "note": note, "conflicts": conflicts }))

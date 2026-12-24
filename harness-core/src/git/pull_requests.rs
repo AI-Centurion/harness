@@ -4,7 +4,7 @@ use super::*;
 
 /// Open pull requests as `gh` returns them (number, title, headRefName, headRefOid, baseRefName, url, state, isDraft, mergeable, mergeStateStatus), with `checks` in
 /// place of gh's statusCheckRollup, `reviewer`: whether the `gh` user is asked to review it or has reviewed it,
-/// `mine`: whether they wrote it, `involved`: either, `awaitingReview`: whether a review is still asked of someone but them, and `dependabot`: whether Dependabot opened it (all false if the login can't be read), and `mergeBlock` as `merge_block_value` gives it.
+/// `mine`: whether they wrote it, `involved`: either (both about the `gh` login only: a Harness agent that pushes as a bot account opens pull requests that are neither; src-tauri marks those `agentProject`), `awaitingReview`: whether a review is still asked of someone but them, and `dependabot`: whether Dependabot opened it (all false if the login can't be read), and `mergeBlock` as `merge_block_value` gives it.
 /// At most 30 s old; see `pull_requests_within`.
 pub fn pull_requests(cwd: &Path) -> Result<Value, String> {
     pull_requests_within(cwd, Duration::from_secs(30))

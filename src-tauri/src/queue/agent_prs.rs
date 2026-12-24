@@ -1,5 +1,6 @@
 //! Which project's agent opened a pull request, and whether a pull request concerns the user in a given project.
-//! Harness agents push under the user's login, so each pull request they open reads as the user's own (`mine`).
+//! Harness agents push under the user's login or, on GitHub runners, under a bot account, so neither `mine` nor
+//! `involved` tells their pull requests apart: `agentProject` alone does.
 
 use super::*;
 
@@ -23,11 +24,20 @@ pub(crate) fn mark_agent_projects_in(db: &Db, folder: &str, prs: &mut Value) -> 
     Ok(())
 }
 
-/// Whether pull request `pr` concerns the user in project `project` by its own fields: they reviewed it or were asked
-/// to, or they opened it, unless an agent of another project did (`agentProject`). A list from before these fields
-/// counts every pull request.
+/// `mark_agent_projects` with the pull requests agents opened in the repository at `folder`, read now, for the git
+/// functions that read the list themselves (`git::conflicting_open`, the clean-up after a merge). A database error
+/// marks none.
+pub(crate) fn agent_project_marker(db: &Db, folder: &str) -> impl Fn(&mut Value) + Send + 'static {
+    let opened = with_db(db, |c| db::agent_prs(c, folder)).unwrap_or_default();
+    move |prs| mark_agent_projects(prs, &opened)
+}
+
+/// Whether pull request `pr` concerns the user in project `project` by its own fields: an agent of this project opened
+/// it (`agentProject`), whichever account it pushed as; or the user's login is involved and they reviewed it or were
+/// asked to, or no agent of another project opened it. A list from before these fields counts every pull request.
 pub(crate) fn involved_in(pr: &Value, project: &str) -> bool {
-    pr["involved"] != false && (pr["reviewer"] == true || pr["agentProject"].as_str().is_none_or(|p| p == project))
+    let agent_project = pr["agentProject"].as_str();
+    agent_project == Some(project) || (pr["involved"] != false && (pr["reviewer"] == true || agent_project.is_none()))
 }
 
 #[cfg(test)]
@@ -57,5 +67,13 @@ mod tests {
         assert!(involved_in(&json!({"involved": true}), "b"), "the user's own");
         assert!(involved_in(&json!({}), "b"), "a list from before the fields");
         assert!(!involved_in(&json!({"involved": false}), "b"));
+    }
+
+    #[test]
+    fn an_agent_pull_request_opened_as_a_bot_account_concerns_the_user_in_the_agents_project_only() {
+        let by_bot = json!({"involved": false, "agentProject": "a"});
+        assert!(involved_in(&by_bot, "a"));
+        assert!(!involved_in(&by_bot, "b"));
+        assert!(!involved_in(&json!({"involved": false}), "a"), "no agent opened it");
     }
 }
