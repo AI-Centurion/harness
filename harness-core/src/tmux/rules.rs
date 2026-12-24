@@ -54,12 +54,12 @@ pub fn slug(name: &str) -> String {
 
 /// Claude Code compacts a conversation once its context reaches this many tokens (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`,
 /// which beats the user's settings and `--autocompact`).
-pub const AUTO_COMPACT_WINDOW: &str = "150000";
+pub const AUTO_COMPACT_WINDOW: &str = "250000";
 /// Above this many tokens Claude Code compacts a conversation left idle for about an hour, before its prompt cache
 /// expires, so the next message does not re-send the whole context (`CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`; 100000 is
 /// the lowest it takes).
 pub const IDLE_COMPACT_MIN_TOKENS: &str = "100000";
-/// Every agent Harness starts gets these: the compaction thresholds above, and no auto memory, so what an agent should
+/// Every agent Harness starts gets these, on this computer and on GitHub (the `environment` of a run's launch): the compaction thresholds above, and no auto memory, so what an agent should
 /// know lives in the prompts and rules Harness manages rather than in notes Claude Code writes for itself.
 pub const AGENT_ENV: [(&str, &str); 3] = [
     ("CLAUDE_CODE_AUTO_COMPACT_WINDOW", AUTO_COMPACT_WINDOW),

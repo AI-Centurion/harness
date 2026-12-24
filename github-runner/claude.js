@@ -21,12 +21,15 @@ export function claudeArguments({ session, resume, model, persona, agents }, rul
   return args;
 }
 
+// The variables every agent Harness starts gets (harness-core/src/tmux/rules.rs `AGENT_ENV`), over the runner's own.
+export const claudeEnvironment = ({ environment }, env) => ({ ...env, ...environment });
+
 export function startClaude(launch, paths, env) {
   const folder = dirname(paths.report);
   const rulesFile = join(folder, "rules.md");
   mkdirSync(folder, { recursive: true });
   writeFileSync(rulesFile, launch.rules);
-  const claude = spawn("claude", claudeArguments(launch, rulesFile), { env, stdio: ["pipe", "pipe", "pipe"] });
+  const claude = spawn("claude", claudeArguments(launch, rulesFile), { env: claudeEnvironment(launch, env), stdio: ["pipe", "pipe", "pipe"] });
   // Kept in files rather than printed: the Actions log of a public repository can be read by anyone.
   claude.stdout.on("data", (bytes) => appendFileSync(paths.outbox, bytes));
   claude.stderr.on("data", (bytes) => appendFileSync(paths.errors, bytes));
