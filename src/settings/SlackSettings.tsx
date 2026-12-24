@@ -122,8 +122,8 @@ function MentionsBox({ on, set }: { on: boolean; set: (on: boolean) => void }) {
           Process new mentions and integrate with Collaborate
         </label>
         <HelpTip about="Process new mentions" id="slack-mentions-help" links={[HELP_LINKS.slackGroups]}>
-          When someone mentions you or one of your user groups, or sends you a direct message, Harness opens a Collaborate
-          tab for that thread.
+          When someone mentions you or one of your user groups, or a person or app sends you a direct message, Harness
+          opens a Collaborate tab for that thread.
         </HelpTip>
       </div>
     </>

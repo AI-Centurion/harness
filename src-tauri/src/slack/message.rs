@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use super::{api, channel, format, forwarded, people};
+use super::{api, channel, format, forwarded, message_text, people};
 use crate::db::{SlackFile, SlackMessage};
 
 /// The signed-in user and the user groups they are in: what makes a message a mention.
@@ -40,7 +40,7 @@ pub fn read(m: &Value, token: &str, me: &Me, direct: bool) -> Option<SlackMessag
 /// `m` as Harness keeps it, or None for a message with no text, images or forwarded messages, such as someone
 /// joining. `name` gives a user's name for an ID, and `conversation` a channel's.
 pub fn kept(m: &Value, name: &mut dyn FnMut(&str) -> String, conversation: &mut dyn FnMut(&str) -> Option<String>, me: &Me, direct: bool) -> Option<SlackMessage> {
-    let raw = api::text(&m["text"]);
+    let raw = message_text::of(m);
     let ts = api::text(&m["ts"]);
     let files = images(m);
     let forwarded = forwarded::messages(m, name, conversation);

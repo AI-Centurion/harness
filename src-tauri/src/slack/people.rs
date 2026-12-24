@@ -1,5 +1,5 @@
 //! Names for the user IDs in messages, from `users.info` or a message's own copy of its sender's profile, kept for as
-//! long as Harness runs; and the user groups the signed-in user belongs to, from `usergroups.list`.
+//! long as Harness runs; which of them are apps; and the user groups the signed-in user belongs to, from `usergroups.list`.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -10,6 +10,9 @@ use super::api;
 
 /// Each user ID asked about, with its name, or None when Slack had no name for it, so it is not asked for again.
 static NAMES: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
+
+/// Each user ID looked up, with whether it is an app.
+static APPS: Mutex<Option<HashMap<String, bool>>> = Mutex::new(None);
 
 fn known(user: &str) -> Option<Option<String>> {
     NAMES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).get(user).cloned()
@@ -40,6 +43,27 @@ pub fn name_from(user: &str, users_info: impl FnOnce(&str) -> Result<Value, Stri
     };
     keep(user, found.clone());
     found.unwrap_or_else(|| user.to_string())
+}
+
+/// Whether `user` is an app; None until `look_up_app` has found out.
+pub fn known_app(user: &str) -> Option<bool> {
+    APPS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).get(user).copied()
+}
+
+/// Asks Slack whether `user` is an app, for `known_app`.
+pub fn look_up_app(token: &str, user: &str) {
+    look_up_app_from(user, |user| api::call("users.info", Some(token), &[("user", user)]));
+}
+
+/// `look_up_app`, with `users_info` answering Slack's `users.info` for a user. A user Slack will not tell about counts
+/// as no app; when Slack is busy or cannot be reached, the user stays unknown, to be looked up again.
+pub fn look_up_app_from(user: &str, users_info: impl FnOnce(&str) -> Result<Value, String>) {
+    let is_app = match users_info(user) {
+        Ok(v) => v["user"]["is_bot"] == true,
+        Err(e) if e.starts_with("Slack refused") && !e.ends_with("ratelimited") => false,
+        Err(_) => return,
+    };
+    APPS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(user.to_string(), is_app);
 }
 
 /// Keeps the name in `m`'s copy of its sender's profile, which Slack sends with messages from people in other

@@ -6,6 +6,7 @@
 mod agent;
 mod agent_prompt;
 mod api;
+mod app_messages;
 mod channel;
 mod emoji;
 mod files;
@@ -14,6 +15,7 @@ mod forwarded;
 mod images;
 mod locked;
 mod message;
+mod message_text;
 mod oauth;
 mod people;
 mod poll;
