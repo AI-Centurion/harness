@@ -94,8 +94,3 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-
-.folders-location {
-  flex: 1;
-  white-space: nowrap;
-}

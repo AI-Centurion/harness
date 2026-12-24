@@ -38,27 +38,14 @@ pub fn add(c: &Connection, name: &str, kind: Kind, secret: &str) -> Result<(), S
     if list.iter().any(|n| n.eq_ignore_ascii_case(name)) {
         return Err(format!("There is already an account named {name}."));
     }
-    // `-i` reads commands from stdin. Output is dropped: an error from `security` could quote the line.
-    let mut child = Command::new(security())
-        .arg("-i")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("Could not run {}: {e}", security()))?;
-    // -U replaces an item a removal left behind.
-    let line = format!("add-generic-password -U -s \"{}\" -a \"{name}\" -w \"{token}\"\n", kind.service());
-    let written = child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
-    let ok = child.wait().map(|s| s.success()).unwrap_or(false);
-    if !ok || !matches!(written, Some(Ok(()))) {
-        return Err(format!("The Keychain did not save the {}.", kind.secret_name()));
-    }
+    save_item(kind.service(), name, kind.secret_name(), token)?;
     set_kind(c, name, Some(kind))?;
     list.push(name.to_string());
     save_names(c, &list)
 }
 
-/// Deletes the token from the Keychain and the name from the list. Refused while a project uses the account.
+/// Deletes the token from the Keychain and the name from the list. Refused while a project or the app's choice for
+/// GitHub runners uses the account.
 pub fn remove(c: &Connection, name: &str) -> Result<(), String> {
     refuse_if_in_use(c, name)?;
     delete_secret(name, kind(c, name)?)?;
@@ -71,13 +58,18 @@ pub fn remove(c: &Connection, name: &str) -> Result<(), String> {
     save_names(c, &list)
 }
 
-/// An error naming the projects, archived ones included, that run on account `name`; Ok when none do.
+/// An error naming the projects, archived ones included, that run on account `name`, on this Mac or on GitHub
+/// runners, or saying that the app's choice for GitHub runners is it; Ok when none is.
 pub(super) fn refuse_if_in_use(c: &Connection, name: &str) -> Result<(), String> {
-    let users: Vec<String> = db::list_projects(c, true)?
-        .into_iter()
-        .filter(|p| p.account.as_deref() == Some(name))
-        .map(|p| p.name)
-        .collect();
+    if github_runner_account(c)? == name {
+        return Err("GitHub runners use this account. Choose another in Settings → Remote work first.".into());
+    }
+    let mut users = Vec::new();
+    for project in db::list_projects(c, true)? {
+        if project.account.as_deref() == Some(name) || project_github_runner_account(c, &project.id)? == name {
+            users.push(project.name);
+        }
+    }
     if users.is_empty() {
         return Ok(());
     }

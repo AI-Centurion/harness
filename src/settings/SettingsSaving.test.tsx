@@ -55,13 +55,13 @@ afterEach(() => vi.useRealTimers());
 
 const refuse = (error: string) => () => Promise.reject(error);
 const sent = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === "save_settings").map(([, args]) => args as Record<string, unknown>);
-const box = (name: string) => screen.getByRole("checkbox", { hidden: true, name }) as HTMLInputElement;
+const box = (name: string) => screen.getByRole("switch", { hidden: true, name }) as HTMLInputElement;
 const rules = () => screen.getByRole("textbox", { hidden: true, name: "Rules for agents" }) as HTMLTextAreaElement;
 const type = (text: string) => fireEvent.change(rules(), { target: { value: text } });
 const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole("button", { hidden: true, name })));
 const tick = (name: string) => act(async () => void fireEvent.click(box(name)));
 
-const AWAKE = "Keep this Mac awake while Harness is open";
+const AWAKE = "Keep this Mac awake";
 const SYSTEM = "Show system project";
 const WORK = "Show the Work group";
 
@@ -144,12 +144,13 @@ test("the Work group's own save, answered late, keeps a change made meanwhile an
 
 test("a persona the back end refuses stays open as typed, and the list keeps the old one", async () => {
   answers.save_settings = refuse("A persona needs a name");
-  await press("Open");
-  fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "" } });
+  await press("Open dev");
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "" } });
   await press("Save");
-  expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe("");
-  expect(screen.getByRole("list", { hidden: true, name: "Personas" }).textContent).toContain("dev");
+  expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
   expect(screen.getByText("A persona needs a name")).toBeTruthy();
+  await press("Cancel");
+  expect(screen.getByRole("button", { hidden: true, name: "Open dev" })).toBeTruthy();
 });
 
 test("Reset to default asks before it replaces the rules", async () => {

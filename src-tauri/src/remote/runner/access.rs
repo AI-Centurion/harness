@@ -11,7 +11,7 @@ pub(crate) struct RunnerAccess {
 }
 
 pub(crate) fn runner_access(app: &AppHandle) -> Result<RunnerAccess, String> {
-    let relay_origin = relay_origin(app).ok_or("Set up the relay first, in Settings → Remote connection.")?;
+    let relay_origin = relay_origin(app).ok_or("Set up the relay first, in Settings → Remote work.")?;
     let keys = keys(app)?;
     let secret = with_db(&app.state::<Db>(), run_secret)?;
     Ok(RunnerAccess { relay_origin, room: keys.room.clone(), mac_key: keys.noise_public.clone(), runner_secret: b64url(&secret) })

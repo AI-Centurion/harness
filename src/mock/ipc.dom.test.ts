@@ -36,6 +36,13 @@ test("keeps a switch threshold it is given, within 1 to 100", async () => {
   expect(await back("list_claude_account_thresholds")).toEqual({ "@main": 100, work: 1 });
 });
 
+test("the main login has a token once one is saved", async () => {
+  const back = mockBackEnd(scenarioFrom("?scenario=busy-queue"));
+  expect(await back("main_claude_token_saved")).toBe(false);
+  await back("save_main_claude_token", { token: "tok" });
+  expect(await back("main_claude_token_saved")).toBe(true);
+});
+
 test("answers one project's queue and how many items are working", async () => {
   const site = (await send("list_queue", { project: "site" })) as { project_id: string }[];
   expect(site.length).toBeGreaterThan(0);
@@ -170,8 +177,8 @@ test("keeps an edited brief and marks its item changed, so the brief is read aga
 });
 
 test("answers the project settings and the plugins", async () => {
-  expect(await send("get_project_settings", { id: "harness" })).toEqual({ instructions: "" });
-  expect(await send("get_plugins")).toEqual({ org: [], yours: [], allowed: {} });
+  expect(await send("get_project_settings", { id: "harness" })).toEqual({ instructions: "", github_runner_account: "", app_github_runner_account: "@auto" });
+  expect(await send("get_plugins")).toMatchObject({ org: ["security-review@acme"] });
 });
 
 test("answers a scenario pull request's page, and GitHub's error for one that is not there", async () => {

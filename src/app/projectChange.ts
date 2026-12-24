@@ -1,5 +1,5 @@
 import { type Project } from "../util";
-import { AUTO } from "../dialogs";
+import { AUTO } from "../accountNames";
 
 // `projects` with `change` made to project `id`.
 export const patchProject = (id: string, change: Partial<Project>) => (projects: Project[]) => projects.map((p) => (p.id === id ? { ...p, ...change } : p));

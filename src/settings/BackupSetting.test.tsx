@@ -31,9 +31,9 @@ beforeEach(() => {
 
 test("turning backups on shows the new key in a dialog, and the last backup's time once it has run", async () => {
   render(<BackupSetting />);
-  expect(await screen.findByText("No backup yet.")).toBeTruthy();
+  expect(await screen.findByText("None yet")).toBeTruthy();
   fireEvent.click(
-    screen.getByRole("checkbox", { name: /Back up the database/ }),
+    screen.getByRole("switch", { name: "Nightly backup to GitHub" }),
   );
   expect(
     await screen.findByRole("heading", { name: "Save your backup key" }),
@@ -41,15 +41,15 @@ test("turning backups on shows the new key in a dialog, and the last backup's ti
   expect(screen.getByText(MOCK_BACKUP_KEY)).toBeTruthy();
   expect(screen.getByText("Backing up…")).toBeTruthy();
   expect(
-    await screen.findByText(/Last backed up/, undefined, { timeout: 3000 }),
+    await screen.findByText("Backed up", undefined, { timeout: 3000 }),
   ).toBeTruthy();
 });
 
 test("Show key shows the kept key, and turning backups off calls the back end", async () => {
   backEnd(true);
   render(<BackupSetting />);
-  const box = (await screen.findByRole("checkbox", {
-    name: /Back up the database/,
+  const box = (await screen.findByRole("switch", {
+    name: "Nightly backup to GitHub",
   })) as HTMLInputElement;
   await waitFor(() => expect(box.checked).toBe(true));
   fireEvent.click(screen.getByRole("button", { name: "Show key" }));
@@ -70,7 +70,7 @@ test("a failed backup shows its error", async () => {
   });
   render(<BackupSetting />);
   expect(
-    await screen.findByText("The last backup failed: gh is not signed in"),
+    await screen.findByText("gh is not signed in"),
   ).toBeTruthy();
 });
 
@@ -78,7 +78,7 @@ test("a status that fails to load shows the error and leaves the switch off", as
   backEnd(true, { backup_status: () => Promise.reject("database is locked") });
   render(<BackupSetting />);
   expect(await screen.findByText("database is locked")).toBeTruthy();
-  expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(
+  expect((screen.getByRole("switch") as HTMLInputElement).disabled).toBe(
     true,
   );
 });

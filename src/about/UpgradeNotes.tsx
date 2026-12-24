@@ -1,14 +1,15 @@
 import { isRemote } from "../transport";
 import { type ReleaseNotes } from "./types";
+import { SettingsIcon } from "../settings/window/SettingsIcon";
 import { WhatsNewList } from "./WhatsNewList";
 
-// The upgrade button's notes, hidden until opened, and on a phone, which has no hover, a "?" button that toggles them.
+// The upgrade button's notes, hidden until opened, and on a phone, which has no hover, an info icon that toggles them.
 export function UpgradeNotes({ version, notes, open, toggle }: { version: string; notes: ReleaseNotes[]; open: boolean; toggle: () => void }) {
   return (
     <>
       {isRemote && (
         <button className="update-notes" aria-label={`What's new in ${version}`} aria-expanded={open} aria-controls="whats-new" onClick={toggle}>
-          ?
+          <SettingsIcon name="info" />
         </button>
       )}
       {/* Always in the page, hidden while closed, so screen readers read it as the button's description.

@@ -45,3 +45,15 @@ pub(crate) fn add_claude_account(db: State<Db>, name: String, kind: accounts::Ki
 pub(crate) fn remove_claude_account(db: State<Db>, name: String) -> Result<(), String> {
     with_db(&db, |c| accounts::remove(c, &name))
 }
+
+/// Whether the main account's token for tasks on GitHub is in the Keychain. Desktop window only: labelled Mac in access.rs.
+#[tauri::command(async)]
+pub(crate) fn main_claude_token_saved() -> Result<bool, String> {
+    accounts::main_token_saved()
+}
+
+/// Saves the main account's token, which tasks on GitHub sign in with. Desktop window only: labelled Mac in access.rs.
+#[tauri::command(async)]
+pub(crate) fn save_main_claude_token(token: String) -> Result<(), String> {
+    accounts::save_main_token(&token)
+}

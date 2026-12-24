@@ -16,6 +16,6 @@ test("on the phone a connected account shows with no Disconnect button, and none
   setJiraAccount(null);
   serveJira(false);
   render(<JiraSettings />);
-  expect(await screen.findByText("Not connected. You can connect Jira in Harness on your Mac.")).toBeTruthy();
+  expect(await screen.findByText("Connect Jira in Harness on your Mac.")).toBeTruthy();
   expect(screen.queryByLabelText("API token")).toBeNull();
 });

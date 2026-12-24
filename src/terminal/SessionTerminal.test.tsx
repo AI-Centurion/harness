@@ -46,6 +46,12 @@ test("the setup's GitHub step opens the gh login", async () => {
   expect(callsOf("open_setup_terminal")).toEqual([]);
 });
 
+test("the token step opens claude setup-token", async () => {
+  await mount({ setup: "claude-token" });
+  expect(callsOf("open_claude_setup_token")).toEqual([{ rows: 24, cols: 80, onOutput: expect.any(Object) }]);
+  expect(callsOf("open_setup_terminal")).toEqual([]);
+});
+
 test("a terminal that does not open says why, and is not resized", async () => {
   answers.open_terminal = refuse("no such session");
   const { container } = await mount({ tmuxSession: "work" });

@@ -1,9 +1,20 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../transport";
+import { HelpTip } from "../HelpTip";
+import { SwitchRow } from "../settings/window/SettingsRow";
 import { type PushState, pushState, turnOnPush } from "./push";
 
+// Why this phone cannot get notifications, and what to do about it.
+const OBSTACLES: Partial<Record<PushState, string>> = {
+  unsupported: "This browser cannot show notifications from Harness.",
+  insecure: "Notifications need an https:// page. Open Harness from a pairing link made under Pair phone on the Mac.",
+  "home-screen":
+    "To get notifications on an iPhone, first add Harness to the Home Screen: tap Share, then Add to Home Screen, and open it from there.",
+  blocked: "Notifications are blocked for this page. Allow them in the phone's settings, then come back here.",
+};
+
 // The phone's own notifications (src-tauri/src/push.rs), saved at once. Asking for permission must come from a tap,
-// so nothing is asked until Turn on notifications is pressed.
+// so nothing is asked until the switch is turned on.
 export function PhoneNotifications() {
   const [state, setState] = useState<PushState>("loading");
   const [busy, setBusy] = useState(false);
@@ -34,33 +45,22 @@ export function PhoneNotifications() {
       await sub.unsubscribe();
     });
 
-  const text: Record<PushState, string> = {
-    loading: "",
-    unsupported: "This browser cannot show notifications from Harness.",
-    insecure: "Notifications need an https:// page. Open Harness from a pairing link made under Pair phone on the Mac.",
-    "home-screen":
-      "To get notifications on an iPhone, first add Harness to the Home Screen: tap Share, then Add to Home Screen, and open it from there.",
-    blocked: "Notifications are blocked for this page. Allow them in the phone's settings, then come back here.",
-    off: "Get a notification on this phone when an agent working on a project asks a question, and when a pull request is ready to merge.",
-    on: "Notifications are on for this phone.",
-  };
   return (
-    <div className="accounts">
-      <h3>Notifications</h3>
-      <p className="muted" role="status">
-        {text[state]}
-      </p>
-      {state === "off" && (
-        <button className="close" disabled={busy} onClick={turnOn}>
-          Turn on notifications
-        </button>
-      )}
-      {state === "on" && (
-        <button className="close" disabled={busy} onClick={turnOff}>
-          Turn off
-        </button>
-      )}
+    <>
+      <SwitchRow
+        icon="bell"
+        name="Notifications"
+        help={
+          <HelpTip about="Notifications">
+            Get a notification on this phone when an agent working on a project asks a question, and when a pull request is ready to merge.
+          </HelpTip>
+        }
+        disabled={busy || (state !== "on" && state !== "off")}
+        on={state === "on"}
+        setOn={(on) => (on ? turnOn() : turnOff())}
+      />
+      <div role="status">{OBSTACLES[state] && <p className="settings-line settings-hint">{OBSTACLES[state]}</p>}</div>
       {error && <p className="error">{error}</p>}
-    </div>
+    </>
   );
 }

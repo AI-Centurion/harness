@@ -34,7 +34,7 @@ pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
         out.push(warn(
             "The phone needs a relay".into(),
             "Phone access is switched on, but this Mac has no relay. Harness no longer runs a shared one. On the Mac, \
-             open Settings → Remote connection to set up your own on a free Cloudflare account, then pair the phone again."
+             open Settings → Remote work to set up your own on a free Cloudflare account, then pair the phone again."
                 .into(),
             None,
         ));

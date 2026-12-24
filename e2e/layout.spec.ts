@@ -4,6 +4,7 @@
 // the branch.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { NOW, SCENARIOS } from "../src/mock/scenarios";
+import { clipped } from "./clipped";
 
 // The panes that must never scroll sideways, and those whose rows must not clip their text.
 const PANES = ["html", "body", "#nav", "#queue", "main.main"];
@@ -31,24 +32,6 @@ const wide = (page: Page, selectors: string[]) =>
         [...document.querySelectorAll<HTMLElement>(s)]
           .filter((e) => e.checkVisibility() && e.scrollWidth > e.clientWidth)
           .map((e) => `${s}: ${e.scrollWidth} > ${e.clientWidth}`),
-      ),
-    selectors,
-  );
-
-// Elements under `selectors` that cut off their content: wider content inside a box whose overflow hides it, other
-// than text the CSS ends with an ellipsis on purpose, text kept only for screen readers, and the inert content of a
-// shut panel, which has no height.
-const clipped = (page: Page, selectors: string[]) =>
-  page.evaluate(
-    (selectors) =>
-      selectors.flatMap((s) =>
-        [...document.querySelectorAll<HTMLElement>(`${s} *`)]
-          .filter((e) => {
-            if (!e.checkVisibility() || e.closest(".sr-only, [inert]") || e.scrollWidth <= e.clientWidth + 1) return false;
-            const css = getComputedStyle(e);
-            return css.overflowX !== "visible" && css.textOverflow !== "ellipsis";
-          })
-          .map((e) => `${s} ${e.tagName.toLowerCase()}.${e.className}: ${e.scrollWidth} > ${e.clientWidth} "${e.textContent?.slice(0, 40)}"`),
       ),
     selectors,
   );
@@ -251,11 +234,11 @@ test.describe("desktop", () => {
     await open(page, "empty");
     await openJiraSettings(page);
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByLabel("Site address")).toBeVisible();
+    await expect(dialog.getByLabel("Site")).toBeVisible();
     expect(await clipped(page, ["dialog"])).toEqual([]);
     await expect(page).toHaveScreenshot("empty-jira-settings.png");
-    await dialog.getByLabel("Site address").fill("acme.atlassian.net");
-    await dialog.getByLabel("Email you sign in to Jira with").fill("sam@acme.example");
+    await dialog.getByLabel("Site").fill("acme.atlassian.net");
+    await dialog.getByLabel("Email").fill("sam@acme.example");
     await dialog.getByRole("textbox", { name: "API token" }).fill("token");
     await dialog.getByRole("button", { name: "Connect" }).click();
     await expect(dialog.getByRole("button", { name: "Disconnect" })).toBeVisible();
@@ -489,7 +472,7 @@ test.describe("phone", () => {
     await expect(page).toHaveScreenshot("busy-queue-jira-filters.png");
   });
 
-  test("Settings' Jira tab fits", async ({ page }) => {
+  test("Settings' Jira page fits", async ({ page }) => {
     await open(page, "busy-queue");
     await openSidebarDrawer(page);
     await openJiraSettings(page);

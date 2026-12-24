@@ -2,6 +2,10 @@ import { type FormEvent, useEffect, useState } from "react";
 import { invoke, isRemote } from "../transport";
 import { HelpTip } from "../HelpTip";
 import { HELP_LINKS } from "../helpLinks";
+import { SettingsCard, SettingsCardBody } from "./window/SettingsCard";
+import { SettingsField } from "./window/SettingsField";
+import { SettingsRow } from "./window/SettingsRow";
+import { StatusPill } from "./window/StatusPill";
 import { type JiraAccount, loadJiraAccount, setJiraAccount, useSavedJiraAccount } from "../jira/jiraAccount";
 
 // The Settings tab for Jira: connecting with a site address, an email and an API token, who is connected, and
@@ -23,22 +27,39 @@ export function JiraSettings() {
   }
 
   return (
-    <div className="jira-settings">
-      {account && (
-        <div className="settings-row">
-          <span>
-            Connected to <strong>{account.site}</strong> as {account.name} ({account.email})
-          </span>
-          {!isRemote && (
-            <button className="close" onClick={disconnect}>
-              Disconnect
-            </button>
-          )}
-        </div>
-      )}
-      {account === null && (isRemote ? <p className="muted">Not connected. You can connect Jira in Harness on your Mac.</p> : <ConnectForm />)}
-      {error && <p className="error">{error}</p>}
-    </div>
+    <>
+      <SettingsCard
+        icon="checkbox"
+        tone="series-1"
+        title="Jira"
+        help={
+          <HelpTip about="Jira" links={[HELP_LINKS.jiraToken]}>
+            <p>Lists Jira Cloud issues in the sidebar, where you can turn them into tickets.</p>
+            <p>
+              Create an API token on your Atlassian account page. One with scopes needs read:jira-work, write:jira-work and read:jira-user. Harness keeps
+              it in this Mac's Keychain.
+            </p>
+          </HelpTip>
+        }
+        end={account !== undefined && (account ? <StatusPill tone="ok">Connected</StatusPill> : <StatusPill tone="muted">Not connected</StatusPill>)}
+      >
+        {account && (
+          <>
+            <SettingsRow icon="cloud" name={account.site} />
+            <SettingsRow icon="person" name={account.name} note={account.email}>
+              {!isRemote && (
+                <button className="close" onClick={disconnect}>
+                  Disconnect
+                </button>
+              )}
+            </SettingsRow>
+          </>
+        )}
+        {account === null && !isRemote && <ConnectForm />}
+        {error && <p className="error">{error}</p>}
+      </SettingsCard>
+      {isRemote && account !== undefined && <p className="settings-note">{account ? "Disconnect" : "Connect"} Jira in Harness on your Mac.</p>}
+    </>
   );
 }
 
@@ -62,30 +83,24 @@ function ConnectForm() {
   }
 
   return (
-    <form onSubmit={connect}>
-      <p className="muted">Connect Jira Cloud to list its issues in the sidebar and turn them into tickets.</p>
-      <label>
-        Site address
-        <input placeholder="your-company.atlassian.net" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={site} onChange={(e) => setSite(e.target.value)} />
-      </label>
-      <label>
-        Email you sign in to Jira with
-        <input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
-      </label>
-      <label>
-        API token
-        <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
-      </label>
-      {error && <p className="error">{error}</p>}
-      <div className="settings-row">
-        <button className="primary" disabled={connecting || !site.trim() || !email.trim() || !token.trim()}>
-          {connecting ? "Connecting…" : "Connect"}
-        </button>
-        <HelpTip about="API token" links={[HELP_LINKS.jiraToken]}>
-          Create a token on your Atlassian account page. One with scopes needs read:jira-work, write:jira-work and
-          read:jira-user. Harness keeps it in this Mac's Keychain.
-        </HelpTip>
-      </div>
-    </form>
+    <SettingsCardBody>
+      <form onSubmit={connect}>
+        <SettingsField label="Site">
+          <input placeholder="your-company.atlassian.net" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={site} onChange={(e) => setSite(e.target.value)} />
+        </SettingsField>
+        <SettingsField label="Email">
+          <input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </SettingsField>
+        <SettingsField label="API token">
+          <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
+        </SettingsField>
+        {error && <p className="error">{error}</p>}
+        <div className="settings-buttons">
+          <button className="close" data-primary disabled={connecting || !site.trim() || !email.trim() || !token.trim()}>
+            {connecting ? "Connecting…" : "Connect"}
+          </button>
+        </div>
+      </form>
+    </SettingsCardBody>
   );
 }

@@ -1,9 +1,9 @@
 // The mock back end's GitHub App commands, as the browser mock (npm run mock) answers them.
 import { expect, test, vi } from "vitest";
-import { ACCOUNTS, makeProject } from "./fixtures";
+import { makeProject } from "./fixtures";
 import { githubAppAnswers } from "./githubApp";
 
-const app = () => githubAppAnswers(() => [makeProject("harness", "Harness"), makeProject("api", "API")], ACCOUNTS);
+const app = () => githubAppAnswers(() => [makeProject("harness", "Harness"), makeProject("api", "API")]);
 
 test("creates the App after a while, unless cancelled", async () => {
   vi.useFakeTimers();
@@ -18,13 +18,22 @@ test("creates the App after a while, unless cancelled", async () => {
   vi.useRealTimers();
 });
 
-test("only the first repository already has a Claude token", () => {
+test("only the first repository has a Claude token of its own, until Harness may replace it", () => {
   const answers = app();
   expect(answers.project_repositories({})).toEqual([
-    { project_id: "harness", project_name: "Harness", name: "acme/harness", folder: "/harness", claude_account: "work" },
-    { project_id: "api", project_name: "API", name: "acme/api", folder: "/api", claude_account: "work" },
+    { project_id: "harness", project_name: "Harness", name: "acme/harness", folder: "/harness" },
+    { project_id: "api", project_name: "API", name: "acme/api", folder: "/api" },
   ]);
-  expect(answers.set_repository_claude_token({ folder: "/harness", replace: false })).toBe("already_there");
-  expect(answers.set_repository_claude_token({ folder: "/harness", replace: true })).toBe("saved");
-  expect(answers.set_repository_claude_token({ folder: "/api", replace: false })).toBe("saved");
+  expect(answers.repositories_with_own_claude_token({})).toEqual(["acme/harness"]);
+  answers.replace_repository_claude_token({ repository: "acme/harness" });
+  expect(answers.repositories_with_own_claude_token({})).toEqual([]);
+});
+
+test("a project follows the app's account for GitHub runners until it chooses its own", () => {
+  const answers = app();
+  answers.set_github_runner_account({ account: "work" });
+  expect(answers.get_project_settings({ id: "api" })).toEqual({ instructions: "", github_runner_account: "", app_github_runner_account: "work" });
+  answers.set_project_github_runner_account({ id: "api", account: "@main" });
+  expect(answers.get_project_settings({ id: "api" })).toMatchObject({ github_runner_account: "@main" });
+  expect(answers.github_runner_account({})).toBe("work");
 });

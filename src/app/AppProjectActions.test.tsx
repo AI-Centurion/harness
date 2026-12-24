@@ -188,27 +188,25 @@ describe("project actions", () => {
   async function openSettings() {
     openActions("Alpha");
     fireEvent.click(screen.getByRole("menuitem", { name: "Project settings…" }));
-    await screen.findByRole("option", { name: "work" });
+    await waitFor(() => expect(screen.getAllByRole("option", { hidden: true, name: "work" })).toHaveLength(2));
   }
-  const accountPicker = () => screen.getByRole("combobox", { name: /^Account/ }) as HTMLSelectElement;
-  const dependabot = () => screen.getByRole("checkbox", { name: /Show Dependabot/ }) as HTMLInputElement;
-  const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  const accountPicker = () => screen.getByRole("combobox", { hidden: true, name: "On this Mac" }) as HTMLSelectElement;
+  const dependabot = () => screen.getByRole("switch", { hidden: true, name: "Dependabot pull requests" }) as HTMLInputElement;
   const accountTag = () => rowOf("Alpha").querySelector(".account-tag")?.textContent ?? null;
 
-  test("a new account shows on the project at once, with the picker disabled until it saves, and the dialog closes", async () => {
+  test("a new account shows on the project at once, with the picker disabled until it saves, and the dialog stays open", async () => {
     serveActions({ projects: [project("p1", "Alpha")] });
     select("p1");
     render(<App />);
     await screen.findAllByText("Alpha");
     await openSettings();
     fireEvent.change(accountPicker(), { target: { value: "work" } });
-    save();
     await waitFor(() => expect(calls("set_project_account")).toEqual([{ id: "p1", account: "work" }]));
     expect(accountTag()).toBe("work");
     expect(accountPicker().disabled).toBe(true);
     expect(dependabot().disabled).toBe(true);
     await settleCall("set_project_account", (p) => p.resolve(null));
-    expect(document.querySelector("dialog.settings")).toBeNull();
+    expect(accountPicker().disabled).toBe(false);
   });
 
   test("a refused account change puts the project back and shows the message in the dialog", async () => {
@@ -218,7 +216,6 @@ describe("project actions", () => {
     expect(accountTag()).toBe("work");
     await openSettings();
     fireEvent.change(accountPicker(), { target: { value: "" } });
-    save();
     await waitFor(() => expect(calls("set_project_account")).toHaveLength(1));
     expect(accountTag()).toBeNull();
     await settleCall("set_project_account", (p) => p.reject("There is no saved account named x."));
@@ -241,56 +238,42 @@ describe("project actions", () => {
     await screen.findAllByText("Alpha");
     await openSettings();
     fireEvent.change(accountPicker(), { target: { value: "@auto" } });
-    save();
     await waitFor(() => expect(calls("set_project_account")).toEqual([{ id: "p1", account: "@auto" }]));
     expect(accountTag()).toBeNull();
     openActions("Alpha");
     expect(automatic().getAttribute("aria-checked")).toBe("true");
   });
 
-  test("a Dependabot change disables its switch until it saves, then the dialog closes; a refusal shows its message", async () => {
+  test("a Dependabot change disables its switch until it saves; a refusal shows its message and puts the switch back", async () => {
     serveActions({ projects: [project("p1", "Alpha")] });
     render(<App />);
     await screen.findAllByText("Alpha");
     await openSettings();
     fireEvent.click(dependabot());
-    save();
     await waitFor(() => expect(calls("set_project_dependabot_prs")).toEqual([{ id: "p1", on: true, overrides: {} }]));
     expect(dependabot().disabled).toBe(true);
     expect(dependabot().checked).toBe(true);
     await settleCall("set_project_dependabot_prs", (p) => p.reject("Database locked"));
     expect(screen.getByText("Database locked")).toBeTruthy();
-    expect(dependabot().disabled).toBe(false);
-    save();
-    await waitFor(() => expect(calls("set_project_dependabot_prs")).toHaveLength(2));
-    await settleCall("set_project_dependabot_prs", (p) => p.resolve(null));
-    expect(document.querySelector("dialog.settings")).toBeNull();
+    expect([dependabot().disabled, dependabot().checked]).toEqual([false, false]);
   });
 
-  test("choosing None for a repository says so, and saving stores the choice", async () => {
+  test("choosing None for a repository stores the choice", async () => {
     serveActions({ projects: [project("p1", "Alpha")] });
     render(<App />);
     await screen.findAllByText("Alpha");
     await openSettings();
-    fireEvent.change(screen.getByRole("combobox", { name: "PRs shown from p1" }), { target: { value: "none" } });
-    expect(screen.getByText("No PRs of this repo will be shown")).toBeTruthy();
-    save();
+    fireEvent.change(screen.getByRole("combobox", { hidden: true, name: "Pull requests shown from p1" }), { target: { value: "none" } });
     await waitFor(() => expect(calls("set_project_pr_visibility")).toEqual([{ id: "p1", visibility: { "/p1": "none" } }]));
-    await settleCall("set_project_pr_visibility", (p) => p.resolve(null));
-    expect(document.querySelector("dialog.settings")).toBeNull();
   });
 
-  test("saving the dialog while another change runs on the project says so and keeps the dialog open", async () => {
+  test("while another change runs on the project, the dialog's controls are disabled", async () => {
     serveActions({ projects: [project("p1", "Alpha")] });
     render(<App />);
     await screen.findAllByText("Alpha");
     await openSettings();
-    fireEvent.change(accountPicker(), { target: { value: "work" } });
     openActions("Alpha");
     fireEvent.click(automatic());
-    save();
-    expect(await screen.findByText("Another change to this project is still saving.")).toBeTruthy();
-    expect(calls("set_project_account")).toEqual([]);
-    expect(document.querySelector("dialog.settings")).not.toBeNull();
+    expect([accountPicker().disabled, dependabot().disabled]).toEqual([true, true]);
   });
 });

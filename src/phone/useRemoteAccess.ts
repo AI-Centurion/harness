@@ -9,7 +9,7 @@ export function useRemoteAccess(dialog: RefObject<HTMLDialogElement | null>) {
   const [error, setError] = useState<string | null>(null);
   const run: RunRemote = (call) =>
     call.then((s) => (setStatus(s), setError(null)), (e) => setError(String(e))).then(() => invoke<PushPhone[]>("push_phones").then(setPhones, () => {}));
-  // Focus goes back here on close, as in SettingsForm.
+  // Focus goes back here on close.
   const [before] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => {
     dialog.current?.showModal();

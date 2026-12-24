@@ -65,12 +65,21 @@ pub fn sign_in(app: &AppHandle) -> Result<Tokens, String> {
     let query = listener.wait(Instant::now() + WAIT, || CANCEL.load(Ordering::SeqCst))?;
     let code = oauth::code("Cloudflare", &query, &state)?;
     let fields = [("grant_type", "authorization_code"), ("client_id", CLIENT_ID), ("code", &code), ("code_verifier", &verifier), ("redirect_uri", &redirect)];
-    token_call(&fields)
+    tokens(&ask(&fields)?)
 }
 
-/// A new access token from the refresh token.
-pub fn refresh(refresh_token: &str) -> Result<Tokens, String> {
-    token_call(&[("grant_type", "refresh_token"), ("client_id", CLIENT_ID), ("refresh_token", refresh_token)])
+/// A new access token from the refresh token; None when Cloudflare no longer takes it, so only a new sign-in helps.
+pub fn refresh(refresh_token: &str) -> Result<Option<Tokens>, String> {
+    let answer = ask(&[("grant_type", "refresh_token"), ("client_id", CLIENT_ID), ("refresh_token", refresh_token)])?;
+    if is_refused(&answer) {
+        return Ok(None);
+    }
+    tokens(&answer).map(Some)
+}
+
+/// Whether the token endpoint's answer says the refresh token ran out or was revoked (RFC 6749, 5.2).
+pub fn is_refused(answer: &Value) -> bool {
+    answer["error"] == "invalid_grant"
 }
 
 /// Cloudflare's consent page for the scopes the relay needs, with the PKCE challenge.
@@ -87,9 +96,9 @@ pub fn authorize_url(redirect: &str, state: &str, challenge: &str) -> String {
     oauth::authorize_url(AUTHORIZE, &params)
 }
 
-fn token_call(fields: &[(&str, &str)]) -> Result<Tokens, String> {
+fn ask(fields: &[(&str, &str)]) -> Result<Value, String> {
     let request = Request { method: "POST", url: TOKEN.into(), token: "", headers: &[], body: Body::Form(fields) };
-    tokens(&api::send(&request)?)
+    api::send(&request)
 }
 
 /// The tokens in the token endpoint's answer, or the error it gave.

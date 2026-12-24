@@ -54,7 +54,7 @@ fn follow(app: &AppHandle, item: &QueueItem, pane: &str, run: &RemoteRun, found:
     agent::end_remote_run(pane);
     let working = item.state == "working";
     let restarts = gets_new_run(working, age);
-    let restarted = if restarts { resume_on_github(app, pane, working.then_some(CONTINUE)) } else { Ok(()) };
+    let restarted = if restarts { resume_on_github(app, item, pane, working.then_some(CONTINUE)) } else { Ok(()) };
     if working && (!restarts || restarted.is_err()) {
         let url = found.map_or("GitHub never listed the run", |r| r.url.as_str());
         let why = restarted.as_ref().err().map_or(String::new(), |e| format!(" It could not be started again: {e}"));

@@ -1,10 +1,11 @@
 //! The GitHub App that tasks running on GitHub get their repository access from (github_actions/app.rs), and the Claude
-//! token their Claude signs in with.
+//! account whose token they sign in with (accounts/github_runners.rs).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::*;
-use crate::github_actions::{self, SecretResult};
+use crate::github_actions;
 use harness_core::global_metrics::repos_of;
 
 /// The id of the App set up on this Mac; null when there is none.
@@ -32,8 +33,6 @@ pub(crate) struct ProjectRepository {
     /// `owner/name`, lower case.
     name: String,
     folder: String,
-    /// The account of the project whose Claude token the repository's runs can use; None when it has none.
-    claude_account: Option<String>,
 }
 
 /// The repositories of the projects the user sees, from their `origin` remotes.
@@ -42,23 +41,14 @@ pub(crate) fn project_repositories(db: State<Db>) -> Result<Vec<ProjectRepositor
     let mut repositories = Vec::new();
     for project in with_db(&db, |c| db::visible_projects(c, false))? {
         let folders: Vec<String> = project.project_contexts.iter().map(|f| f.path.clone()).collect();
-        let claude_account = claude_token(&db, &project)?.map(|(account, _)| account);
         repositories.extend(repos_of(&folders).into_iter().map(|(name, folder)| ProjectRepository {
             project_id: project.id.clone(),
             project_name: project.name.clone(),
             name,
             folder,
-            claude_account: claude_account.clone(),
         }));
     }
     Ok(repositories)
-}
-
-/// The first of the accounts `project` is set to use that holds a token from `claude setup-token`, and the token. The
-/// database is let go before the Keychain is read, which can wait on the user.
-fn claude_token(db: &Db, project: &db::Project) -> Result<Option<(String, String)>, String> {
-    let accounts = with_db(db, |c| accounts::project_accounts(c, project))?;
-    Ok(accounts.into_iter().find_map(|a| accounts::oauth_token(&a).map(|token| (a.name, token))))
 }
 
 /// Opens GitHub's page that creates the App, for the owner of the repository in `folder`, and waits, up to ten minutes,
@@ -73,23 +63,47 @@ pub(crate) fn cancel_github_app_creation() {
     github_actions::cancel_app_creation()
 }
 
-/// Saves `token`, which the user pasted, or else the token of the project's own account, as the Claude token of the
-/// repository in `folder`. One already there stays unless `replace`.
+/// The repositories that can run queue items on GitHub (`owner/name`) and have a Claude token Harness did not save, which
+/// it leaves alone. One GitHub does not answer for is left out.
 #[tauri::command(async)]
-pub(crate) fn set_repository_claude_token(
-    db: State<Db>,
-    project_id: String,
-    folder: String,
-    token: Option<String>,
-    replace: bool,
-) -> Result<SecretResult, String> {
-    let token = match token {
-        Some(token) => accounts::check_oauth_token(&token)?.to_string(),
-        None => {
-            let projects = with_db(&db, |c| db::visible_projects(c, false))?;
-            let project = projects.iter().find(|p| p.id == project_id).ok_or("There is no such project.")?;
-            claude_token(&db, project)?.ok_or("The project's account has no Claude token in the Keychain.")?.1
+pub(crate) fn repositories_with_own_claude_token(db: State<Db>) -> Result<Vec<String>, String> {
+    let repositories: BTreeMap<String, String> = project_repositories(db.clone())?.into_iter().map(|r| (r.name, r.folder)).collect();
+    let mut own = Vec::new();
+    for (name, folder) in repositories {
+        let folder = Path::new(&folder);
+        if !github_actions::has_workflow(folder) {
+            continue;
         }
-    };
-    github_actions::set_claude_token(Path::new(&folder), &token, replace)
+        match github_actions::has_own_token(&db, &name, folder) {
+            Ok(true) => own.push(name),
+            Ok(false) => {}
+            Err(e) => eprintln!("could not list the secrets of {name}: {e}"),
+        }
+    }
+    Ok(own)
+}
+
+/// Lets Harness replace the Claude token `repository` (`owner/name`) has, from its next run on.
+#[tauri::command(async)]
+pub(crate) fn replace_repository_claude_token(db: State<Db>, repository: String) -> Result<(), String> {
+    with_db(&db, |c| github_actions::replace_token(c, &repository))
+}
+
+/// The app's choice of the account whose token runs on GitHub use: an account, the main login or Automatic.
+#[tauri::command(async)]
+pub(crate) fn github_runner_account(db: State<Db>) -> Result<String, String> {
+    with_db(&db, accounts::github_runner_account)
+}
+
+#[tauri::command(async)]
+pub(crate) fn set_github_runner_account(db: State<Db>, account: String) -> Result<(), String> {
+    with_db(&db, |c| accounts::set_github_runner_account(c, &account))
+}
+
+/// Saves the project's own choice; empty follows the app's.
+#[tauri::command(async)]
+pub(crate) fn set_project_github_runner_account(db: State<Db>, id: String, account: String) -> Result<(), String> {
+    // The id names a settings key, so only a real id may be saved.
+    uuid::Uuid::parse_str(&id).map_err(|_| format!("No project with id {id}."))?;
+    with_db(&db, |c| accounts::set_project_github_runner_account(c, &id, &account))
 }

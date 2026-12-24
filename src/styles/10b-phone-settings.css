@@ -1,0 +1,208 @@
+/* A settings window on the phone: the list of pages fills the screen, then the page that was opened. */
+@media (max-width: 700px) {
+  .settings-window {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--bg);
+  }
+
+  .settings-window > nav {
+    width: 100%;
+    padding: calc(12px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+    border: 0;
+    background: none;
+  }
+
+  .settings-window h2 {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 0 0 16px;
+    padding: 0;
+    font-size: 28px;
+  }
+
+  .settings-pages {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--menu-bg);
+  }
+
+  .settings-pages > button {
+    gap: 12px;
+    min-height: 54px;
+    margin: 0;
+    padding: 8px 14px;
+    border-radius: 0;
+    font-size: 16px;
+  }
+
+  .settings-pages > button + button {
+    border-top: 1px solid var(--line);
+  }
+
+  .settings-pages > button > .settings-icon:last-child {
+    margin-left: auto;
+  }
+
+  .settings-page-state {
+    margin-left: auto;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .settings-pages > button > .settings-page-state + .settings-icon {
+    margin-left: 0;
+  }
+
+  .settings-window-main {
+    padding: 0 16px calc(32px + env(safe-area-inset-bottom));
+  }
+
+  .settings-window-head {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    margin: 0 -16px;
+    padding: calc(10px + env(safe-area-inset-top)) 8px 10px;
+    background: var(--bg);
+  }
+
+  .settings-back {
+    display: flex;
+    justify-self: start;
+    align-items: center;
+    gap: 2px;
+    border-radius: 8px;
+    font-size: 16px;
+    color: var(--accent);
+  }
+
+  .settings-window-error {
+    bottom: calc(-32px - env(safe-area-inset-bottom));
+    margin: 0 -16px;
+    background: var(--bg);
+  }
+
+  .settings-card {
+    border-radius: 14px;
+    background: var(--menu-bg);
+  }
+
+  .settings-line {
+    flex-wrap: wrap;
+    min-height: 52px;
+    margin-left: 0;
+  }
+
+  .settings-line-name {
+    flex: 0 1 auto;
+    max-width: calc(100% - 70px);
+  }
+
+  .settings-line-name:has(small):not(:has(+ .help)) {
+    flex: 1 1 0;
+  }
+
+  .settings-line > .settings-end {
+    max-width: 100%;
+  }
+
+  /* A drop-down, or a control as wide as its row, goes under the row's name. */
+  .settings-line:is([data-wide], :has(> .settings-end select)) {
+    padding-top: 12px;
+    padding-bottom: 14px;
+  }
+
+  .settings-line:is([data-wide], :has(> .settings-end select)) > .settings-end {
+    flex: 1 0 100%;
+    max-width: 100%;
+    margin: 0;
+    gap: 14px;
+  }
+
+  .settings-line .settings-end select {
+    flex: 1 1 0;
+    width: 100%;
+    max-width: 100%;
+    min-height: 44px;
+  }
+
+  .settings-line[data-wide] .settings-end :is(input[type="range"], input:not([type])) {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .settings-line[data-wide] .settings-end input:not([type]) {
+    min-height: 44px;
+  }
+
+  .settings-card-head .settings-end input[type="range"] {
+    width: 96px;
+  }
+
+  .settings-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .settings-window :is(select, textarea, input:not([type="checkbox"], [type="range"])) {
+    font-size: 16px;
+  }
+
+  .settings-window .settings-icon-button {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+  }
+
+  .settings-window .switch {
+    width: 44px;
+    height: 26px;
+    border-radius: 13px;
+  }
+
+  .settings-window .switch::before {
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+  }
+
+  .settings-window .switch:checked::before {
+    transform: translateX(18px);
+  }
+
+  .theme-choices {
+    gap: 14px;
+  }
+
+  .theme-choices button {
+    width: 32px;
+    height: 32px;
+    min-height: 0;
+  }
+
+  .settings-choices {
+    padding-left: 14px;
+  }
+
+  .settings-window .help {
+    width: 32px;
+    height: 32px;
+    min-width: 0;
+    min-height: 0;
+    margin: -4px 0 -4px -6px;
+  }
+
+  .settings-window .settings-note {
+    font-size: 13px;
+  }
+}

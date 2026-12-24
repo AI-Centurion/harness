@@ -12,7 +12,7 @@ vi.mock("../transport", async (original) => ({
 test("on the phone the Backups tab points to the Mac and never asks for the key", () => {
   render(<BackupSetting />);
   expect(
-    screen.getByText("Backups are set up in Harness on your Mac."),
+    screen.getByText("Set up backups in Harness on your Mac."),
   ).toBeTruthy();
   expect(vi.mocked(invoke)).not.toHaveBeenCalled();
 });

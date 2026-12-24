@@ -61,3 +61,13 @@ fn an_answer_that_cannot_be_read_is_not_quoted() {
     let error = super::manifest::created_app(serde_json::json!({ "id": "hidden", "slug": "harness", "pem": "key" })).err().unwrap();
     assert!(!error.contains("hidden"));
 }
+
+#[test]
+fn a_repository_is_listed_once_as_one_whose_token_harness_replaces() {
+    let c = harness_core::db::open(":memory:").unwrap();
+    assert!(super::claude_token::replaced(&c).unwrap().is_empty());
+    for repository in ["acme/app", "acme/site", "acme/app"] {
+        replace_token(&c, repository).unwrap();
+    }
+    assert_eq!(super::claude_token::replaced(&c).unwrap(), ["acme/app", "acme/site"]);
+}

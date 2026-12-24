@@ -6,6 +6,9 @@ import { BACKUP_REPO } from "./BackupOffer";
 import { setBackups } from "./setBackups";
 import { HelpTip } from "../HelpTip";
 import { HELP_LINKS } from "../helpLinks";
+import { SettingsCard } from "./window/SettingsCard";
+import { SettingsRow, Switch } from "./window/SettingsRow";
+import { StatusPill } from "./window/StatusPill";
 
 // backup.rs `Status`: the switch (null while never chosen, which counts as off), the last backup that worked in Unix
 // seconds, the last one's error, and whether one is running now.
@@ -37,7 +40,12 @@ export function BackupSetting() {
     return () => clearTimeout(timer);
   }, [status]);
   if (isRemote)
-    return <p className="muted">Backups are set up in Harness on your Mac.</p>;
+    return (
+      <>
+        <SettingsCard icon="archive" tone="ok" title="Nightly backup to GitHub" />
+        <p className="settings-note">Set up backups in Harness on your Mac.</p>
+      </>
+    );
 
   const toggle = (on: boolean) => {
     setError(null);
@@ -52,54 +60,54 @@ export function BackupSetting() {
   const showKey = () =>
     invoke<string>("backup_key").then(setShownKey, (e) => setError(String(e)));
   return (
-    <div className="backup-settings">
-      <div className="settings-row">
-        <label>
-          <input
-            type="checkbox"
-            disabled={!status}
-            checked={!!status?.enabled}
-            onChange={(e) => toggle(e.target.checked)}
-          />{" "}
-          Back up the database to GitHub every night
-        </label>
-        <HelpTip about="Backups" links={[HELP_LINKS.privateRepos]}>
-          <p>
-            At 3 am, while Harness is open, the database goes to the private{" "}
-            <code>{BACKUP_REPO}</code> repository in your GitHub account, in a
-            folder per month: a copy with its secrets blanked, and the whole
-            database encrypted with your backup key.
-          </p>
-          <p>
-            Each new month squashes the repository's history, so it keeps one
-            backup per finished month.
-          </p>
-        </HelpTip>
-      </div>
-      {status && <LastBackup status={status} />}
-      {shownKey ? (
-        <BackupKey backupKey={shownKey} />
-      ) : (
-        <button type="button" onClick={showKey}>
-          Show key
-        </button>
-      )}
-      {error && <p className="error">{error}</p>}
-      {newKey && (
-        <BackupKeyDialog backupKey={newKey} onClose={() => setNewKey(null)} />
-      )}
-    </div>
+    <>
+      <SettingsCard
+        icon="archive"
+        tone="ok"
+        title="Nightly backup to GitHub"
+        help={
+          <HelpTip about="Backups" links={[HELP_LINKS.privateRepos]}>
+            <p>
+              At 3 am, while Harness is open, the database goes to the private <code>{BACKUP_REPO}</code> repository in your GitHub account, in a
+              folder per month: a copy with its secrets blanked, and the whole database encrypted with your backup key.
+            </p>
+            <p>Each new month squashes the repository's history, so it keeps one backup per finished month.</p>
+          </HelpTip>
+        }
+        end={<Switch aria-label="Nightly backup to GitHub" disabled={!status} on={!!status?.enabled} setOn={toggle} />}
+      >
+        {status && <LastBackup status={status} />}
+        <SettingsRow icon="key" name="Backup key" wide={!!shownKey}>
+          {shownKey ? (
+            <BackupKey backupKey={shownKey} />
+          ) : (
+            <button type="button" className="close" onClick={showKey}>
+              Show key
+            </button>
+          )}
+        </SettingsRow>
+        {error && <p className="error">{error}</p>}
+      </SettingsCard>
+      {newKey && <BackupKeyDialog backupKey={newKey} onClose={() => setNewKey(null)} />}
+    </>
   );
 }
 
 // The running backup, else the last one's error, else when the last backup worked.
-function LastBackup({ status }: { status: BackupStatus }) {
-  if (status.running) return <p>Backing up…</p>;
-  if (status.error)
-    return <p className="error">The last backup failed: {status.error}</p>;
-  if (status.last_at)
-    return (
-      <p>Last backed up {new Date(status.last_at * 1000).toLocaleString()}.</p>
-    );
-  return <p className="muted">No backup yet.</p>;
+function LastBackup({ status: { running, error, last_at } }: { status: BackupStatus }) {
+  const time = last_at !== null && new Date(last_at * 1000).toLocaleString();
+  return (
+    <>
+      <SettingsRow icon="clock" name="Last backup" note={time || (running ? undefined : "None yet")}>
+        {running ? (
+          <StatusPill tone="muted">Backing up…</StatusPill>
+        ) : error ? (
+          <StatusPill tone="error">Failed</StatusPill>
+        ) : (
+          time && <StatusPill tone="ok">Backed up</StatusPill>
+        )}
+      </SettingsRow>
+      {!running && error && <p className="error">{error}</p>}
+    </>
+  );
 }

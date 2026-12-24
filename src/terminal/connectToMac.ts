@@ -1,14 +1,16 @@
 import type { Terminal } from "@xterm/xterm";
 import { Channel, invoke } from "../transport";
 
-/** What the first-start setup runs: Claude Code, told to install these missing items, or with "gh", `gh auth login`. */
-export type SetupProgram = string[] | "gh";
+/** What the first-start setup runs: Claude Code, told to install these missing items; with "gh", `gh auth login`; or with
+ * "claude-token", `claude setup-token`, which Settings runs too. */
+export type SetupProgram = string[] | "gh" | "claude-token";
 
 type TerminalProgram = { tmuxSession?: string; setup?: SetupProgram };
 
 function openOnMac(id: string, { tmuxSession, setup }: TerminalProgram, term: Terminal, onOutput: InstanceType<typeof Channel<ArrayBuffer>>) {
   const size = { rows: term.rows, cols: term.cols, onOutput };
   if (setup === "gh") return invoke("open_gh_login", size);
+  if (setup === "claude-token") return invoke("open_claude_setup_token", size);
   if (setup) return invoke("open_setup_terminal", { missing: setup, ...size });
   return invoke("open_terminal", { id, session: tmuxSession, ...size });
 }

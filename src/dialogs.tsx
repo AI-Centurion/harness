@@ -1,7 +1,7 @@
 export type { ContextProgress, ContextTab, ContextToAdd } from "./dialogs/staged";
 export { AddContextsDialog } from "./dialogs/AddContextsDialog";
 export { FileDialog } from "./dialogs/FileDialog";
-export { AUTO, ProjectSettingsDialog } from "./dialogs/ProjectSettingsDialog";
+export { ProjectSettingsDialog } from "./dialogs/ProjectSettingsDialog";
 export { DeleteDialog } from "./dialogs/DeleteDialog";
 export { ArchiveDialog } from "./dialogs/ArchiveDialog";
 export { InviteDialog } from "./dialogs/InviteDialog";

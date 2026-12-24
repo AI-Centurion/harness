@@ -1,4 +1,4 @@
-//! The macOS Keychain, through `/usr/bin/security`: reading and deleting an account's secret.
+//! The macOS Keychain, through `/usr/bin/security`: saving, reading and deleting an account's secret.
 
 use super::*;
 
@@ -17,6 +17,45 @@ pub(super) fn security() -> String {
         return fake;
     }
     SECURITY.to_string()
+}
+
+/// Saves `value` in the Keychain as the item of `account` under `service`, replacing any saved before; `secret_name` is
+/// what an error calls it. The value goes to `security` on stdin, never on a command line. The caller has checked that
+/// neither it nor the account holds a double quote, backslash or line break, as the line quotes both.
+pub(super) fn save_item(service: &str, account: &str, secret_name: &str, value: &str) -> Result<(), String> {
+    // `-i` reads commands from stdin. Output is dropped: an error from `security` could quote the line.
+    let mut child = Command::new(security())
+        .arg("-i")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Could not run {}: {e}", security()))?;
+    let line = format!("add-generic-password -U -s \"{service}\" -a \"{account}\" -w \"{value}\"\n");
+    let written = child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
+    let ok = child.wait().map(|s| s.success()).unwrap_or(false);
+    if !ok || !matches!(written, Some(Ok(()))) {
+        return Err(format!("The Keychain did not save the {secret_name}."));
+    }
+    Ok(())
+}
+
+/// Whether the Keychain holds an item of `account` under `service`. It does not read the secret, so macOS asks the user
+/// nothing.
+pub(super) fn item_exists(service: &str, account: &str, secret_name: &str) -> Result<bool, String> {
+    let status = Command::new(security())
+        .args(["find-generic-password", "-s", service, "-a", account])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|e| format!("Could not run {}: {e}", security()))?;
+    match status.code() {
+        Some(0) => Ok(true),
+        // 44: no such item.
+        Some(44) => Ok(false),
+        _ => Err(format!("The Keychain did not say whether it holds the {secret_name}.")),
+    }
 }
 
 /// Deletes account `name`'s secret from the Keychain. A secret already gone counts as deleted.
@@ -87,8 +126,7 @@ const GITHUB_APP_KEY: AppSecret = AppSecret {
 };
 
 impl AppSecret {
-    /// Saves `value`, replacing any saved before. It goes to `security` on stdin, never on a command line; it must hold
-    /// no double quote or backslash, as the line quotes it.
+    /// Saves `value`, replacing any saved before (see `save_item`).
     fn save(&self, value: &str) -> Result<(), String> {
         if value.is_empty() || value.contains(['"', '\\', '\n']) {
             return Err(format!(
@@ -96,25 +134,7 @@ impl AppSecret {
                 self.name
             ));
         }
-        // `-i` reads commands from stdin. Output is dropped: an error from `security` could quote the line.
-        let mut child = Command::new(security())
-            .arg("-i")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("Could not run {}: {e}", security()))?;
-        let line = format!(
-            "add-generic-password -U -s \"{}\" -a \"{}\" -w \"{value}\"\n",
-            self.service,
-            crate::identifier()
-        );
-        let written = child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
-        let ok = child.wait().map(|s| s.success()).unwrap_or(false);
-        if !ok || !matches!(written, Some(Ok(()))) {
-            return Err(format!("The Keychain did not save the {}.", self.name));
-        }
-        Ok(())
+        save_item(self.service, crate::identifier(), self.name, value)
     }
 
     /// The saved value; None when there is none.

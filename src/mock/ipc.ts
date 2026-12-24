@@ -10,6 +10,7 @@ import { HARNESS, type Scenario } from "./scenarios";
 import { sharedAnswers } from "./shared";
 import { globalMetrics } from "./globalMetrics";
 import { qualityAnswers } from "./codeQuality";
+import { PERSONAS } from "./personas";
 import { slackAnswers } from "./slack";
 import { issueAnswers } from "./issues";
 import { jiraAnswers } from "./jira";
@@ -88,9 +89,9 @@ const settings = {
   theme: new URLSearchParams(location.search).get("theme") ?? "dark",
   default_rules: "",
   production_rules: "",
-  personas: { personas: [], newer: {} },
-  default_personas: [],
-  plugins: { org: [], yours: [], allowed: {} },
+  personas: { personas: PERSONAS, newer: {} },
+  default_personas: PERSONAS,
+  plugins: { org: ["security-review@acme"], yours: ["playwright@claude-plugins-official"], allowed: { worker: ["playwright@claude-plugins-official"] } },
 };
 
 // The pull request page's view of the scenario's pull request `number` in folder `cwd`; GitHub's error when there is none.
@@ -144,6 +145,7 @@ function answers(s: Scenario): Record<string, Answer> {
   const nothing = () => null;
   const none = () => [];
   const switchAt = new Map<string, number>();
+  let mainTokenSaved = false;
   // Images added to messages, by file name, as object URLs of their bytes.
   const attachments = new Map<string, string>();
   // Briefs the user edited, by item id; any other item's brief is its text.
@@ -194,6 +196,8 @@ function answers(s: Scenario): Record<string, Answer> {
     // The account kind of the project whose item runs in the pane, as the mock has no accounts per session.
     agent_account_kind: (a) => s.projects.find((p) => p.id === s.items.find((i) => i.worker_pane === a.pane)?.project_id)?.account_kind ?? "claude",
     list_claude_accounts: () => s.accounts,
+    main_claude_token_saved: () => mainTokenSaved,
+    save_main_claude_token: () => void (mainTokenSaved = true),
     list_paused_claude_accounts: none,
     list_claude_account_thresholds: () => thresholds(s, switchAt),
     set_claude_account_threshold: (a) => void switchAt.set(a.name as string, Math.min(100, Math.max(1, a.percent as number))),
@@ -204,6 +208,7 @@ function answers(s: Scenario): Record<string, Answer> {
     pane_dialog: nothing,
     pane_prompting: () => false,
     open_terminal: (a) => streamTerminal(a.onOutput as Channel<ArrayBuffer>),
+    open_claude_setup_token: (a) => streamTerminal(a.onOutput as Channel<ArrayBuffer>),
     write_terminal: nothing,
     resize_terminal: nothing,
     close_terminal: nothing,
@@ -226,7 +231,6 @@ function answers(s: Scenario): Record<string, Answer> {
     nest_item: (a) => setLead(s, a.id, a.lead as number),
     unnest_item: (a) => setLead(s, a.id, null),
     list_archived_queue: (a) => (s.items.length > 0 ? archivedItems(a as { deleted?: boolean; search?: string | null }) : []),
-    get_project_settings: () => ({ instructions: "" }),
     get_plugins: () => settings.plugins,
     pull_request_diff: (a) => pullRequestDiff(s, a),
     saved_pull_request_diff: nothing,
@@ -259,7 +263,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...jiraAnswers(s.name === "busy-queue"),
     ...timerAnswers(s.name === "busy-queue"),
     ...githubRunAnswers(s.name === "busy-queue"),
-    ...githubAppAnswers(() => s.projects, s.accounts),
+    ...githubAppAnswers(() => s.projects),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
   };

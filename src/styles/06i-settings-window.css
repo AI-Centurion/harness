@@ -1,0 +1,285 @@
+/* The window of the app's settings and of a project's (settings/window): its pages on the left, cards on the right. */
+.settings-window {
+  width: 760px;
+  max-width: 94vw;
+  height: 660px;
+  max-height: 88vh;
+  padding: 0;
+  overflow: hidden;
+  color: var(--fg);
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.35);
+}
+
+.settings-window[open] {
+  display: flex;
+}
+
+.settings-window::backdrop {
+  background: rgb(0 0 0 / 0.3);
+}
+
+.settings-window [hidden] {
+  display: none;
+}
+
+.settings-icon {
+  display: block;
+  flex: none;
+}
+
+.settings-window > nav {
+  flex: none;
+  width: 184px;
+  padding: 16px 10px;
+  overflow-y: auto;
+  background: var(--quiet);
+  border-right: 1px solid var(--line);
+}
+
+.settings-window h2 {
+  margin: 0 0 12px;
+  padding: 0 10px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.settings-window h2 small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.settings-pages > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 2px;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+
+.settings-pages > button > .settings-icon {
+  color: var(--muted);
+}
+
+.settings-window-main {
+  flex: 1;
+  min-width: 0;
+  padding: 0 20px 20px;
+  overflow-y: auto;
+}
+
+.settings-window-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 -20px;
+  padding: 16px 20px 12px;
+  background: var(--menu-bg);
+}
+
+.settings-window-head h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+/* The error of a change that could not be saved stays in view while the page scrolls. */
+.settings-window-error {
+  position: sticky;
+  bottom: -20px;
+  margin: 0 -20px -20px;
+  padding: 10px 20px;
+  background: var(--menu-bg);
+  border-top: 1px solid var(--line);
+}
+
+.settings-card {
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--quiet);
+}
+
+.settings-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 12px 14px;
+}
+
+.settings-card-head h4 {
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-card-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+}
+
+.settings-card[data-waiting] :is(.settings-card-icon, h4) {
+  opacity: 0.5;
+}
+
+.settings-card-body {
+  padding: 0 14px 14px;
+}
+
+.settings-rows-title {
+  margin: 18px 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.settings-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  margin-left: 40px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.settings-rows > .settings-line {
+  margin-left: 0;
+}
+
+.settings-rows > .settings-line:first-child {
+  border-top: 0;
+}
+
+.settings-line > .settings-icon {
+  color: var(--muted);
+}
+
+.settings-line-name {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.settings-line-name small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* What ends a card's heading or a row: its control, value or buttons. */
+.settings-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  max-width: 65%;
+  margin-left: auto;
+}
+
+.settings-end:has(select, input:not([type="checkbox"], [type="number"])) {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.settings-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* A line under a card, or a card's own closing remark. */
+.settings-note {
+  margin: 4px 4px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings-card-body .settings-note {
+  margin: 8px 0 0;
+}
+
+.settings-card > .error,
+.settings-card-body > .error {
+  margin: 0;
+  padding: 0 14px 12px;
+}
+
+.settings-card-body > .error {
+  padding: 8px 0 0;
+}
+
+.settings-field {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.settings-card-body > .settings-field:first-child,
+form > .settings-field:first-child {
+  margin-top: 0;
+}
+
+.settings-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+}
+
+.status-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.settings-badge {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.settings-buttons-first {
+  justify-content: flex-start;
+  margin: 0 0 12px;
+}
+
+.settings-field-text {
+  margin-top: 12px;
+}

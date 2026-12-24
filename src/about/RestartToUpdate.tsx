@@ -8,8 +8,8 @@ import { UpgradeNotes } from "./UpgradeNotes";
 
 // Downloading and restarting are left to the user, who may be typing in a terminal.
 // The sidebar's upgrade button, labelled with the new version number; a failure shows on the version line.
-// notes, when given, show while the button is hovered or focused from the keyboard; a phone has no hover, so there a
-// "?" beside it toggles them. Escape, a tap outside or focus leaving closes them.
+// notes, when given, show while the button is hovered or focused from the keyboard; a phone has no hover, so there
+// the info icon beside it toggles them. Escape, a tap outside or focus leaving closes them.
 // progress: the share of the download done, from 0 to 1; null when it is not known.
 export function RestartToUpdate({ version, state, notes, progress }: { version: string; state: string; notes: ReleaseNotes[]; progress: number | null }) {
   const [clicked, setClicked] = useState(false);

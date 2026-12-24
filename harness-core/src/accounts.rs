@@ -1,4 +1,4 @@
-//! Extra accounts: Claude accounts, and DeepSeek accounts. Their names live in the
+//! Extra accounts: Claude accounts, and DeepSeek accounts; and the main account's token for GitHub. Their names live in the
 //! settings table; their secrets (a Claude token from `claude setup-token`, or a DeepSeek API key) live only in the
 //! macOS Keychain, written and read through `/usr/bin/security` with the secret on its stdin or stdout, never on a
 //! command line, where other processes could read it. No Tauri.
@@ -20,6 +20,7 @@ mod saved;
 mod thresholds;
 mod add_remove;
 mod oauth_token;
+mod github_runners;
 use keychain::*;
 pub use keychain::{backup_key, delete_jira_token, jira_token, save_backup_key, save_jira_token};
 pub use keychain::{delete_github_app_key, github_app_key, save_github_app_key};
@@ -30,6 +31,7 @@ pub use saved::*;
 pub use thresholds::*;
 pub use add_remove::*;
 pub use oauth_token::*;
+pub use github_runners::*;
 
 /// Settings key of the saved names, a JSON array in the order they were added.
 const NAMES: &str = "claude_accounts";

@@ -13,11 +13,16 @@ pub fn oauth_token(account: &Saved) -> Option<String> {
     secret(&account.name, account.kind).ok().filter(|s| s.starts_with(PREFIX))
 }
 
-/// The saved accounts `project` is set to use: its own, or on Automatic each one Automatic takes, in its order. The main
-/// login is not a saved account, so a project on it has none.
-pub fn project_accounts(c: &Connection, project: &db::Project) -> Result<Vec<Saved>, String> {
-    let used = if project.automatic { order(c)? } else { project.account.iter().cloned().collect() };
-    Ok(saved(c)?.into_iter().filter(|a| used.contains(&a.name)).collect())
+/// Saves the main account's token in the Keychain as `MAIN`, replacing any saved before. It is for repositories' GitHub
+/// runs: sessions on this Mac keep Claude Code's own login (`Login::main`), as a token cannot use Remote Control, the
+/// claude.ai connectors, artifacts or the skills of a claude.ai account.
+pub fn save_main_token(token: &str) -> Result<(), String> {
+    save_item(Kind::Claude.service(), MAIN, Kind::Claude.secret_name(), check_oauth_token(token)?)
+}
+
+/// Whether the main account's token is in the Keychain.
+pub fn main_token_saved() -> Result<bool, String> {
+    item_exists(Kind::Claude.service(), MAIN, Kind::Claude.secret_name())
 }
 
 /// Trims `token` and checks it looks like one `claude setup-token` makes. The error never contains it.

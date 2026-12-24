@@ -20,14 +20,15 @@ beforeEach(() => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// pushState, through PhoneNotifications' status line
+// pushState, through PhoneNotifications' switch and the line under it
 
 async function notificationStatus(browser: Browser, over: Record<string, Handler> = {}) {
   cleanup();
   const { PhoneNotifications } = await load(browser, over);
   render(<PhoneNotifications />);
   await settle();
-  return screen.getByRole("status").textContent;
+  const toggle = screen.getByRole<HTMLInputElement>("switch", { name: "Notifications" });
+  return screen.getByRole("status").textContent || (toggle.checked ? "on" : toggle.disabled ? "disabled" : "off");
 }
 
 test("a page that is not a secure context asks to be opened from a pairing link", async () => {
@@ -47,14 +48,14 @@ test("an iPad that says it is a Mac, by its touch screen, is asked to add Harnes
 
 test("a Mac with one touch point or none is not taken for an iPad", async () => {
   pushApi();
-  expect(await notificationStatus({ ua: MAC, touch: 1 })).toMatch(/^Get a notification on this phone/);
+  expect(await notificationStatus({ ua: MAC, touch: 1 })).toBe("off");
 });
 
 test("an iPhone running Harness from the Home Screen, by display mode or navigator.standalone, can turn notifications on", async () => {
   pushApi();
-  expect(await notificationStatus({ ua: IPHONE, displayStandalone: true })).toMatch(/^Get a notification on this phone/);
+  expect(await notificationStatus({ ua: IPHONE, displayStandalone: true })).toBe("off");
   pushApi();
-  expect(await notificationStatus({ ua: IPAD, navStandalone: true })).toMatch(/^Get a notification on this phone/);
+  expect(await notificationStatus({ ua: IPAD, navStandalone: true })).toBe("off");
 });
 
 test("navigator.standalone counts only when it is true", async () => {
@@ -81,24 +82,24 @@ test("notifications denied for the page show as blocked", async () => {
 
 test("with no subscription in the browser, notifications are off and the Mac is not asked", async () => {
   pushApi({ permission: "granted" });
-  expect(await notificationStatus({}, { push_status: pushStatus(true) })).toMatch(/^Get a notification/);
+  expect(await notificationStatus({}, { push_status: pushStatus(true) })).toBe("off");
   expect(calls("push_status")).toEqual([]);
 });
 
 test("a subscription the Mac knows, with permission granted, shows notifications on", async () => {
   pushApi({ permission: "granted", existing: subscription() });
-  expect(await notificationStatus({}, { push_status: pushStatus(true) })).toBe("Notifications are on for this phone.");
+  expect(await notificationStatus({}, { push_status: pushStatus(true) })).toBe("on");
   expect(calls("push_status")).toEqual([{ endpoint: "https://push.example/old" }]);
 });
 
 test("a subscription the Mac does not know, or no answer from the Mac, shows notifications off", async () => {
   pushApi({ permission: "granted", existing: subscription() });
-  expect(await notificationStatus({}, { push_status: pushStatus(false) })).toMatch(/^Get a notification/);
+  expect(await notificationStatus({}, { push_status: pushStatus(false) })).toBe("off");
   pushApi({ permission: "granted", existing: subscription() });
-  expect(await notificationStatus({})).toMatch(/^Get a notification/);
+  expect(await notificationStatus({})).toBe("off");
 });
 
 test("a subscription without permission granted shows notifications off", async () => {
   pushApi({ permission: "default", existing: subscription() });
-  expect(await notificationStatus({}, { push_status: pushStatus(true) })).toMatch(/^Get a notification/);
+  expect(await notificationStatus({}, { push_status: pushStatus(true) })).toBe("off");
 });

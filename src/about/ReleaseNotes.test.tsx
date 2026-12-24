@@ -141,11 +141,10 @@ test("focus moving inside the box keeps the notes open; leaving it closes them",
   expect(popover().hidden).toBe(true);
 });
 
-test("on the phone, a ? button beside the upgrade button toggles the notes", async () => {
+test("on the phone, an info button beside the upgrade button toggles the notes", async () => {
   env.remote = true;
   await versionLine({ ...AVAILABLE, notes: NOTES });
   const q = button("What's new in 1.1.0");
-  expect(q.textContent).toBe("?");
   expect(q.getAttribute("aria-controls")).toBe("whats-new");
   expect(q.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(q);
@@ -155,7 +154,7 @@ test("on the phone, a ? button beside the upgrade button toggles the notes", asy
   expect(popover().hidden).toBe(true);
 });
 
-test("on the phone, there is no ? button without notes", async () => {
+test("on the phone, there is no info button without notes", async () => {
   env.remote = true;
   await versionLine(AVAILABLE);
   expect(screen.queryByRole("button", { name: /What's new/ })).toBeNull();

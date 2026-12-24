@@ -90,7 +90,7 @@
   padding: 0;
 }
 
-/* At the right end of the project's bar, then its "?". */
+/* At the right end of the project's bar, then its info icon. */
 .quality-row {
   position: relative;
   display: flex;
@@ -99,18 +99,7 @@
   margin-left: auto;
 }
 
-.help {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  text-align: center;
-  line-height: 1;
-}
-
-/* Below the bar, right edge on the "?"'s; over the terminal's layers (they reach z-index 11). */
+/* Below the bar, right edge on the info icon's; over the terminal's layers (they reach z-index 11). */
 .quality-row .tip {
   display: none;
   position: absolute;

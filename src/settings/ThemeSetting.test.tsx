@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ThemeSetting } from "./ThemeSetting";
-import { restoreTheme } from "./theme";
+import { restoreTheme, THEMES } from "./theme";
 import { type Settings } from "./types";
 
 function Picker({ theme }: { theme: string }) {
@@ -16,7 +16,8 @@ function Picker({ theme }: { theme: string }) {
   return <ThemeSetting settings={settings} save={save} />;
 }
 
-const picker = () => screen.getByRole("combobox", { name: "Theme" }) as HTMLSelectElement;
+const chosen = () => screen.getByRole("button", { pressed: true }).getAttribute("aria-label");
+const choose = (label: string) => fireEvent.click(screen.getByRole("button", { name: label }));
 
 beforeEach(() => {
   localStorage.clear();
@@ -26,9 +27,9 @@ beforeEach(() => {
 test("picking a theme applies it, saves it, and the next start opens in it", async () => {
   vi.mocked(invoke).mockResolvedValue(undefined);
   render(<Picker theme="dark" />);
-  fireEvent.change(picker(), { target: { value: "light" } });
+  choose("Light");
   expect(document.documentElement.dataset.theme).toBe("light");
-  expect(picker().value).toBe("light");
+  expect(chosen()).toBe("Light");
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("set_theme", { theme: "light" });
   delete document.documentElement.dataset.theme;
   restoreTheme();
@@ -38,10 +39,10 @@ test("picking a theme applies it, saves it, and the next start opens in it", asy
 test("a theme the back end refuses goes back to the one before, with the error shown", async () => {
   vi.mocked(invoke).mockRejectedValue("Unknown theme");
   render(<Picker theme="ember" />);
-  fireEvent.change(picker(), { target: { value: "contrast" } });
+  choose(THEMES.find((t) => t.id === "contrast")!.label);
   expect(await screen.findByText("Unknown theme")).toBeTruthy();
   await waitFor(() => expect(document.documentElement.dataset.theme).toBe("ember"));
-  expect(picker().value).toBe("ember");
+  expect(chosen()).toBe("Ember (warm dark)");
 });
 
 test("a start with no theme kept, or one this version lacks, opens in Dark", () => {

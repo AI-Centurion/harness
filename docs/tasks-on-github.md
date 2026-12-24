@@ -14,18 +14,28 @@ asking when it is set up for the repository, and on the Mac otherwise. A Code qu
 request's branch and opens a pull request of its own into it, which Harness merges once its checks pass.
 
 ## Setting up
-1. Set up the relay: Settings → Remote connection.
-2. Under Tasks on GitHub in the same tab, choose a repository of one of your projects and press **Set up GitHub**. Your
-   browser opens GitHub's page for a new App with everything filled in; create it there.
-3. GitHub sends the browser back to Harness, which keeps the App's private key in the Keychain and opens the page that
+1. Set up the relay: Settings → Remote work.
+2. Give the main login a token: under **GitHub runners doing queue items** in the same tab, press **Create** beside Main
+   login's token. Skip this when a Claude account you added has a token.
+3. In the same card, choose a repository of one of your projects and press **Set up GitHub**. Your browser opens
+   GitHub's page for a new App with everything filled in; create it there.
+4. GitHub sends the browser back to Harness, which keeps the App's private key in the Keychain and opens the page that
    installs the App. Install it on the repository.
-4. Harness saves the token of the account the repository's project is set to use to the repository's secrets, as
-   `CLAUDE_CODE_OAUTH_TOKEN`. On Automatic it takes the first account that has a token. It asks before it replaces a
-   token that is already there. When the project's account has none, paste one (`claude setup-token` makes it) and press
-   **Save Claude token to GitHub**. To set up another repository on the App's account, install the App on it, choose it
-   and press the same button.
 
-Only accounts added with a token from `claude setup-token` count: not API keys, DeepSeek accounts or the main login.
+To use another repository, install the App on it too; Harness needs nothing else from you.
+
+### The Claude account of a run
+Just before each run, Harness saves a Claude token to the repository's secrets as `CLAUDE_CODE_OAUTH_TOKEN`. **Claude
+token** in the card says whose: one account's, or on Automatic the first account below its switch threshold that has a
+token, the main login first. A project can override it in its own settings, under Accounts. The runner's choice is apart
+from the account the project's sessions on the Mac use.
+
+Only tokens from `claude setup-token` count: not API keys or DeepSeek accounts. Sessions on the Mac do not use the main
+login's token.
+
+Harness does not replace a `CLAUDE_CODE_OAUTH_TOKEN` it did not save. Runs in such a repository use that token, and the
+card lists the repository with a button that lets Harness replace the token from the next run on.
+
 Harness sets the other secret, `HARNESS_RUNNER_SECRET`, itself.
 
 ### By hand
@@ -35,8 +45,7 @@ For an App that already exists, or to create one yourself:
    organisation's settings.
 2. Install the App on the repository.
 3. On the App's page, generate a private key (a `.pem` file).
-4. Under Tasks on GitHub, open **Enter an existing app** and enter the App ID and the key file.
-5. Save the Claude token as in step 4 above.
+4. Under GitHub runners doing queue items, press **Use existing** and enter the App ID and the key file.
 
 ## What the runner gets
 - A token for the one repository, renewed while the task runs; never the App's private key.
@@ -47,8 +56,7 @@ For an App that already exists, or to create one yourself:
 ## Limits
 - Harness holds one App, and an App made with **Set up GitHub** is private: it installs only on the account that owns it.
   So tasks run on GitHub for the repositories of one person or one organisation, not both.
-- Runs use the repository's Claude token. After you change the project's account, press **Save Claude token to GitHub**
-  again.
+- A run keeps the token it started with. Another account counts from the next run on.
 - The runner has none of the Mac's own plugins or skills. Only a task from the Code quality menu gets some: Harness's
   `/harness:deklonk` skill, the `clean-code` skill, and the tools `crapper`, `mutator` and `cargo llvm-cov`.
 - Another repository runs tasks with its own copy of `claude-worker.yml`, `github-runner/`, `relay/loader/` and the

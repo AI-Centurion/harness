@@ -349,6 +349,21 @@ pub(crate) fn open_gh_login(
     })
 }
 
+/// Runs `claude setup-token` in the setup terminal, for the user to approve; Settings opens it too. The token it prints
+/// goes to that terminal only: the user copies it from there (`save_main_claude_token`).
+#[tauri::command(async)]
+pub(crate) fn open_claude_setup_token(
+    app: AppHandle,
+    terms: State<Terminals>,
+    rows: u16,
+    cols: u16,
+    on_output: Channel<InvokeResponseBody>,
+) -> Result<(), String> {
+    terms.spawn(SETUP_TERMINAL, setup::claude_setup_token(&data_dir(&app)?)?, rows, cols, move |bytes| {
+        let _ = on_output.send(InvokeResponseBody::Raw(bytes));
+    })
+}
+
 /// Ends the setup session and removes its folder if it is empty.
 #[tauri::command(async)]
 pub(crate) fn end_setup(app: AppHandle, terms: State<Terminals>) -> Result<(), String> {

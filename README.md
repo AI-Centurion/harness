@@ -191,7 +191,7 @@ with "Add repository…" are cloned into the project folder.
 - Each project's ☰ menu: Add project context… (a folder), Add repository… (clone from GitHub), Project settings…, Archive.
 - A project with nothing in it shows an "Add a repository or local folder…" button in the main area.
 - Switches in the same menu, per project: "Show recently closed agents" and Prototype / Production.
-- Project settings… → "Which PRs should be shown": per repository, Only relevant (the default: the pull requests you
+- Project settings… → Pull requests: per repository, Relevant (the default: the pull requests you
   opened, reviewed, were asked to review or commented on, and those whose branch is checked out in a working tree on
   this computer, with "Show all" for the rest), None, or All. Harness agents open pull requests under your login, so a
   pull request an agent opened counts as yours only in the project whose agent opened it; in other projects it is
@@ -217,20 +217,23 @@ with "Add repository…" are cloned into the project folder.
   project context, files, branches and working trees.
 
 **Settings** (Cmd+, or Ctrl+, from anywhere, or the button at the bottom of the sidebar)
-- Each change is saved as you make it; text is saved when you pause typing. A persona you edit has its own Save.
+- The info icon beside a setting explains it. Each change is saved as you make it; text is saved when you pause typing. A persona you edit has its own Save.
 - Rules for agents: instructions given to every queue worker and conversation the app starts.
-- Notifications on this Mac: a checkbox, on by default, for the Mac's own notifications when a worker or conversation asks a question or a pull request is ready to merge. Phones get theirs either way.
+- Notifications: a switch, on by default, for the Mac's own notifications when a worker or conversation asks a question or a pull request is ready to merge. Phones get theirs either way.
 - Limits: how many agents run in parallel and how many working trees they share, each next to the number this Mac's memory or free disk space allows for.
-- Remote connection: sets up the relay your phone and the people you invite connect through. Harness signs in to Cloudflare in your browser and deploys the relay to your own free Cloudflare account. It serves only your Mac. The switch that shares Harness with the people you invite is here too.
+- Remote work: sets up the relay your phone and the people you invite connect through. Harness signs in to Cloudflare in your browser and deploys the relay to your own free Cloudflare account. It serves only your Mac. If an update of the relay fails, Harness tries again by itself. The switch that shares Harness with the people you invite is here too.
+- GitHub runners, under Remote work: the GitHub App that lets queue items run on GitHub, and the Claude account whose token those runs use. On Automatic, Harness picks the first account below its usage limit before each run ([setting it up](docs/tasks-on-github.md)).
 - Multiple Claude accounts: add another Claude account by pasting a token from `claude setup-token`, or remove
-  one. Adding and removing work only in the window on the Mac.
+  one. Adding and removing work only in the window on the Mac. The main login can have a token too, created during
+  setup or under Remote work, for tasks that run on GitHub; sessions on the Mac keep its full login.
 - Project settings…: instructions for one project's agents, and "Move to CLAUDE.md", which adds a
   task to the queue that moves them into the repository's `CLAUDE.md` through a pull request. Also the
   project's Claude account: Main login, an added account, or Automatic, which starts each new worker
   on the first account (Main login first, then the order in Settings) that has not reached its usage limit.
-  A project fixed to an added account shows that account's name under the project's name.
+  A project fixed to an added account shows that account's name under the project's name. A second
+  choice sets the account for the project's runs on GitHub; it follows the app's setting until you change it.
 
-![Project settings for the Event pipeline project with the Claude account set to Automatic](docs/screenshots/accounts.png)
+![The settings of the project Harness, with its Claude account set to Automatic on this Mac and on GitHub runners](docs/screenshots/accounts.png)
 
 **Secrets**
 - When an agent needs a key, token or password, it asks Harness for it by name and says why, instead of asking you
@@ -244,10 +247,10 @@ with "Add repository…" are cloned into the project folder.
 
 ![The paste box over the Harness window: an agent asks for cpln-prod-token to create the Control Plane secret for the billing service, with a password field and Save and Cancel buttons](docs/screenshots/secret.png)
 
-**Phone** ("Pair phone" at the bottom of the sidebar, once the relay is set up in Settings → Remote connection)
+**Phone** ("Pair phone" at the bottom of the sidebar, once the relay is set up in Settings → Remote work)
 - Shows a QR code that pairs one phone, with full access. The relay passes on encrypted frames only.
   A phone with full access gets the same projects, terminals, agents and pull requests, with a row of keys under the terminal.
-- Notifications: on the phone, open Settings in Harness and tap "Turn on notifications"; on an iPhone, first add Harness
+- Notifications: on the phone, open Settings in Harness and switch on Notifications; on an iPhone, first add Harness
   to the Home Screen (Share, then Add to Home Screen) and open it from there. The Pair phone dialog on the Mac lists the
   paired devices and the phones getting notifications, with a Remove button for each.
 

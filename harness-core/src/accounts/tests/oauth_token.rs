@@ -28,18 +28,35 @@ fn an_account_offers_its_token_only_when_the_keychain_holds_one_for_claude() {
 }
 
 #[test]
-fn a_project_uses_its_own_account_and_on_automatic_each_unpaused_one() {
-    let c = db::open(":memory:").unwrap();
-    db::create_project(&c, "p").unwrap();
-    save_names(&c, &["a".into(), "b".into(), "d".into()]).unwrap();
-    set_paused(&c, "a", true).unwrap();
-    let mut project = db::list_projects(&c, false).unwrap().remove(0);
-    let mut used = |automatic, account: Option<&str>| {
-        (project.automatic, project.account) = (automatic, account.map(String::from));
-        project_accounts(&c, &project).unwrap().into_iter().map(|a| a.name).collect::<Vec<_>>()
-    };
-    assert_eq!(used(false, Some("b")), ["b"]);
-    assert_eq!(used(false, Some("a")), ["a"]);
-    assert!(used(false, None).is_empty());
-    assert_eq!(used(true, Some("b")), ["b", "d"]);
+fn the_main_token_is_saved_outside_the_list_of_added_accounts() {
+    let log = fake_security(0);
+    let token = "sk-ant-oat01-0123456789abcdef";
+    save_main_token(&format!(" {token}\n")).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&log).unwrap(),
+        format!("-i\nadd-generic-password -U -s \"dev.harness.desktop.claude-token\" -a \"@main\" -w \"{token}\"\n")
+    );
+    fake_security(1);
+    assert_eq!(save_main_token(token), Err("The Keychain did not save the token.".into()));
+}
+
+#[test]
+fn an_api_key_is_refused_as_the_main_token_before_the_keychain() {
+    let log = fake_security(0);
+    assert_eq!(save_main_token("sk-ant-api03-0123456789"), Err("That is not a token `claude setup-token` prints.".into()));
+    assert!(!log.exists());
+}
+
+#[test]
+fn a_missing_main_token_differs_from_a_keychain_that_does_not_answer() {
+    let log = fake_security(0);
+    assert_eq!(main_token_saved(), Ok(true));
+    // Without `-w`, `security` does not read the secret.
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "find-generic-password -s dev.harness.desktop.claude-token -a @main\n");
+    fake_security(44);
+    assert_eq!(main_token_saved(), Ok(false));
+    fake_security(1);
+    assert_eq!(main_token_saved(), Err("The Keychain did not say whether it holds the token.".into()));
+    missing_security();
+    assert!(main_token_saved().unwrap_err().starts_with("Could not run /nonexistent/security: "));
 }

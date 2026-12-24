@@ -1,11 +1,11 @@
 // The color themes: Dark in styles/01-base.css, the others in its :root[data-theme] blocks (styles/01b to 01e).
-// The ids match theme.rs THEMES, the default first.
+// The ids match theme.rs THEMES, the default first. `background` fills the round sample in Settings.
 export const THEMES = [
-  { id: "dark", label: "Dark" },
-  { id: "light", label: "Light" },
-  { id: "solarized", label: "Solarized light" },
-  { id: "ember", label: "Ember (warm dark)" },
-  { id: "contrast", label: "High contrast" },
+  { id: "dark", label: "Dark", background: "#1c1c1e" },
+  { id: "light", label: "Light", background: "#ffffff" },
+  { id: "solarized", label: "Solarized light", background: "#fdf6e3" },
+  { id: "ember", label: "Ember (warm dark)", background: "#2a1c14" },
+  { id: "contrast", label: "High contrast", background: "#000000" },
 ] as const;
 
 const DEFAULT = THEMES[0].id;

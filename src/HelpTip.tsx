@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { openLink } from "./about/links";
+import { SettingsIcon } from "./settings/window/SettingsIcon";
 
 const WIDTH = 300;
 const GAP = 6;
@@ -11,9 +12,17 @@ function placeBy(button: HTMLElement): CSSProperties {
   return at.bottom < innerHeight / 2 ? { left, top: at.bottom + GAP } : { left, bottom: innerHeight - at.top + GAP };
 }
 
-// A "?" that opens a bubble with a control's help and links to read more. A click elsewhere, Escape or a scroll of
+// An info icon that opens a bubble with a control's help and links to read more. A click elsewhere, Escape or a scroll of
 // what is behind it closes it. `about` names what it explains; `id` goes on the text, for the control's aria-describedby.
-export function HelpTip({ about, id, links = [], children }: { about: string; id?: string; links?: { label: string; url: string }[]; children: ReactNode }) {
+// `action` is a button under the text, for something about the control that is rarely needed; it closes the bubble.
+export function HelpTip(props: {
+  about: string;
+  id?: string;
+  links?: { label: string; url: string }[];
+  action?: { label: string; run: () => void };
+  children: ReactNode;
+}) {
+  const { about, id, links = [], action, children } = props;
   const bubbleId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
@@ -28,7 +37,7 @@ export function HelpTip({ about, id, links = [], children }: { about: string; id
   return (
     <>
       <button ref={button} type="button" className="help" aria-label={`Help: ${about}`} popoverTarget={bubbleId}>
-        ?
+        <SettingsIcon name="info" />
       </button>
       <div
         ref={bubble}
@@ -45,6 +54,11 @@ export function HelpTip({ about, id, links = [], children }: { about: string; id
             {label}
           </a>
         ))}
+        {action && (
+          <button type="button" className="close" popoverTarget={bubbleId} popoverTargetAction="hide" onClick={action.run}>
+            {action.label}
+          </button>
+        )}
       </div>
     </>
   );

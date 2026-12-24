@@ -12,8 +12,8 @@ const connect = () => screen.getByRole<HTMLButtonElement>("button", { name: "Con
 test("connects with a site address, email and token once all three are typed, and shows a refusal", async () => {
   serveJira(false);
   render(<JiraSettings />);
-  type("Site address", " acme.atlassian.net ");
-  type("Email you sign in to Jira with", "sam@acme.example");
+  type("Site", " acme.atlassian.net ");
+  type("Email", "sam@acme.example");
   expect(connect().disabled).toBe(true);
   type("API token", "wrong");
   expect(screen.getByLabelText<HTMLInputElement>("API token").type).toBe("password");
@@ -21,7 +21,8 @@ test("connects with a site address, email and token once all three are typed, an
   expect(await screen.findByText("Jira refused the email or API token.")).toBeTruthy();
   type("API token", "right");
   fireEvent.click(connect());
-  expect((await screen.findByText(/^Connected to/)).textContent).toBe("Connected to acme.atlassian.net as Sam Lee (sam@acme.example)");
+  expect(await screen.findByText("Connected")).toBeTruthy();
+  for (const text of ["acme.atlassian.net", "Sam Lee", "sam@acme.example"]) expect(screen.getByText(text)).toBeTruthy();
   expect(calls("connect_jira").at(-1)).toEqual({ site: "acme.atlassian.net", email: "sam@acme.example", token: "right" });
 });
 
@@ -38,5 +39,5 @@ test("Disconnect goes back to the form, and a failure to disconnect shows", asyn
   expect(await screen.findByText("The Keychain is locked.")).toBeTruthy();
   refuse = false;
   fireEvent.click(disconnect);
-  expect(await screen.findByLabelText("Site address")).toBeTruthy();
+  expect(await screen.findByLabelText("Site")).toBeTruthy();
 });

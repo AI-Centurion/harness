@@ -592,4 +592,14 @@ pub(super) const MIGRATIONS: &[&str] = &[
      CREATE TRIGGER queue_item_branches_deleted AFTER DELETE ON queue_items BEGIN
         DELETE FROM queue_item_branches WHERE item_id = OLD.id;
      END;",
+    // Runs on GitHub used the token of their project's account; they now have a choice of their own (accounts/github_runners.rs),
+    // so each project fixed to a Claude account keeps it there.
+    "INSERT OR IGNORE INTO settings (key, value)
+        SELECT 'project_github_runner_account:' || p.id, COALESCE(NULLIF(account.value, ''), '@main') FROM projects p
+        LEFT JOIN settings account ON account.key = 'project_account:' || p.id
+        LEFT JOIN settings automatic ON automatic.key = 'project_automatic:' || p.id
+        WHERE CASE WHEN automatic.value IS NULL THEN EXISTS (SELECT 1 FROM settings WHERE key = 'automatic' AND value = 'false')
+                ELSE automatic.value <> '1' END
+            AND NOT EXISTS (SELECT 1 FROM settings kinds, json_each(kinds.value) kind
+                WHERE kinds.key = 'claude_account_kinds' AND kind.key = account.value AND kind.value = 'deepseek');",
 ];

@@ -145,7 +145,7 @@ export const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({
   sharing: true,
   relay: { state: "connected", error: null, retryIn: null },
   relayOrigin: "https://harness-relay.x.workers.dev",
-  ownRelay: { account: "Will's Account", signingIn: false, error: null },
+  ownRelay: { account: "Will's Account", signingIn: false, error: null, signInNeeded: false },
   ...over,
 });
 

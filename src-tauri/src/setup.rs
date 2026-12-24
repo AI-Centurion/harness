@@ -1,5 +1,5 @@
 //! The first-start check of what Harness needs on the Mac, the temporary Claude Code session that installs what is
-//! missing, and the GitHub sign-in after it. No Tauri.
+//! missing, and the GitHub sign-in and the main Claude account's token after it. No Tauri.
 //!
 //! Nothing here installs a program, signs in or writes a file: the user, or that session with the user's approval, does.
 
@@ -140,6 +140,17 @@ pub fn gh_login(folder: &Path) -> Result<CommandBuilder, String> {
     let gh = find("gh", &path).ok_or("The GitHub CLI is not installed yet.")?;
     let mut cmd = CommandBuilder::new(gh);
     cmd.args(["auth", "login"]);
+    cmd.cwd(folder);
+    cmd.env("PATH", path);
+    Ok(cmd)
+}
+
+/// `claude setup-token` as it is, interactive: the user approves access in the browser, and it prints the token.
+pub fn claude_setup_token(folder: &Path) -> Result<CommandBuilder, String> {
+    let path = search_path();
+    let claude = find("claude", &path).ok_or("Claude Code is not installed yet.")?;
+    let mut cmd = CommandBuilder::new(claude);
+    cmd.arg("setup-token");
     cmd.cwd(folder);
     cmd.env("PATH", path);
     Ok(cmd)

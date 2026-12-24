@@ -50,6 +50,20 @@ fn the_token_answer_gives_the_tokens_or_the_reason() {
     assert_eq!(refused, Err("Cloudflare did not sign you in: The code expired.".into()));
 }
 
+#[test]
+fn only_a_refused_refresh_token_needs_a_new_sign_in() {
+    assert!(sign_in::is_refused(&json!({ "error": "invalid_grant" })));
+    assert!(!sign_in::is_refused(&json!({ "error": "temporarily_unavailable" })));
+    assert!(!sign_in::is_refused(&json!({ "access_token": "a" })));
+}
+
+#[test]
+fn a_failed_update_waits_twice_as_long_each_time_up_to_an_hour() {
+    assert_eq!(next_retry(FIRST_RETRY), Duration::from_secs(60));
+    assert_eq!(next_retry(Duration::from_secs(2000)), LONGEST_RETRY);
+    assert_eq!(next_retry(LONGEST_RETRY), LONGEST_RETRY);
+}
+
 fn bundle() -> Bundle {
     let assets = BTreeMap::from([("/index.html".to_string(), "aGk=".to_string()), ("/icon.png".to_string(), "AAECAw==".to_string())]);
     Bundle { worker: "export default {}".into(), assets }

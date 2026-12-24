@@ -1,14 +1,14 @@
 //! The relay on the owner's own Cloudflare account. Settings
 //! signs in to Cloudflare (sign_in.rs) and deploys the relay there (deploy.rs), serving this Mac's room only. Its
 //! address goes in the settings table and the Cloudflare tokens in the Keychain. When an app update carries a
-//! different relay, the app deploys it again as it starts. Moving to another account changes every link to this
+//! different relay, the app deploys it again as it starts, and tries again until it succeeds. Moving to another account changes every link to this
 //! Mac, so phones pair again.
 
 mod api;
 mod deploy;
 mod sign_in;
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::*;
 use crate::oauth::{callback::Redirect, keychain::Keychain};
@@ -57,10 +57,32 @@ pub struct Status {
     signing_in: bool,
     /// Why the last update of the deployed relay failed.
     error: Option<String>,
+    /// Whether it failed because Cloudflare no longer takes the saved sign-in, so trying again does not help.
+    sign_in_needed: bool,
+}
+
+/// Why an update of the relay failed.
+#[derive(Debug, Clone, PartialEq)]
+struct UpdateError {
+    message: String,
+    sign_in_needed: bool,
+}
+
+impl From<String> for UpdateError {
+    fn from(message: String) -> Self {
+        UpdateError { message, sign_in_needed: false }
+    }
 }
 
 /// Why the last update failed, until one succeeds.
-static UPDATE_ERROR: Mutex<Option<String>> = Mutex::new(None);
+static UPDATE_ERROR: Mutex<Option<UpdateError>> = Mutex::new(None);
+
+/// Held while the relay is deployed and what was deployed is saved, by one update or set-up at a time.
+static DEPLOYING: Mutex<()> = Mutex::new(());
+
+/// The first and the longest wait before a failed update is tried again; each is twice the one before.
+const FIRST_RETRY: Duration = Duration::from_secs(30);
+const LONGEST_RETRY: Duration = Duration::from_secs(60 * 60);
 
 fn read(c: &Connection) -> Result<Option<Saved>, String> {
     Ok(db::get_setting(c, KEY)?.and_then(|s| serde_json::from_str(&s).ok()))
@@ -76,10 +98,12 @@ pub fn origin(c: &Connection) -> Option<String> {
 }
 
 pub fn status(c: &Connection) -> Status {
+    let error = UPDATE_ERROR.lock().ok().and_then(|e| e.clone());
     Status {
         account: read(c).ok().flatten().map(|s| s.account_name),
         signing_in: sign_in::signing_in(),
-        error: UPDATE_ERROR.lock().ok().and_then(|e| e.clone()),
+        sign_in_needed: error.as_ref().is_some_and(|e| e.sign_in_needed),
+        error: error.map(|e| e.message),
     }
 }
 
@@ -87,6 +111,7 @@ pub fn status(c: &Connection) -> Status {
 pub fn set_up(app: &AppHandle) -> Result<(), String> {
     let _running = sign_in::start()?;
     let tokens = sign_in::sign_in(app)?;
+    let _deploying = DEPLOYING.lock().unwrap_or_else(|e| e.into_inner());
     save_tokens(&tokens)?;
     let account = deploy::account(&tokens.access)?;
     let (bundle, hash) = deploy::bundle(app)?;
@@ -103,17 +128,25 @@ pub fn cancel_sign_in() {
     sign_in::cancel();
 }
 
-/// Deploys the relay this app carries, in the background, when the own relay runs another one.
+/// Deploys the relay this app carries, in the background, when the own relay runs another one, trying until it succeeds.
 pub fn update(app: AppHandle) {
     std::thread::spawn(move || {
-        if let Err(e) = redeploy(&app) {
-            eprintln!("own relay update failed: {e}");
+        let mut wait = FIRST_RETRY;
+        while let Err(e) = redeploy(&app) {
+            eprintln!("own relay update failed: {}", e.message);
             set_update_error(Some(e));
+            std::thread::sleep(wait);
+            wait = next_retry(wait);
         }
     });
 }
 
-fn redeploy(app: &AppHandle) -> Result<(), String> {
+fn next_retry(wait: Duration) -> Duration {
+    (wait * 2).min(LONGEST_RETRY)
+}
+
+fn redeploy(app: &AppHandle) -> Result<(), UpdateError> {
+    let _deploying = DEPLOYING.lock().unwrap_or_else(|e| e.into_inner());
     let db = app.state::<Db>();
     let Some(mut saved) = with_db(&db, read)? else { return Ok(()) };
     let (bundle, hash) = deploy::bundle(app)?;
@@ -121,8 +154,12 @@ fn redeploy(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let token = access_token(&mut saved)?;
-    deploy::deploy(&token, &saved.account_id, &keys(app)?.room, &bundle)
-        .map_err(|e| format!("Your relay on Cloudflare could not be updated: {e}"))?;
+    if let Err(e) = deploy::deploy(&token, &saved.account_id, &keys(app)?.room, &bundle) {
+        // In case Cloudflare no longer takes the token: the next try renews it first.
+        saved.expires_at = 1;
+        with_db(&db, |c| save(c, &saved))?;
+        return Err(format!("Your relay on Cloudflare could not be updated: {e}").into());
+    }
     saved.bundle = hash;
     with_db(&db, |c| save(c, &saved))?;
     set_update_error(None);
@@ -130,13 +167,15 @@ fn redeploy(app: &AppHandle) -> Result<(), String> {
 }
 
 /// The access token, renewed first when it is about to run out; `saved` takes the new expiry.
-fn access_token(saved: &mut Saved) -> Result<String, String> {
-    const SIGN_IN_AGAIN: &str = "In Settings → Remote connection, choose Sign in again.";
+fn access_token(saved: &mut Saved) -> Result<String, UpdateError> {
     if !needs_renewal(saved.expires_at, now()) {
-        return KEYCHAIN.read(ACCESS).ok_or_else(|| format!("The Cloudflare token is not in the Keychain. {SIGN_IN_AGAIN}"));
+        if let Some(token) = KEYCHAIN.read(ACCESS) {
+            return Ok(token);
+        }
     }
-    let refresh = KEYCHAIN.read(REFRESH).ok_or_else(|| format!("The Cloudflare sign-in ran out. {SIGN_IN_AGAIN}"))?;
-    let tokens = sign_in::refresh(&refresh).map_err(|e| format!("{e}. {SIGN_IN_AGAIN}"))?;
+    let sign_in_needed = |message: &str| UpdateError { message: message.into(), sign_in_needed: true };
+    let refresh = KEYCHAIN.read(REFRESH).ok_or_else(|| sign_in_needed("The Cloudflare sign-in is not in the Keychain."))?;
+    let tokens = sign_in::refresh(&refresh)?.ok_or_else(|| sign_in_needed("Cloudflare no longer accepts the saved sign-in."))?;
     save_tokens(&tokens)?;
     saved.expires_at = expires_at(tokens.expires_in);
     Ok(tokens.access)
@@ -163,7 +202,7 @@ fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-fn set_update_error(error: Option<String>) {
+fn set_update_error(error: Option<UpdateError>) {
     if let Ok(mut e) = UPDATE_ERROR.lock() {
         *e = error;
     }
