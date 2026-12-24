@@ -22,6 +22,7 @@ export const props = (over: Partial<Props> = {}): Props => ({
   phone: false,
   width: null,
   open: null,
+  prTicket: null,
   openLink: null,
   ahead: null,
   paused: false,

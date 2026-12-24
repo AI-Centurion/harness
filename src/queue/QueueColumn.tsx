@@ -33,6 +33,7 @@ export function QueueColumn({
   phone,
   width,
   open,
+  prTicket,
   openLink,
   ahead,
   paused,
@@ -73,6 +74,8 @@ export function QueueColumn({
   personas: Persona[] | null;
   phone: boolean;
   open: number | null;
+  // The id of the item on the pull request the main pane shows, selected while `open` is null.
+  prTicket: number | null;
   // What the main pane shows that one of a ticket's links opens; that link is brightened.
   openLink: OpenTicketLink;
   ahead: Ahead | null;
@@ -110,9 +113,11 @@ export function QueueColumn({
   const listEl = useRef<HTMLDivElement>(null);
   useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);
   useScrollToAdded(listEl, added, items.length);
-  useScrollToOpen(listEl, phone ? open : null);
+  const selected = open ?? prTicket;
+  // The phone centres any selected item; the desktop brings an item into view only when a pull request selects it.
+  useScrollToOpen(listEl, phone ? selected : open === null ? prTicket : null, phone ? "center" : "nearest", archive, () => setArchive(false));
   const { review, working, next, clarify, overnight } = queueSections(items);
-  const env: RowContext = { items, phone, grid, open, openLink, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onArchive, onPr, onIssue };
+  const env: RowContext = { items, phone, grid, open: selected, openLink, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onArchive, onPr, onIssue };
 
   return (
     <aside id="queue" className={queueClass(archive, grid, fit, width)} aria-label={`Queue of ${name}`} tabIndex={-1}>
