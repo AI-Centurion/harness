@@ -265,6 +265,7 @@ fn a_guest_sees_only_pages_they_could_open_themselves() {
     let view = |view: Value| sees(json!({ "project": w.a, "view": view }));
     assert!(sees(json!({ "project": null, "view": null })));
     assert!(sees(json!({ "project": w.a, "brief": in_a, "showBrief": true, "dialog": null })));
+    assert!(sees(json!({ "project": w.a, "archived": in_a, "archivedDeleted": true })));
     assert!(!sees(json!({ "project": w.a, "brief": in_b })));
     assert!(!sees(json!({ "project": w.a, "archived": in_b })));
     assert!(!sees(json!({ "project": null, "brief": in_a })));

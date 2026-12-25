@@ -31,8 +31,8 @@
 }
 
 .app.read-only {
-  margin-top: var(--banner-h);
-  height: calc(100vh - var(--banner-h));
+  margin-top: calc(var(--banner-h) + var(--follow-bar-h));
+  height: calc(100vh - var(--banner-h) - var(--follow-bar-h));
 }
 
 .read-only-chip {
@@ -95,6 +95,6 @@
   .app.read-only {
     margin-top: 0;
     height: 100dvh;
-    padding-top: calc(env(safe-area-inset-top) + var(--banner-h));
+    padding-top: calc(env(safe-area-inset-top) + var(--banner-h) + var(--follow-bar-h));
   }
 }

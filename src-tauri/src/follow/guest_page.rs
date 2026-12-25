@@ -8,7 +8,7 @@ use crate::guest::{inside, item_project, project_folders};
 
 /// The parts of a page and of its main area a guest can have. A page with anything else is not shown to them, so a
 /// part added later stays hidden until it is listed here.
-const PAGE_PARTS: &[&str] = &["project", "view", "brief", "showBrief", "archived", "navOpen", "queueOpen"];
+const PAGE_PARTS: &[&str] = &["project", "view", "brief", "showBrief", "archived", "archivedDeleted"];
 const VIEW_PARTS: &[&str] = &["session", "label", "pr", "cwd", "branch", "file", "from", "issue", "ticketIssue", "metrics"];
 
 /// Whether guest `login` may see `page` in chat `chat`. `worktrees` as for `guest::check`.
