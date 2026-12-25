@@ -1,10 +1,9 @@
 import { type PullRequestDiff } from "./types";
 
-// `loading` puts a spinner before the title while the first fetch is still out.
+// `loading` shimmers the whole heading while the first fetch is still out.
 export function PrHeading({ pr, reference, loading = false }: { pr: PullRequestDiff; reference: string; loading?: boolean }) {
   return (
-    <h2>
-      {loading && <span className="spinner" role="status" aria-label="Loading pull request" />}
+    <h2 className={loading ? "pr-title-busy" : undefined} aria-busy={loading || undefined}>
       {reference} {pr.title}
     </h2>
   );
