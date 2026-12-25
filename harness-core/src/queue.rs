@@ -44,15 +44,26 @@ pub fn worker_checkout<'a>(item: &QueueItem, branch: &'a str) -> crate::git::Che
     }
 }
 
-/// Takes a slot of the pool (git.rs `take_slot`, `pool`), which keeps `size` slots, for the repository at `folder` for
-/// `item`, named for its agent: a queue worker's, or a conversation's when `conversation` (cli.rs `harness worktree`).
-/// `grow`: a "do it now" start. A conversation or a growing take reads the disk first and, when it is below `LOW_DISK`,
+/// Which slot `take_slot_for` takes: from a pool of `size` slots, for the repository at `folder`, for `item` (named for
+/// its agent), with `checkout` checked out.
+pub struct SlotRequest<'a> {
+    pub folder: &'a str,
+    pub item: &'a QueueItem,
+    pub checkout: crate::git::Checkout<'a>,
+    pub size: usize,
+    /// The slot is for a conversation, not a queue worker (cli.rs `harness worktree`).
+    pub conversation: bool,
+    /// A "do it now" start.
+    pub grow: bool,
+}
+
+/// Takes a slot of the pool (git.rs `take_slot`, `pool`) as `request` says. A conversation or a growing take reads the disk first and, when it is below `LOW_DISK`,
 /// removes the ignored files of every free slot (git.rs `clean_pools`) before it decides; a conversation then waits
 /// while the disk is still too full. A slot is held while another item that is queued, at work, waiting on its checks,
 /// in review or talking has it (`hooks.items`, read inside the pool's lock). When every slot is held, the tree of the
 /// queue worker idle longest goes to `item` (`take_idle_tree`); a conversation's tree never does.
-#[allow(clippy::too_many_arguments)]
-pub fn take_slot_for(home: &Path, folder: &str, item: &QueueItem, checkout: crate::git::Checkout, size: usize, conversation: bool, grow: bool, hooks: &SlotHooks) -> Result<crate::git::Take, String> {
+pub fn take_slot_for(home: &Path, request: SlotRequest, hooks: &SlotHooks) -> Result<crate::git::Take, String> {
+    let SlotRequest { folder, item, checkout, size, conversation, grow } = request;
     let held = |p: &Path| hooks.holder(item.id, p);
     let mut free = if conversation || grow { crate::git::free_space(home) } else { None };
     if free.is_some_and(|f| f < crate::git::LOW_DISK) {

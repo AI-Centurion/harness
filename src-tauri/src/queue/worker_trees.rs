@@ -58,7 +58,7 @@ pub(super) fn take_slot(app: &AppHandle, folder: &str, item: &QueueItem, branch:
         hold: &|slot| with_db(&db, |c| db::set_worktree(c, item.id, Some(slot))),
         took: &|id, slot| with_db(&db, |c| db::take_tree(c, id, slot)),
     };
-    let take = take_slot_for(&home(app)?, folder, item, checkout, size, false, now, &hooks)?;
+    let take = take_slot_for(&home(app)?, SlotRequest { folder, item, checkout, size, conversation: false, grow: now }, &hooks)?;
     if let crate::git::Take::Wait(reason) | crate::git::Take::DiskFull(reason) = &take {
         with_db(&db, |c| db::set_waiting(c, item.id, Some(reason)))?;
     }

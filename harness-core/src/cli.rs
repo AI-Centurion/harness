@@ -266,7 +266,7 @@ fn worker_worktree(conn: &Connection, item: &db::QueueItem) -> Result<String, St
             hold: &|slot| db::set_worktree(conn, item.id, Some(slot)),
             took: &|id, slot| db::take_tree(conn, id, slot),
         };
-        queue::take_slot_for(Path::new(&home), &folder, item, queue::worker_checkout(item, branch), size, false, false, &hooks)
+        queue::take_slot_for(Path::new(&home), queue::SlotRequest { folder: &folder, item, checkout: queue::worker_checkout(item, branch), size, conversation: false, grow: false }, &hooks)
     }, &std::thread::sleep)?;
     let restored = match item.taken_tree.as_deref() {
         Some(taken) => git::pop_stash(&slot, &left_in(taken))?,
@@ -363,7 +363,7 @@ fn take_for_conversation(conn: &Connection, id: i64, home: &Path, folder: &str, 
         return Ok(git::Take::Wait("another conversation has waited longer".to_string()));
     }
     let size = queue::pool_size(conn)?;
-    queue::take_slot_for(home, folder, &item, git::Checkout::Branch(branch), size, true, false, &hooks)
+    queue::take_slot_for(home, queue::SlotRequest { folder, item: &item, checkout: git::Checkout::Branch(branch), size, conversation: true, grow: false }, &hooks)
 }
 
 /// The tmux pane, or the `json:` handle of the agent without a terminal (agent.rs `start`), this command runs in.
