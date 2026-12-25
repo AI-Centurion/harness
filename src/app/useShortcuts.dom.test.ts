@@ -38,6 +38,9 @@ test("each shortcut runs its action and is kept from the page", () => {
   expect(actions.openFind).toHaveBeenCalledTimes(1);
   press({ key: "t" });
   expect(actions.openSwitcher).toHaveBeenCalledTimes(1);
+  press({ key: "F", shiftKey: true });
+  expect(actions.openHarnessItem).toHaveBeenCalledTimes(1);
+  expect(actions.openFind).toHaveBeenCalledTimes(1);
 });
 
 test("the wrong modifiers match nothing and the key goes on to the page", () => {
@@ -59,12 +62,16 @@ test("while setup holds the window, Settings and the project switcher stay shut,
   expect(press({ key: "t" }).defaultPrevented).toBe(true);
   expect(actions.openSettings).not.toHaveBeenCalled();
   expect(actions.openSwitcher).not.toHaveBeenCalled();
+  expect(press({ key: "f", shiftKey: true }).defaultPrevented).toBe(true);
+  expect(actions.openHarnessItem).not.toHaveBeenCalled();
 });
 
 test("a guest gets no project switcher, and the key goes no further", () => {
   const { actions } = setup({ guest: true });
   expect(press({ key: "t" }).defaultPrevented).toBe(true);
   expect(actions.openSwitcher).not.toHaveBeenCalled();
+  press({ key: "f", shiftKey: true });
+  expect(actions.openHarnessItem).not.toHaveBeenCalled();
   press({ key: "," });
   expect(actions.openSettings).toHaveBeenCalledTimes(1);
 });
