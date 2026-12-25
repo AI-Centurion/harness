@@ -96,25 +96,18 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     // Starts the triager on its persona's model (Opus when it has none), or on tmux::MODELS[m] after a retry;
     // --fallback-model covers a busy model, and the models below it in order.
     let spawn = move |m: usize| {
-        let mut cmd = Command::new("claude");
-        cmd.current_dir(&folder)
-            .args(["-p", "--session-id", &session, "--model", tmux::MODELS[m]])
-            .args(["--output-format", "json", "--json-schema", &schema])
-            .args(["--tools", &tools, "--permission-mode", "dontAsk", "--settings", &settings])
-            .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
-            .args(["--append-system-prompt", &rules])
-            .arg("--plugin-dir")
-            .arg(&plugin)
-            .arg("--add-dir")
-            .arg(&attachments)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        if m + 1 < tmux::MODELS.len() {
-            cmd.args(["--fallback-model", &tmux::MODELS[m + 1..].join(",")]);
-        }
-        login.apply(&mut cmd);
-        cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))
+        let launch = claude_answer::Launch {
+            session: &session,
+            model: tmux::MODELS[m],
+            schema: &schema,
+            tools: &tools,
+            settings: &settings,
+            system_prompt: &rules,
+            plugin_folder: &plugin,
+            extra_folder: Some(&attachments),
+            fallback_models: &tmux::MODELS[m + 1..],
+        };
+        claude_answer::start(claude_answer::command(Path::new(&folder), &launch, &login))
     };
     let own = if me.model.is_empty() { "opus" } else { me.model.as_str() };
     let first = tmux::MODELS.iter().position(|m| *m == own).unwrap_or(0);
@@ -126,12 +119,8 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     std::thread::spawn(move || {
         let mut m = first;
         let result = loop {
-            if let Some(mut stdin) = child.stdin.take() {
-                use std::io::Write;
-                let _ = stdin.write_all(message.as_bytes());
-            }
-            let out = child.wait_with_output();
-            let result = out.map_err(|e| e.to_string()).and_then(|o| finish(&app, id, &triager_session_id, &o.stdout, &o.stderr));
+            let out = claude_answer::send_and_wait(child, &message);
+            let result = out.and_then(|o| finish(&app, id, &triager_session_id, &o.stdout, &o.stderr));
             match result {
                 Err(e) if m + 1 < tmux::MODELS.len() && model_unavailable(&e) => {
                     m += 1;
