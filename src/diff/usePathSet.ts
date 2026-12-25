@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useFollowedSet } from "../follow/screenStates";
 
-// A set of file paths, as state, holding `initial` at first.
-export function usePathSet(initial: string[] = []) {
-  const [paths, setPaths] = useState<ReadonlySet<string>>(() => new Set(initial));
+// A set of file paths, as state, named `key` for followers, holding `initial` at first.
+export function usePathSet(key: string, initial: string[] = []) {
+  const [paths, setPaths] = useFollowedSet(key, initial);
   const add = (path: string) => setPaths((s) => new Set(s).add(path));
   const toggle = (path: string) =>
     setPaths((s) => {

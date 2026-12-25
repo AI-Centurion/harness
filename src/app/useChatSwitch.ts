@@ -3,6 +3,8 @@ import { type ChatShown, type ChatView, chatShownIn, followView, isSlackTab, rem
 import { type Project, type QueueItem, readView, type View } from "../util";
 import { type OpenTab } from "./openTab";
 import { useFoldedProject } from "./useFoldedProject";
+import { useFollowedValue } from "../follow/screenStates";
+import { isFollowing } from "../follow/session";
 
 // The project a chat's view is in, when the view names it: a project's page or metrics, or an item in the queue.
 export function chatViewProject(view: ChatView, allQueue: QueueItem[]): string | null {
@@ -49,7 +51,7 @@ export function useChatSwitch({ tab, guest, active, allQueue, selectedId, view, 
   // and the render that shows the new tab's project.
   const [shownTab, setShownTab] = useState<TabKey | null>(null);
   useEffect(() => {
-    if (!tab || shownTab !== tab.key || !selectedId || !canShow(selectedId)) return;
+    if (isFollowing() || !tab || shownTab !== tab.key || !selectedId || !canShow(selectedId)) return;
     rememberChatShown(tab.key, { project: selectedId, view, brief: briefId, showBrief, folded }, tab.openTabsOfKind);
   }, [key, shownTab, scopeIds, selectedId, view, briefId, showBrief, folded]);
 
@@ -104,7 +106,7 @@ export function useChatSwitch({ tab, guest, active, allQueue, selectedId, view, 
     const opened = lastKey.current !== key;
     lastKey.current = key;
     if (opened) keptPane.current = null;
-    if (!tab) return;
+    if (!tab || isFollowing()) return;
     setShownTab(tab.key);
     const shown = chatShownIn(tab.key);
     const switched = shownTab !== null && shownTab !== tab.key;
@@ -117,5 +119,5 @@ export function useChatSwitch({ tab, guest, active, allQueue, selectedId, view, 
     moveTo(tab, shown);
   }, [key, scopeIds, first]);
 
-  return { folded, toggleFolded };
+  return { folded: useFollowedValue("project-folded", folded, { ownerOnly: true }), toggleFolded };
 }

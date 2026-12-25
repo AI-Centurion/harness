@@ -1,0 +1,213 @@
+/* Following someone in a shared chat (src/follow): who presents, everyone's cursors and lines, and the read-only page. */
+:root {
+  --follow-bar-h: 0px;
+}
+
+:root:has(.follow-layer) {
+  --follow-bar-h: 32px;
+}
+
+/* The page makes room for the bar, so that it covers nothing. */
+.app {
+  margin-top: var(--follow-bar-h);
+  height: calc(100vh - var(--follow-bar-h));
+}
+
+@media (max-width: 700px) {
+  .app {
+    margin-top: 0;
+    height: 100dvh;
+    padding-top: calc(env(safe-area-inset-top) + var(--follow-bar-h));
+  }
+
+  :root .settings-window {
+    height: calc(100dvh - var(--follow-bar-h));
+    margin-top: var(--follow-bar-h);
+  }
+
+  /* The bar right above the phone's chat says the same. */
+  .chat.drawer .follow-controls {
+    display: none;
+  }
+}
+
+.follow-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: none;
+  color: var(--fg);
+  pointer-events: none;
+}
+
+.pointer-layer,
+.pointer-layer > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.drawn-line {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.drawn-mark {
+  fill-opacity: 0.3;
+  stroke-width: 3;
+}
+
+.person-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: transform 100ms linear;
+}
+
+.person-cursor svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: var(--person);
+  stroke: #fff;
+}
+
+.person-cursor span {
+  position: absolute;
+  top: 14px;
+  left: 12px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--person);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* In the chat, a row under its tabs; over the page, a bar across the top. */
+.follow-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+/* Under the banner of someone who was invited. */
+.follow-layer .follow-controls {
+  position: absolute;
+  inset: env(safe-area-inset-top) 0 auto;
+  flex-wrap: nowrap;
+  justify-content: center;
+  box-sizing: border-box;
+  height: var(--follow-bar-h);
+  padding: 0 12px;
+  background: var(--menu-bg);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+:root:has(.app.read-only) .follow-layer .follow-controls {
+  top: calc(env(safe-area-inset-top) + var(--banner-h));
+}
+
+.follow-layer .followers {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.follow-controls button,
+.follow-me {
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+.follow-controls button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.follow-status,
+.followers,
+.followers > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.follow-status {
+  font-weight: 600;
+}
+
+.followers {
+  flex-wrap: wrap;
+  color: var(--muted);
+}
+
+.person-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--person);
+}
+
+.follow-me {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.follow-me:hover {
+  color: var(--fg);
+}
+
+.follow-me + .chat-new {
+  margin-left: 0;
+}
+
+/* A follower's page cannot be used: no text to select, no link or button to point at. */
+.following,
+.following * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.following [data-follow-allowed],
+.following [data-follow-allowed] * {
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+
+.draws-on-press body {
+  cursor: crosshair;
+}
+
+.draws-on-press .app {
+  touch-action: none;
+}
+
+.draws-on-press .chat-messages {
+  touch-action: pan-y;
+}
+
+.draws-on-press iframe {
+  pointer-events: none;
+}
+
+/* A dialog the presenter opened, shown as a popover, which `[open]` does not match. */
+.settings-window:popover-open {
+  display: flex;
+}

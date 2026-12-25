@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { hasWorker, itemTitle, type QueueItem } from "../util";
 import { ArchiveButtons } from "./ArchiveButtons";
+import { showDialog } from "../follow/showDialog";
 
 // What archiving the item does: its agent, if it has one, is closed, its working tree is freed, and its pull request,
 // if it has one, stays open or is closed.
@@ -16,7 +17,7 @@ export function ArchiveItemDialog({ item, error, onArchive, onClose }: { item: Q
   const dialog = useRef<HTMLDialogElement>(null);
   const [archiving, setArchiving] = useState(false);
   const openPr = item.pr_merged ? null : item.pr_number;
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => showDialog(dialog.current), []);
   const archive = async (closePr: boolean) => {
     setArchiving(true);
     if (await onArchive(closePr)) dialog.current?.close();

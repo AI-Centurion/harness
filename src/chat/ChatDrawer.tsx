@@ -10,7 +10,7 @@ export function ChatDrawer({ shared, projects, selected, onProject }: { shared: 
     <>
       {shared.open ? (
         <>
-          <div className="chat-backdrop" onClick={() => shared.setOpen(false)} />
+          <div className="chat-backdrop" data-follow-allowed onClick={() => shared.setOpen(false)} />
           <SharedChat shared={shared} projects={projects} selected={selected} drawer onProject={onProject} />
         </>
       ) : (

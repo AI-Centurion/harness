@@ -11,7 +11,7 @@ export function useHeadGrip(box: RefObject<HTMLElement | null>, fold: { open: bo
   const dragged = useRef(false);
   const clamp = (h: number) => Math.min(Math.max(h, MIN_HEIGHT), innerHeight - MIN_HEIGHT);
   function onPointerDown(e: PointerEvent) {
-    if (e.button !== 0 || (e.target as Element).closest(".chat-new")) return;
+    if (e.button !== 0 || (e.target as Element).closest(".chat-new, .follow-me")) return;
     dragged.current = false;
     drag.current = { y: e.clientY, from: box.current!.offsetHeight, moving: false };
     // Captured from the press, as the first move off a folded header's few pixels would otherwise go elsewhere.

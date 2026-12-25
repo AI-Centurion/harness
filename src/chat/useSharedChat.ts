@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type QueueItem } from "../util";
 import { isReadOnly, type Whoami } from "../sharing";
 import { tabName } from "../slack/channelName";
@@ -7,6 +7,8 @@ import { chatShown, useChats } from "./useChats";
 import { useFollowView } from "./followView";
 import { useChatUnread } from "./useChatUnread";
 import { useChatOpen } from "./useChatOpen";
+import { useIsFollowing } from "../follow/session";
+import { useOpenChat } from "../follow/useOpenChat";
 
 // Where a link in the chat leads: `queue` for an item, `pane` for a project opened from the chat's context.
 export type ChatLeave = "queue" | "pane";
@@ -40,6 +42,12 @@ export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => vo
   const { byChat: unreadBy, seenAtOpen } = useChatUnread(chats.list.chats, me, showing && !slack.current ? (chats.current?.id ?? null) : null);
   const unreadConversations = countUnreadConversations(unreadBy, slack.threads);
   useFollowView(chatsOn ? chats.current : null);
+  useOpenChat(chatsOn && showing && !slack.current ? (chats.current?.id ?? null) : null, chats.list.chats.map((c) => c.id));
+  // On a phone the open chat covers the page a presenter shows.
+  const following = useIsFollowing();
+  useEffect(() => {
+    if (following) setOpen(false);
+  }, [following]);
   const leave = (to: ChatLeave) => {
     setOpen(false);
     setBack(true);

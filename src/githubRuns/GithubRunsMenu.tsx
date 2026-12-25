@@ -1,17 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useDismiss } from "../diff/useDismiss";
 import { plural } from "../util";
 import { RunEntry } from "./RunEntry";
 import { StateMark } from "./RunState";
 import { type GithubRun } from "./types";
 import { useRepeatedCommand } from "./useRepeatedCommand";
+import { useFollowedState } from "../follow/screenStates";
 
 const LIST_MS = 3000;
 
 // The commands item `itemId`'s agent started on GitHub: a button, there while one runs and for the few minutes the
 // back end still lists it after, that drops down the list of them. A click on a run opens its steps and their logs.
 export function GithubRunsMenu({ itemId }: { itemId: number }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useFollowedState(`github-runs:${itemId}`, false);
   const box = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);

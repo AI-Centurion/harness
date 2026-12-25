@@ -1,8 +1,8 @@
-import { useState } from "react";
 import { baseName, prCache, type View } from "../util";
 import { BranchFileTree, type ChangedFile, toggled } from "../files";
 import { formatBranchKey } from "./nestPrs";
 import { type FolderRepo } from "./types";
+import { useFollowedSet } from "../follow/screenStates";
 
 // The pull request row stands for its branch; while pull requests load or fail, all branches show.
 // shortcut: a pull request from a fork with the same branch name also hides the local branch.
@@ -23,7 +23,7 @@ type BranchRowsProps = { branches: { cwd: string; name: string }[]; pre: (cwd: s
 
 // The Branches group's rows: a branch's name shows or hides the files it changed; a file shows its diff in the main area.
 export function BranchRows({ branches, pre, rowKey, view, onView }: BranchRowsProps) {
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useFollowedSet(`branches:${rowKey}`, [], { ownerOnly: true });
   return (
     <ul>
       {branches.flatMap(({ cwd, name }) => {
@@ -33,7 +33,7 @@ export function BranchRows({ branches, pre, rowKey, view, onView }: BranchRowsPr
         const current = view?.session === rowKey && view.cwd === cwd && view.branch === name ? view.file : undefined;
         return [
           <li key={key} className="item branch" title={name}>
-            <button className="label toggle" aria-expanded={on} aria-label={label} title={label} onClick={() => setExpanded(toggled(expanded, key))}>
+            <button className="label toggle" aria-expanded={on} aria-label={label} title={label} onClick={() => setExpanded((s) => toggled(s, key))}>
               {`${pre(cwd)}${name}`}
             </button>
           </li>,

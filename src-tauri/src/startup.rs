@@ -144,6 +144,7 @@ fn start_background_work(app: &mut App) {
         queue::trim_go_cache();
     });
     app.manage(Terminals::default());
+    app.manage(follow::FollowSessions::default());
     app.manage(sessions::ArtifactScans::default());
     app.manage(usage::TokenScans::default());
     app.manage(commands::prs::PendingMerges::default());

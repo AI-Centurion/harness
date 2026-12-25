@@ -10,6 +10,7 @@ import { ProjectName } from "./ProjectName";
 import { ProjectSessions, type SharedRowProps } from "./ProjectSessions";
 import { RowNotes } from "./RowNotes";
 import { ServersButton } from "./ServersButton";
+import { useFollowedState } from "../follow/screenStates";
 
 // A project row's class: "row", with its drag class while a project is dragged.
 const rowClass = (dragClass?: string) => (dragClass ? `row ${dragClass}` : "row");
@@ -106,7 +107,7 @@ export function ProjectRow({
   // Short text and tooltip; see accountTag.
   accountTag: [string, string] | null;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useFollowedState(`project-menu:${project.id}`, false, { ownerOnly: true });
   const [error, setError] = useState<string | null>(null);
   // The view whose session panel the user hid; any new view (a later click) shows it again.
   const [hidden, setHidden] = useState<View | null>(null);

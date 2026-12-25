@@ -20,7 +20,8 @@ struct Tunnel<'a> {
     who: Who,
     cipher: Cipher,
     assembler: Assembler,
-    terminals: HashMap<u32, mpsc::UnboundedSender<Msg>>,
+    /// What the page sends next on each open terminal and follow session. The tunnel's end drops them, which ends both.
+    open_streams: HashMap<u32, mpsc::UnboundedSender<Msg>>,
     replies: mpsc::UnboundedSender<Reply>,
     answers: mpsc::UnboundedSender<Answered>,
     route: Route,
@@ -30,7 +31,7 @@ pub(super) async fn serve(app: &AppHandle, device: &mut Device, who: Who, cipher
     let (replies, mut outbox) = mpsc::unbounded_channel::<Reply>();
     let (answers, mut offers) = mpsc::unbounded_channel::<Answered>();
     let mut epoch = app.state::<Remote>().epoch.subscribe();
-    let mut t = Tunnel { app, device, who, cipher, assembler: Assembler::default(), terminals: HashMap::new(), replies, answers, route: Route::default() };
+    let mut t = Tunnel { app, device, who, cipher, assembler: Assembler::default(), open_streams: HashMap::new(), replies, answers, route: Route::default() };
     loop {
         let alive = tokio::select! {
             frame = t.device.inbound.recv() => t.arrived(frame),
@@ -56,14 +57,14 @@ impl Tunnel<'_> {
         match self.assembler.take(&plain) {
             Ok(Arrived::Part) => true,
             Ok(Arrived::End(stream)) => {
-                self.terminals.remove(&stream);
+                self.open_streams.remove(&stream);
                 true
             }
             Ok(Arrived::Message { stream: CONTROL, msg, .. }) => msg.header["op"] != MOVED || self.route.page_moved(),
             Ok(Arrived::Message { stream, msg, end }) => {
                 self.request(stream, msg);
                 if end {
-                    self.terminals.remove(&stream);
+                    self.open_streams.remove(&stream);
                 }
                 true
             }
@@ -72,12 +73,12 @@ impl Tunnel<'_> {
     }
 
     fn request(&mut self, stream: u32, msg: Msg) {
-        if let Some(input) = self.terminals.get(&stream) {
+        if let Some(input) = self.open_streams.get(&stream) {
             let _ = input.send(msg);
         } else if msg.header["op"] == "rtc" {
             self.offer(stream, msg);
         } else if let Some(input) = start(self.app, &self.who, stream, msg, self.replies.clone()) {
-            self.terminals.insert(stream, input);
+            self.open_streams.insert(stream, input);
         }
     }
 
@@ -130,7 +131,7 @@ impl Tunnel<'_> {
 
     async fn reply(&mut self, reply: Reply) -> bool {
         if reply.end {
-            self.terminals.remove(&reply.stream);
+            self.open_streams.remove(&reply.stream);
         }
         self.send(reply.stream, &reply.msg, reply.end).await
     }

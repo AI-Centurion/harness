@@ -15,7 +15,7 @@ export const UnreadCount = ({ n }: { n: number }) => (n > 0 ? <span className="c
 // The phone's top-bar button that opens the chat drawer, with the number of conversations with unread messages.
 export function ChatButton({ unread, open, onOpen }: { unread: number; open: boolean; onOpen: () => void }) {
   return (
-    <button className="chat-open-button" aria-label={collaborateLabel(unread)} aria-controls="chat" aria-expanded={open} onClick={onOpen}>
+    <button className="chat-open-button" data-follow-allowed aria-label={collaborateLabel(unread)} aria-controls="chat" aria-expanded={open} onClick={onOpen}>
       <TalkIcon />
       <UnreadCount n={unread} />
     </button>

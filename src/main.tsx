@@ -7,6 +7,7 @@ import { dragDialog, noAutocomplete } from "./util";
 import "./styles.css";
 import { restoreTheme } from "./settings/theme";
 import { StartupAnimation } from "./startup/StartupAnimation";
+import { startFollow } from "./follow/start";
 
 // The theme the last start kept, before the first frame, so a light theme does not open on a dark flash.
 restoreTheme();
@@ -15,6 +16,9 @@ restoreTheme();
 // module-level variables, and a swap left the screen reading a fresh copy while the polling kept the old one.
 // The promise never settles, so Vite waits and never applies the swap before the page unloads.
 if (import.meta.hot) import.meta.hot.on("vite:beforeUpdate", () => (location.reload(), new Promise<void>(() => {})));
+
+// Before the listeners below, so what a follower clicks does not reach them.
+startFollow();
 
 // A click or tap on the dimmed area outside an open dialog closes it as Escape does, so a dialog that blocks
 // Escape (by cancelling its `cancel` event) blocks this too. The press must start there as well as end there,

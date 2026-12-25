@@ -33,6 +33,10 @@ import { PRODUCTION_QUALITY_KEY, readIds, readSelection, SELECTION_KEY } from ".
 import { accountChange, patchProject } from "./app/projectChange";
 import { pickSoleTarget } from "./waiting";
 import { shownTicket } from "./app/shownTicket";
+import { FollowLayer } from "./follow/FollowLayer";
+import { useFollowedState } from "./follow/screenStates";
+import { isFollowing } from "./follow/session";
+import { useFollowedPage } from "./app/useFollowedPage";
 
 export default function App() {
   // The projects as last loaded; `projects` shows them with the changes of the project commands still running.
@@ -50,7 +54,7 @@ export default function App() {
   const [wasOpen] = useState(readOpen);
   const [selectedId, setSelectedId] = useState<string | null>(saved.project);
   const [creating, setCreating] = useState(false);
-  const [archivedOpen, setArchivedOpen] = useState(wasOpen.archived);
+  const [archivedOpen, setArchivedOpen] = useFollowedState("archived-projects", wasOpen.archived, { ownerOnly: true });
   // Close the Archived list on a press anywhere but the list and its toggle. Capture phase: a terminal stops its own events.
   useEffect(() => {
     if (!archivedOpen) return;
@@ -181,13 +185,15 @@ export default function App() {
   const viewLoading = useRef<string | null>(restoreAtStart);
   const selectedNow = useRef(selectedId);
   selectedNow.current = selectedId;
+  // The pages a presenter shows are not this person's selection.
   useEffect(() => {
+    if (isFollowing()) return;
     try {
       localStorage.setItem(SELECTION_KEY, JSON.stringify({ project: selectedId, view, brief: briefId }));
     } catch {}
   }, [selectedId, view, briefId]);
   useEffect(() => {
-    if (selectedId && viewLoading.current !== selectedId) invoke("save_project_state", { id: selectedId, state: { view } }).catch(() => {});
+    if (selectedId && viewLoading.current !== selectedId && !isFollowing()) invoke("save_project_state", { id: selectedId, state: { view } }).catch(() => {});
   }, [selectedId, view]);
   // Shows the view last open in project `id`, on any device, when none is open; a view the user opened while it loaded
   // stays.
@@ -485,7 +491,7 @@ export default function App() {
   // it has none (its start failed, or the item is from before), one starts on Opus now and shows once the queue lists it.
   const clarifyStarting = briefItem?.state === "clarify" && !clarifyTalk ? briefItem.id : null;
   useEffect(() => {
-    if (clarifyStarting === null) return;
+    if (clarifyStarting === null || isFollowing()) return;
     invoke<QueueItem>("open_clarify", { id: clarifyStarting }).then(
       (talk) => (setQueueError(null), setAllQueue((w) => (w.some((i) => i.id === talk.id) ? w : [...w, talk]))),
       (e) => setQueueError(String(e)),
@@ -494,6 +500,7 @@ export default function App() {
   // The tmux session shown below an agent's tab bar (its Terminal tab); null shows the transcript.
   const [paneTerminal, setPaneTerminal] = useState<string | null>(null);
   useEffect(() => setPaneTerminal(null), [view, briefId, showBrief, selectedId, archivedItem]);
+  useFollowedPage({ selectedId, view, briefId, showBrief, archivedItem, paneTerminal, allQueue, viewLoading, briefNext, dialogs: { settings: settingsOpen, pair: pairOpen, switcher: switcherOpen, project: dialog, newItem: newItemOpen, deleteItem, archiveItem }, setSelectedId, setView, setBriefId, setShowBrief, setArchiveTarget, closeArchived, setPaneTerminal, setSettingsOpen, setPairOpen, setSwitcherOpen, setDialog, setNewItemOpen, setDeleteItem, setArchiveItem });
   const showPane = async (pane: string) => setPaneTerminal(await invoke<string>("show_pane", { pane }));
   // An agent's page: its transcript, or only its tab bar above its terminal (shown in .panes below).
   const agentPage = (log: ReactNode) => <div className={paneTerminal ? "pane bar-only" : "pane"}>{log}</div>;
@@ -582,6 +589,7 @@ export default function App() {
       )}
       {findFocus > 0 && <FindBar focus={findFocus} onClose={() => setFindFocus(0)} />}
       <DevicePrompt me={me} />
+      <FollowLayer />
     </div>
     </ShownPaneContext.Provider>
     </MeContext.Provider>

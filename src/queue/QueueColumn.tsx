@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { type ArchiveTarget, type FullLimits, type Persona, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, useSavedScroll, useVerdicts } from "../util";
 import type { OpenArchived } from "../metrics";
 import { type IssueTracker, type RowContext } from "./rowContext";
@@ -15,6 +15,7 @@ import { useScrollToAdded } from "./useScrollToAdded";
 import { useScrollToOpen } from "./useScrollToOpen";
 import { useArchiveOpen } from "./useArchiveOpen";
 import { QueueArchive } from "./QueueArchive";
+import { useFollowedState } from "../follow/screenStates";
 
 function queueClass(archive: boolean, grid: boolean, fit: boolean, width: number | null) {
   const oneCol = grid && width !== null && width < QUEUE_BREAKS.oneCol;
@@ -101,7 +102,7 @@ export function QueueColumn({
 }) {
   const { drag, handlers } = useQueueDrag(items, call);
   const { archive, setArchive, archiveMounted } = useArchiveOpen(project, target);
-  const [deleted, setDeleted] = useState(!!target?.deleted);
+  const [deleted, setDeleted] = useFollowedState(`archive-discarded:${project}`, !!target?.deleted);
   // A discarded target is listed only with discarded items shown.
   useEffect(() => void (target?.deleted && setDeleted(true)), [target]);
   // The phone and a narrow queue show tiles, a wide one the list.

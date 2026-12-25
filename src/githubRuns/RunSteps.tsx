@@ -1,8 +1,8 @@
-import { useState } from "react";
 import { SKIPPED, StateMark, TimeTaken } from "./RunState";
 import { StepLog } from "./StepLog";
 import { type JobStep, type RunJob } from "./types";
 import { useRepeatedCommand } from "./useRepeatedCommand";
+import { useFollowedState } from "../follow/screenStates";
 
 // Each read is a request to GitHub, which allows 5000 an hour.
 const STEPS_MS = 5000;
@@ -34,7 +34,7 @@ export function RunSteps({ itemId, runId }: { itemId: number; runId: number }) {
 
 // One step: its state, name and time. A click opens its log; a failed step's is open from the start.
 function StepEntry({ step, log }: { step: JobStep; log: { itemId: number; runId: number; jobId: number; step: number } }) {
-  const [openedByUser, setOpenedByUser] = useState<boolean | null>(null);
+  const [openedByUser, setOpenedByUser] = useFollowedState<boolean | null>(`github-step:${log.jobId}:${log.step}`, null);
   const open = openedByUser ?? step.conclusion === "failure";
   const ended = step.status === "completed";
   return (

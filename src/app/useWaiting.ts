@@ -6,6 +6,7 @@ import { itemRank } from "../queue";
 import { makePrHere } from "../prHere";
 import { chimeKey, useChimes } from "./useChimes";
 import type { Swept } from "./usePrSweep";
+import { isFollowing } from "../follow/session";
 
 const itemPrefix = unreadKey.item(0).slice(0, 2);
 // The seen rank of a key whose rank fell before the user opened it: blue whatever its rank, until it is opened.
@@ -110,7 +111,8 @@ export function useWaiting({ projects, projectRows, selectedId, swept, allQueue,
   };
   // A layout effect, so a rank that fell while unread is marked before the row is painted without its dot.
   useLayoutEffect(() => {
-    if (!seen) return;
+    // What a presenter opens here is not read by this person.
+    if (!seen || isFollowing()) return;
     const changed: Record<string, number> = {};
     for (const [k, r] of allRanks) {
       const next = nextSeen(k, r, seen[k]);

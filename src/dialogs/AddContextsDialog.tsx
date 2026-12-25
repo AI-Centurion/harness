@@ -10,6 +10,8 @@ import { RepoTab } from "./RepoTab";
 import { FolderTab } from "./FolderTab";
 import { StagedList } from "./StagedList";
 import { useFolderOptions } from "./useFolderOptions";
+import { useFollowedState } from "../follow/screenStates";
+import { showDialog } from "../follow/showDialog";
 
 // The list with `item` added, unless it is on the list already or is a folder already in the project's context.
 function stageItem(list: Staged[], item: ContextToAdd, contexts: string[]) {
@@ -34,7 +36,7 @@ export function AddContextsDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const repoInput = useRef<HTMLInputElement>(null);
-  const [tab, setTab] = useState(startTab);
+  const [tab, setTab] = useFollowedState("add-context-tab", startTab);
   const [staged, setStaged] = useState<Staged[]>([]);
   const [adding, setAdding] = useState(false);
   const [repo, setRepo] = useState("");
@@ -47,7 +49,7 @@ export function AddContextsDialog({
   const contexts = projectContexts.map((f) => f.path);
 
   useEffect(() => {
-    dialog.current?.showModal();
+    showDialog(dialog.current);
     dialog.current?.focus();
     if (!phone) repoInput.current?.focus();
   }, [phone]);

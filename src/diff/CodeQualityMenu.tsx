@@ -5,6 +5,7 @@ import { type PullRequestDiff } from "./types";
 import { type MergeFlow } from "./useMergeFlow";
 import { type MergeControlsProps } from "./MergeControls";
 import { useDismiss } from "./useDismiss";
+import { useFollowedState } from "../follow/screenStates";
 
 // The menu's buttons, by the kind of item each adds (util/branchWork.ts `CODE_QUALITY`).
 const LABELS: Record<string, string> = {
@@ -24,7 +25,7 @@ export type QualityStatus = { production: boolean; live: number | null; steps: S
 // every step is off while a code-quality item is live. Hidden for a pull request whose ticket was added in Production,
 // which gets its code-quality item by itself. "Open #n" opens the live item.
 export function CodeQualityMenu({ pr, flow, quality, buttons }: Omit<MergeControlsProps, "request">) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useFollowedState("code-quality", false);
   const [reload, setReload] = useState(0);
   const box = useRef<HTMLSpanElement>(null);
   useDismiss(open, () => setOpen(false), box);

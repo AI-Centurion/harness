@@ -1,6 +1,7 @@
 import { type Ref, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { collapsed, subscribeCollapsed, toggleCollapsed } from "../util";
 import { Dot } from "../queue";
+import { useFollowedValue } from "../follow/screenStates";
 
 // The state of a pull request's CI checks, in the agent marks' column; a blank of the same width
 // when it has none but another pull request in the list has a mark, so the titles line up.
@@ -45,7 +46,7 @@ export function Group({
   children: ReactNode;
 }) {
   const key = `${project}/${text}`;
-  const shut = useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(key));
+  const shut = useFollowedValue(`fold:${key}`, useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(key)), { ownerOnly: true });
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     setSlow(false);

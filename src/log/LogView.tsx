@@ -23,6 +23,7 @@ import { onTopLine } from "./caretLine";
 import { useImagesBlocked } from "./useImagesBlocked";
 import { SlackReplyContext } from "../slack/SendToSlack";
 import { useSlackReply } from "../slack/useSlackReply";
+import { useFollowedState, useFollowedValue } from "../follow/screenStates";
 
 const TIMESTAMPS_KEY = "logTimestamps";
 
@@ -85,9 +86,11 @@ export function LogView({
   // sent after it.
   const [stopped, setStopped] = useState<string | null>(null);
   // shortcut: same localStorage store as the selection.
-  const [times, setTimes] = useState<boolean>(() => JSON.parse(localStorage.getItem(TIMESTAMPS_KEY) ?? "false"));
-  const [trail, setTrail] = useTrail(project, `log:${sessionId}`);
-  const [tab, setTab] = useState<"transcript" | "raw">("transcript");
+  const [savedTimes, setTimes] = useState<boolean>(() => JSON.parse(localStorage.getItem(TIMESTAMPS_KEY) ?? "false"));
+  const times = useFollowedValue("timestamps", savedTimes);
+  const [savedTrail, setTrail] = useTrail(project, `log:${sessionId}`);
+  const trail = useFollowedValue(`trail:${sessionId}`, savedTrail);
+  const [tab, setTab] = useFollowedState<"transcript" | "raw">(`log-tab:${sessionId}`, "transcript");
   const shown = terminal ? "terminal" : tab;
   const [raw, setRaw] = useState<string | null>(null);
   const [rawError, setRawError] = useState<string | null>(null);
@@ -411,6 +414,7 @@ export function LogView({
         <div
           ref={el}
           className={times ? "log timed" : "log"}
+          data-loads-older
           tabIndex={0}
           aria-label="Agent transcript"
           {...userScroll.handlers}
@@ -429,7 +433,7 @@ export function LogView({
               ? items.map((e, i) => {
                 if (Array.isArray(e))
                   return e.length ? (
-                    <div key={e[0].key} className="log-row">
+                    <div key={e[0].key} data-anchor={e[0].key} className="log-row">
                       <span className="log-steps">
                         <span className="log-steps-label">Tool calls:</span>
                         {e.map((t) => (
@@ -447,7 +451,7 @@ export function LogView({
                   : e.text;
                 // A reply of Claude's gets Send to Slack in a Slack thread's log; one with code blocks gets it on each block instead.
                 return (
-                  <div key={e.key} className="log-row">
+                  <div key={e.key} data-anchor={e.key} className="log-row">
                     {times && e.time && <Time iso={e.time} />}
                     <CopyBox text={copy} sendable={e.kind === "text" && !e.text.includes("```")}>
                       {research && i === 0 && atStart && e.kind === "task" ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} agentName={agent.agentName} />}

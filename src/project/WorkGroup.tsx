@@ -15,6 +15,7 @@ import { type AgentRowProps } from "./AgentWithTree";
 import { WorkAgent } from "./WorkAgent";
 import { pickAgentsDot } from "./AgentsGroup";
 import { placeWork } from "./workRows";
+import { useFollowedValue } from "../follow/screenStates";
 
 type WorkGroupProps = {
   project: string;
@@ -42,7 +43,8 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
   const { under, loose, talks } = placeWork(running, loaded ? (arranged.visible?.map((r) => r.pr) ?? []) : [], repoList);
   const count = (arranged.count ?? 0) + running.length;
   const agentsOn = (p: FolderPr) => under.get(prKey(p)) ?? [];
-  const { rows: expandedRows, error } = useExpandedWorkRows();
+  const { rows, error } = useExpandedWorkRows();
+  const expandedRows = useFollowedValue(`work-rows:${project}`, rows, { ownerOnly: true });
   const prRowName = (p: FolderPr) => `${project}/${prKey(p)}`;
   const isExpanded = (p: FolderPr) => expandedRows.includes(prRowName(p));
   const { branchOf, holdsTree: _, ...agentProps } = agentRow;

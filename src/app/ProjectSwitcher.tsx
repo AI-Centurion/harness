@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Project } from "../util";
+import { useFollowedState } from "../follow/screenStates";
+import { showDialog } from "../follow/showDialog";
 
 // Whether the letters of `query` appear in `name` in order, ignoring case.
 function isSubsequence(query: string, name: string): boolean {
@@ -46,11 +48,11 @@ function SwitcherCounts({ actions, unread }: { actions: number; unread: number }
 export function ProjectSwitcher({ projects, currentId, counts, onPick, onClose }: { projects: Project[]; currentId: string | null; counts: Counts; onPick: (id: string) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState("");
-  const [highlight, setHighlight] = useState(0);
+  const [query, setQuery] = useFollowedState("switcher-search", "");
+  const [highlight, setHighlight] = useFollowedState("switcher-highlight", 0);
   const matches = matchProjects(projects, query, currentId, counts);
   useEffect(() => {
-    dialog.current?.showModal();
+    showDialog(dialog.current);
     input.current?.focus();
   }, []);
   const pick = (id: string) => {
