@@ -27,7 +27,7 @@ export type Project = {
   pr_visibility: Record<string, PrVisibility>;
   // Its estimated percent of its Claude account's 5-hour and weekly limits; null when it has used none.
   usage: [number, number] | null;
-  // Items waiting in its queue: triaging or queued.
+  // Items waiting under Todo, Clarify or Overnight; not those in review or In progress.
   queue: number;
   // Its queue is paused: no new item starts. The sidebar shows a pause icon before its name.
   paused: boolean;

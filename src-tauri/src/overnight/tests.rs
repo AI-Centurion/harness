@@ -177,6 +177,8 @@ fn a_project_with_queue_items_is_skipped() {
     let id = project(&db, "p");
     let item = db::add_untriaged_item(&db.lock().unwrap(), &id, "Fix it").unwrap();
     assert!(!is_eligible(&db, &id, &no_prs));
+    db.lock().unwrap().execute("UPDATE queue_items SET state = 'working' WHERE id = ?1", [item]).unwrap();
+    assert!(!is_eligible(&db, &id, &no_prs), "an item in progress counts");
     db::archive_queue_item(&db.lock().unwrap(), item, false).unwrap();
     assert!(is_eligible(&db, &id, &no_prs), "an archived item does not count");
 }
