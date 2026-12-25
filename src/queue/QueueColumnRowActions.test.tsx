@@ -32,16 +32,28 @@ test("a robot marks items Fable added and pull requests the judge lets merge", a
   expect(li(4).querySelector(".queue-title")!.textContent).toBe("T4 🤖Do the thing");
 });
 
-test("a 🔥 before the title marks only the items the triager judged safe to merge by themselves", () => {
+test("a 🔥 before the title marks the items whose pull request merges without the user, and says why", () => {
   const { rerender } = show({
-    items: [item({ id: 1, automerge: true, automerge_reason: "Pure function with tests" }), item({ id: 2, automerge: true }), item({ id: 3 })],
+    items: [
+      item({ id: 1, automerge: true, automerge_reason: "Pure function with tests", merge_without_user_reason: "automerge" }),
+      item({ id: 2, automerge: true, merge_without_user_reason: "automerge" }),
+      item({ id: 3 }),
+      item({ id: 4, kind: "deklonk", merge_without_user_reason: "code_quality" }),
+      item({ id: 5, merge_without_user_reason: "harness_wait", pr_merged: true }),
+      item({ id: 6, merge_without_user_reason: "github_auto_merge" }),
+    ],
   });
   const flame = (id: number) => li(id).querySelector<HTMLElement>(".automerge");
-  expect(flame(1)!.title).toBe("Pure function with tests");
-  expect(flame(1)!.getAttribute("aria-label")).toBe("Auto-mergeable");
+  expect(flame(1)!.title).toBe("Automerge is on: Pure function with tests");
+  expect(flame(1)!.getAttribute("aria-label")).toBe("Merges by itself: automerge on");
   expect(li(1).querySelector(".queue-title")!.textContent).toBe("T1 🔥Do the thing");
-  expect(flame(2)!.title).toBe("Safe to merge automatically after deklonk");
+  expect(flame(2)!.title).toBe("Automerge is on: safe to merge automatically after deklonk");
   expect(flame(3)).toBeNull();
+  expect(flame(4)!.getAttribute("aria-label")).toBe("Merges by itself: code quality ticket");
+  expect(flame(4)!.title).toBe("Code quality ticket: Harness merges its pull request once the checks pass.");
+  expect(flame(5)!.getAttribute("aria-label")).toBe("Merges by itself: merge pressed");
+  expect(flame(5)!.title).toBe("You pressed merge: Harness merges the pull request once its checks pass.");
+  expect(flame(6)!.getAttribute("aria-label")).toBe("Merges by itself: GitHub auto-merge");
   // The grid's tiles show it too.
   rerender({ phone: true });
   expect(li(1).textContent).toBe("T1 🔥Do the thing");

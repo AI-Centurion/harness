@@ -153,7 +153,7 @@ use stale_checks_tickets::*;
 pub(crate) use issue_sync::*;
 
 pub(crate) use harness_core::queue::{
-    clean_pools, holder, is_code_quality, move_item, pool_size, take_slot_for, worker_checkout, SlotHooks, SlotRequest, TREES_MAX, TREES_MIN, CODE_QUALITY,
+    clean_pools, holder, is_code_quality, GITHUB_AUTO_MERGE, HARNESS_WAIT, move_item, pool_size, take_slot_for, worker_checkout, SlotHooks, SlotRequest, TREES_MAX, TREES_MIN, CODE_QUALITY,
     WORKING_TREES_TOTAL,
 };
 
