@@ -9,6 +9,8 @@ use crate::github_actions::{self, WorkflowRun};
 const ASK_EVERY: Duration = Duration::from_secs(30);
 /// How long a run may take to appear in GitHub's list.
 const APPEARS_WITHIN: u64 = 10 * 60;
+/// How long GitHub lets a job run before it ends it (`timeout-minutes: 360` in claude-worker-shared.yml).
+pub(super) const GITHUB_JOB_TIMEOUT: u64 = 360 * 60;
 /// A run this old ended at GitHub's six-hour job limit, not on a fault.
 const JOB_LIMIT: u64 = 350 * 60;
 /// A worker waiting for checks or the user gets a new run when its last one lasted this long, so one that fails at

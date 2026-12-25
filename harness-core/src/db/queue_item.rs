@@ -128,6 +128,9 @@ pub struct QueueItem {
     pub agent_compacting: bool,
     /// Whether that agent runs on a GitHub runner; its robot is then drawn as GitHub's mark (`list_all_queue`).
     pub agent_on_github: bool,
+    /// When GitHub ends the job of that agent's current run (Unix seconds): six hours after the run was asked for, so
+    /// a little early. None for an agent on this Mac or a run that ended (`list_all_queue`).
+    pub agent_github_ends_at: Option<u64>,
     /// While a worker or conversation runs, why its agent has stopped until the user acts (`sessions::blocked_reason`,
     /// `list_all_queue`); None while it works, or while Harness can move it off a usage limit.
     pub agent_blocked: Option<String>,
