@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use rusqlite::Connection;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
@@ -148,15 +149,24 @@ fn stop_agent(chat: i64) -> Result<(), String> {
 pub fn watch(app: AppHandle) {
     std::thread::spawn(move || {
         let mut offsets: HashMap<i64, u64> = HashMap::new();
+        // The chats whose last try to post failed, so an error that lasts is logged once and not every second.
+        let mut failing: HashSet<i64> = HashSet::new();
         let mut first = true;
         loop {
             let chats: HashSet<i64> = with_db(&app.state::<Db>(), shared::chats).unwrap_or_default().into_iter().map(|c| c.id).collect();
             offsets.retain(|id, _| chats.contains(id));
+            failing.retain(|id| chats.contains(id));
             for chat in chats {
                 let Ok(outbox) = crate::agent::outbox(&handle(chat)) else { continue };
                 // At app start, what is already in an outbox was posted then; a chat started since has a new outbox.
                 let offset = offsets.entry(chat).or_insert_with(|| if first { std::fs::metadata(&outbox).map_or(0, |m| m.len()) } else { 0 });
-                post_new(&app, chat, &outbox, offset);
+                match post_new(&app.state::<Db>(), chat, &outbox, offset) {
+                    Ok(()) => {
+                        failing.remove(&chat);
+                    }
+                    Err(e) if failing.insert(chat) => eprintln!("Could not post Claude's answers to chat {chat}, trying again every second: {e}"),
+                    Err(_) => {}
+                }
             }
             first = false;
             std::thread::sleep(Duration::from_secs(1));
@@ -164,18 +174,29 @@ pub fn watch(app: AppHandle) {
     });
 }
 
-/// Posts the answers in `outbox` past `offset` to chat `chat`, and moves `offset` past them.
-fn post_new(app: &AppHandle, chat: i64, outbox: &std::path::Path, offset: &mut u64) {
-    let Ok(bytes) = std::fs::read(outbox) else { return };
+/// Posts the answers in `outbox` past `offset` to chat `chat`, and moves `offset` past them once they are saved; after an
+/// error it stays, so the next call posts them.
+fn post_new(db: &Db, chat: i64, outbox: &std::path::Path, offset: &mut u64) -> Result<(), String> {
+    let Ok(bytes) = std::fs::read(outbox) else { return Ok(()) };
     // The folder was made afresh.
     if (bytes.len() as u64) < *offset {
         *offset = 0;
     }
     let (texts, read) = answers(&bytes[*offset as usize..]);
-    *offset += read as u64;
-    for text in texts {
-        let _ = with_db(&app.state::<Db>(), |c| shared::post(c, chat, shared::CLAUDE, CLAUDE_NAME, &text, "claude"));
+    if !texts.is_empty() {
+        with_db(db, |c| post_answers(c, chat, &texts))?;
     }
+    *offset += read as u64;
+    Ok(())
+}
+
+/// Posts all of `texts` to chat `chat`, or none after an error, so trying again posts none twice.
+fn post_answers(c: &Connection, chat: i64, texts: &[String]) -> Result<(), String> {
+    let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
+    for text in texts {
+        shared::post(&tx, chat, shared::CLAUDE, CLAUDE_NAME, text, "claude")?;
+    }
+    tx.commit().map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
