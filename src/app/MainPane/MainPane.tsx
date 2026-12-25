@@ -342,6 +342,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
         {context && !setupLocked && (
           <AskControls
             name={context.name}
+            projectId={context.id}
             onTalk={openTalk}
             production={context.production}
             busy={busyProjects.has(context.id)}

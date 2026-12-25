@@ -340,6 +340,7 @@ fn main() {
             commands::terminals::save_secret,
             commands::terminals::cancel_secret,
             commands::queue::list_queue,
+            commands::queue::prompt_size,
             commands::queue::list_all_queue,
             commands::queue::start_conversation,
             commands::queue::queue_ahead,

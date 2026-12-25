@@ -42,6 +42,12 @@ pub(super) fn command_tail(worktree: &str, prs: &[db::MergedPr]) -> String {
     tail
 }
 
+/// The sections every local queue worker's rules end with, after the rules from Settings and the project's: the
+/// secrets rules, the queue link rule, the worker's own rules, the tick and cleanup rules, and agent `name`'s name.
+pub(super) fn worker_sections(name: &str, model: Option<&str>) -> Vec<String> {
+    vec![tmux::secrets_rules(), queue_link_rules(), WORKER_RULES.to_string(), worker_tick_rules(), worker_cleanup_rules(model), crate::names::rule(name)]
+}
+
 /// The rule a worker on Fable gets after its own: how to add items to the queue when its item asks for that
 /// (`harness queue cleanup`, main.rs `queue_cleanup`). Empty on any other model, which that command refuses.
 pub(super) fn worker_cleanup_rules(model: Option<&str>) -> String {

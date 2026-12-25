@@ -15,15 +15,17 @@ use crate::{accounts, agent, attachments, queue, secrets, sessions, setup, tmux}
 /// production quality. A worker gets the rules from Settings first, then these, then the secrets rules and
 /// queue::WORKER_RULES.
 pub(crate) fn worker_rules(app: &AppHandle, project: &Project) -> Result<String, String> {
-    let instructions = with_db(&app.state::<Db>(), |c| db::get_setting(c, &instructions_key(&project.id)))?.unwrap_or_default();
-    let mut rules = String::new();
-    if !instructions.is_empty() {
-        rules = format!("## Instructions for this project\n\n{instructions}");
-    }
+    let mut rules = project_instructions(app, project)?;
     if project.production {
         rules = format!("{rules}\n\n{}", tmux::PRODUCTION_RULES.trim_end());
     }
     Ok(rules.trim_start().to_string())
+}
+
+/// The project's own instructions under their heading, as a worker's rules hold them; empty when it has none.
+pub(crate) fn project_instructions(app: &AppHandle, project: &Project) -> Result<String, String> {
+    let instructions = with_db(&app.state::<Db>(), |c| db::get_setting(c, &instructions_key(&project.id)))?.unwrap_or_default();
+    Ok(if instructions.is_empty() { String::new() } else { format!("## Instructions for this project\n\n{instructions}") })
 }
 
 #[tauri::command(async)]
