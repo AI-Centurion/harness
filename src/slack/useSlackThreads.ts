@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { usePolled } from "../chat/useChats";
-import { useChimes } from "../app/useChimes";
+import { useKnock } from "../app/useChimes";
 import { invoke } from "../transport";
 import { agentWaits } from "../queue/AgentDot";
 import { openAgent, type QueueItem } from "../util";
@@ -9,17 +9,14 @@ import { type SlackMessage, type SlackThread } from "./types";
 // The open Slack tabs, read every 3 seconds while `owner` (never for a guest or a reader: Slack text is the owner's
 // alone), the one picked (null while a chat's tab is; the first when `first` and none is), and its messages. A picked
 // tab that is `showing` is marked read; `unreadAtOpen` keeps how many of its messages were unread when it showed, until
-// it stops showing, so the view can start at the first of them. A new tab, or a new mention in one, chimes. `waiting`:
+// it stops showing, so the view can start at the first of them. A new tab, or a new mention in one, knocks. `waiting`:
 // the ids of the tabs whose Claude, one of the queue's `workers`, has the sidebar's red dot; `anyWaiting`: whether any has.
 export function useSlackThreads(owner: boolean, showing: boolean, first: boolean, workers: QueueItem[]) {
   const [tick, setTick] = useState(0);
   const threads = usePolled<SlackThread[]>("slack_threads", owner ? {} : null, tick).value ?? [];
   const [picked, setPicked] = useState<number | null>(null);
   const current = threads.find((t) => t.id === picked) ?? (first ? (threads[0] ?? null) : null);
-  useChimes(
-    threads.map((t) => `slack\n${t.id}\n${t.mentions}`),
-    [],
-  );
+  useKnock(threads.map((t) => `slack\n${t.id}\n${t.mentions}`));
   const waiting = new Set(threads.filter((t) => workers.some((w) => w.id === t.agent_item && agentWaits(w))).map((t) => t.id));
   const read = usePolled<SlackMessage[]>("slack_thread_messages", current && { id: current.id }, tick).value;
   const unread = current && showing ? current.unread : 0;

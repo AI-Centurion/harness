@@ -1,5 +1,7 @@
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
+import * as sounds from "../app/sounds";
+import { resetChimesForTest } from "../app/useChimes";
 import { useSharedChat } from "../chat";
 import { backend, button, calls, chat, stub, tab } from "../chat/chat.helpers";
 import { makeItem } from "../mock/fixtures";
@@ -201,6 +203,26 @@ test("a reply sent from a Slack tab shows in it on refresh, before the next 3-se
   answers.slack_post_reply({ id: 1, text: "on it" });
   act(() => result.current.refresh());
   await waitFor(() => expect(result.current.messages.at(-1)?.text).toBe("on it"), { timeout: 1000 });
+});
+
+test("a new mention in a Slack tab knocks, and does not chime", async () => {
+  resetChimesForTest();
+  vi.stubGlobal("AudioContext", class { resume = async () => {}; });
+  const knock = vi.spyOn(sounds, "startKnock").mockReturnValue();
+  const chime = vi.spyOn(sounds, "startChime").mockReturnValue();
+  let mentions = 1;
+  backend({ ...slackAnswers(true), slack_threads: () => [{ ...BILLING_THREAD, mentions }] });
+  const { result } = renderHook(() => useSlackThreads(true, false, true, []));
+  await waitFor(() => expect(result.current.threads).toHaveLength(1));
+  resetChimesForTest();
+  await act(async () => {});
+  knock.mockClear();
+  mentions = 2;
+  act(() => result.current.refresh());
+  await waitFor(() => expect(knock).toHaveBeenCalledTimes(1));
+  expect(chime).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 test("a guest's Collaborate never asks for Slack conversations", async () => {
