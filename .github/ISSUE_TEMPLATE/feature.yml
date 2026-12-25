@@ -1,0 +1,17 @@
+name: Feature request
+description: Something you want Harness to do.
+labels: [feature-request, triage]
+body:
+  - type: textarea
+    id: feature
+    attributes:
+      label: What should Harness do?
+    validations:
+      required: true
+  - type: textarea
+    id: value
+    attributes:
+      label: What would it help you do?
+      description: Say what you do about it now.
+    validations:
+      required: true
