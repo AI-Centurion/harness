@@ -39,7 +39,7 @@ function StepEntry({ step, log }: { step: JobStep; log: { itemId: number; runId:
   const ended = step.status === "completed";
   return (
     <>
-      <button className="github-row" aria-expanded={open} onClick={() => setOpenedByUser(!open)}>
+      <button className="run-row" aria-expanded={open} onClick={() => setOpenedByUser(!open)}>
         <StateMark conclusion={ended ? step.conclusion : null} />
         <span className="github-step-name">{step.name}</span>
         <TimeTaken start={step.started_at!} end={ended ? step.completed_at : null} />

@@ -109,23 +109,57 @@ test("the About dialog links a fork contributor's GitHub profile on their change
   await expect(dialog).toHaveScreenshot("about-contributor.png");
 });
 
+// `button` sits on one row with the item's other list of runs and, on the desktop, with Timestamps and Trail too;
+// the phone moves those two to the next row when there are two lists.
+async function expectOneRow(page: Page, button: Locator) {
+  const middle = async (item: Locator) => ((b) => Math.round(b.y + b.height / 2))((await item.boundingBox())!);
+  const toggles = test.info().project.name === "desktop" ? await page.locator(".log-toggles label").all() : [];
+  for (const other of [...(await page.locator(".runs-dropdown-button").all()), ...toggles]) {
+    expect(Math.abs((await middle(button)) - (await middle(other)))).toBeLessThanOrEqual(1);
+  }
+}
+
 test("busy-queue's agent lists its runs on GitHub beside the toggles, and a failed run opens on its log", async ({ page }) => {
   await open(page, "busy-queue");
   if (await page.locator(".nav-open-button").isVisible()) await page.locator(".nav-open-button").click();
   await page.locator("#nav").getByRole("button", { name: /dark-mode-toggle/ }).filter({ visible: true }).first().click();
   const button = page.getByRole("button", { name: "1 running on GitHub" });
-  const middle = async (item: Locator) => ((b) => Math.round(b.y + b.height / 2))((await item.boundingBox())!);
-  for (const toggle of await page.locator(".log-toggles label").all()) {
-    expect(Math.abs((await middle(button)) - (await middle(toggle)))).toBeLessThanOrEqual(1);
-  }
+  await expectOneRow(page, button);
   await button.click();
   const panel = page.getByRole("dialog", { name: "Runs on GitHub" });
   await panel.getByRole("button", { name: "failed npm test" }).click();
   await expect(panel.getByText("Process completed with exit code 1.")).toBeVisible();
   await withinWidth(page, panel);
   await checkLayout(page);
-  expect(await clipped(page, [".github-runs-panel"])).toEqual([]);
+  expect(await clipped(page, [".runs-dropdown-panel"])).toEqual([]);
   await expect(panel).toHaveScreenshot("busy-queue-github-runs.png");
+});
+
+test("busy-queue's agent lists its commands running on this Mac beside its runs on GitHub, and one opens on its output", async ({ page }) => {
+  await open(page, "busy-queue");
+  if (await page.locator(".nav-open-button").isVisible()) await page.locator(".nav-open-button").click();
+  await page.locator("#nav").getByRole("button", { name: /dark-mode-toggle/ }).filter({ visible: true }).first().click();
+  const button = page.getByRole("button", { name: "1 running on this Mac" });
+  await expectOneRow(page, button);
+  await withinWidth(page, page.locator(".log-toggles > *"));
+  await button.click();
+  const panel = page.getByRole("dialog", { name: "Running on this Mac" });
+  await panel.getByRole("button", { name: /Wait for the pull request's checks to finish/ }).click();
+  await expect(panel.getByText("e2e: queued")).toBeVisible();
+  await withinWidth(page, panel);
+  await checkLayout(page);
+  expect(await clipped(page, [".runs-dropdown-panel"])).toEqual([]);
+  await expect(panel).toHaveScreenshot("busy-queue-background-commands.png");
+});
+
+test("busy-queue's conversation lists the server it runs on this Mac, with no runs on GitHub", async ({ page }) => {
+  await open(page, "busy-queue");
+  if (await page.locator(".nav-open-button").isVisible()) await page.locator(".nav-open-button").click();
+  await page.locator("#nav").getByRole("button", { name: /Talking about the queue's design/ }).filter({ visible: true }).first().click();
+  await page.getByRole("button", { name: "1 running on this Mac" }).click();
+  await expect(page.getByRole("dialog", { name: "Running on this Mac" }).getByText("npm run mock -- --port 1430 --strictPort")).toBeVisible();
+  await expect(page.getByRole("button", { name: /on GitHub/ })).toHaveCount(0);
+  expect(await clipped(page, [".runs-dropdown-panel"])).toEqual([]);
 });
 
 // The controls that change Harness, none of which someone invited to read it may see.
