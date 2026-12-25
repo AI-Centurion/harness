@@ -1,16 +1,9 @@
 import { type RefObject, useId, useRef, useState } from "react";
 import { usePhone } from "../../util";
 import { useModal } from "../../about/useModal";
+import { CloseButton } from "./CloseButton";
 import { SettingsIcon } from "./SettingsIcon";
 import { panelId, type SettingsPage, SettingsPageList, tabId } from "./SettingsPageList";
-
-function CloseButton({ close }: { close: () => void }) {
-  return (
-    <button type="button" className="settings-icon-button" aria-label="Close" title="Close" onClick={close}>
-      <SettingsIcon name="close" />
-    </button>
-  );
-}
 
 // The window of the app's settings and of a project's: its pages listed on the left and the open one on the right. A
 // phone shows the list first, then a page with a button back to it. Every page stays mounted, so an open edit keeps
