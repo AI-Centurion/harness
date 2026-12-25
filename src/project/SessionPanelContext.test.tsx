@@ -111,3 +111,17 @@ test("with several folders, important files sit under their folder's name and th
     "item file: y.md",
   ]);
 });
+
+test("only the System project's row lists its helper runs", async () => {
+  const { SYSTEM_RUNS } = await import("../mock/system");
+  backend({ list_system_runs: () => SYSTEM_RUNS });
+  const system = panel({ project: { hidden: true } });
+  expect(await screen.findByText("#42 in harness")).toBeTruthy();
+  expect(heading("Runs")).toBeTruthy();
+  system.unmount();
+  vi.mocked(invoke).mockClear();
+  panel();
+  await settle();
+  expect(calls("list_system_runs")).toEqual([]);
+  expect(screen.queryByText("Runs")).toBeNull();
+});
