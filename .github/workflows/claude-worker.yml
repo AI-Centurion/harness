@@ -17,7 +17,7 @@ permissions:
 jobs:
   claude:
     name: Claude worker
-    uses: AI-Centurion/harness/.github/workflows/claude-worker-shared.yml@main
+    uses: AI-Centurion/harness/.github/workflows/claude-worker-shared.yml@share-github-worker-workflow
     with:
       options: ${{ inputs.options }}
     secrets:
