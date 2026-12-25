@@ -82,27 +82,24 @@ impl Form {
     }
 
     fn save_to(self, data: Result<PathBuf, String>, home: Result<PathBuf, String>, db: &Db) -> Result<(), String> {
-        save_settings_in(
-            data,
-            home,
-            db,
-            self.rules,
-            self.folders_location,
-            self.notify_mac,
-            self.auto_update,
-            self.keep_awake,
-            self.chimes,
-            self.show_system_project,
-            self.overnight_enabled,
-            self.overnight_threshold,
-            self.sharing,
-            self.agents_at_once,
-            self.working_trees_total,
-            self.personas,
-            self.newer_pending,
-            self.plugin_allowed,
-            |on| AWAKE_APPLIED.set(Some(on)),
-        )
+        let settings = SettingsToSave {
+            rules: self.rules,
+            folders_location: self.folders_location,
+            notify_mac: self.notify_mac,
+            auto_update: self.auto_update,
+            keep_awake: self.keep_awake,
+            chimes: self.chimes,
+            show_system_project: self.show_system_project,
+            overnight_enabled: self.overnight_enabled,
+            overnight_threshold: self.overnight_threshold,
+            sharing: self.sharing,
+            agents_at_once: self.agents_at_once,
+            working_trees_total: self.working_trees_total,
+            personas: self.personas,
+            newer_pending: self.newer_pending,
+            plugin_allowed: self.plugin_allowed,
+        };
+        save_settings_in(data, home, db, settings, |on| AWAKE_APPLIED.set(Some(on)))
     }
 
     /// Saves into a new data folder and a new home folder; returns the result and the data folder.
