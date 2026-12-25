@@ -42,6 +42,8 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 - Selecting a project opens its queue. The panel under the project lists its workers, pull requests,
   project context, files, branches and working trees.
 
+- Cmd+Shift+F (Ctrl+Shift+F elsewhere than a Mac) opens the new queue item dialog for the Harness project from anywhere, without leaving the page you are on. It does nothing unless the app has a project whose context folder is named `harness`.
+
 **Settings** (Cmd+, or Ctrl+, from anywhere, or the button at the bottom of the sidebar)
 - The info icon beside a setting explains it. Each change is saved as you make it; text is saved when you pause typing. A persona you edit has its own Save.
 - Rules for agents: instructions given to every queue worker and conversation the app starts.
