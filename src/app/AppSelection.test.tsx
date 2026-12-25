@@ -77,7 +77,7 @@ test("a queue item open before a restart opens again at start", async () => {
 });
 
 test("a project's view on the back end that loads after another project opened is dropped", async () => {
-  let load = (_: unknown) => {};
+  let load: (state: unknown) => void = () => {};
   serve({ projects: [project("p1", "Alpha"), project("p2", "Beta")], state: new Promise((r) => (load = r)) as never });
   select("p1");
   render(<App />);

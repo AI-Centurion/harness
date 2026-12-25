@@ -65,6 +65,7 @@ pub(super) fn unwrap_pastes(text: &str) -> String {
 /// Model of the last assistant turn, whether the session is mid-task or waiting on a background task it started, whether it is asking, the question's text
 /// (see `Session::question`), its unanswered AskUserQuestion (`Asked`), whether it is `Cold` and the tokens its context holds,
 /// from the transcript. The session record's own `status` goes stale, so it is not used.
+// Each caller takes the values apart at once, so a type for them would have no other use.
 #[allow(clippy::type_complexity)]
 pub(super) fn read_transcript(
     dir: &Path,

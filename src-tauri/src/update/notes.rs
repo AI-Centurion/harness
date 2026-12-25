@@ -21,7 +21,7 @@ pub(super) fn notes(app: &AppHandle, new: &str) -> Vec<Notes> {
             (!items.is_empty()).then(|| (v, Notes { version: version.into(), items, published: None }))
         })
         .collect();
-    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.sort_by_key(|(version, _)| std::cmp::Reverse(*version));
     let mut left = MAX_ITEMS;
     found
         .into_iter()
@@ -49,7 +49,7 @@ pub fn history() -> Result<Vec<Notes>, String> {
             Some((parse(version)?, Notes { version: version.into(), items, published }))
         })
         .collect();
-    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.sort_by_key(|(version, _)| std::cmp::Reverse(*version));
     Ok(found.into_iter().map(|(_, n)| n).collect())
 }
 

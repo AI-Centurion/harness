@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
 import { item, show, settle, li, btn } from "./QueueColumn.helpers";

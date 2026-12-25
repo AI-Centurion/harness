@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Naming a plugin replaces oxlint's default ones, so those (all but react) are listed too.
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react"],
+  "rules": {
+    // A hook called after an early return passes the type check and crashes the app on load.
+    "react/rules-of-hooks": "error",
+    // Adding the dependencies it asks for would change when effects run.
+    "react/exhaustive-deps": "off",
+    // For the React Compiler, which this app does not use: reports reading or writing a ref while rendering.
+    "react/refs": "off",
+    // For the React Compiler, which this app does not use: reports changing a value React holds, or a local variable after rendering.
+    "react/immutability": "off",
+    // For the React Compiler, which this app does not use: reports calls such as Date.now() while rendering.
+    "react/purity": "off",
+    // For the React Compiler, which this app does not use: reports an effect that sets state directly.
+    "react/set-state-in-effect": "off"
+  }
+}

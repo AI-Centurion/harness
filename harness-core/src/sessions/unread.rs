@@ -55,7 +55,7 @@ fn taken_texts(v: &Value) -> Vec<String> {
         Some("attachment") if v["attachment"]["type"] == "queued_command" => &v["attachment"]["prompt"],
         _ => return Vec::new(),
     };
-    let texts: Vec<String> = read_texts(content).map(|t| unwrap_pastes(unwrap_command(&t)).trim().to_string()).collect();
+    let texts: Vec<String> = read_texts(content).map(|t| unwrap_pastes(unwrap_command(t)).trim().to_string()).collect();
     let image = content.as_array().is_some_and(|blocks| blocks.iter().any(|b| b["type"] == "image"));
     if texts.is_empty() && image { vec![String::new()] } else { texts }
 }

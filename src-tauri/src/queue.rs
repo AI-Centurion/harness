@@ -87,7 +87,7 @@ mod stale_checks_tickets;
 mod issue_sync;
 use briefs::*;
 pub use finishing::*;
-pub use taken::*;
+pub(crate) use taken::*;
 use branch_handoff::*;
 use conflicts::*;
 use folders::*;

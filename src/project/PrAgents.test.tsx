@@ -1,14 +1,14 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { type Worker } from "../util";
-import { pr, worker } from "./SessionPanel.helpers";
+import { worker } from "./SessionPanel.helpers";
 import { PrAgents } from "./PrAgents";
 import { type FileTrees } from "./types";
 
 const home = { current: null };
 const draw = (agents: Worker[], homeward: (id: number) => Worker | undefined) => (
   <ul>
-    <PrAgents p={{ ...pr(1), cwd: "/r" }} depth={0} agents={agents} homeward={homeward} home={home} unread={new Set()} holdsTree={() => false} trees={{} as FileTrees} />
+    <PrAgents depth={0} agents={agents} homeward={homeward} home={home} unread={new Set()} holdsTree={() => false} trees={{} as FileTrees} />
   </ul>
 );
 const flying = () => document.querySelector(".flying-home");

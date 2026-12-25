@@ -155,7 +155,10 @@ function notePassedCheck(now: number, start: number, trigger: string) {
 function noteFailedCheck(now: number, start: number, trigger: string, fail: string) {
   // Longer than a retry and a check, or the page was shown since: the phone slept or the page was hidden, so this
   // run starts again.
-  if (now - lastFailure > 10_000 || lastFailure < shownAt) (failingSince = now), (failed = 0);
+  if (now - lastFailure > 10_000 || lastFailure < shownAt) {
+    failingSince = now;
+    failed = 0;
+  }
   lastFailure = now;
   failed++;
   // While the screen shows, checks fail every 5 seconds: after the first 10, one in 12 (a minute apart) is enough.
@@ -244,14 +247,21 @@ async function postCommand(cmd: string, args: Record<string, unknown> | Uint8Arr
 }
 function noteFailedCommand(cmd: string, e: unknown, sent: { at: number }, signal: AbortSignal) {
   // Cancelled all at once, when the Mac is lost or the page becomes visible; their own entry counts them.
-  if (!signal.aborted) record("command failed", `${cmd}: ${errorText(e)} after ${Date.now() - sent.at} ms`), setTrouble("a command failed");
+  if (!signal.aborted) {
+    record("command failed", `${cmd}: ${errorText(e)} after ${Date.now() - sent.at} ms`);
+    setTrouble("a command failed");
+  }
   checkConnection("failed command");
 }
 function noteCommandStatus(cmd: string, res: Response, sent: { at: number }) {
-  if (res.status >= 500) record("command failed", `${cmd}: HTTP ${res.status} after ${Date.now() - sent.at} ms`), checkConnection("failed command");
+  if (res.status < 500) return;
+  record("command failed", `${cmd}: HTTP ${res.status} after ${Date.now() - sent.at} ms`);
+  checkConnection("failed command");
 }
 function noteUpdate(cmd: string, value: any) {
-  if (cmd === "update_status") setVersion(value?.version), (updating = ["updating", "restarting"].includes(value?.status?.state));
+  if (cmd !== "update_status") return;
+  setVersion(value?.version);
+  updating = ["updating", "restarting"].includes(value?.status?.state);
 }
 
 // Opens on the phone, as the desktop app opens links in the Mac's browser; anything but http(s) is refused there too.
@@ -408,7 +418,10 @@ async function openPullRequest(args: Record<string, unknown>) {
 function resizeTerminal(args: Record<string, unknown>) {
   // Kept, so a reopened stream opens at the current size.
   const t = terms.get(args.id as string);
-  if (t) (t.rows = args.rows as number), (t.cols = args.cols as number);
+  if (t) {
+    t.rows = args.rows as number;
+    t.cols = args.cols as number;
+  }
   return send(args.id, { rows: args.rows, cols: args.cols });
 }
 function closeTerminal(args: Record<string, unknown>) {

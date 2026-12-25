@@ -14,7 +14,7 @@ fn sessions_that_used_one_slot_count_toward_their_own_branch_only() {
     std::fs::write(dir.join("s2.jsonl"), record("m3", slot, "b", 100)).unwrap();
     let scans = TokenScans::default();
     let count = |branch: &str, session: &str| {
-        pull_request_tokens(&scans, &[dir.clone()], "/repo", branch, "/h/harness-harness/worktrees/repo", &[session.to_string()]).unwrap()[1]
+        pull_request_tokens(&scans, std::slice::from_ref(&dir), "/repo", branch, "/h/harness-harness/worktrees/repo", &[session.to_string()]).unwrap()[1]
     };
     assert_eq!(count("a", "s1"), 11);
     assert_eq!(count("b", "s2"), 100);

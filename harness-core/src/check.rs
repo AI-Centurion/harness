@@ -1,8 +1,8 @@
 //! `harness-command check`: runs a working tree's checks the way CI does, all at once, and prints one line per step
 //! with only the error lines of the steps that failed. The steps come from `.github/workflows/check.yml`
-//! (workflow.rs), plus cargo clippy where there is a `Cargo.toml`. Checks in different working trees take turns
-//! (turn.rs), and of Vitest's tests only those the branch's changes reach run (affected.rs). For an agent, the steps a
-//! GitHub workflow accepts run there instead (run_on_github.rs).
+//! (workflow.rs), plus cargo clippy where there is a `Cargo.toml` and the workflow does not run clippy itself. Checks in
+//! different working trees take turns (turn.rs), and of Vitest's tests only those the branch's changes reach run
+//! (affected.rs). For an agent, the steps a GitHub workflow accepts run there instead (run_on_github.rs).
 
 mod affected;
 mod errors;
@@ -29,7 +29,8 @@ pub const WORKFLOW: &str = ".github/workflows/check.yml";
 /// is missing, never as a check of its own.
 const BUILD: &str = "npm run build";
 
-/// Lints the Rust code, failing on clippy's errors only: the tree has warnings `-D warnings` would fail.
+/// Lints the Rust code of a repository whose workflow does not run clippy. It fails on clippy's errors only, as nothing
+/// says that the repository keeps clear of its warnings.
 const CLIPPY: &str = "cargo clippy --workspace --all-targets";
 
 /// Folders added to the steps' PATH when they exist, so `npm`, `npx` and `node` are found from a bare PATH.
@@ -96,8 +97,8 @@ pub struct Plan {
 }
 
 /// The plan for workflow `text` in working tree `dir` on `sides`: `npm ci` when `needs_npm_ci`, the workflow's
-/// `npm run build` when a Rust side runs and `dist/` is missing, the steps of `sides`, and clippy for a Rust side with
-/// a `Cargo.toml`.
+/// `npm run build` when a Rust side runs and `dist/` is missing, the steps of `sides`, and `CLIPPY` for a Rust side with
+/// a `Cargo.toml` whose workflow has no clippy step.
 pub fn plan(text: &str, sides: &[Side], dir: &Path) -> Plan {
     let workflow = steps_from_workflow(text);
     let rust = sides.contains(&Side::Rust);
@@ -109,7 +110,8 @@ pub fn plan(text: &str, sides: &[Side], dir: &Path) -> Plan {
         setup.push(BUILD);
     }
     let mut steps: Vec<Step> = workflow.into_iter().filter(|s| s.command != BUILD && sides.contains(&s.side)).collect();
-    if rust && dir.join("Cargo.toml").is_file() {
+    let has_clippy = steps.iter().any(|s| s.command.starts_with("cargo clippy"));
+    if rust && !has_clippy && dir.join("Cargo.toml").is_file() {
         steps.push(Step::new("clippy", CLIPPY));
     }
     Plan { setup, steps }

@@ -29,8 +29,10 @@ export function onPointersChanged(listener: () => void) {
 
 function addPoints(from: number, { id, points }: Line) {
   const line = lines.find((l) => l.from === from && l.id === id);
-  if (line) (line.points = [...line.points, ...points]), (line.lastDrawn = Date.now());
-  else lines = [...lines, { from, id, points, lastDrawn: Date.now() }];
+  if (line) {
+    line.points = [...line.points, ...points];
+    line.lastDrawn = Date.now();
+  } else lines = [...lines, { from, id, points, lastDrawn: Date.now() }];
 }
 
 onPointers((pointers: Pointer[]) => {

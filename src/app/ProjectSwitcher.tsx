@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import type { Project } from "../util";
 import { useFollowedState } from "../follow/screenStates";
 import { showDialog } from "../follow/showDialog";

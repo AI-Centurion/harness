@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { item, show, li, section, btn, under, down, moveTo, up, dragSetup } from "./QueueColumn.helpers";
 

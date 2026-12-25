@@ -42,7 +42,7 @@ test("sets up the App for the chosen repository, and the card then says Ready", 
 });
 
 test("Cancel ends the wait, and the reason shows", async () => {
-  let cancelled = (_: string) => {};
+  let cancelled: (reason: string) => void = () => {};
   show({
     create_github_app: () => new Promise((_, reject) => (cancelled = reject)),
     cancel_github_app_creation: () => cancelled("GitHub setup was cancelled."),
