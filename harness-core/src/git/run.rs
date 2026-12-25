@@ -39,3 +39,9 @@ pub(super) fn run_bytes(program: &str, cwd: &Path, args: &[&str]) -> Result<Vec<
         err.lines().next().unwrap_or("Failed.").trim().to_string()
     })
 }
+
+/// The HTTP status in `gh`'s error `e`, as in "gh: Not Found (HTTP 404)" or "HTTP 404: Not Found"; None when GitHub gave
+/// none, as while it cannot be reached.
+pub fn http_status(e: &str) -> Option<u16> {
+    e.split("HTTP ").skip(1).find_map(|after| after.get(..3)?.parse().ok())
+}

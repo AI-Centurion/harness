@@ -78,7 +78,7 @@ fn run(args: &[&str]) -> Result<String, String> {
 
 /// Whether a `gh api` error is GitHub's 404.
 fn not_found(error: &str) -> bool {
-    error.contains("HTTP 404")
+    crate::git::http_status(error) == Some(404)
 }
 
 #[cfg(test)]

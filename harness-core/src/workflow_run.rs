@@ -82,7 +82,7 @@ impl GitHub<'_> {
         let path = format!("repos/{}/commits/{}", self.repository.unwrap_or("{owner}/{repo}"), git::url_path(branch));
         match git::run("gh", self.cwd, &["api", &path, "--jq", ".sha"]) {
             Ok(sha) => Ok(Some(sha.trim().to_string())),
-            Err(e) if e.contains("HTTP 404") || e.contains("HTTP 422") => Ok(None),
+            Err(e) if matches!(git::http_status(&e), Some(404 | 422)) => Ok(None),
             Err(e) => Err(format!("Could not read the newest commit of {branch}: {e}")),
         }
     }

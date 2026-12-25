@@ -72,7 +72,8 @@ pub fn start_run(folder: &Path, workflow: &str, branch: &str, inputs: WorkflowIn
 
 /// What `gh`'s error `e` for a refused start means.
 fn start_failure(e: String) -> StartFailure {
-    let not_available = ["(HTTP 403)", "(HTTP 404)", "disabled workflow"].iter().any(|sign| e.contains(sign)) && !e.contains("rate limit");
+    let refused = matches!(git::http_status(&e), Some(403 | 404)) || e.contains("disabled workflow");
+    let not_available = refused && !e.contains("rate limit");
     if not_available { StartFailure::NotAvailable } else { StartFailure::Failed(e) }
 }
 

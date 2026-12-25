@@ -3,9 +3,9 @@
 import { useState } from "react";
 import mark from "../../src-tauri/icons/harness-mark.svg";
 import claude from "../assets/claude.svg";
+import { reducedMotion } from "../util/motion";
 import { startedByUser } from "./startedByUser";
 
-const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function StartupAnimation() {
   const [playing, setPlaying] = useState(() => startedByUser() && !reducedMotion());
