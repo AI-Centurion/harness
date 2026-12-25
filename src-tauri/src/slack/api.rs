@@ -1,9 +1,8 @@
 //! Calls to Slack's Web API through /usr/bin/curl. The request, token included, goes to curl as a config file on its
 //! standard input, so no secret is ever on a command line.
 
-use std::io::Write;
-use std::process::{Command, Stdio};
 
+use harness_core::curl::quote;
 use serde_json::Value;
 
 use super::CLIENT_ID;
@@ -102,24 +101,9 @@ pub fn config(method: &str, token: Option<&str>, fields: &[(&str, &str)]) -> Str
     config
 }
 
-/// A value in curl's config syntax: in double quotes, with backslashes, quotes and line breaks escaped.
-pub(super) fn quote(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\r', "\\r"))
-}
-
 /// Runs curl with `config` on its standard input; what it wrote out.
 pub(super) fn curl(config: &str) -> Result<Vec<u8>, String> {
-    let mut child = Command::new("/usr/bin/curl")
-        .args(["--config", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("Could not run curl: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(config.as_bytes());
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let out = harness_core::curl::run(config)?;
     if !out.status.success() {
         return Err("Could not reach Slack.".into());
     }
