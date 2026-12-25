@@ -33,6 +33,8 @@
 @import "./styles/05g-timers.css";
 @import "./styles/05h-jira.css";
 @import "./styles/05i-pr-summary.css";
+@import "./styles/05j-checks-panel.css";
+@import "./styles/05k-pr-activity.css";
 @import "./styles/06a-dialogs.css";
 @import "./styles/06b-setup.css";
 @import "./styles/06c-settings.css";

@@ -16,8 +16,7 @@ const offersAutoMerge = (pr: PullRequestDiff, blocked: string | null) =>
 
 export function IdleActions({ pr, flow, quality, request, buttons }: MergeControlsProps) {
   const blocked = describeMergeBlock(pr, quality);
-  // The status label already says these two.
-  const inStatus = blocked === "Draft" || blocked === "Has conflicts";
+  const shownByStatusLabel = blocked === "Draft" || blocked === "Has conflicts";
   const behind = pr.mergeStateStatus === "BEHIND";
   return (
     <>
@@ -28,7 +27,7 @@ export function IdleActions({ pr, flow, quality, request, buttons }: MergeContro
       {/* "updating" hides both buttons until this returns. */}
       {behind && <button onClick={() => runThenReload(flow, "update_pull_request_branch", {}, (on) => flow.setMerge(on ? "updating" : "idle"))}>Update branch</button>}
       {pr.isDraft && <ReadyButton flow={flow} buttons={buttons} />}
-      {blocked && !inStatus && <span className="muted">{blocked}</span>}
+      {blocked && !shownByStatusLabel && <span className="muted">{blocked}</span>}
       <CodeQualityMenu pr={pr} flow={flow} quality={quality} buttons={buttons} />
       {blocked === "Has conflicts" && <ConflictActions pr={pr} flow={flow} request={request} buttons={buttons} />}
     </>

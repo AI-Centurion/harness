@@ -4,7 +4,11 @@ import { AgentIcon } from "../icons";
 type Busy = ReturnType<typeof workOn>;
 
 // "Agent 2, odd-yak on GitHub", without the parts the agent does not have.
-const describeAgent = (w: Busy[number]) => `Agent${w.number === undefined ? "" : ` ${w.number}`}${w.agentName ? `, ${w.agentName}` : ""}${w.onGitHub ? " on GitHub" : ""}`;
+const describeAgent = ({ number, agentName, onGitHub }: Busy[number]) => {
+  const numbered = number === undefined ? "Agent" : `Agent ${number}`;
+  const named = agentName ? `${numbered}, ${agentName}` : numbered;
+  return onGitHub ? `${named} on GitHub` : named;
+};
 
 // Each agent on the branch: its name, which opens its log, then what it is doing or that it waits.
 export function BusyWorkers({ busy, onWorker }: { busy: Busy; onWorker: (id: number) => void }) {
