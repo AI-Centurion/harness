@@ -226,7 +226,10 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           }}
           // Android's long press opens the project's menu; not while it drags the project.
           onContextMenuCapture={(e) => {
-            if (dragStart.current?.live) (e.preventDefault(), e.stopPropagation());
+            if (dragStart.current?.live) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
           }}
         >
           {entries.map((id, i) => {

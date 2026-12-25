@@ -51,7 +51,7 @@ test("with no answer from the Mac, no relay state shows", async () => {
 });
 
 test("sharing and GitHub runners wait for the relay, and setting one up shows its account", async () => {
-  let finish = (_: RemoteStatus) => {};
+  let finish: (status: RemoteStatus) => void = () => {};
   await show({ remote_access: () => none, set_up_own_relay: () => new Promise<RemoteStatus>((r) => (finish = r)) });
   expect(screen.getAllByText("Needs the relay")).toHaveLength(2);
   await click("Set up relay");

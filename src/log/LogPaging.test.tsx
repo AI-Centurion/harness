@@ -18,7 +18,7 @@ function paging(over: Record<string, Handler> = {}, { research = false, view = 1
   let top = 0;
   Object.defineProperty(log, "clientHeight", { configurable: true, get: () => view });
   Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => log.querySelectorAll(".log-row").length * 50 });
-  Object.defineProperty(log, "scrollTop", { configurable: true, get: () => top, set: (v: number) => void (top = v) });
+  Object.defineProperty(log, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = v; } });
   // The user scrolling the log to `to`.
   const scroll = (to: number) => {
     fireEvent.wheel(log);
@@ -145,7 +145,7 @@ test("Escape hides the spinner until a message comes after the stop, also once e
     Object.defineProperty(log, "clientHeight", { configurable: true, get: () => 100 });
     Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => 5000 });
     let top = 0;
-    Object.defineProperty(log, "scrollTop", { configurable: true, get: () => top, set: (v: number) => void (top = v) });
+    Object.defineProperty(log, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = v; } });
     await settle();
     const spinning = () => screen.queryByRole("img", { name: "Working" }) !== null;
     expect(spinning()).toBe(true);

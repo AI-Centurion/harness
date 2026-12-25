@@ -14,7 +14,7 @@ function Connected() {
 
 // A back end with `items` in the queue whose command `cmd` waits until the test settles it.
 function slowBackend(items: QueueItem[], cmd: string) {
-  const done = { resolve: (_: unknown) => {}, reject: (_: unknown) => {} };
+  const done: { resolve: (value: unknown) => void; reject: (reason: unknown) => void } = { resolve: () => {}, reject: () => {} };
   let listed = items;
   vi.mocked(invoke).mockImplementation((async (c: string) => {
     if (c === cmd) return new Promise((resolve, reject) => Object.assign(done, { resolve, reject }));

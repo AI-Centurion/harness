@@ -110,7 +110,7 @@ export const dragSetup = (over: Partial<Props> = {}) => {
 // The pane scrolls while the pointer is within 40 px of its top or bottom edge, faster the nearer.
 export const box = (tickets: HTMLElement, height: number) => {
   let top = 0;
-  Object.defineProperty(tickets, "scrollTop", { get: () => top, set: (v) => (top = Math.max(0, Math.min(v, height))), configurable: true });
+  Object.defineProperty(tickets, "scrollTop", { get: () => top, set: (v) => { top = Math.max(0, Math.min(v, height)); }, configurable: true });
   tickets.getBoundingClientRect = () => ({ top: 100, bottom: 300, left: 0, right: 200, width: 200, height: 200, x: 0, y: 100, toJSON() {} });
   return () => top;
 };

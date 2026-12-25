@@ -149,7 +149,7 @@ export function SessionPanel(props: SessionPanelProps) {
               polls={polls}
               relevant={relevant}
               under={under}
-              below={(p, depth) => <PrAgents key={`agents:${prKey(p)}`} p={p} depth={depth} agents={under.get(prKey(p))} homeward={homeward} home={agentsHead} {...agentRow} />}
+              below={(p, depth) => <PrAgents key={`agents:${prKey(p)}`} depth={depth} agents={under.get(prKey(p))} homeward={homeward} home={agentsHead} {...agentRow} />}
             />
             <AgentsGroup
               project={project}
