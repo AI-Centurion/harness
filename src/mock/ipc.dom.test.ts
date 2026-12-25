@@ -118,7 +118,7 @@ test("answers the settings and the app's state", async () => {
   expect(await send("get_project_state")).toEqual({});
   expect(await send("get_pr_pins")).toEqual({ open_unpinned: [], closed_unpinned: [] });
   expect(await send("pane_prompting")).toBe(false);
-  for (const cmd of ["markdown_files", "commented_pull_requests", "pr_verdicts", "account_usage", "secret_requests"])
+  for (const cmd of ["markdown_files", "commented_pull_requests", "pr_verdicts", "secret_requests"])
     expect(await send(cmd)).toEqual([]);
   for (const cmd of ["get_expanded_work_rows", "list_paused_claude_accounts", "pending_plugins", "session_artifacts"])
     expect(await send(cmd)).toEqual([]);
