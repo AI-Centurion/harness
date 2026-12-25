@@ -7,6 +7,7 @@ export type ShortcutActions = {
   guest: boolean;
   openSettings: () => void;
   openNewItem: (talk?: boolean) => void;
+  openHarnessItem: () => void;
   openFind: () => void;
   openSwitcher: () => void;
   goBack: () => void;
@@ -21,6 +22,7 @@ const SHORTCUTS: Shortcut[] = [
   { key: ",", shift: false, action: (a) => !a.setupLocked && a.openSettings() },
   { key: "n", shift: false, action: (a) => a.openNewItem() },
   { key: "n", shift: true, action: (a) => a.openNewItem(true) },
+  { key: "f", shift: true, action: (a) => !a.setupLocked && !a.guest && a.openHarnessItem() },
   { key: "f", shift: false, action: (a) => a.openFind() },
   { key: "t", shift: false, action: (a) => !a.setupLocked && !a.guest && a.openSwitcher() },
   { key: "[", shift: false, macOnly: true, action: (a) => a.goBack() },
