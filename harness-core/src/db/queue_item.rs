@@ -72,7 +72,7 @@ pub struct QueueItem {
     /// The model it was added with, which triage keeps (`finish_triage`); None lets the triager choose.
     pub fixed_model: Option<String>,
     /// The triager judged its pull request safe to merge without a person reading it, once deklonked and green, and
-    /// `automerge_reason` says why. Shown as a 🔥; nothing merges on it yet.
+    /// `automerge_reason` says why. Harness then merges it once its checks pass (queue.rs `merges_itself`).
     pub automerge: bool,
     pub automerge_reason: Option<String>,
     /// Why the triager found that its work cannot be completed on a GitHub runner, so its worker runs only on the
@@ -156,4 +156,10 @@ pub struct QueueItem {
     pub pr_merged: bool,
     /// The branches it worked on before `branch`, oldest first; a pull request from one of them is still its own.
     pub earlier_branches: Vec<String>,
+    /// The user pressed merge and its pull request merges once its checks pass: `harness_wait` while Harness waits
+    /// for them (prs.rs `wait_to_merge`), `github_auto_merge` for GitHub's auto-merge; kept after the merge.
+    pub merge_requested: Option<String>,
+    /// Why its pull request merges, or merged, with nothing more from the user (queue.rs `merge_without_user_reason`),
+    /// shown as a 🔥; None when the user merges it.
+    pub merge_without_user_reason: Option<&'static str>,
 }

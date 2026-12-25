@@ -32,10 +32,9 @@ pub(super) fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem,
     Ok(())
 }
 
-/// Whether `pr` is the open pull request of an item Harness merges once its checks pass: one with automerge
-/// on, or a code-quality item, unless its pull requests wait for the user (`no_automerge`).
+/// Whether `pr` is the open pull request of an item Harness merges once its checks pass (`harness_merges`).
 pub(super) fn merges_itself(item: &QueueItem, pr: &Value) -> bool {
-    ((is_code_quality(item.kind.as_deref()) && !item.no_automerge) || item.automerge) && pr["state"] == "OPEN"
+    harness_core::queue::harness_merges(item) && pr["state"] == "OPEN"
 }
 
 /// Whether `agent`, the item that runs an item's worker (`agent_of`), has finished: its worker is closed, as it is once
