@@ -26,7 +26,7 @@ const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c ==
 const file = (text: string, truncated = false) => () => ({ text, truncated });
 
 const view = (over: Partial<Parameters<typeof FileView>[0]> = {}) =>
-  render(<FileView cwd="/w" path="/w/notes.txt" name="notes.txt" project="p1" onSent={vi.fn()} {...over} />);
+  render(<FileView cwd="/w" path="/w/notes.txt" name="notes.txt" project="p1" onSent={vi.fn()} onChat={async () => true} {...over} />);
 
 test("a file from a file tree is read with read_file, shown as text, with the GitHub button", async () => {
   backend({ read_file: file("plain words"), file_github_url: () => "https://github.com/acme/widgets/blob/main/notes.txt" });
@@ -39,7 +39,7 @@ test("a file from a file tree is read with read_file, shown as text, with the Gi
   expect(calls("read_file")[0]).toEqual({ cwd: "/w", number: undefined, path: "/w/notes.txt", id: "p1" });
   expect(calls("read_markdown")).toEqual([]);
   const actions = () => [...document.querySelectorAll(".actions button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
-  await waitFor(() => expect(actions()).toEqual(["Open on GitHub", "Request changes"]));
+  await waitFor(() => expect(actions()).toEqual(["Open on GitHub", "Chat", "Request changes"]));
   expect(screen.queryByText(/longer than 256 KB/)).toBeNull();
 });
 
@@ -89,7 +89,7 @@ test("an image from a file tree is drawn from read_file_image, not polled as tex
   expect(image.closest(".log")!.getAttribute("aria-label")).toBe("Contents of logo.PNG");
   expect(screen.getByRole("button", { name: "Request changes" })).toBeTruthy();
   expect(calls("read_file")).toEqual([]);
-  rerender(<FileView cwd="/w" path="/w/b.svg" name="b.svg" project="p1" tree onSent={vi.fn()} />);
+  rerender(<FileView cwd="/w" path="/w/b.svg" name="b.svg" project="p1" tree onSent={vi.fn()} onChat={async () => true} />);
   expect(((await screen.findByAltText("b.svg")) as HTMLImageElement).src).toBe("data:image/png;base64,/w/b.svg");
   expect(calls("read_file_image")).toEqual([{ id: "p1", path: "/w/logo.PNG" }, { id: "p1", path: "/w/b.svg" }]);
 });
