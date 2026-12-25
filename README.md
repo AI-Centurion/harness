@@ -20,10 +20,6 @@ Runs on Claude and DeepSeek, with more models on the way.
 [Discussions](https://github.com/AI-Centurion/harness/discussions) ·
 [Contributing](CONTRIBUTING.md)
 
-<a href="docs/media/harness.mp4"><img src="docs/media/demo.webp" width="840" alt="A 24 second tour: Claude's logo turns into the Harness wheel, then the app, the ready-to-merge conditions, the phone view and a chart of merged pull requests per day"></a>
-
-<sub><a href="docs/media/harness.mp4">Watch it with sound</a> (24 seconds)</sub>
-
 </div>
 
 ## Why Harness
