@@ -106,6 +106,7 @@ mod forwarded;
 mod mentions;
 mod message_text;
 mod reactions;
+mod refresh;
 mod tabs;
 mod triage;
 mod voice;

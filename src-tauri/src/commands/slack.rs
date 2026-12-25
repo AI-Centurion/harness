@@ -56,6 +56,12 @@ pub(crate) fn slack_image(app: AppHandle, id: i64, file: String) -> Result<Strin
     slack::image_url(&app, id, &file)
 }
 
+/// Reads the tab's new messages from Slack now; the reply box, every few seconds while it has focus.
+#[tauri::command(async)]
+pub(crate) fn refresh_slack_thread(db: State<Db>, id: i64) -> Result<(), String> {
+    slack::refresh_thread(&db, id)
+}
+
 /// Posts the user's reply, with the saved images at `images`, where the tab's replies go; the user's Send button.
 #[tauri::command(async)]
 pub(crate) fn slack_post_reply(app: AppHandle, id: i64, text: String, images: Vec<String>) -> Result<(), String> {

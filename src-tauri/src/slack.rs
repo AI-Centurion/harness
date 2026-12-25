@@ -33,7 +33,7 @@ pub use agent::{bring_in as bring_in_claude, end, send as send_to_slack, update 
 pub use emoji::custom as custom_emoji;
 pub use images::data_url as image_url;
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
-pub use poll::start as start_polling;
+pub use poll::{refresh as refresh_thread, start as start_polling};
 pub use post::reply as post_reply;
 pub use reactions::uses as reaction_uses;
 pub use store::{edit_voice, set_mentions, set_reaction, status, voice, Status, Voice};

@@ -60,3 +60,10 @@ test("reading, ending and updating a conversation, and switching mentions, chang
   expect(slack.slack_threads().map((t) => t.id)).toEqual([2, 3]);
   expect(slack.slack_thread_messages({ id: 1 })).toEqual([]);
 });
+
+test("reading a conversation from Slack again answers nothing and leaves its messages as they were", () => {
+  const slack = slackAnswers(true);
+  const before = slack.slack_thread_messages({ id: 1 });
+  expect(slack.refresh_slack_thread()).toBeUndefined();
+  expect(slack.slack_thread_messages({ id: 1 })).toEqual(before);
+});

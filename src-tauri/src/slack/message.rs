@@ -7,6 +7,7 @@ use super::{api, channel, format, forwarded, message_text, people};
 use crate::db::{SlackFile, SlackMessage};
 
 /// The signed-in user and the user groups they are in: what makes a message a mention.
+#[derive(Clone)]
 pub struct Me {
     pub id: String,
     pub groups: Vec<String>,
