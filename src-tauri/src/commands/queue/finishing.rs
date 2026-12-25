@@ -6,8 +6,7 @@ use super::*;
 /// failed checks, `conflict` resolves its conflicts, `change` makes the change `note` asks for, and a code-quality
 /// kind (queue.rs `CODE_QUALITY`) runs that step on it; `manual` when the user pressed the Code quality menu or Resolve conflicts (queue.rs `add_finishing`). Returns `added`, `started`, `joined` or `skipped`.
 #[tauri::command]
-// The page sends each field as an argument of its own.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the page sends each field as an argument of its own")]
 pub(crate) async fn add_finishing_item(app: AppHandle, cwd: String, kind: String, number: i64, title: String, branch: String, note: String, manual: Option<bool>) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pr = db::MergedPr { number, title, branch, note, into_branch: None, worktree: None, waits_for_user: false };
