@@ -31,7 +31,8 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
     with_db(&db, |c| db::nested_items(c, item.id)?.iter().try_for_each(|n| db::unnest_item(c, n.id)))?;
     let data = data_dir(app)?;
     let session_id = uuid::Uuid::new_v4().to_string();
-    let rules = github_rules(app, project, agent_name)?;
+    let own = github_sections(agent_name);
+    let rules = github_rules(app, project, &own)?;
     let rules_file = tmux::write_rules(&data, &format!("worker-rules-{}.md", item.id), &rules)?.ok_or("The worker has no rules.")?;
     let model = item.model.as_deref().filter(|m| tmux::MODELS.contains(m));
     save_launch(&data, item.id, &claude_command(app, &session_id, &rules_file, item.persona.as_deref(), model, false)?)?;
@@ -44,6 +45,8 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
         "author": { "name": setting("user.name")?, "email": setting("user.email")? },
         "environment": serde_json::Map::from_iter(tmux::AGENT_ENV.map(|(name, value)| (name.into(), value.into()))),
     });
+    let rules = rules_parts(app, project, "Worker instructions", &own)?;
+    save_sources(app, AgentStart { id: item.id, rules, persona, folder, on_github: true, first_message: prompt })?;
     if code_quality {
         launch["plugin"] = crate::plugins::harness_plugin_files(&crate::plugin_dir(app))?;
     }
@@ -114,15 +117,16 @@ pub(super) fn check_item_fits_github(item: &QueueItem) -> Result<(), String> {
     }
 }
 
-/// The rules from Settings, then the project's, then those of a worker on a runner, which is told nothing of secrets.
-fn github_rules(app: &AppHandle, project: &db::Project, agent_name: &str) -> Result<String, String> {
+/// The sections the rules of agent `agent_name` on a runner end with, which tell it nothing of secrets.
+fn github_sections(agent_name: &str) -> [String; 3] {
+    [queue_link_rules(), WORKER_ON_GITHUB.to_string(), crate::names::rule(agent_name)]
+}
+
+/// The rules from Settings, then the project's, then `own`, the sections of a worker on a runner.
+fn github_rules(app: &AppHandle, project: &db::Project, own: &[String]) -> Result<String, String> {
     let global = with_db(&app.state::<Db>(), crate::commands::settings::read_settings)?.rules;
     let project = crate::commands::terminals::worker_rules(app, project)?;
-    let rules = [global.trim(), project.trim(), queue_link_rules().trim(), WORKER_ON_GITHUB.trim(), crate::names::rule(agent_name).trim()]
-        .into_iter()
-        .filter(|r| !r.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n");
+    let rules = [global.trim(), project.trim()].into_iter().chain(own.iter().map(|r| r.trim())).filter(|r| !r.is_empty()).collect::<Vec<_>>().join("\n\n");
     Ok(format!("{rules}\n"))
 }
 
@@ -139,7 +143,11 @@ fn start_run(app: &AppHandle, project_id: &str, name: &str, run: RemoteRun, firs
     agent::stop(&handle)?;
     // Before the start, so the new run's first lines are read.
     with_db(&db, |c| agent::reset(c, &handle))?;
-    let run = RemoteRun { id: uuid::Uuid::new_v4().to_string(), asked_at: now(), ended: false, ..run };
+    let mut run = RemoteRun { id: uuid::Uuid::new_v4().to_string(), asked_at: now(), ended: false, ..run };
+    // As on this Mac (accounts::login), where only a Claude login goes through the proxy; a runner signs in to Claude.
+    // Its proxy's copies of the first request come back here, a run saved by an earlier version's too.
+    run.launch[TRIM_PROMPTS_FIELD] = with_db(&db, harness_core::proxy::enabled)?.into();
+    run.prompt_captures = data_dir(app)?.join(harness_core::proxy::PROMPT_CAPTURES);
     let (run_id, code_quality) = (run.id.clone(), run.code_quality);
     let handle = agent::start_remote(name, &accounts::Login::new(&token.account, accounts::Kind::Claude, None), run, first)?;
     crate::remote::link_for_runs(app);

@@ -29,13 +29,12 @@ fn file_sources_count_each_file_once_and_name_it_by_its_folder() {
 }
 
 #[test]
-fn sources_leave_out_empty_ones_and_put_the_largest_first() {
-    let texts = [("Production rules".to_string(), String::new()), ("Worker instructions".to_string(), "\n\none\ntwo\n\n".to_string())];
-    let files = [("web/CLAUDE.md".to_string(), "a\nb\nc\nd\n".to_string()), ("web/CLAUDE.local.md".to_string(), "  \n".to_string())];
-    let out = sources(&texts, &files);
-    assert_eq!(out, [
-        PromptSource { name: "web/CLAUDE.md".into(), bytes: 8, lines: 4 },
-        PromptSource { name: "Worker instructions".into(), bytes: 7, lines: 2 },
+fn sources_leave_out_empty_ones_count_characters_and_put_the_largest_first() {
+    let text = |name: &str, text: &str| SourceText { name: name.into(), text: text.into() };
+    let texts = [text("Production rules", ""), text("Worker instructions", "\n\nön\ntwo\n\n"), text("web/CLAUDE.md", "a\nb\nc\nd\n"), text("web/CLAUDE.local.md", "  \n")];
+    assert_eq!(sources(&texts), [
+        PromptSource { name: "web/CLAUDE.md".into(), characters: 7, lines: 4 },
+        PromptSource { name: "Worker instructions".into(), characters: 6, lines: 2 },
     ]);
 }
 

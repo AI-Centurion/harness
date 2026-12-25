@@ -56,7 +56,8 @@ pub(super) fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     let name = name_agent(&db, id)?;
 
     let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
-    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), conversation_rules(id, tmux::MODELS[m] == "fable", app.try_state::<crate::tools::Tools>().is_some(), &project.id).trim(), crate::names::rule(&name).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
+    let own = [tmux::secrets_rules(), queue_link_rules(), conversation_rules(id, tmux::MODELS[m] == "fable", app.try_state::<crate::tools::Tools>().is_some(), &project.id), crate::names::rule(&name)];
+    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim()].into_iter().chain(own.iter().map(|r| r.trim())).filter(|r| !r.is_empty()).collect::<Vec<_>>().join("\n\n");
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The conversation has no rules.")?;
     let mut prompt = item.text.trim().to_string();
     if !item.images.is_empty() {
@@ -71,6 +72,8 @@ pub(super) fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     }
 
     save_launch(&data, id, &command)?;
+    let parts = rules_parts(app, project, "Conversation instructions", &own)?;
+    save_sources(app, AgentStart { id, rules: parts, persona: item_persona(&item), folder: &folder, on_github: false, first_message: &prompt })?;
     let pane = start_session(app, &format!("queue-talk-{id}-{}", tmux::MODELS[m]), &folder, &login, &command, &prompt)?;
     let old = item.worker_pane;
     if !with_db(&db, |c| db::set_talking(c, id, &pane, &session_id, tmux::MODELS[m]))? {

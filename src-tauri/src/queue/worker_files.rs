@@ -19,27 +19,56 @@ pub(super) fn save_launch(data: &Path, id: i64, command: &str) -> Result<(), Str
     std::fs::write(data.join(format!("launch-{id}.sh")), format!("{command}\n")).map_err(|e| format!("Could not save the launch command: {e}"))
 }
 
-/// Markdown of what item `id`'s agent was started with: the diff of its first request before and after the proxy
-/// trimmed it (`prompt_diff`) when the proxy saved one, else the files Claude Code reads, in the order it sends them.
-pub fn raw_prompt(app: &AppHandle, id: i64) -> Result<String, String> {
+/// What the Raw prompt tab shows of an agent's start.
+#[derive(serde::Serialize, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum RawPrompt {
+    /// Its first request before and after trimming, from the proxy's copies.
+    Copies(PromptDiff),
+    /// No copies: why, and what it was started with, rebuilt from the files Claude Code reads.
+    NoCopies { reason: String, text: String },
+}
+
+/// What item `id`'s agent was started with: its first request before and after the proxy trimmed it (`prompt_diff`)
+/// when the proxy saved copies, else why it saved none and the files Claude Code reads, in the order it sends them.
+pub fn raw_prompt(app: &AppHandle, id: i64) -> Result<RawPrompt, String> {
     let db = app.state::<Db>();
     let item = with_db(&db, |c| db::queue_item(c, id))?;
     let data = data_dir(app)?;
-    if let Some(diff) = item.worker_session_id.as_deref().and_then(|s| prompt_diff(&data, s)) {
-        return Ok(diff);
+    let session = item.worker_session_id.as_deref();
+    if let Some(session) = session {
+        let sources = agent_sources(app, &item)?.texts;
+        if let Some(diff) = prompt_diff(&data, session, &sources) {
+            return Ok(RawPrompt::Copies(diff));
+        }
     }
     let projects = with_db(&db, |c| db::list_projects(c, true))?;
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This project no longer exists.")?;
     let folder = main_folder(app, project)?;
-    let persona = if item.kind.as_deref() == Some("conversation") { Some(conversation_persona(item.persona.as_deref())) } else { item.persona.as_deref() };
-    Ok(uncaptured(&prompt_sections(&home(app)?, &data, id, persona, &folder, item.worker_session_id.as_deref())))
+    let run = item.worker_pane.as_deref().and_then(crate::agent::remote_run);
+    let github = match &run {
+        Some(run) => Some(run.launch.get(TRIM_PROMPTS_FIELD).and_then(serde_json::Value::as_bool)),
+        None => runs_on_github(&item.text).then_some(None),
+    };
+    let reason = no_copies_reason(session.is_some(), github);
+    Ok(RawPrompt::NoCopies { reason, text: prompt_sections(&home(app)?, &data, id, item_persona(&item), &folder, session) })
 }
 
-/// `sections` as markdown, under a note that the proxy saved no copy of the session's first request.
-pub(super) fn uncaptured(sections: &str) -> String {
-    let note = "The proxy saved no copy of this session's first request: it started with Trim prompts off, on a DeepSeek \
-                account, or in an older version of Harness. This is rebuilt from the files Claude Code reads.";
-    format!("{note}\n\n{}", fenced("text", &sections.lines().map(String::from).collect::<Vec<_>>()))
+/// The launch field that tells a runner whether to trim the agent's prompts; a launch from before runners trimmed
+/// them has none.
+pub const TRIM_PROMPTS_FIELD: &str = "trimPrompts";
+
+/// Why an agent has no copies of its first request. `started` says whether it has a session; `github` is None for an
+/// agent on this Mac, else its launch's `TRIM_PROMPTS_FIELD`.
+pub(super) fn no_copies_reason(started: bool, github: Option<Option<bool>>) -> String {
+    let reason = match github {
+        _ if !started => "This agent has not started a session yet, so it has sent no first request.",
+        None => "The proxy saved no copy of this session's first request: it started with Trim prompts off, on a DeepSeek account, or in an older version of Harness.",
+        Some(None) => "This agent ran on a GitHub runner before Harness trimmed prompts there, so no copies of its first request were kept.",
+        Some(Some(false)) => "This agent ran on a GitHub runner with Trim prompts off, so its first request went out as it was and no copies were kept.",
+        Some(Some(true)) => "The GitHub runner has sent back no copies of this agent's first request: they come once it has sent that request, and none come when the runner could not start the proxy, which it notes in the agent's errors.",
+    };
+    reason.to_string()
 }
 
 /// `raw_prompt`'s text: each source under a heading that names its file. `folder` is where `claude` runs.

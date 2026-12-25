@@ -24,6 +24,9 @@ pub enum Scope {
     Project(&'static str),
     /// A queue item named by this argument, of a project they may read.
     Item(&'static str),
+    /// A queue item named by this argument that is no conversation, of a project they may read: a conversation's
+    /// prompt stays private.
+    Task(&'static str),
     /// A Claude Code session named by this argument, of a project they may read.
     Session(&'static str),
     /// A folder named by the `cwd` argument, inside a folder of a project they may read or one of its working trees.
@@ -63,7 +66,8 @@ pub const GUEST: &[(&str, Scope)] = &[
     ("queue_full_limits", Project("project")),
     ("queue_brief", Item("id")),
     ("queue_history", Item("id")),
-    ("raw_prompt", Item("item_id")),
+    ("raw_prompt", Task("item_id")),
+    ("prompt_size", Task("item_id")),
     ("item_github_runs", Item("item_id")),
     ("github_run_jobs", Item("item_id")),
     ("github_step_log", Item("item_id")),
@@ -153,6 +157,10 @@ pub fn check(c: &Connection, login: &str, cmd: &str, args: &Value, worktrees: im
             Some(id) => item_project(c, id)?,
             None => None,
         }),
+        Task(arg) => reach(match args.get(arg).and_then(Value::as_i64) {
+            Some(id) => task_project(c, id)?,
+            None => None,
+        }),
         Session(arg) => {
             let transcript = str_arg(args, "transcript").unwrap_or_default();
             if transcript.contains('/') || transcript.contains("..") {
@@ -182,6 +190,11 @@ fn str_arg<'a>(args: &'a Value, name: &str) -> Option<&'a str> {
 /// The project queue item `id` belongs to.
 pub(crate) fn item_project(c: &Connection, id: i64) -> Result<Option<String>, String> {
     c.query_row("SELECT project_id FROM queue_items WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(err)
+}
+
+/// The project queue item `id` belongs to; None for a conversation.
+fn task_project(c: &Connection, id: i64) -> Result<Option<String>, String> {
+    c.query_row("SELECT project_id FROM queue_items WHERE id = ?1 AND kind IS NOT 'conversation'", [id], |r| r.get(0)).optional().map_err(err)
 }
 
 /// The project a Claude Code session belongs to: linked to the project, or run for one of its queue items.

@@ -78,7 +78,7 @@ pub(crate) fn transcript_log(
 
 /// What queue item `item_id`'s agent was started with, for its Raw prompt tab (queue.rs `raw_prompt`).
 #[tauri::command(async)]
-pub(crate) fn raw_prompt(app: AppHandle, item_id: i64) -> Result<String, String> {
+pub(crate) fn raw_prompt(app: AppHandle, item_id: i64) -> Result<queue::RawPrompt, String> {
     queue::raw_prompt(&app, item_id)
 }
 

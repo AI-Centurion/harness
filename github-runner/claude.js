@@ -33,16 +33,17 @@ export function claudeArguments({ session, resume, model, persona, agents, plugi
   return args;
 }
 
-// The variables every agent Harness starts gets (harness-core/src/tmux/rules.rs `AGENT_ENV`), over the runner's own.
-export const claudeEnvironment = ({ environment }, env) => ({ ...env, ...environment });
+// The variables every agent Harness starts gets (harness-core/src/tmux/rules.rs `AGENT_ENV`), over the runner's own,
+// and with `proxy`, the prompt-trimming proxy's URL (proxy.js), its requests sent there.
+export const claudeEnvironment = ({ environment }, env, proxy) => ({ ...env, ...environment, ...(proxy && { ANTHROPIC_BASE_URL: proxy }) });
 
-export function startClaude(launch, paths, env) {
+export function startClaude(launch, paths, env, proxy) {
   const folder = dirname(paths.report);
   const rulesFile = join(folder, "rules.md");
   mkdirSync(folder, { recursive: true });
   writeFileSync(rulesFile, launch.rules);
   if (launch.plugin) writePlugin(pluginFolder(rulesFile), launch.plugin);
-  const claude = spawn("claude", claudeArguments(launch, rulesFile), { env: claudeEnvironment(launch, env), stdio: ["pipe", "pipe", "pipe"] });
+  const claude = spawn("claude", claudeArguments(launch, rulesFile), { env: claudeEnvironment(launch, env, proxy), stdio: ["pipe", "pipe", "pipe"] });
   // Kept in files rather than printed: the Actions log of a public repository can be read by anyone.
   claude.stdout.on("data", (bytes) => appendFileSync(paths.outbox, bytes));
   claude.stderr.on("data", (bytes) => appendFileSync(paths.errors, bytes));

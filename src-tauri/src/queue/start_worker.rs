@@ -81,6 +81,8 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
     let command = claude_command(app, &session_id, &rules, item.persona.as_deref(), model, false)? + &command_tail(&worktree, &prs);
 
     save_launch(&data, id, &command)?;
+    let rules = rules_parts(app, project, "Worker instructions", &worker_sections(&name, item.model.as_deref()))?;
+    save_sources(app, AgentStart { id, rules, persona: item.persona.as_deref(), folder: &folder, on_github: false, first_message: &prompt })?;
     let pane = start_session(app, &format!("queue-item-{id}"), &folder, &login, &command, &prompt)?;
     if !with_db(&db, |c| db::start_work(c, id, &pane, &session_id, &branch, &worktree))? {
         // The item left the queue (deleted, put on hold) while its worker started.

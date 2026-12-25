@@ -23,8 +23,13 @@ export function readFrom(path, at) {
   }
 }
 
+// The largest copy of the first request the Mac takes (src-tauri/src/remote/runner/files.rs `MOST_PROMPT_COPY`).
+const MOST_PROMPT_COPY = 4 * 1024 * 1024;
+
 export function runFiles(folder, transcript) {
   const paths = {
+    // Where the proxy keeps the copies of the first request, outside the folder claude may read and write.
+    captures: `${folder}-prompt-captures`,
     inbox: join(folder, "inbox.jsonl"),
     outbox: join(folder, "outbox.jsonl"),
     errors: join(folder, "stderr.log"),
@@ -52,6 +57,14 @@ export function runFiles(folder, transcript) {
       return sent < MOST_AT_ONCE;
     },
     report: () => (sizeOf(paths.report) ? readFileSync(paths.report) : null),
+    // The proxy's copies of session `session`'s first request, as it came in and as it was sent on, in one body for
+    // the Mac with the header that splits it; null until both are there, or when one is too large for the Mac.
+    promptCopies(session) {
+      const [before, after] = ["in", "out"].map((copy) => join(paths.captures, `${session}.${copy}.json`));
+      if (!sizeOf(after) || sizeOf(before) > MOST_PROMPT_COPY || sizeOf(after) > MOST_PROMPT_COPY) return null;
+      const bytes = [readFileSync(before), readFileSync(after)];
+      return { header: { op: "prompt", session, before: bytes[0].length }, body: Buffer.concat(bytes) };
+    },
     heldAll: (held) => ["transcript", "outbox", "errors"].every((file) => held[file] >= sizeOf(paths[file])),
   };
 }

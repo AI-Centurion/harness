@@ -1,4 +1,4 @@
-//! The Raw prompt tab's markdown diff of a session's first request, and its note when the proxy saved none.
+//! The Raw prompt tab's rows of a session's first request before and after trimming, and why there are none.
 
 use super::*;
 
@@ -17,48 +17,50 @@ fn readable_text_has_the_system_blocks_the_messages_and_the_tool_names() {
 }
 
 #[test]
-fn the_diff_marks_cut_and_added_lines_keeps_some_context_and_breaks_between_hunks() {
-    let old: String = (1..=20).map(|n| format!("{n}\n")).collect();
-    let new = old.replacen("2\n", "two\n", 1).replace("18\n", "");
-    let lines = diff_lines(&old, &new);
-    assert_eq!(lines, [" 1", "-2", "+two", " 3", " 4", " 5", "…", " 15", " 16", " 17", "-18", " 19", " 20"]);
-    assert!(diff_lines("same\n", "same\n").is_empty());
+fn the_rows_line_up_every_line_and_pair_the_cut_and_added_lines_of_a_change() {
+    let old: String = (1..=5).map(|n| format!("{n}\n")).collect();
+    let new = old.replacen("2\n", "two\n", 1).replace("4\n", "");
+    let rows: Vec<(RowKind, Option<String>, Option<String>)> = diff_rows(&old, &new, &[]).into_iter().map(|r| (r.kind, r.before, r.after)).collect();
+    let s = |t: &str| Some(t.to_string());
+    assert_eq!(rows, [
+        (RowKind::Same, s("1"), s("1")),
+        (RowKind::Changed, s("2"), s("two")),
+        (RowKind::Same, s("3"), s("3")),
+        (RowKind::Cut, s("4"), None),
+        (RowKind::Same, s("5"), s("5")),
+    ]);
 }
 
 #[test]
-fn a_fence_outlasts_the_backticks_inside_it() {
-    assert_eq!(fenced("diff", &["+a".into()]), "```diff\n+a\n```\n");
-    assert_eq!(fenced("text", &["````x".into()]), "`````text\n````x\n`````\n");
-}
-
-#[test]
-fn prompt_diff_reads_both_copies_and_gives_sizes_and_a_diff_block() {
+fn prompt_diff_reads_both_copies_and_gives_sizes_and_labelled_rows() {
     let data = std::env::temp_dir().join(format!("harness-prompt-diff-{}", std::process::id()));
     let captures = data.join(harness_core::proxy::PROMPT_CAPTURES);
     std::fs::create_dir_all(&captures).unwrap();
-    assert_eq!(prompt_diff(&data, "s1"), None);
+    let sources = [SourceText { name: "First message".into(), text: "hi".into() }];
+    assert_eq!(prompt_diff(&data, "s1", &sources), None);
     std::fs::write(captures.join("s1.in.json"), BEFORE).unwrap();
-    assert_eq!(prompt_diff(&data, "s1"), None, "only one copy");
+    assert_eq!(prompt_diff(&data, "s1", &sources), None, "only one copy");
     std::fs::write(captures.join("s1.out.json"), AFTER).unwrap();
-    let md = prompt_diff(&data, "s1").unwrap();
-    let sizes = format!("Before: {} bytes · After: {} bytes · Cut: {} bytes", BEFORE.len(), AFTER.len(), BEFORE.len() - AFTER.len());
-    assert!(md.starts_with(&format!("## First request, before and after trimming\n\n{sizes}\n\n```diff\n")), "{md}");
-    for line in ["-# Memory", "-old notes", " # Tone", "-reminder", "-Agent", " Bash"] {
-        assert!(md.lines().any(|l| l == line), "{line} missing from {md}");
+    let diff = prompt_diff(&data, "s1", &sources).unwrap();
+    let (before, after) = (readable_text(BEFORE.as_bytes()), readable_text(AFTER.as_bytes()));
+    assert_eq!((diff.before_characters, diff.after_characters), (before.chars().count(), after.chars().count()));
+    let row = |text: &str| diff.rows.iter().find(|r| r.before.as_deref() == Some(text) || r.after.as_deref() == Some(text)).unwrap_or_else(|| panic!("{text} missing"));
+    for (line, kind) in [("# Memory", RowKind::Cut), ("old notes", RowKind::Cut), ("# Tone", RowKind::Same), ("reminder", RowKind::Cut), ("Agent", RowKind::Cut), ("Bash", RowKind::Same)] {
+        assert_eq!(row(line).kind, kind, "{line}");
     }
-    std::fs::write(captures.join("s2.in.json"), AFTER).unwrap();
-    std::fs::write(captures.join("s2.out.json"), AFTER).unwrap();
-    assert!(prompt_diff(&data, "s2").unwrap().ends_with("Trimming changed nothing in this request.\n"));
+    assert_eq!(row("hi").source.as_deref(), Some("First message"));
+    assert_eq!(row("# Tone").source.as_deref(), Some(CLAUDE_CODES_OWN));
     let web_search = r#"{"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"web_search","type":"web_search_20250305"}]}"#;
     std::fs::write(captures.join("s3.in.json"), web_search).unwrap();
     std::fs::write(captures.join("s3.out.json"), web_search).unwrap();
-    assert_eq!(prompt_diff(&data, "s3"), None, "a web search is not the first prompt");
+    assert_eq!(prompt_diff(&data, "s3", &sources), None, "a web search is not the first prompt");
     std::fs::remove_dir_all(&data).unwrap();
 }
 
 #[test]
-fn without_a_copy_the_rebuilt_sections_come_fenced_under_a_note() {
-    let md = uncaptured("===== a =====\n\nbody\n");
-    assert!(md.starts_with("The proxy saved no copy of this session's first request"), "{md}");
-    assert!(md.ends_with("```text\n===== a =====\n\nbody\n```\n"), "{md}");
+fn without_copies_the_reason_names_github_for_an_agent_that_ran_there() {
+    assert!(no_copies_reason(true, None).starts_with("The proxy saved no copy of this session's first request"));
+    assert!(no_copies_reason(true, Some(None)).contains("GitHub runner before Harness trimmed prompts there"));
+    assert!(no_copies_reason(true, Some(Some(false))).contains("Trim prompts off"));
+    assert!(no_copies_reason(false, Some(Some(true))).contains("has not started a session"));
 }

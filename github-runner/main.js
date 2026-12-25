@@ -1,12 +1,13 @@
 // Runs one task's claude on a GitHub runner for the Harness on a Mac: connects to it through the relay, gets what to
 // start, and carries claude's messages both ways until the Mac says to stop. Prints nothing claude says.
-import { readFileSync, unlinkSync } from "node:fs";
+import { appendFileSync, readFileSync, unlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { startClaude, transcriptPath } from "./claude.js";
 import { runFiles, readFrom, sizeOf } from "./files.js";
 import { checkOut, saveToken, setUpGit } from "./github.js";
 import { keyPair } from "./key.js";
+import { startProxy } from "./proxy.js";
 import { openTunnel, Refused } from "./tunnel.js";
 
 const LOOK_EVERY = 300;
@@ -23,6 +24,8 @@ const url = `${RELAY_ORIGIN.replace(/^http/, "ws")}/r/${ROOM}/runner`;
 let launch;
 let files;
 let claude;
+// Set as claude's start begins: the proxy may take a moment to answer.
+let starting = false;
 let hasToken = false;
 // How much of the inbox claude has been given.
 let fed = 0;
@@ -43,14 +46,29 @@ function receive({ header, body }) {
   if (header.op === "append") files.append(header, body);
 }
 
-// Starts claude once all it needs has arrived, the session file to resume in full.
-function startWhenReady() {
-  if (claude || !launch || !hasToken || sizeOf(files.paths.transcript) < (launch.transcriptStart ?? 0)) return;
+// Starts claude once all it needs has arrived, the session file to resume in full: through the prompt-trimming proxy
+// when the Mac's Trim prompts setting is on, else, or when the proxy cannot start, straight to the API.
+async function startWhenReady() {
+  if (starting || !launch || !hasToken || sizeOf(files.paths.transcript) < (launch.transcriptStart ?? 0)) return;
+  starting = true;
   checkOut(launch.branch);
   setUpGit(homedir(), launch.author);
-  const env = process.env;
+  // HARNESS_PROXY_BINARY is the release's harness-command, which claude-worker-shared.yml fetches; claude gets the stand-in in bin/ instead.
+  const { HARNESS_PROXY_BINARY, ...env } = process.env;
+  const { url, why } = await startProxy(launch, HARNESS_PROXY_BINARY, files.paths.captures);
+  // In the errors the Mac keeps, not printed: the Actions log of a public repository can be read by anyone.
+  if (why && launch.trimPrompts) appendFileSync(files.paths.errors, `Harness: claude runs without the prompt-trimming proxy. ${why}\n`);
   const PATH = `${join(import.meta.dirname, "bin")}:${env.PATH}`;
-  claude = startClaude(launch, files.paths, { ...env, PATH, WORKER_REPORT_FILE: files.paths.report });
+  claude = startClaude(launch, files.paths, { ...env, PATH, WORKER_REPORT_FILE: files.paths.report }, url);
+}
+
+// Sends the proxy's copies of the first request once they are there, when the Mac says it has none.
+function sendPromptCopies(held, send) {
+  if (held.prompt !== false) return;
+  const copies = files.promptCopies(launch.session);
+  if (!copies) return;
+  send(copies.header, copies.body);
+  held.prompt = true;
 }
 
 function feed() {
@@ -74,6 +92,7 @@ async function connect() {
     feed();
     if (!claude) return;
     const allSent = files.sendNew(held, tunnel.send);
+    sendPromptCopies(held, tunnel.send);
     const report = files.report();
     if (report && !report.equals(sentReport ?? Buffer.alloc(0))) tunnel.send({ op: "append", file: "report" }, (sentReport = report));
     // Connecting again shows what arrived.
