@@ -9,6 +9,16 @@ pub(super) fn json_asking(transcript_asking: bool, transcript_asked: bool, pendi
     pending || (transcript_asking && !transcript_asked)
 }
 
+/// Whether the agent in `pane` waits for the user, given its transcript's `asking` and whether that holds an unanswered
+/// AskUserQuestion (`asked`): a JSON agent by its open requests (`json_asking`), one in a terminal also by a prompt on screen.
+pub(super) fn pane_asking(db: &Db, pane: &str, asking: bool, asked: bool) -> Result<bool, String> {
+    if crate::agent::is_json(pane) {
+        let waiting = with_db(db, |c| crate::agent::waiting(c, pane))?;
+        return Ok(json_asking(asking, asked, waiting.is_some()));
+    }
+    Ok(asking || tmux::prompting(pane).unwrap_or(false))
+}
+
 /// Whether a worker has stopped with its item unfinished: its turn ended (`turn_ended`, read only when it is needed)
 /// before it wrote its report, and it is neither `asking` nor `working` (or waiting on its own background task or on GitHub). A failed
 /// command does not end a turn, so only the end of the whole turn counts.
