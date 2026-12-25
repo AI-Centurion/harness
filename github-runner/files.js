@@ -1,6 +1,6 @@
 // The run's files on the runner. Claude's output and errors, its session file and its report go to the Mac; the inbox,
-// the images it names, and the session file to resume, come from it. Both ends count in bytes of the file, so a new connection carries on
-// from what the other side has.
+// the images it names, and the session file to resume, come from it. Both ends count in bytes of the file, so a new
+// connection carries on from what the other side has.
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { imageSizes, isPlainName, withRunnerPaths } from "./images.js";
