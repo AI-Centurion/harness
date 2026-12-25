@@ -49,6 +49,7 @@
 .settings-open {
   color: var(--muted);
   display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
 
