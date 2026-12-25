@@ -38,7 +38,7 @@ jobs:
         run: |
           program="$RUNNER_TEMP/runner-program"
           git init -q "$program"
-          git -C "$program" fetch -q --depth 1 --filter=blob:none https://github.com/AI-Centurion/harness share-github-worker-workflow
+          git -C "$program" fetch -q --depth 1 --filter=blob:none https://github.com/AI-Centurion/harness main
           git -C "$program" checkout -q FETCH_HEAD -- github-runner relay/loader package.json
       - uses: actions/setup-node@v7
         with:
@@ -62,10 +62,10 @@ jobs:
         uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-llvm-cov
-      - uses: AI-Centurion/harness/.github/actions/mutation-tools@share-github-worker-workflow
+      - uses: AI-Centurion/harness/.github/actions/mutation-tools@main
         if: fromJSON(inputs.options).code_quality
       # The deklonk skill comes from the Mac with the task (github-runner/claude.js).
-      - uses: AI-Centurion/harness/.github/actions/clean-code-skill@share-github-worker-workflow
+      - uses: AI-Centurion/harness/.github/actions/clean-code-skill@main
         if: fromJSON(inputs.options).code_quality
       # In a step of its own: the secret could make any run's key, and Claude's process never holds it.
       - name: Make this run's key
