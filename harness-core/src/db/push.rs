@@ -52,7 +52,3 @@ pub fn remove_push_subscription(conn: &Connection, endpoint: &str) -> Result<(),
 pub fn remove_push_phone(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute("DELETE FROM push_subscriptions WHERE rowid = ?1", [id]).map(drop).map_err(err)
 }
-
-pub fn clear_push_subscriptions(conn: &Connection) -> Result<(), String> {
-    conn.execute("DELETE FROM push_subscriptions", []).map(drop).map_err(err)
-}

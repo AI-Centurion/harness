@@ -1,5 +1,6 @@
 node_modules
 dist
+tsconfig.tsbuildinfo
 /target
 src-tauri/target
 # harness-command, built by src-tauri/build.rs for the bundle
