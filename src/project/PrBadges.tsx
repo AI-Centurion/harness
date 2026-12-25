@@ -1,5 +1,4 @@
 import { qualityItemOn, type Worker } from "../util";
-import { ReviewIcon } from "../icons";
 import { RobotHead } from "../queue";
 import { type FolderPr } from "./folderPr";
 import { type Verdicts } from "./types";
@@ -15,7 +14,6 @@ export function PrBadges({ p, workers, verdicts }: { p: FolderPr; workers: Worke
     <>
       {verdict && <RobotHead title={`Would merge by itself: ${verdict.reason}`} />}
       {quality && <QualityMark item={quality} />}
-      {p.reviewer && <ReviewIcon />}
     </>
   );
 }
