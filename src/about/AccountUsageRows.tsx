@@ -24,7 +24,13 @@ export function AccountUsageRows() {
   }, []);
   if (!rows.length) return null;
   const cell = (w: [number, number] | null, weekly: boolean, label: string) => {
-    if (!w) return <div className="account-usage-cell" role="group" aria-label={`${label}: no figures yet`}>–</div>;
+    if (!w)
+      return (
+        <div className="account-usage-cell" role="group" aria-label={`${label}: no figures yet`}>
+          {"\u00a0"}
+          <div className="account-usage-bar" />
+        </div>
+      );
     const [used, resets] = w;
     const d = new Date(resets * 1000);
     const when = weekly ? `${dayText(d.getDate())} ${hourText(d)}` : hourText(d);
