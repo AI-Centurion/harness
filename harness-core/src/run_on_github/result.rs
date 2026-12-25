@@ -38,7 +38,7 @@ fn read_result_with(run: &GithubRun, gh: &dyn Fn(&[&str]) -> Result<String, Stri
     let (errors, message) = match conclusion.as_str() {
         "success" => (None, agent_message(run, gh)),
         "skipped" => (None, Some(SKIPPED.to_string())),
-        _ => (Some(failed_log(&view, gh)), None),
+        _ => (Some(failed_log(&view, gh)), agent_message(run, gh)),
     };
     Some(GithubRunResult { conclusion, finished_at: finished["updatedAt"].as_str().map(String::from), errors, message })
 }
@@ -63,9 +63,11 @@ pub fn results_message(runs: &[GithubRun]) -> String {
     message.chars().take(cli::MAX_TEXT).collect()
 }
 
-/// The error lines of a run that failed, or the message for its agent of one that passed or was skipped.
-fn details(result: &GithubRunResult) -> Option<&str> {
-    result.errors.as_deref().or(result.message.as_deref()).map(str::trim).filter(|text| !text.is_empty())
+/// The error lines of a run that failed, then the message for its agent; None when it has neither.
+fn details(result: &GithubRunResult) -> Option<String> {
+    let texts = [&result.errors, &result.message].into_iter().flatten().map(|text| text.trim());
+    let texts: Vec<&str> = texts.filter(|text| !text.is_empty()).collect();
+    (!texts.is_empty()).then(|| texts.join("\n\n"))
 }
 
 /// `` - `cargo test` passed in 2m 35s: <url> ``
@@ -143,7 +145,11 @@ mod tests {
     #[test]
     fn a_failed_run_ends_with_its_error_lines_or_why_there_are_none() {
         let with_log = |log: Result<String, String>| {
-            let gh = |args: &[&str]| if args.contains(&"--log-failed") { log.clone() } else { Ok(r#"{"status":"completed","conclusion":"failure"}"#.into()) };
+            let gh = |args: &[&str]| match args[1] {
+                "download" => Err("no valid artifacts found to download".into()),
+                _ if args.contains(&"--log-failed") => log.clone(),
+                _ => Ok(r#"{"status":"completed","conclusion":"failure"}"#.into()),
+            };
             read_result_with(&run(false), &gh)
         };
         let log = "run\tcargo\t2026-12-22T05:00:00.0000000Z test a ... ok\nrun\tcargo\t2026-12-22T05:00:00.0000000Z test b ... FAILED\n";
