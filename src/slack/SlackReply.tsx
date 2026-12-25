@@ -3,16 +3,20 @@ import { AddImageButton, ImageField, useImages } from "../images";
 import { invoke } from "../transport";
 import { channelName } from "./channelName";
 import { type SlackThread } from "./types";
+import { useFocusedRefresh } from "./useFocusedRefresh";
 
 // The reply box of a Slack tab: text and pasted, dropped or picked images, posted as the user where the tab's replies
 // go (the thread, or the channel or direct message). Nothing is posted until the user presses Send; once posted,
-// `onSent` reads the tab's messages again so the reply shows at once.
+// `onSent` reads the tab's messages again so the reply shows at once. While the box has focus, the tab is read from
+// Slack every few seconds rather than at the back end's poll.
 export function SlackReply({ thread, onSent }: { thread: SlackThread; onSent?: () => void }) {
   const field = useRef<HTMLInputElement>(null);
   const pictures = useImages(field);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
+  useFocusedRefresh(thread.id, focused);
   async function send(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -33,7 +37,16 @@ export function SlackReply({ thread, onSent }: { thread: SlackThread; onSent?: (
       <form className="chat-send slack-reply" onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={pictures.onDrop}>
         <ImageField state={pictures} disabled={busy} />
         <AddImageButton state={pictures} disabled={busy} />
-        <input ref={field} aria-label="Reply" placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} onPaste={pictures.onPaste} />
+        <input
+          ref={field}
+          aria-label="Reply"
+          placeholder={placeholder}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onPaste={pictures.onPaste}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+        />
         <SendButton busy={busy} text={text} pictures={pictures} />
       </form>
       {error && (
