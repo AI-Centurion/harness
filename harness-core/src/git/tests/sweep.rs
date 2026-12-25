@@ -48,7 +48,7 @@ fn sweep_keeps_a_worktree_in_use_or_with_an_open_pull_request() {
 #[test]
 fn sweep_keeps_a_worktree_that_is_a_project_folder() {
     let (dir, wt) = sweep_repo_setup("sweep-project-folder");
-    sweep_repo(&dir, &[wt.clone()], SystemTime::now() + DAY, &|_| Ok(false), &|_| Ok(false));
+    sweep_repo(&dir, std::slice::from_ref(&wt), SystemTime::now() + DAY, &|_| Ok(false), &|_| Ok(false));
     assert!(wt.exists());
 }
 

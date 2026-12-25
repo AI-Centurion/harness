@@ -14,7 +14,7 @@ export const hasMenus = (item: QueueItem) =>
 
 export function RowMeta({ item, env }: { item: QueueItem; env: RowContext }) {
   const state = <ItemStateLine item={item} />;
-  if (hasWorker(item)) return <WorkerMeta item={item} env={env} state={state} />;
+  if (hasWorker(item)) return <WorkerMeta item={item} state={state} />;
   if (hasMenus(item)) return <WaitingMeta item={item} env={env} state={state} />;
   return (
     <div className="queue-meta">

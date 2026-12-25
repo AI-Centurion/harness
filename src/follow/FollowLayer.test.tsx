@@ -161,3 +161,12 @@ test("moves into a dialog this person opens, which makes the page behind it dead
   expect(dialog.childElementCount).toBe(0);
   dialog.remove();
 });
+
+test("points go on the line of their sender and id: another id or another person's line of that id is a line of its own", () => {
+  followPriya();
+  const at = (x: number) => positionAt(x, 250)!;
+  receive({ page_number: 1, pointers: [{ from: PRIYA, lines: [{ id: 1, points: [at(100), at(200)] }] }] });
+  receive({ page_number: 1, pointers: [{ from: PRIYA, lines: [{ id: 2, points: [at(300), at(310)] }] }, { from: WILL, lines: [{ id: 1, points: [at(400), at(410)] }] }] });
+  receive({ page_number: 1, pointers: [{ from: PRIYA, lines: [{ id: 1, points: [at(500)] }] }] });
+  expect([...document.querySelectorAll(".drawn-line")].map((l) => l.getAttribute("points"))).toEqual(["100,250 200,250 500,250", "300,250 310,250", "400,250 410,250"]);
+});

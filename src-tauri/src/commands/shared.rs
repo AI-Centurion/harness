@@ -192,7 +192,9 @@ pub(crate) async fn post_chat(app: AppHandle, db: State<'_, Db>, caller: Option<
 pub(crate) async fn start_vote(db: State<'_, Db>, caller: Option<Caller>, chat: i64, message_id: i64, choices: Vec<String>, minutes: i64) -> Result<shared::OpenVote, String> {
     let owner = crate::remote::owner_name();
     let by = author_for(caller, owner.clone());
-    with_db(&db, |c| shared::start_vote(c, chat, message_id, &choices, minutes, &by.login, &by.name, &owner_name(owner)))
+    let owner_name = owner_name(owner);
+    let vote = shared::NewVote { message_id, choices: &choices, minutes, login: &by.login, name: &by.name, owner_name: &owner_name };
+    with_db(&db, |c| shared::start_vote(c, chat, vote))
 }
 
 /// Casts the caller's vote for `choice` in chat `chat`'s vote `vote_id`, and closes the vote once everyone in the chat

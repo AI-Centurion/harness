@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { invoke, shown } from "./transport";
+import { invoke } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import ReactMarkdown, { type Components } from "react-markdown";
@@ -83,7 +83,7 @@ function PrImage({ cwd, src, alt }: { cwd: string; src?: string; alt?: string })
   if (!shown.error) return <>{alt}</>;
   return (
     <>
-      {/^https:\/\//.test(src ?? "") ? <a href={src} onClick={(e) => (e.preventDefault(), invoke("open_url", { url: src }))}>{alt || src}</a> : alt}
+      {src?.startsWith("https://") ? <a href={src} onClick={(e) => (e.preventDefault(), invoke("open_url", { url: src }))}>{alt || src}</a> : alt}
       <span className="muted"> (image not shown: {shown.error})</span>
     </>
   );

@@ -111,19 +111,21 @@ pub fn earliest_slack_ts(conn: &Connection, thread: i64) -> Result<Option<String
 /// The thread's messages, oldest first.
 pub fn slack_messages(conn: &Connection, thread: i64) -> Result<Vec<SlackMessage>, String> {
     let mut stmt = conn.prepare("SELECT ts, user, name, text, mention, files, forwarded FROM slack_messages WHERE thread_id = ?1 ORDER BY ts").map_err(err)?;
-    let rows = stmt.query_map([thread], |r| {
-        Ok(SlackMessage {
-            ts: r.get(0)?,
-            user: r.get(1)?,
-            name: r.get(2)?,
-            text: r.get(3)?,
-            mention: r.get(4)?,
-            files: list(r.get(5)?),
-            forwarded: list(r.get(6)?),
-        })
-    });
-    let messages = rows.map_err(err)?.collect::<Result<_, _>>().map_err(err);
-    messages
+    let rows = stmt.query_map([thread], read_slack_message).map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
+}
+
+/// A `slack_messages` row of ts, user, name, text, mention, files and forwarded.
+fn read_slack_message(r: &rusqlite::Row) -> rusqlite::Result<SlackMessage> {
+    Ok(SlackMessage {
+        ts: r.get(0)?,
+        user: r.get(1)?,
+        name: r.get(2)?,
+        text: r.get(3)?,
+        mention: r.get(4)?,
+        files: list(r.get(5)?),
+        forwarded: list(r.get(6)?),
+    })
 }
 
 /// A JSON array column's items, or none when it cannot be read.

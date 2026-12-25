@@ -1,4 +1,4 @@
-import { type RefObject, useId, useRef, useState } from "react";
+import { type RefObject, useId, useRef } from "react";
 import { usePhone } from "../../util";
 import { useModal } from "../../about/useModal";
 import { CloseButton } from "./CloseButton";

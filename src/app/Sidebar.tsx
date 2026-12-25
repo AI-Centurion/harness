@@ -1,4 +1,4 @@
-import { type ReactNode, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { invoke, isRemote } from "../transport";
 import { AGENT_WORK_LINE_ENTRY, collapsed, type Project, type PullRequest, type Row, SIDEBAR_BREAKS, subscribeCollapsed, toggleCollapsed, useRefocus, type View } from "../util";
 import { QrIcon } from "../icons";
@@ -226,7 +226,10 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           }}
           // Android's long press opens the project's menu; not while it drags the project.
           onContextMenuCapture={(e) => {
-            if (dragStart.current?.live) (e.preventDefault(), e.stopPropagation());
+            if (dragStart.current?.live) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
           }}
         >
           {entries.map((id, i) => {

@@ -48,6 +48,8 @@ fn an_image_alone_is_read_once_a_prompt_holds_an_image() {
     let image = serde_json::json!([{"type": "image", "source": {}}]);
     assert_eq!(unread("unread-image", &[result("u", "t1")], &[""]), [0]);
     assert!(unread("read-image", &[user(LATER, image)], &[""]).is_empty());
+    let captioned = serde_json::json!([{"type": "image", "source": {}}, {"type": "text", "text": "This one"}]);
+    assert_eq!(unread("read-captioned-image", &[user(LATER, captioned)], &["", "This one"]), [0], "an image with text is that text");
 }
 
 #[test]

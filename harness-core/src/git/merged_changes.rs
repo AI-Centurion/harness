@@ -26,9 +26,12 @@ pub fn merged_changes(cwd: &Path, repo: &str, days: &[String]) -> Result<Vec<Mer
     })
 }
 
+/// A search for the pull requests merged from a first day to a last day.
+type MergedSearch<'a> = &'a dyn Fn(&str, &str) -> Result<Vec<MergedChange>, String>;
+
 /// What `search` (first day, last day) finds on `days`; a span whose answer reaches `SEARCH_CAP` is asked again in two
 /// halves, as the search left some out. A single day with more than `SEARCH_CAP` keeps only the first `SEARCH_CAP`.
-pub(super) fn merged_on_days(days: &[String], search: &dyn Fn(&str, &str) -> Result<Vec<MergedChange>, String>) -> Result<Vec<MergedChange>, String> {
+pub(super) fn merged_on_days(days: &[String], search: MergedSearch) -> Result<Vec<MergedChange>, String> {
     let (Some(first), Some(last)) = (days.first(), days.last()) else { return Ok(vec![]) };
     let found = search(first, last)?;
     if found.len() < SEARCH_CAP || days.len() == 1 {

@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { QUEUE_LINK, QUEUE_LINK_EVENT, type QueueItem } from "../util";
-import { backend, calls, fail, later, prd, worker, view, button, status } from "./DiffView.helpers";
+import { backend, calls, later, prd, worker, view, button, status } from "./DiffView.helpers";
 
 test("a merged pull request shows read-only", async () => {
   backend({ pull_request_diff: () => prd({ state: "MERGED", reviewRequested: true }) });

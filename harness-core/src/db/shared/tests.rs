@@ -102,7 +102,7 @@ fn an_all_chat_covers_every_project_including_ones_added_later_and_stores_none()
     assert!(chat.all);
     assert!(chat.projects.is_empty());
     assert!(chat_projects(&c, chat.id).unwrap().is_empty());
-    assert_eq!(chat_scope(&c, chat.id).unwrap(), [early.clone()]);
+    assert_eq!(chat_scope(&c, chat.id).unwrap(), std::slice::from_ref(&early));
     invite(&c, chat.id, "dan", "Dan").unwrap();
     let later = crate::db::create_project(&c, "Later").unwrap().id;
     let archived = crate::db::create_project(&c, "Old").unwrap().id;
@@ -115,7 +115,7 @@ fn an_all_chat_covers_every_project_including_ones_added_later_and_stores_none()
     // Turning All off goes back to the stored list.
     set_chat_context(&c, chat.id, false, std::slice::from_ref(&early)).unwrap();
     assert!(!open_chat(&c, chat.id).unwrap().all);
-    assert_eq!(chat_scope(&c, chat.id).unwrap(), [early.clone()]);
+    assert_eq!(chat_scope(&c, chat.id).unwrap(), std::slice::from_ref(&early));
     assert!(!guest_may_reach(&c, "dan", chat.id, &later).unwrap());
     assert_eq!(guest_projects(&c, "dan").unwrap(), [early]);
     end_chat(&c, chat.id).unwrap();
@@ -273,12 +273,17 @@ fn choices(list: &[&str]) -> Vec<String> {
     list.iter().map(|c| c.to_string()).collect()
 }
 
+/// A vote by the owner on line `message_id`.
+fn new_vote(message_id: i64, choices: &[String], minutes: i64) -> NewVote<'_> {
+    NewVote { message_id, choices, minutes, login: OWNER, name: "Will", owner_name: "Will" }
+}
+
 /// A chat with Daniel invited, and his question in it put to a vote of Yes or No by the owner.
 fn question(c: &Connection) -> (i64, ChatMessage, OpenVote) {
     let chat = new_chat(c, "Release", false, &[]).unwrap().id;
     invite(c, chat, "daniel@example.com", "Daniel").unwrap();
     let q = post(c, chat, "daniel@example.com", "Daniel", "Ship it today?", "message").unwrap();
-    let vote = start_vote(c, chat, q.id, &choices(&["Yes", "No"]), 5, OWNER, "Will", "Will").unwrap();
+    let vote = start_vote(c, chat, new_vote(q.id, &choices(&["Yes", "No"]), 5)).unwrap();
     (chat, q, vote)
 }
 
@@ -300,7 +305,7 @@ fn a_vote_is_open_with_its_question_and_choices_until_closed() {
 fn a_line_has_one_open_vote_and_only_messages_are_put_to_one() {
     let c = memory_db();
     let (chat, q, vote) = question(&c);
-    let start = |id| start_vote(&c, chat, id, &choices(&["A", "B"]), 5, OWNER, "Will", "Will");
+    let start = |id| start_vote(&c, chat, new_vote(id, &choices(&["A", "B"]), 5));
     assert!(start(q.id).unwrap_err().contains("already"));
     close_vote(&c, chat, vote.id, false).unwrap();
     start(q.id).unwrap();
@@ -316,7 +321,7 @@ fn a_vote_is_on_a_line_of_its_own_chat_and_the_chat_has_not_ended() {
     let c = memory_db();
     let (chat, q, _) = question(&c);
     let other = new_chat(&c, "Other", false, &[]).unwrap().id;
-    let start = |chat| start_vote(&c, chat, q.id, &choices(&["A", "B"]), 5, OWNER, "Will", "Will");
+    let start = |chat| start_vote(&c, chat, new_vote(q.id, &choices(&["A", "B"]), 5));
     assert!(start(other).unwrap_err().contains("No chat message"));
     assert!(start(99).unwrap_err().contains("No chat 99"));
     end_chat(&c, chat).unwrap();
@@ -328,7 +333,7 @@ fn a_vote_needs_two_to_ten_distinct_choices_and_a_time_limit_of_up_to_a_day() {
     let c = memory_db();
     let chat = new_chat(&c, "Release", false, &[]).unwrap().id;
     let q = post(&c, chat, OWNER, "Will", "Which?", "message").unwrap();
-    let start = |list: &[&str], minutes| start_vote(&c, chat, q.id, &choices(list), minutes, OWNER, "Will", "Will");
+    let start = |list: &[&str], minutes| start_vote(&c, chat, new_vote(q.id, &choices(list), minutes));
     assert!(start(&["Yes"], 5).unwrap_err().contains("2 to 10"));
     assert!(start(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"], 5).unwrap_err().contains("2 to 10"));
     assert!(start(&["Yes", " "], 5).unwrap_err().contains("empty"));

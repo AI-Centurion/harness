@@ -91,7 +91,7 @@ fn branch_of(cwd: &Path) -> Option<String> {
 fn copy_and_spawn(home: &Path, folder: &Path, command: &str, cwd: &Path) -> Result<u32, String> {
     let (source, inner) = tree_of(cwd);
     let tree = folder.join("tree");
-    copy_tree(&source, &tree, &Roots { owned: &[source.clone()], dropped: &[crate::git::caches_root(home)] })?;
+    copy_tree(&source, &tree, &Roots { owned: std::slice::from_ref(&source), dropped: &[crate::git::caches_root(home)] })?;
     let log = folder.join("server.log");
     let log = File::create(&log).map_err(|e| format!("Could not make {}: {e}", log.display()))?;
     spawn(command, &tree.join(inner), log)

@@ -12,7 +12,7 @@ fn a_timer_is_saved_trimmed_unpaused_and_with_its_next_fire() {
     let (conn, t) = with_timer();
     assert_eq!((t.cron.as_str(), t.prompt.as_str(), t.paused, t.last_fired.as_deref()), ("0 * * * *", "Check the logs.", false, None));
     assert!(t.next_fire.is_some());
-    assert_eq!(list_timers(&conn, Some(&t.project)).unwrap(), [t.clone()]);
+    assert_eq!(list_timers(&conn, Some(&t.project)).unwrap(), std::slice::from_ref(&t));
     assert_eq!(list_timers(&conn, None).unwrap().len(), 1);
     assert!(list_timers(&conn, Some("other")).unwrap().is_empty());
 }

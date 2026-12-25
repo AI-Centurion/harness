@@ -13,6 +13,8 @@ use tauri::Wry;
 /// What a session tells its field.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
+// Elsewhere no session runs, so nothing makes one, but `start` still names the type.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 pub(crate) enum Event {
     /// The microphone is on.
     Started,
@@ -25,6 +27,7 @@ pub(crate) enum Event {
 }
 
 /// The event for a `Kind` number in Dictation.swift.
+#[cfg(any(target_os = "macos", test))]
 fn event(kind: i32, text: String) -> Option<Event> {
     match kind {
         0 => Some(Event::Started),
@@ -41,6 +44,7 @@ type Listener = Box<dyn Fn(Event) + Send>;
 static LISTENERS: LazyLock<Mutex<HashMap<u64, Listener>>> = LazyLock::new(Mutex::default);
 
 /// Hands `event` to session `id`'s listener; `Ended` is the last it gets.
+#[cfg(any(target_os = "macos", test))]
 fn deliver(listeners: &mut HashMap<u64, Listener>, id: u64, event: Event) {
     let ended = event == Event::Ended;
     if let Some(listener) = listeners.get(&id) {

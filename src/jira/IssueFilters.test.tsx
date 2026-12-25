@@ -93,7 +93,7 @@ test("a query Jira refuses shows Jira's error, keeps what was typed and saves no
 });
 
 test("the saved epic stays picked while the epics load, and when they cannot be loaded", async () => {
-  let fail = (_: string) => {};
+  let fail: (reason: string) => void = () => {};
   serveJira(true, { jira_epics: () => new Promise((_, reject) => (fail = reject)) });
   await editFilters("Mobile apps");
   const epic = screen.getByLabelText<HTMLSelectElement>("Epic");

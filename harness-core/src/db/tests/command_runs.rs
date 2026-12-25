@@ -52,9 +52,9 @@ fn the_records_read_are_the_last_days_runs_with_a_repository_and_the_last_nights
         add_command_run(&conn, &finished(started_ms, None), repository, None).unwrap();
     }
     let folder = FolderSize { folder: "/t/node_modules".into(), repository: Some("o/app".into()), bytes: 7 };
-    add_folder_sizes(&conn, &[folder.clone()]).unwrap();
+    add_folder_sizes(&conn, std::slice::from_ref(&folder)).unwrap();
     conn.execute("UPDATE folder_sizes SET measured_at = '2020-01-01T03:00:00.000Z'", []).unwrap();
-    add_folder_sizes(&conn, &[folder.clone()]).unwrap();
+    add_folder_sizes(&conn, std::slice::from_ref(&folder)).unwrap();
     let records = command_records(&conn, 1).unwrap();
     let run = RecordedRun {
         repository: "o/app".into(),

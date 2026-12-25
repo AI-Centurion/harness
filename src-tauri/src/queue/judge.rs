@@ -7,8 +7,11 @@ pub(super) const JUDGE_AFTER: Duration = Duration::from_secs(60);
 /// A diff longer than this is a no without asking the judge.
 pub(super) const JUDGE_MAX_DIFF: usize = 200_000;
 
+/// A pull request's folder, number and head commit.
+type PrHead = (String, i64, String);
+
 /// When this loop first saw each folder's pull request at each head commit.
-pub(super) static FIRST_SEEN: LazyLock<Mutex<HashMap<(String, i64, String), Instant>>> = LazyLock::new(Mutex::default);
+pub(super) static FIRST_SEEN: LazyLock<Mutex<HashMap<PrHead, Instant>>> = LazyLock::new(Mutex::default);
 
 /// One background loop, every 30 s: judges each open pull request the user wrote, in every folder of every project,
 /// once its head commit has been open a minute, and saves the verdict; it merges nothing. A push moves the head, which

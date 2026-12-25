@@ -82,6 +82,17 @@ test("a pull request image that cannot be fetched says why, and links to a web a
   expect(calls("pull_request_image")).toHaveLength(3);
 });
 
+test("an image whose link is taken away after it failed shows its alt text and the failure, with no link", async () => {
+  const cwd = repo();
+  answer({ pull_request_image: () => Promise.reject("HTTP 404") });
+  const { container, rerender } = render(<Markdown cwd={cwd} html text={'<img alt="Gone" src="https://example.com/d.png">'} />);
+  expect(await screen.findByText("(image not shown: HTTP 404)")).toBeTruthy();
+  expect(container.querySelector("a")?.textContent).toBe("Gone");
+  rerender(<Markdown cwd={cwd} html text={'<img alt="Gone">'} />);
+  expect(container.querySelector("a")).toBeNull();
+  expect(container.textContent).toBe("Gone (image not shown: HTTP 404)");
+});
+
 test("an image fetched once shows at once the next time, and a failed one is fetched again", async () => {
   const cwd = repo();
   let tries = 0;
