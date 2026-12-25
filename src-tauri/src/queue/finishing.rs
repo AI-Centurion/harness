@@ -3,6 +3,25 @@
 use super::*;
 use super::repo_copies::{copies_of, owner_in_copies, with_items};
 
+/// One finishing item to add: for pull request `pr` in the project with folder `folder`, of kind `kind` (`add_finishing`).
+/// Only `pr.number`, `pr.title`, `pr.branch` and `pr.note` are read; the rest is left empty.
+pub struct Finishing<'a> {
+    pub folder: &'a str,
+    pub kind: &'a str,
+    pub pr: db::MergedPr,
+    pub manual: bool,
+}
+
+/// The conflict item to add for pull request `number` in `folder`, as `gh` lists it in `pr`, not pressed by the user.
+pub fn conflict_of<'a>(folder: &'a str, number: i64, pr: &Value) -> Finishing<'a> {
+    let s = |k: &str| pr[k].as_str().unwrap_or_default().to_string();
+    Finishing { folder, kind: "conflict", pr: new_pr(number, s("title"), s("headRefName"), String::new()), manual: false }
+}
+
+fn new_pr(number: i64, title: String, branch: String, note: String) -> db::MergedPr {
+    db::MergedPr { number, title, branch, note, into_branch: None, worktree: None, waits_for_user: false }
+}
+
 /// Adds an item at the front of the queue of the project with folder `folder`, for pull request `number` there (a
 /// `change` goes through triage there first, which holds back the items below it: see `to_start`):
 /// `kind` is `checks` (fix its failed checks, `note` naming them), `conflict` (resolve its conflicts), `change` (make the
@@ -13,25 +32,27 @@ use super::repo_copies::{copies_of, owner_in_copies, with_items};
 /// request or its branch (a worker kept for it gets a checks failure from `check_pr`). Every `change` is added.
 /// A conflict or code-quality item runs on GitHub when the repository is set up for it. Each conflicting pull request
 /// gets an item of its own, and a conflict also adds one for every other open pull request of the user's that conflicts.
-/// `manual`: the user pressed a button. A code-quality step from the pull request's Code quality menu is recorded as a
+/// `finishing.pr.note`: the note, or for a conflict with none, its base branch from the list. `manual`: the user pressed a button. A code-quality step from the pull request's Code quality menu is recorded as a
 /// press (`db::add_quality_press`), skips the triager and starts its worker at once, whatever the project's pause and the
 /// "Agents in parallel" limit; so does a conflict item that is queued already, when Resolve conflicts is pressed again.
 /// A follow-up for a pull request whose branch has a live agent in the same copy (`branch_agent`), a worker's or an
 /// open conversation's, adds no item: its brief goes to that agent as a message (`hand_to_agent`), delivered when it
 /// can take one.
 /// Returns `added`, `started`, `joined` or `skipped`, for pull request `number`.
-#[allow(clippy::too_many_arguments)]
-pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
+pub fn add_finishing(app: &AppHandle, finishing: Finishing) -> Result<&'static str, String> {
+    let Finishing { folder, kind, pr: first, manual } = finishing;
+    let number = first.number;
     // A few seconds old will do: the conflicts a merge finds come in one after another, right after `update_open` read them.
     let rest = if kind == "conflict" { crate::git::conflicting_open(Path::new(folder), Duration::from_secs(10), &agent_project_marker(&app.state::<Db>(), folder)) } else { Vec::new() };
     let s = |pr: &Value, k: &str| pr[k].as_str().unwrap_or_default().to_string();
     // The Resolve conflicts button sends no base branch; the list has it.
-    let base = rest.iter().find(|pr| pr["number"].as_i64() == Some(number)).map(|pr| s(pr, "baseRefName")).filter(|b| note.is_empty() && !b.is_empty());
-    let done = add_one(app, folder, kind, number, title, branch, base.as_deref().unwrap_or(note), manual)?;
+    let base = rest.iter().find(|pr| pr["number"].as_i64() == Some(number)).map(|pr| s(pr, "baseRefName")).filter(|b| first.note.is_empty() && !b.is_empty());
+    let first = db::MergedPr { note: base.unwrap_or(first.note), ..first };
+    let done = add_one(app, Finishing { folder, kind, pr: first, manual })?;
     for pr in &rest {
         match pr["number"].as_i64() {
             Some(n) if n != number => {
-                add_one(app, folder, kind, n, &s(pr, "title"), &s(pr, "headRefName"), &s(pr, "baseRefName"), false)?;
+                add_one(app, Finishing { folder, kind, pr: new_pr(n, s(pr, "title"), s(pr, "headRefName"), s(pr, "baseRefName")), manual: false })?;
             }
             _ => {}
         }
@@ -39,18 +60,21 @@ pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, tit
     Ok(done)
 }
 
-/// `add_finishing` for the one pull request `number`.
-/// Every project's copy of `folder`'s repository is checked for an item that owns the pull request; with none, the item
+/// `add_finishing` for the one pull request `finishing.pr`.
+/// Every project's copy of the repository of `finishing.folder` is checked for an item that owns the pull request; with none, the item
 /// is added to the project of `folder`.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
+pub(super) fn add_one(app: &AppHandle, finishing: Finishing) -> Result<&'static str, String> {
+    let Finishing { folder, kind, pr, manual } = finishing;
+    let number = pr.number;
+    // The briefs use the pull request as it came in; `conflict_pr` may change `pr`.
+    let (title, branch, note) = (pr.title.clone(), pr.branch.clone(), pr.note.clone());
+    let (title, branch, note) = (title.as_str(), branch.as_str(), note.as_str());
     let db = app.state::<Db>();
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
     let Some(project) = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == folder)) else { return Ok("skipped") };
     // A change is never taken (`taken_by`), so its copies need no `origin` read.
     let copies = if kind == "change" { Vec::new() } else { copies_of(&projects, folder) };
     // The working tree is a slot taken when the worker starts (`start_worker`).
-    let pr = db::MergedPr { number, title: title.to_string(), branch: branch.to_string(), note: note.to_string(), into_branch: None, worktree: None, waits_for_user: false };
     let pr = if kind == "conflict" { conflict_pr(app, folder, pr)? } else { pr };
     let (text, md, model) = match kind {
         "conflict" => (
