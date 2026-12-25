@@ -602,4 +602,8 @@ pub(super) const MIGRATIONS: &[&str] = &[
                 ELSE automatic.value <> '1' END
             AND NOT EXISTS (SELECT 1 FROM settings kinds, json_each(kinds.value) kind
                 WHERE kinds.key = 'claude_account_kinds' AND kind.key = account.value AND kind.value = 'deepseek');",
+    // The user pressed merge on the item's pull request and it merges once its checks pass with nothing more from
+    // them (queue_item.rs `merge_requested`): `harness_wait` while Harness waits for the checks (prs.rs `wait_to_merge`),
+    // `github_auto_merge` for GitHub's own auto-merge.
+    "ALTER TABLE queue_items ADD COLUMN merge_requested TEXT;",
 ];

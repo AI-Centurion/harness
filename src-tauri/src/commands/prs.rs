@@ -203,13 +203,15 @@ impl PendingMerges {
 /// goes on when the view closes. Every 5 seconds it fetches the pull request as `pull_request_diff` does and applies
 /// `merge_head`; a failed fetch waits for the next one. `after_head` is the head commit before "Update and merge"
 /// updated the branch, empty if it did not: until GitHub shows a newer one, the state it shows is stale.
-/// Conflicts the merge leaves are queued here, as the view may be closed.
+/// Conflicts the merge leaves are queued here, as the view may be closed. The pull request's item records the wait
+/// (`queue::HARNESS_WAIT`) from the start, and keeps it once merged; a failure clears it, unless the wait was cancelled
+/// first, which cleared it then: so a cancelled wait never clears a later one.
 #[tauri::command(async)]
 pub(crate) fn wait_to_merge(app: AppHandle, pending: State<'_, PendingMerges>, cwd: String, number: u32, after_head: String) {
     static WAITS: AtomicU64 = AtomicU64::new(0);
     let wait = WAITS.fetch_add(1, Ordering::Relaxed);
     let key = (cwd.clone(), number);
-    pending.lock().insert(key.clone(), Pending::Waiting(wait));
+    start_wait(&app.state::<Db>(), &mut pending.lock(), &key, wait);
     std::thread::spawn(move || {
         let pending = app.state::<PendingMerges>();
         let outcome = loop {
@@ -242,8 +244,49 @@ pub(crate) fn wait_to_merge(app: AppHandle, pending: State<'_, PendingMerges>, c
                 Err(e) => serde_json::json!({ "state": "failed", "error": e }),
             };
         };
-        pending.lock().insert(key, Pending::Done(outcome));
+        finish_wait(&app.state::<Db>(), &mut pending.lock(), key, wait, outcome);
     });
+}
+
+/// Starts wait `wait` for the pull request `key` names, and records it on its item.
+fn start_wait(db: &Db, pending: &mut HashMap<(String, u32), Pending>, key: &(String, u32), wait: u64) {
+    record_merge_request(db, &key.0, key.1, queue::HARNESS_WAIT);
+    pending.insert(key.clone(), Pending::Waiting(wait));
+}
+
+/// Ends wait `wait` with `outcome`. A failure clears the item's record only while that wait is still the one running:
+/// a cancelled wait's thread, ending late, leaves a later wait's record alone.
+fn finish_wait(db: &Db, pending: &mut HashMap<(String, u32), Pending>, key: (String, u32), wait: u64, outcome: serde_json::Value) {
+    if outcome["state"] == "failed" && matches!(pending.get(&key), Some(Pending::Waiting(w)) if *w == wait) {
+        clear_merge_request(db, &key.0, key.1, queue::HARNESS_WAIT);
+    }
+    pending.insert(key, Pending::Done(outcome));
+}
+
+/// Stops the wait for the pull request `key` names, if one is running, and clears its item's record.
+fn cancel_wait(db: &Db, pending: &mut HashMap<(String, u32), Pending>, key: &(String, u32)) {
+    if let Some(Pending::Waiting(_)) = pending.get(key) {
+        clear_merge_request(db, &key.0, key.1, queue::HARNESS_WAIT);
+        pending.remove(key);
+    }
+}
+
+/// Records on the item of pull request `number` in `cwd` that the user's merge goes on without them, as `how`
+/// (`db::set_merge_requested`); the queue shows it at its next 2-second load.
+fn record_merge_request(db: &Db, cwd: &str, number: u32, how: &str) {
+    log_merge_request_failure(number, with_db(db, |c| db::set_merge_requested(c, cwd, number.into(), how)));
+}
+
+/// Clears what `record_merge_request` recorded as `how` (`db::clear_merge_requested`).
+fn clear_merge_request(db: &Db, cwd: &str, number: u32, how: &str) {
+    log_merge_request_failure(number, with_db(db, |c| db::clear_merge_requested(c, cwd, number.into(), how)));
+}
+
+/// Logs a failure to record or clear a merge; the merge itself goes on.
+fn log_merge_request_failure(number: u32, recorded: Result<(), String>) {
+    if let Err(e) = recorded {
+        eprintln!("queue: pull request #{number}: could not record the merge: {e}");
+    }
 }
 
 /// What a wait to merge does with the pull request `pr` as `pull_request_diff` shows it: merge at the head commit it
@@ -284,11 +327,8 @@ fn blocked_message(reason: &serde_json::Value) -> &'static str {
 
 /// Stops the wait to merge pull request `number` in `cwd`; its thread ends on its next check.
 #[tauri::command(async)]
-pub(crate) fn cancel_wait_to_merge(pending: State<'_, PendingMerges>, cwd: String, number: u32) {
-    let mut pending = pending.lock();
-    if let Some(Pending::Waiting(_)) = pending.get(&(cwd.clone(), number)) {
-        pending.remove(&(cwd, number));
-    }
+pub(crate) fn cancel_wait_to_merge(app: AppHandle, pending: State<'_, PendingMerges>, cwd: String, number: u32) {
+    cancel_wait(&app.state::<Db>(), &mut pending.lock(), &(cwd, number));
 }
 
 /// The wait to merge pull request `number` in `cwd`: null if there is none, `{state: "waiting"}`, or once it has ended,
@@ -364,13 +404,25 @@ pub(crate) async fn update_pull_request_branch(cwd: String, number: u32) -> Resu
 }
 
 #[tauri::command]
-pub(crate) async fn enable_auto_merge(cwd: String, number: u32, head: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git::enable_auto_merge(Path::new(&cwd), number, &head)).await.map_err(|e| e.to_string())?
+pub(crate) async fn enable_auto_merge(app: AppHandle, cwd: String, number: u32, head: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git::enable_auto_merge(Path::new(&cwd), number, &head)?;
+        record_merge_request(&app.state::<Db>(), &cwd, number, queue::GITHUB_AUTO_MERGE);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub(crate) async fn disable_auto_merge(cwd: String, number: u32) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git::disable_auto_merge(Path::new(&cwd), number)).await.map_err(|e| e.to_string())?
+pub(crate) async fn disable_auto_merge(app: AppHandle, cwd: String, number: u32) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git::disable_auto_merge(Path::new(&cwd), number)?;
+        clear_merge_request(&app.state::<Db>(), &cwd, number, queue::GITHUB_AUTO_MERGE);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -417,7 +469,9 @@ pub(crate) async fn open_pull_request(app: AppHandle, cwd: String, number: u32) 
 
 #[cfg(test)]
 mod tests {
-    use super::{mark_folder_prs, merge_head};
+    use super::{Pending, cancel_wait, finish_wait, mark_folder_prs, merge_head, record_merge_request, start_wait};
+    use crate::queue;
+    use std::collections::HashMap;
     use crate::db;
     use serde_json::json;
     use std::sync::Mutex;
@@ -466,5 +520,70 @@ mod tests {
         // Unknown, or missing from a view cached by an older version.
         assert_eq!(blocked(json!("unknown")), "Checks passed, but GitHub reports the merge as blocked.");
         assert_eq!(blocked(serde_json::Value::Null), "Checks passed, but GitHub reports the merge as blocked.");
+    }
+
+    /// A database with item 1 owning pull request 7 in `/repo`.
+    fn db_with_pr() -> super::Db {
+        let conn = db::open(":memory:").unwrap();
+        let project = db::create_project(&conn, "p").unwrap().id;
+        let item = db::add_queue_item(&conn, &project, "t", &[], "s", false).unwrap().id;
+        conn.execute("UPDATE queue_items SET pr_folder = '/repo', pr_number = 7 WHERE id = ?1", [item]).unwrap();
+        Mutex::new(conn)
+    }
+
+    fn merge_requested(db: &super::Db) -> Option<String> {
+        db.lock().unwrap().query_row("SELECT merge_requested FROM queue_items", [], |r| r.get(0)).unwrap()
+    }
+
+    fn key() -> (String, u32) {
+        ("/repo".into(), 7)
+    }
+
+    #[test]
+    fn a_wait_is_recorded_while_it_runs_and_kept_once_merged() {
+        let (db, mut pending) = (db_with_pr(), HashMap::new());
+        start_wait(&db, &mut pending, &key(), 1);
+        assert_eq!(merge_requested(&db).as_deref(), Some(queue::HARNESS_WAIT));
+        finish_wait(&db, &mut pending, key(), 1, json!({"state": "merged"}));
+        assert_eq!(merge_requested(&db).as_deref(), Some(queue::HARNESS_WAIT));
+        assert!(matches!(pending.get(&key()), Some(Pending::Done(_))));
+    }
+
+    #[test]
+    fn a_failed_or_cancelled_wait_clears_its_record() {
+        let (db, mut pending) = (db_with_pr(), HashMap::new());
+        start_wait(&db, &mut pending, &key(), 1);
+        finish_wait(&db, &mut pending, key(), 1, json!({"state": "failed", "error": "e"}));
+        assert_eq!(merge_requested(&db), None);
+        start_wait(&db, &mut pending, &key(), 2);
+        cancel_wait(&db, &mut pending, &key());
+        assert_eq!(merge_requested(&db), None);
+        assert!(pending.is_empty());
+    }
+
+    #[test]
+    fn a_cancelled_wait_ending_late_leaves_the_next_wait_recorded() {
+        let (db, mut pending) = (db_with_pr(), HashMap::new());
+        start_wait(&db, &mut pending, &key(), 1);
+        cancel_wait(&db, &mut pending, &key());
+        start_wait(&db, &mut pending, &key(), 2);
+        finish_wait(&db, &mut pending, key(), 1, json!({"state": "failed", "error": "e"}));
+        assert_eq!(merge_requested(&db).as_deref(), Some(queue::HARNESS_WAIT));
+    }
+
+    #[test]
+    fn cancelling_with_no_wait_running_leaves_github_auto_merge_recorded() {
+        let db = db_with_pr();
+        record_merge_request(&db, "/repo", 7, queue::GITHUB_AUTO_MERGE);
+        cancel_wait(&db, &mut HashMap::new(), &key());
+        assert_eq!(merge_requested(&db).as_deref(), Some(queue::GITHUB_AUTO_MERGE));
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_written_leaves_the_wait_running() {
+        let db = Mutex::new(rusqlite::Connection::open_in_memory().unwrap());
+        let mut pending = HashMap::new();
+        start_wait(&db, &mut pending, &key(), 1);
+        assert!(matches!(pending.get(&key()), Some(Pending::Waiting(1))));
     }
 }
