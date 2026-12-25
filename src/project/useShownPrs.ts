@@ -38,7 +38,7 @@ export function useShownPrs({ project, cwds, open, rowKey, view, openTicketRow, 
   // A pull request another project's queue item is on is listed there, unless it is the one open here.
   const prs = props.prs?.filter((p) => prHere(p.cwd, p) || isOpen(p));
   const loaded = repoList.length > 0;
-  const arranged = arrangePrs({ prs, mode: prVisibility, loaded, relevant, isOpen, all, grouping, cwds, workers, label });
+  const arranged = arrangePrs({ prs, mode: prVisibility, loaded, relevant, isOpen, all, grouping, cwds, workers, repoList, label });
   return { arranged, isOpen, loaded, all, setAll, grouping, setGrouping };
 }
 export type ShownPrs = ReturnType<typeof useShownPrs>;
