@@ -1,10 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { createRoot } from "react-dom/client";
+import { Terminal } from "@xterm/xterm";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 import { MAX_IMAGES } from "../images";
 import { SessionTerminal } from "../terminal";
 import { callsOf, openTerminal, settle, typed } from "./terminal.helpers";
 
+const opened = vi.spyOn(Terminal.prototype, "open");
 const UUID = /^[0-9a-f-]{36}$/;
 type Output = { onmessage: (bytes: ArrayBuffer) => void };
 
@@ -277,4 +280,39 @@ test("images whose terminal has closed are all saved, but typed nowhere", async 
   saves[1]("/tmp/b.png");
   await settle();
   expect(typed()).toEqual([]);
+});
+
+test("a key pressed before the terminal is made does nothing", async () => {
+  // Outside act, React runs the effect that makes the terminal a task after the page shows the key bar.
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const wasAct = env.IS_REACT_ACT_ENVIRONMENT;
+  env.IS_REACT_ACT_ENVIRONMENT = false;
+  const errors: unknown[] = [];
+  const onError = (e: ErrorEvent) => (errors.push(e.error), e.preventDefault());
+  window.addEventListener("error", onError);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const made = opened.mock.calls.length;
+  let madeAtClick = -1;
+  const clicked = new Promise<void>((done) => {
+    const watch = new MutationObserver(() => {
+      const escape = host.querySelector<HTMLButtonElement>('[aria-label="Escape"]');
+      if (!escape) return;
+      watch.disconnect();
+      madeAtClick = opened.mock.calls.length - made;
+      escape.click();
+      done();
+    });
+    watch.observe(host, { childList: true, subtree: true });
+  });
+  root.render(<SessionTerminal tmuxSession="work" shown onLink={() => {}} />);
+  await clicked;
+  await new Promise((r) => setTimeout(r, 10));
+  window.removeEventListener("error", onError);
+  env.IS_REACT_ACT_ENVIRONMENT = wasAct;
+  expect(madeAtClick).toBe(0);
+  expect(errors).toEqual([]);
+  expect(typed()).toEqual([]);
+  await act(async () => root.unmount());
+  host.remove();
 });

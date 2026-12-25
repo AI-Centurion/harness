@@ -194,3 +194,17 @@ fn branch_repo(name: &str) -> PathBuf {
     commit(&dir, "m.txt", "m\n");
     dir
 }
+
+#[test]
+fn free_space_is_what_df_reports_free_to_a_user_and_none_for_a_path_it_cannot_read() {
+    let dir = std::env::temp_dir();
+    // POSIX output, on macOS too: the second line's fourth column is the 1024-byte blocks available.
+    let out = Command::new("df").args(["-P", "-k"]).arg(&dir).output().unwrap();
+    let table = String::from_utf8(out.stdout).unwrap();
+    let df: u64 = table.lines().nth(1).unwrap().split_whitespace().nth(3).unwrap().parse::<u64>().unwrap() * 1024;
+    let free = free_space(&dir).unwrap();
+    // Other processes write in between, so within a gigabyte.
+    assert!(free.abs_diff(df) < 1_000_000_000, "free_space {free}, df {df}");
+    assert_eq!(free_space(Path::new("/no/such/folder")), None);
+    assert_eq!(free_space(Path::new("nul\0in it")), None);
+}

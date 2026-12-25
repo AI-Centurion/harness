@@ -125,3 +125,11 @@ test("only the System project's row lists its helper runs", async () => {
   expect(calls("list_system_runs")).toEqual([]);
   expect(screen.queryByText("Runs")).toBeNull();
 });
+
+test("a project row with project contexts shows them by name in their group, never their paths as text", async () => {
+  backend({ folder_repos: () => [null, null] });
+  const { container } = panel({ project: { project_contexts: [{ path: "/ctx/one", tmux_session: null }, { path: "/ctx/two", tmux_session: null }] } });
+  await settle();
+  expect(screen.getByText("one")).toBeTruthy();
+  expect(container.textContent).not.toContain("/ctx/");
+});

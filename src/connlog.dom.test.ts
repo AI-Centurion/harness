@@ -93,3 +93,15 @@ test("a full localStorage keeps the entry in memory and still tells the listener
   expect(heard).toHaveBeenCalledOnce();
 });
 
+
+test("a log of exactly 64 KiB of text is kept whole", async () => {
+  const log = await load();
+  log.startLog();
+  const entry = (text: string) => ({ at: 1_000, up: 42, kind: "n", text });
+  const room = 64 * 1024 - JSON.stringify([...log.connectionLog.entries(), entry("")]).length;
+  log.record("n", "x".repeat(room));
+  expect(JSON.stringify(log.connectionLog.entries()).length).toBe(64 * 1024);
+  expect(log.connectionLog.entries()).toHaveLength(2);
+  log.record("n");
+  expect(log.connectionLog.entries().map((e) => e.text.length)).toEqual([room, 0]);
+});
