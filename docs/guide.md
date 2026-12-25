@@ -107,6 +107,15 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 - Agents, each showing its transcript. An agent running in its own tmux pane has a message
   field under its transcript, and a research agent's page (its name starts with `research-`) shows only its question,
   its answers and your messages, as a conversation.
+- An agent's Raw prompt tab shows what it started with. At the top, a ring gives the number of lines and, beside it,
+  the number of characters from Harness's rules, the persona, the instruction files and the first message, without
+  Claude Code's own text; hover for each source's characters and lines. It turns amber from 20,000 characters and red,
+  with the ring full, from 40,000. Below, two columns: the first request before Trim prompts cut it on the left, with
+  the cut lines coloured, and after it on the right, with the added lines coloured and each part named by its source
+  ("Claude Code's own" for text from none). A phone shows one side at a time, with a Before / After switch. When
+  Harness kept no copies (Trim prompts off, a DeepSeek account, an older version, or a GitHub runner that could not
+  run the proxy), the tab says why and shows the prompt rebuilt from the files. People you invite see this tab on
+  queue items, never on conversations.
 - New item and Conversation buttons above every page of the project. New item opens the same box as the queue
   column and adds the item to the project's queue. Conversation starts a conversation with its own Claude, outside
   the queue; its page opens by itself.
