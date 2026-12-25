@@ -1,8 +1,9 @@
 name: Cargo coverage
 
-# Measures which lines the Rust tests run. An agent starts it on its branch with `harness-command run-on-github` when its
-# pull request is ready, and Harness sends it a table of the changed files. Each push to main saves the coverage those
-# tables compare with. Code compiled only on macOS is not measured.
+# Measures which lines the Rust tests run. It runs on each push to a pull request, and fails when a file the pull request
+# changed has lower coverage than on main. An agent can also start it on its branch with `harness-command run-on-github`,
+# and Harness sends it a table of the changed files. Each push to main saves the coverage both compare with. Code
+# compiled only on macOS is not measured.
 on:
   workflow_dispatch:
     inputs:
@@ -13,10 +14,11 @@ on:
         options:
           - cargo llvm-cov --workspace
           - cargo llvm-cov
+  pull_request:
   push:
     branches: [main]
 
-run-name: ${{ inputs.command || format('Coverage of {0}', github.sha) }}
+run-name: ${{ inputs.command || format('Coverage of {0}', github.event.pull_request.head.sha || github.sha) }}
 
 permissions:
   contents: read
@@ -41,7 +43,11 @@ jobs:
       # Coverage does not read debug information, and compiling without it is faster.
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
+      # The pull request's own commit, not GitHub's merge of it into main: main's newest commit, where that merge starts,
+      # may have no coverage saved yet.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       # Runs while the steps below it do, up to wait-all.
       - uses: ./.github/actions/rust-cache
         id: rust-cache
@@ -96,6 +102,7 @@ jobs:
       # The whole history, to find where the branch starts and what it changed.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:

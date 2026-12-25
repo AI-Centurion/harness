@@ -1,5 +1,5 @@
 name: Coverage report
-description: On main, saves the coverage measured. On a branch, compares its changed files with main's and leaves the table for the agent that started the run. Runs after checkout with the whole history.
+description: On main, saves the coverage measured. On a branch, compares its changed files with main's and leaves the table for the agent that started the run, then fails when the coverage of any of them fell. Runs after checkout of the commit measured, with the whole history.
 
 inputs:
   name:
@@ -21,7 +21,7 @@ runs:
       run: |
         mkdir -p coverage-report
         # Unquoted, so a pattern becomes its files.
-        node scripts/coverage-report.js measure "$GITHUB_SHA" $LCOV_FILES > "coverage-report/$MEASURED.json"
+        node scripts/coverage-report.js measure "$(git rev-parse HEAD)" $LCOV_FILES > "coverage-report/$MEASURED.json"
         echo "base=$(git merge-base HEAD origin/main)" >> "$GITHUB_OUTPUT"
     - name: Save main's coverage
       if: github.ref == 'refs/heads/main'
@@ -54,3 +54,12 @@ runs:
         name: message-for-agent
         path: coverage-report/message.md
         retention-days: 7
+    # Last, so a run that fails here still leaves the table.
+    - name: Fail when a changed file's coverage fell
+      if: github.ref != 'refs/heads/main'
+      shell: bash
+      env:
+        BASE: ${{ steps.measure.outputs.base }}
+      run: |
+        git diff --name-only "$BASE" HEAD |
+          node scripts/coverage-report.js drops coverage-report/main.json coverage-report/branch.json "$BASE"
