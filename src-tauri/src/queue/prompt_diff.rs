@@ -5,7 +5,7 @@ use std::path::Path;
 
 use harness_core::proxy::{capture_paths, is_first_prompt_body, PROMPT_CAPTURES};
 use serde_json::Value;
-use similar::{DiffOp, TextDiff};
+use similar::{DiffTag, TextDiff};
 
 use super::{source_labels, SourceText};
 
@@ -93,28 +93,28 @@ pub(super) fn diff_rows(old: &str, new: &str, sources: &[SourceText]) -> Vec<Dif
     let diff = TextDiff::configure().diff_slices(&old_lines, &new_lines);
     let labels = source_labels(&new_lines, sources);
     let line = |l: &str| l.trim_end_matches(['\n', '\r']).to_string();
-    let row = |kind, o: Option<usize>, n: Option<usize>| DiffRow {
-        kind,
-        before: o.map(|o| line(old_lines[o])),
-        after: n.map(|n| line(new_lines[n])),
-        source: n.map(|n| labels[n].clone()),
-    };
     let mut rows = Vec::with_capacity(old_lines.len().max(new_lines.len()));
     for op in diff.ops() {
-        match *op {
-            DiffOp::Equal { old_index, new_index, len } => rows.extend((0..len).map(|i| row(RowKind::Same, Some(old_index + i), Some(new_index + i)))),
-            DiffOp::Delete { old_index, old_len, .. } => rows.extend((0..old_len).map(|i| row(RowKind::Cut, Some(old_index + i), None))),
-            DiffOp::Insert { new_index, new_len, .. } => rows.extend((0..new_len).map(|i| row(RowKind::Added, None, Some(new_index + i)))),
-            DiffOp::Replace { old_index, old_len, new_index, new_len } => rows.extend((0..old_len.max(new_len)).map(|i| {
-                let (o, n) = ((i < old_len).then_some(old_index + i), (i < new_len).then_some(new_index + i));
-                let kind = match (o, n) {
-                    (Some(_), Some(_)) => RowKind::Changed,
-                    (Some(_), None) => RowKind::Cut,
-                    _ => RowKind::Added,
-                };
-                row(kind, o, n)
-            })),
+        let (mut old_run, mut new_run) = (op.old_range(), op.new_range());
+        for _ in 0..old_run.len().max(new_run.len()) {
+            let (o, n) = (old_run.next(), new_run.next());
+            rows.push(DiffRow {
+                kind: row_kind(op.tag() == DiffTag::Equal, o.is_some(), n.is_some()),
+                before: o.map(|o| line(old_lines[o])),
+                after: n.map(|n| line(new_lines[n])),
+                source: n.map(|n| labels[n].clone()),
+            });
         }
     }
     rows
+}
+
+/// The kind of a row with a line before trimming, after it, or both; `equal` when it is in a run trimming left alone.
+fn row_kind(equal: bool, before: bool, after: bool) -> RowKind {
+    match (before, after) {
+        _ if equal => RowKind::Same,
+        (true, true) => RowKind::Changed,
+        (true, false) => RowKind::Cut,
+        _ => RowKind::Added,
+    }
 }

@@ -40,9 +40,9 @@ export const claudeEnvironment = ({ environment }, env, proxy) => ({ ...env, ...
 
 // Starts claude through the prompt-trimming proxy when the Mac's Trim prompts setting is on, else, or when the proxy
 // cannot start, straight to the API. HARNESS_PROXY_BINARY is the release's harness-command, which
-// claude-worker-shared.yml fetches; claude gets the stand-in in bin/ instead. `forTests` goes to startProxy.
-export async function startClaudeThroughProxy(launch, paths, { HARNESS_PROXY_BINARY, ...env }, forTests) {
-  const { url, why } = await startProxy(launch, HARNESS_PROXY_BINARY, paths.captures, forTests);
+// claude-worker-shared.yml fetches; claude gets the stand-in in bin/ instead. `proxyOptions` goes to startProxy.
+export async function startClaudeThroughProxy(launch, paths, { HARNESS_PROXY_BINARY, ...env }, proxyOptions) {
+  const { url, why } = await startProxy(launch, HARNESS_PROXY_BINARY, paths.captures, proxyOptions);
   const claude = startClaude(launch, paths, env, url);
   // In the errors the Mac keeps, not printed: the Actions log of a public repository can be read by anyone.
   if (why && launch.trimPrompts) appendFileSync(paths.errors, `Harness: claude runs without the prompt-trimming proxy. ${why}\n`);

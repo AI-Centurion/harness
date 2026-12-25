@@ -12,7 +12,7 @@ const TRY_EVERY = 100;
 
 // Resolves with `{ url }`, the base URL claude sends its requests to, or `{ why }` when claude is to go straight to the
 // API: Trim prompts is off, the Mac sent no setting, or the proxy could not start. `binary` is harness-command;
-// `captures` the folder the proxy keeps the copies of the first request in. The last argument is for tests.
+// `captures` the folder the proxy keeps the copies of the first request in. Only tests pass the last argument.
 export async function startProxy(launch, binary, captures, { start = spawn, wait = WAIT, port = PROXY_PORT } = {}) {
   if (launch.trimPrompts === false) return { why: "Trim prompts is off." };
   if (launch.trimPrompts !== true) return { why: "The Mac's Harness sends no Trim prompts setting." };
