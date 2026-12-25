@@ -1,6 +1,6 @@
 name: npm coverage
 
-# Measures which lines the UI's and the relay's tests run; see cargo-coverage.yml.
+# Measures which lines the UI's and the relay's tests run, on the same occasions as cargo-coverage.yml, and fails as it does.
 on:
   workflow_dispatch:
     inputs:
@@ -11,10 +11,11 @@ on:
         options:
           - npm run coverage
           - npx vitest run --coverage
+  pull_request:
   push:
     branches: [main]
 
-run-name: ${{ inputs.command || format('Coverage of {0}', github.sha) }}
+run-name: ${{ inputs.command || format('Coverage of {0}', github.event.pull_request.head.sha || github.sha) }}
 
 permissions:
   contents: read
@@ -30,7 +31,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # The pull request's own commit, not GitHub's merge of it into main: main's newest commit, where that merge starts,
+      # may have no coverage saved yet.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -54,6 +59,7 @@ jobs:
       # The whole history, to find where the branch starts and what it changed.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
