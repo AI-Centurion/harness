@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { invoke, isRemote, shown } from "./transport";
 import { collapsedError, focusMessageBox, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, type Row, type Session, SIDEBAR_BREAKS, subscribeCollapsed, usePhone, useRefocus, unreadKey, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
@@ -91,6 +91,10 @@ export default function App() {
   const [view, setView] = useState<View | null>(saved.view);
   const newFocus = useRefocus();
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  // Whether the Cmd+Shift+F dialog is open: a new queue item for the Harness project, whichever project is selected.
+  const [harnessItemOpen, setHarnessItemOpen] = useState(false);
+  // Read by the keyboard shortcut, whose listener is set up once.
+  const openHarnessItemRef = useRef<() => void>(() => {});
   // An invited guest has no sidebar and reads only the open chat's projects, every project the server gives for an All
   // chat (useChatSwitch).
   const guest = me.access === "guest";
@@ -114,6 +118,7 @@ export default function App() {
     guest,
     openSettings: () => setSettingsOpen(true),
     openNewItem: (talk) => openNewItemRef.current(talk),
+    openHarnessItem: () => openHarnessItemRef.current(),
     openFind: () => setFindFocus((n) => n + 1),
     openSwitcher: () => setSwitcherOpen(true),
     goBack,
@@ -280,9 +285,16 @@ export default function App() {
   // The project the queue and the project buttons act on.
   const context = selected;
   openNewItemRef.current = (talk) => {
-    if (!context || newItemOpen || setupLocked) return;
+    if (!context || newItemOpen || harnessItemOpen || setupLocked) return;
     if (talk) openTalk();
     else openNewItem();
+  };
+  // The project holding Harness's own checkout, found as src-tauri/src/startup.rs does; the project's name can change.
+  const harness = live.find((p) => p.project_contexts.some((f) => /(^|\/)harness(-harness)?$/.test(f.path.replace(/\/+$/, ""))));
+  openHarnessItemRef.current = () => {
+    if (!harness || newItemOpen || harnessItemOpen || setupLocked) return;
+    setQueueError(null);
+    setHarnessItemOpen(true);
   };
   const dialogProject = active.find((p) => p.id === dialog?.id);
   // The project's own row first, then the sessions an older version started per folder while they run, then
@@ -430,6 +442,23 @@ export default function App() {
             return ok;
           }}
           onClose={() => setNewItemOpen(null)}
+        />
+      )}
+      {harness && harnessItemOpen && (
+        <NewItemDialog
+          project={harness.id}
+          name={harness.name}
+          talk={false}
+          error={queueError}
+          onAdd={async (text, images) => {
+            const ok = await queueCall("add_queue_item", { project: harness.id, text, images });
+            if (ok && harness.id === context?.id) {
+              if (queueLayout.matches) openQueue();
+              setQueueAdded((n) => n + 1);
+            }
+            return ok;
+          }}
+          onClose={() => setHarnessItemOpen(false)}
         />
       )}
       {deleteItem && (
