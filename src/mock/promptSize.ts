@@ -26,13 +26,14 @@ const FILES_BY_LEVEL: Record<string, PromptSource[]> = {
 export const isConversation = (item: QueueItem | undefined) => item?.state === "talking" || item?.kind === "conversation";
 
 export function promptSizeAnswers(items: () => QueueItem[], projects: () => Project[], search = location.search) {
-  const level = new URLSearchParams(search).get("promptSize") ?? "green";
+  const level = String(new URLSearchParams(search).get("promptSize"));
+  const files = Object.hasOwn(FILES_BY_LEVEL, level) ? FILES_BY_LEVEL[level] : FILES_BY_LEVEL.green;
   return {
     prompt_size: (a: Record<string, unknown>): PromptSize => {
       const item = items().find((i) => i.id === a.itemId);
       const production = projects().find((p) => p.id === item?.project_id)?.production;
       const own = isConversation(item) ? CONVERSATION : WORKER;
-      const sources = [...SETTINGS, ...own, ...(FILES_BY_LEVEL[level] ?? FILES_BY_LEVEL.green), ...(production ? [PRODUCTION_RULES] : [])];
+      const sources = [...SETTINGS, ...own, ...files, ...(production ? [PRODUCTION_RULES] : [])];
       return { sources: sources.sort((x, y) => y.characters - x.characters), saved: !!item?.worker_session_id };
     },
   };

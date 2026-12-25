@@ -32,7 +32,7 @@ export function PromptColumns({ diff }: { diff: PromptDiff }) {
       {blocks.map((at) => (
         <div key={at} className="prompt-block">
           {diff.rows.slice(at, at + BLOCK_ROWS).map((row, i) => (
-            <Row key={at + i} row={row} label={labels[at + i]} />
+            <Row key={i} row={row} label={labels[at + i]} />
           ))}
         </div>
       ))}

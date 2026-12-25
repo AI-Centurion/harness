@@ -174,9 +174,9 @@ function answers(s: Scenario): Record<string, Answer> {
     stop_server: (a) => void (s.projects = s.projects.map((p) => ({ ...p, servers: p.servers.filter((v) => v.id !== a.id) }))),
     queue_working_limit: () => [s.items.filter((i) => i.state === "working").length, 4],
     queue_full_limits: (a) => fullLimits(s, a.project),
-    swept_pull_requests: (a) => s.prs[a.cwd as string] ?? [],
-    pull_requests: (a) => s.prs[a.cwd as string] ?? [],
-    git_repo: (a) => ({ worktrees: s.trees[a.cwd as string] ?? [{ path: a.cwd, branch: "main" }], branches: [{ name: "main" }] }),
+    swept_pull_requests: (a) => entryOr(s.prs, a.cwd, []),
+    pull_requests: (a) => entryOr(s.prs, a.cwd, []),
+    git_repo: (a) => ({ worktrees: entryOr(s.trees, a.cwd, [{ path: a.cwd as string, branch: "main" }]), branches: [{ name: "main" }] }),
     origin_url: nothing,
     markdown_files: none,
     commented_pull_requests: none,
@@ -208,7 +208,7 @@ function answers(s: Scenario): Record<string, Answer> {
     list_claude_account_thresholds: () => thresholds(s, switchAt),
     set_claude_account_threshold: (a) => void switchAt.set(a.name as string, Math.min(100, Math.max(1, a.percent as number))),
     pending_plugins: none,
-    transcript_log: (a) => logPage(s.logs[a.transcript as string] ?? [], a.before, a.after),
+    transcript_log: (a) => logPage(entryOr(s.logs, a.transcript, []), a.before, a.after),
     session_artifacts: none,
     raw_prompt: (a) => {
       const item = s.items.find((i) => i.id === a.itemId);
@@ -280,6 +280,11 @@ function answers(s: Scenario): Record<string, Answer> {
     ...followAnswers(s),
     ...promptSizeAnswers(() => s.items, () => s.projects),
   };
+}
+
+// The entry of `record` named `key`, else `otherwise`: each folder's and session's lists are arrays, never empty values.
+function entryOr<T>(record: Record<string, T>, key: unknown, otherwise: T): T {
+  return Object.hasOwn(record, key as string) ? record[key as string] : otherwise;
 }
 
 // Nests item `id` under `lead`, or under nothing when null.
