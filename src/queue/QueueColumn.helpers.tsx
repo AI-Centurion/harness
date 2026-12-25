@@ -116,9 +116,9 @@ export const box = (tickets: HTMLElement, height: number) => {
   return () => top;
 };
 
-// The sad pandas on the Todo heading, each as its mark and hover text.
+// The badges beside the sad panda on the Todo heading, each as its mark and hover text.
 export const pandas = () =>
-  Array.from(section("next").querySelectorAll("h3 svg.sad-panda"), (s) => {
+  Array.from(section("next").querySelectorAll("h3 svg.panda-badge"), (s) => {
     expect(s.getAttribute("aria-label")).toBe(s.querySelector("title")!.textContent);
     return [s.getAttribute("data-mark"), s.getAttribute("aria-label")];
   });
