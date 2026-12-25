@@ -33,7 +33,7 @@ body.resizing:has(.resize-handle.bottom:active) {
   box-sizing: border-box;
   min-height: var(--queue-foot-bar-h);
   padding: 0 12px;
-  background: color-mix(in srgb, var(--collab) 12%, var(--sidebar-bg));
+  background: color-mix(in srgb, var(--collab) 10%, var(--sidebar-bg));
 }
 
 .chat:not(.drawer) .chat-head {
@@ -47,7 +47,7 @@ body.resizing:has(.resize-handle.bottom:active) {
   margin: 0;
   font-size: 13px;
   font-weight: 600;
-  color: color-mix(in srgb, var(--collab) 70%, var(--fg));
+  color: color-mix(in srgb, var(--collab) 65%, var(--fg));
 }
 
 .chat-head h2 button {
