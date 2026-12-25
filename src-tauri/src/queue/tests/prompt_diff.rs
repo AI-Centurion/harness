@@ -13,6 +13,7 @@ fn readable_text_has_the_system_blocks_the_messages_and_the_tool_names() {
     let text = readable_text(BEFORE.as_bytes());
     assert_eq!(text, "=== system 1 ===\nYou are Claude.\n# Memory\nold notes\n# Tone\nBe brief.\n=== user message 1 ===\nhi\nreminder\n=== tools ===\nAgent\nBash\n");
     assert_eq!(readable_text(br#"{"system":"plain","messages":[{"role":"user","content":"yo"}]}"#), "=== system 1 ===\nplain\n=== user message 1 ===\nyo\n");
+    assert_eq!(readable_text(br#"{"messages":[{"role":"user","content":"no system"}]}"#), "=== user message 1 ===\nno system\n");
     assert_eq!(readable_text(b"not json"), "not json");
 }
 
