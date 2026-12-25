@@ -62,15 +62,3 @@ pub fn interrupt(handle: &str) -> Result<(), String> {
 pub fn set_model(handle: &str, model: &str) -> Result<(), String> {
     control(handle, json!({ "subtype": "set_model", "model": model }))
 }
-
-// Nothing in the app calls these two yet: they are the rest of the control requests Harness sends by hand.
-#[allow(dead_code)]
-pub fn set_permission_mode(handle: &str, mode: &str) -> Result<(), String> {
-    control(handle, json!({ "subtype": "set_permission_mode", "mode": mode }))
-}
-
-/// Stops background task `task_id` (a `task_notification`'s `task_id`).
-#[allow(dead_code)]
-pub fn stop_task(handle: &str, task_id: &str) -> Result<(), String> {
-    control(handle, json!({ "subtype": "stop_task", "task_id": task_id }))
-}
