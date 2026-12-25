@@ -4,6 +4,7 @@ import { baseName } from "../util";
 import { useShowPane } from "../chat";
 import { type DiffFile } from "./types";
 import { DiffFiles } from "./DiffFiles";
+import { StartChatButton } from "../StartChatButton";
 
 // One file a branch changed, as src-tauri/src/git.rs `branch_file_diff` gives it: the name of the branch it is compared
 // with, the commit where the branch left it, the commit at the branch's tip, and the file's diff, null if the branch no
@@ -11,8 +12,8 @@ import { DiffFiles } from "./DiffFiles";
 type BranchFile = { base: string; baseCommit: string; head: string; file: DiffFile | null };
 
 // The changes to `path` (renamed from `from`) on `branch` since it left its base branch, drawn open as a file of the
-// pull request page.
-export function BranchFileDiff({ cwd, branch, path, from }: { cwd: string; branch: string; path: string; from?: string }) {
+// pull request page, with Chat about it.
+export function BranchFileDiff({ cwd, branch, path, from, onChat }: { cwd: string; branch: string; path: string; from?: string; onChat: (text: string) => Promise<boolean> }) {
   const [answer, setAnswer] = useState<BranchFile | string | null>(null);
   useShowPane({ kind: "branch-diff", key: `${cwd}\n${branch}\n${from ?? ""}\n${path}`, name: `${baseName(path)} on ${branch}`, pane: null });
   useEffect(() => {
@@ -33,6 +34,9 @@ export function BranchFileDiff({ cwd, branch, path, from }: { cwd: string; branc
           <h2>
             {branch} compared with {answer.base}
           </h2>
+          <div className="actions">
+            <StartChatButton text={`About the changes to ${path}${from ? ` (renamed from ${from})` : ""} on branch ${branch} in ${cwd}.`} onChat={onChat} />
+          </div>
         </header>
         {answer.file ? (
           <DiffFiles files={[answer.file]} source={{ cwd, head: answer.head, base: answer.baseCommit }} open />
