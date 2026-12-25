@@ -162,3 +162,13 @@ fn the_file_issue_schema_lists_the_kinds_it_takes_and_images_as_an_optional_list
     assert!(s["inputSchema"]["properties"]["title"].get("enum").is_none());
     assert_eq!(s["inputSchema"]["properties"]["images"]["items"], json!({ "type": "string" }));
 }
+
+#[test]
+fn github_repo_takes_owner_slash_name_only() {
+    assert_eq!(github_repo(&json!({ "repository": "  octo/hello.world " })), Ok("octo/hello.world"));
+    for bad in ["https://github.com/octo/hello", "git@github.com:octo/hello.git", "octo:hello", "octo", "octo/hello/more", "-octo/hello"] {
+        assert_eq!(github_repo(&json!({ "repository": bad })), Err(format!("Give the repository as owner/name, not \"{bad}\".")), "{bad}");
+    }
+    assert_eq!(github_repo(&json!({})), Err("repository is missing.".into()));
+    assert_eq!(github_repo(&json!({ "repository": format!("o/{}", "n".repeat(199)) })), Err("repository is longer than 200 bytes.".into()));
+}

@@ -94,6 +94,22 @@ fn the_plan_builds_dist_only_for_the_rust_side_installs_only_when_out_of_date_an
 }
 
 #[test]
+fn a_workflow_without_clippy_gets_clippy_for_a_rust_side_with_a_cargo_toml_only() {
+    let dir = temp_dir("plan-no-clippy");
+    let text = CHECK_YML.replace("      - run: cargo clippy --workspace --all-targets -- -D warnings\n", "");
+    let commands = |sides: &[Side]| plan(&text, sides, &dir).steps.into_iter().map(|s| (s.job, s.command)).collect::<Vec<_>>();
+    let step = |job: &str, command: &str| (job.to_string(), command.to_string());
+    assert_eq!(commands(&[Side::Rust]), [step("rust", "cargo test --workspace")]);
+    std::fs::write(dir.join("Cargo.toml"), "").unwrap();
+    assert_eq!(commands(&[Side::Rust]), [step("rust", "cargo test --workspace"), step("clippy", CLIPPY)]);
+    assert_eq!(commands(&[Side::Ui]), [step("typecheck", "npx tsc --noEmit"), step("typecheck", "npm run lint"), step("ui-tests", "npm test")]);
+    std::fs::remove_file(dir.join("Cargo.toml")).unwrap();
+    std::fs::create_dir(dir.join("Cargo.toml")).unwrap();
+    assert_eq!(commands(&[Side::Rust]), [step("rust", "cargo test --workspace")], "a folder named Cargo.toml is no manifest");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn only_the_steps_a_github_workflow_accepts_are_left_to_github() {
     let commands = |steps: &[Step]| steps.iter().map(|s| s.command.clone()).collect::<Vec<_>>();
     let mut steps = vec![Step::new("typecheck", "npm test"), Step::new("rust", "cargo test --workspace"), Step::new("clippy", CLIPPY)];
