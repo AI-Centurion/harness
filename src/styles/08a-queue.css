@@ -157,6 +157,7 @@
 }
 
 .queue-archive h3 {
+  background: color-mix(in srgb, var(--muted) 18%, var(--sidebar-bg));
   color: var(--muted);
 }
 
