@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { compare, measure, run } from "./coverage-report.js";
+import { compare, drops, main, measure, run } from "./coverage-report.js";
 
 const BASE = "0123456789abcdef";
 const coverage = (files, commit = BASE) => ({
@@ -30,6 +30,11 @@ test("each changed file with measured code gets its coverage on main, on the bra
   expect(table).toContain("Before is main at 01234567, where the branch starts.");
 });
 
+test("a rise of less than one point still shows as a rise", () => {
+  const table = compare(coverage({ a: [1, 2] }), coverage({ a: [101, 200] }), BASE, ["a"]);
+  expect(rows(table)).toEqual(["| `a` | 50% | 50.5% | +0.5% |"]);
+});
+
 test("the table says when main's coverage is of another commit or missing", () => {
   const after = coverage({ a: [1, 1] });
   expect(compare(coverage({ a: [0, 1] }, "fedcba9876"), after, BASE, ["a"])).toContain("main at fedcba98: no coverage is saved for 01234567");
@@ -53,5 +58,37 @@ test("the measure command's output is what the compare command reads, with no fi
   expect(table("main.json")).toEqual(["| `a` | 0% | 100% | +100% |"]);
   expect(table("missing.json")).toEqual(["| `a` | — | 100% | — |"]);
   expect(() => run(["measure", BASE])).toThrow("No LCOV file");
+  rmSync(folder, { recursive: true });
+});
+
+test("a drop too small for one decimal is an error with enough decimals to show it, in the table too", () => {
+  const before = coverage({ "a%.ts": [1999, 2000] });
+  const after = coverage({ "a%.ts": [1998, 2000] });
+  expect(drops(before, after, BASE, ["a%.ts"])).toBe(
+    "::error title=Coverage fell::Coverage fell in these changed files:%0Aa%25.ts: 99.95%25 before, 99.9%25 after%0ABefore is main at 01234567, where the branch starts.\n",
+  );
+  expect(rows(compare(before, after, BASE, ["a%.ts"]))).toEqual(["| `a%.ts` | 99.95% | 99.9% | −0.05% |"]);
+});
+
+test("only changed files that main has and that still hold measured code can drop, also by losing covered lines", () => {
+  const before = coverage({ shorter: [9, 10], up: [1, 2], same: [1, 2], emptied: [1, 1], deleted: [1, 1], untouched: [1, 1] }, "fedcba9876");
+  const after = coverage({ shorter: [4, 5], up: [3, 4], same: [2, 4], emptied: [0, 0], untouched: [0, 1], added: [0, 1] });
+  const error = drops(before, after, BASE, ["shorter", "up", "same", "emptied", "deleted", "added", ""]);
+  expect(error.split("%0A").slice(1, -1)).toEqual(["shorter: 90%25 before, 80%25 after"]);
+  expect(error).toContain("other pull requests' changes may show");
+  expect(drops(null, after, BASE, ["shorter"])).toBe("");
+});
+
+test("the drops command exits 1 only when a file dropped, and the compare command never does", () => {
+  const folder = mkdtempSync(join(tmpdir(), "coverage-report-"));
+  const [before, after] = ["main.json", "branch.json"].map((name) => join(folder, name));
+  writeFileSync(before, JSON.stringify(coverage({ down: [1, 1], up: [0, 1] })));
+  writeFileSync(after, JSON.stringify(coverage({ down: [0, 1], up: [1, 1] })));
+  const exitCode = (command, file) => {
+    const process = { argv: ["node", "coverage-report.js", command, before, after, BASE], stdout: { write: () => {} } };
+    main(process, () => `${file}\n`);
+    return process.exitCode;
+  };
+  expect([exitCode("drops", "down"), exitCode("drops", "up"), exitCode("compare", "down")]).toEqual([1, undefined, undefined]);
   rmSync(folder, { recursive: true });
 });
