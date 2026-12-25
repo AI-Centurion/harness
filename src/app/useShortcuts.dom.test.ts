@@ -4,11 +4,16 @@ import { renderHook } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { type ShortcutActions, useShortcuts } from "./useShortcuts";
 
-// Not a Mac, so the shortcuts are Ctrl; Cmd alone matches none.
-vi.mock("./Sidebar", () => ({ isMac: false }));
+// Not a Mac unless a test says so, so the shortcuts are Ctrl; Cmd alone matches none.
+const platform = vi.hoisted(() => ({ mac: false }));
+vi.mock("./Sidebar", () => ({
+  get isMac() {
+    return platform.mac;
+  },
+}));
 
 function setup(state: Partial<Pick<ShortcutActions, "setupLocked" | "guest">> = {}) {
-  const actions = { setupLocked: false, guest: false, openSettings: vi.fn(), openNewItem: vi.fn(), openFind: vi.fn(), openSwitcher: vi.fn(), ...state };
+  const actions = { setupLocked: false, guest: false, openSettings: vi.fn(), openNewItem: vi.fn(), openFind: vi.fn(), openSwitcher: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), ...state };
   const hook = renderHook((props: ShortcutActions) => useShortcuts(props), { initialProps: actions });
   return { ...hook, actions };
 }
@@ -95,4 +100,26 @@ test("the listener goes when the hook unmounts", () => {
   unmount();
   expect(press({ key: "," }).defaultPrevented).toBe(false);
   expect(actions.openSettings).not.toHaveBeenCalled();
+});
+
+test("on a Mac, Cmd+[ and Cmd+] step back and forward", () => {
+  platform.mac = true;
+  try {
+    const { actions } = setup();
+    expect(press({ key: "[", ctrlKey: false, metaKey: true }).defaultPrevented).toBe(true);
+    expect(actions.goBack).toHaveBeenCalledTimes(1);
+    press({ key: "]", ctrlKey: false, metaKey: true });
+    expect(actions.goForward).toHaveBeenCalledTimes(1);
+    expect(press({ key: "{", ctrlKey: false, metaKey: true, shiftKey: true }).defaultPrevented).toBe(false);
+  } finally {
+    platform.mac = false;
+  }
+});
+
+test("elsewhere Ctrl+[ is left to the page, where a terminal reads it as Escape", () => {
+  const { actions } = setup();
+  expect(press({ key: "[" }).defaultPrevented).toBe(false);
+  expect(press({ key: "]" }).defaultPrevented).toBe(false);
+  expect(actions.goBack).not.toHaveBeenCalled();
+  expect(actions.goForward).not.toHaveBeenCalled();
 });
