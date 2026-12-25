@@ -56,7 +56,7 @@ pub fn start_vote(c: &Connection, chat: i64, vote: NewVote) -> Result<OpenVote, 
     if !(1..=MAX_VOTE_MINUTES).contains(&minutes) {
         return Err(format!("Give a time limit of 1 to {MAX_VOTE_MINUTES} minutes."));
     }
-    let question = refuse_unvotable_question(c, chat, message_id)?;
+    let question = read_votable_question(c, chat, message_id)?;
     c.execute(
         "INSERT INTO chat_votes (chat_id, message_id, question, choices, started_by, name, owner_name, ends_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?8))",
@@ -68,7 +68,7 @@ pub fn start_vote(c: &Connection, chat: i64, vote: NewVote) -> Result<OpenVote, 
 
 /// The text of chat `chat`'s line `message_id`, refused unless the chat is open and the line is a message of that chat
 /// not being voted on already.
-fn refuse_unvotable_question(c: &Connection, chat: i64, message_id: i64) -> Result<String, String> {
+fn read_votable_question(c: &Connection, chat: i64, message_id: i64) -> Result<String, String> {
     open_chat(c, chat)?;
     let question = message(c, message_id)?;
     if question.chat_id != chat {
