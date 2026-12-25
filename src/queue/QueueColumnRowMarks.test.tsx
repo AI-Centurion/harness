@@ -4,7 +4,7 @@ import { item, show, li, section, pandas } from "./QueueColumn.helpers";
 
 test("the Todo and Overnight headings show a panda while one of their items waits for memory, and no row does", () => {
   show({ items: [item({ id: 1, waiting: "Memory is short" }), item({ id: 2, waiting: "all 4 in use", overnight: true })] });
-  const panda = section("next").querySelector("h3 svg.sad-panda")!;
+  const panda = section("next").querySelector("h3 svg.panda-badge")!;
   expect(panda.getAttribute("data-mark")).toBe("memory");
   expect(panda.getAttribute("aria-label")).toBe("Memory is short");
   expect(panda.querySelector("title")!.textContent).toBe("Memory is short");
@@ -17,7 +17,7 @@ test("the Todo and Overnight headings show a panda while one of their items wait
 test("Overnight's heading shows the memory panda for its own items, and the full limits stay on Next", () => {
   show({ items: [item({ id: 1, waiting: "Memory is short", overnight: true })], full: { agents: [4, 4], wip: null, trees: null } });
   expect(pandas()).toEqual([["robot", "All 4 workers busy"]]);
-  const overnight = Array.from(section("overnight").querySelectorAll("h3 svg.sad-panda"), (s) => s.getAttribute("data-mark"));
+  const overnight = Array.from(section("overnight").querySelectorAll("h3 svg.panda-badge"), (s) => s.getAttribute("data-mark"));
   expect(overnight).toEqual(["memory"]);
 });
 

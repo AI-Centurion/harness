@@ -107,9 +107,10 @@
   margin-left: 5px;
 }
 
-/* Todo's sad pandas, one per full limit that keeps its items from starting (LimitPandas). */
+/* Todo's sad panda, with a badge beside it for each full limit that keeps its items from starting (HeadingPandas). */
 .queue-pandas {
   display: inline-flex;
+  align-items: center;
   gap: 4px;
   margin-left: 8px;
   color: var(--unread);
@@ -120,7 +121,8 @@
   margin-left: 5px;
 }
 
-.queue-pandas .sad-panda {
+.queue-pandas .sad-panda,
+.queue-pandas .panda-badge {
   flex: none;
 }
 

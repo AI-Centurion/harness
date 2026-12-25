@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { item, show, section, pandas } from "./QueueColumn.helpers";
 
-test("the Todo heading shows one sad panda for each full limit, with what is full as its hover text", () => {
+test("the Todo heading shows one sad panda with a badge for each full limit, with what is full as its hover text", () => {
   show({ items: [item({ waiting: "all 4 in use" })], full: { agents: [4, 4], wip: [2, 2], trees: [5, 4] } });
   expect(pandas()).toEqual([
     ["robot", "All 4 workers busy"],
@@ -13,7 +13,8 @@ test("the Todo heading shows one sad panda for each full limit, with what is ful
   expect(section("next").querySelector('[data-mark="wip"] text')!.textContent).toBe("WIP");
   // Only Next's heading, never Overnight's or a row.
   expect(section("overnight").querySelector(".sad-panda")).toBeNull();
-  expect(document.querySelectorAll(".sad-panda")).toHaveLength(3);
+  expect(document.querySelectorAll(".sad-panda")).toHaveLength(1);
+  expect(document.querySelectorAll(".panda-badge")).toHaveLength(3);
 });
 
 test("the Todo heading shows only the full limits' pandas, and none while every limit has room", () => {
