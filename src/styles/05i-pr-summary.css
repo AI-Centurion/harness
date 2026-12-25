@@ -1,0 +1,89 @@
+/* The top of the pull request page: its row of buttons, its status and its facts. */
+.pr-head .pr-reference {
+  font-weight: 400;
+}
+
+/* Fainter than the title, but for the shimmer while the first fetch is out, which draws the text itself. */
+.pr-head h2:not(.pr-title-busy) .pr-reference {
+  color: var(--muted);
+}
+
+.pr-head .actions,
+.pr-head .confirm {
+  align-items: stretch;
+}
+
+.pr-head .actions > span:not(.pr-info),
+.pr-head .confirm > span {
+  align-self: center;
+}
+
+.pr-head .actions button {
+  border-radius: 6px;
+}
+
+.pr-head .actions > button:not(.primary) {
+  border-color: var(--border);
+}
+
+.pr-head .pr-info {
+  display: inline-flex;
+}
+
+.pr-head .icon-button,
+.pr-head .open.github {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pr-head .icon-button .icon {
+  margin: 0;
+  padding: 0;
+  width: 14px;
+  height: 14px;
+}
+
+/* A finger's size on a touch screen, like the buttons with words. */
+@media (hover: none) {
+  .pr-head .icon-button,
+  .pr-head .open.github {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* The status and the short facts, wrapping. */
+.pr-head .pr-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 14px;
+}
+
+.pr-head .pr-facts > span {
+  min-width: 0;
+}
+
+.pr-head .pr-state {
+  --tone: var(--muted);
+  padding: 1px 9px;
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 5%, transparent);
+  color: var(--tone);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pr-head .pr-state.ready {
+  --tone: var(--ok);
+}
+
+.pr-head .pr-state.warning {
+  --tone: var(--warn);
+}
+
+.pr-head .pr-state.merged {
+  --tone: var(--pr);
+}
