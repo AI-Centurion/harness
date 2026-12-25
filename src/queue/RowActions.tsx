@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { type QueueItem } from "../util";
 import { type RowContext } from "./rowContext";
 import { RetryOrDelete } from "./RetryOrDelete";
@@ -12,12 +13,41 @@ export function RowActions({ item, env }: { item: QueueItem; env: RowContext }) 
   return null;
 }
 
-// The Archive button of an item in review, drawn at the right end of its card's links row.
+// The Archive button of an item in review, drawn at the right end of its card's links row. With an open pull request it
+// opens the dialog that asks about that pull request; without one, the button asks for a second click on itself.
 export function ArchiveAction({ item, env }: { item: QueueItem; env: RowContext }) {
+  const [confirming, setConfirming] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const openPr = item.pr_merged ? null : item.pr_number;
+  const asking = confirming && !openPr;
+  useEffect(() => {
+    if (!asking) return;
+    const reset = () => setConfirming(false);
+    const away = (e: PointerEvent) => {
+      if (!button.current?.contains(e.target as Node)) reset();
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && reset();
+    const left = (e: FocusEvent) => e.relatedTarget && reset();
+    const node = button.current;
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", key);
+    node?.addEventListener("focusout", left);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", key);
+      node?.removeEventListener("focusout", left);
+    };
+  }, [asking]);
   if (item.state !== "review") return null;
+  const click = () => {
+    if (openPr) return env.onArchive(item);
+    if (!asking) return setConfirming(true);
+    setConfirming(false);
+    env.onArchiveNow(item);
+  };
   return (
     <div className="queue-actions">
-      <button disabled={env.busy.items.has(item.id)} onClick={() => env.onArchive(item)}>Archive</button>
+      <button ref={button} disabled={env.busy.items.has(item.id)} onClick={click}>{asking ? "Confirm archive" : "Archive"}</button>
     </div>
   );
 }
