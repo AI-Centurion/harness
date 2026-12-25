@@ -36,7 +36,7 @@ export function compare(before, after, baseCommit, changed) {
 /** A GitHub error that names the `changed` files whose coverage is lower than in `before`, by however little; empty when
  * there are none. A file `before` does not have cannot drop. */
 export function drops(before, after, baseCommit, changed) {
-  const dropped = measuredFiles(after, changed).filter((file) => difference(before?.files[file], after.files[file]) < 0);
+  const dropped = measuredFiles(after, changed).filter((file) => coverageDifference(before?.files[file], after.files[file]) < 0);
   if (!dropped.length) return "";
   const lines = dropped.map((file) => {
     const shown = percents(before.files[file], after.files[file]);
@@ -55,7 +55,7 @@ function row(file, { before, after, decimals }) {
 }
 
 /** Below 0 when the share of covered lines fell, however little, and 0 when it stayed the same or `before` has no lines. */
-function difference(before, after) {
+function coverageDifference(before, after) {
   return before ? after.covered * before.lines - before.covered * after.lines : 0;
 }
 
@@ -64,7 +64,7 @@ function difference(before, after) {
 function percents(before, after) {
   if (!before?.lines) return { before: null, after: percent(after, 1), decimals: 1 };
   let decimals = 1;
-  while (difference(before, after) !== 0 && percent(before, decimals) === percent(after, decimals)) decimals++;
+  while (coverageDifference(before, after) !== 0 && percent(before, decimals) === percent(after, decimals)) decimals++;
   return { before: percent(before, decimals), after: percent(after, decimals), decimals };
 }
 
