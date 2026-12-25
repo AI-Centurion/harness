@@ -406,6 +406,13 @@ mod tests {
     }
 
     #[test]
+    fn dispatch_gives_the_proxy_command_the_arguments_after_it() {
+        for a in [&["proxy", "--port"][..], &["proxy", "--port", "x", "--captures", "/tmp"]] {
+            assert_eq!(dispatch(&strings(a)), Some(2), "{a:?}");
+        }
+    }
+
+    #[test]
     fn secret_done_refuses_a_file_outside_harnesss_secrets_folder() {
         let done = HARNESS_COMMANDS.iter().find(|c| c.name == "secret done").unwrap().run;
         assert_eq!(done(&strings(&["/etc/hosts"])), 1);

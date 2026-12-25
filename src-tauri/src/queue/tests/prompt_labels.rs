@@ -25,3 +25,10 @@ fn unknown_lines_between_two_sources_are_claude_codes_own_but_a_blank_line_ends_
     let lines = ["one", "", "tag", "act"];
     assert_eq!(source_labels(&lines, &sources()), ["Rules", "Rules", CLAUDE_CODES_OWN, "Persona"]);
 }
+
+#[test]
+fn a_line_a_source_holds_twice_is_still_that_sources() {
+    let sources = [("Rules", "same\nsame\n"), ("Persona", "same\n")].map(|(name, text)| SourceText { name: name.into(), text: text.into() });
+    assert_eq!(source_labels(&["same", "same"], &sources), ["Rules", "Rules"]);
+    assert_eq!(source_labels(&["same"], &sources[1..]), ["Persona"]);
+}

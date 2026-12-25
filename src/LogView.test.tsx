@@ -133,6 +133,20 @@ test("Raw prompt says why there are no copies above the rebuilt text", async () 
   vi.mocked(invoke).mockReset();
 });
 
+test("Raw prompt shows the error when the prompt cannot be read, and Loading until it is", async () => {
+  let fail: (e: unknown) => void = () => {};
+  vi.mocked(invoke).mockImplementation((cmd: string) => (cmd === "raw_prompt" ? new Promise((_, reject) => (fail = reject)) : Promise.resolve(cmd === "transcript_log" ? EMPTY_LOG : undefined)));
+  view({ pane: "json:fix-it", kind: "json" });
+  fireEvent.click(screen.getByRole("tab", { name: "Raw prompt" }));
+  await settle();
+  const raw = screen.getByLabelText("Raw prompt");
+  expect(raw.querySelector(".muted")?.textContent).toBe("Loading…");
+  await act(async () => fail("This queue item no longer exists."));
+  expect(raw.querySelector(".error")?.textContent).toBe("This queue item no longer exists.");
+  expect(raw.querySelector(".muted")).toBeNull();
+  vi.mocked(invoke).mockReset();
+});
+
 test("Raw prompt is hidden from a guest on a conversation, and shown on a task", () => {
   const guest = ({ children }: { children: ReactNode }) => <MeContext value={{ ...OWNER, access: "guest" }}>{children}</MeContext>;
   view({ conversation: true, wrapper: guest });

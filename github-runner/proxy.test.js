@@ -60,6 +60,39 @@ describe("the proxy", () => {
   });
 });
 
+describe("claude on a runner whose proxy runs", () => {
+  it("sends its requests to the proxy, gets Harness's plugin and its rules, and records nothing", async () => {
+    const folder = temporaryFolder();
+    program(folder, "claude", `console.log(process.env.ANTHROPIC_BASE_URL ?? "the API", process.env.HARNESS_PROXY_BINARY ?? "no binary", process.argv.includes("--plugin-dir"));`);
+    const binary = program(temporaryFolder(), "harness-command", PROXY);
+    const port = await freePort();
+    const { paths } = runFiles(join(folder, "run"), join(folder, "session.jsonl"));
+    const env = { ...process.env, PATH: `${folder}:${process.env.PATH}`, HARNESS_PROXY_BINARY: binary };
+    let proxy;
+    const start = (...args) => (proxy = spawn(...args));
+    const launch = { session: "s1", agents: "{}", rules: "the rules", trimPrompts: true, plugin: { "skills/a/SKILL.md": "a skill" } };
+    const claude = await startClaudeThroughProxy(launch, paths, env, { start, port });
+    await once(claude, "close");
+    proxy.kill();
+    expect(readFileSync(paths.outbox, "utf8")).toBe(`http://127.0.0.1:${port} no binary true\n`);
+    expect(existsSync(paths.errors)).toBe(false);
+    expect(readFileSync(join(folder, "run", "rules.md"), "utf8")).toBe("the rules");
+    expect(readFileSync(join(folder, "run", "plugin", "skills", "a", "SKILL.md"), "utf8")).toBe("a skill");
+  });
+
+  it("keeps what claude writes to its errors", async () => {
+    const folder = temporaryFolder();
+    program(folder, "claude", `require("node:fs").closeSync(0); process.stderr.write("an error"); setTimeout(() => {}, 300);`);
+    const { paths } = runFiles(join(folder, "run"), join(folder, "session.jsonl"));
+    const claude = await startClaudeThroughProxy({ session: "s1", agents: "{}", rules: "", trimPrompts: false }, paths, { ...process.env, PATH: `${folder}:${process.env.PATH}` });
+    // Writing to a claude that no longer reads fails quietly, without ending the runner.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    claude.stdin.write("a line\n");
+    await once(claude, "close");
+    expect(readFileSync(paths.errors, "utf8")).toBe("an error");
+  });
+});
+
 describe("claude on a runner whose proxy cannot run", () => {
   // Starts a stand-in for claude, which prints the API address it was given; the output and errors kept for the Mac.
   async function run(launch, binary) {

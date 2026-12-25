@@ -1,6 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { ATTACHMENTS, mockBackEnd, OFFLINE_ERROR, PICKED_FOLDER, REPO_SUGGESTIONS, TERMINAL_OUTPUT, TERMINAL_TICK_MS } from "./ipc";
 import { scenarioFrom } from "./scenarios";
+import { RELEASE_HISTORY } from "./releases";
+import { globalMetrics } from "./globalMetrics";
 import type { LogPage } from "../logPage";
 import type { QueueItem } from "../util/queueTypes";
 
@@ -270,4 +272,47 @@ test("answers an agent's raw prompt with both copies, or why there are none for 
   expect(await send("raw_prompt", { itemId: itemId("harness", true) })).toMatchObject({ kind: "copies" });
   expect(await send("raw_prompt", { itemId: itemId("harness", false) })).toMatchObject({ kind: "noCopies" });
   expect(await send("raw_prompt", { itemId: itemId("api", true) })).toMatchObject({ kind: "noCopies" });
+});
+
+test("keeps the work view and theme it is given in the settings it answers", async () => {
+  const before = (await send("get_settings")) as { work_view: boolean; theme: string };
+  const [view, theme] = [before.work_view, before.theme];
+  await send("set_work_view", { on: !view });
+  await send("set_theme", { theme: "mock-theme" });
+  expect(await send("get_settings")).toMatchObject({ work_view: !view, theme: "mock-theme" });
+  await send("set_work_view", { on: view });
+  await send("set_theme", { theme });
+});
+
+test("answers the release history, the tickets closed today and the metrics from the scenario", async () => {
+  expect(await send("release_history")).toBe(RELEASE_HISTORY);
+  expect(await send("tickets_closed_today")).toBe(busy.closedPerHour);
+  expect(await send("global_metrics", { project: "harness" })).toEqual(globalMetrics(busy, "harness"));
+});
+
+test("streams the canned terminal output to the setup token's terminal too", async () => {
+  vi.useFakeTimers();
+  const onmessage = vi.fn();
+  await send("open_claude_setup_token", { onOutput: { onmessage } });
+  vi.advanceTimersByTime(TERMINAL_TICK_MS);
+  expect(onmessage).toHaveBeenCalledTimes(1);
+});
+
+test("nests an item under another and takes it out again", async () => {
+  const s = scenarioFrom("?scenario=busy-queue");
+  const back = mockBackEnd(s);
+  const [lead, item] = s.items;
+  await back("nest_item", { id: item.id, lead: lead.id });
+  expect(s.items.find((i) => i.id === item.id)?.lead_id).toBe(lead.id);
+  expect(s.items.find((i) => i.id === lead.id)?.lead_id).toBe(lead.lead_id);
+  await back("unnest_item", { id: item.id });
+  expect(s.items.find((i) => i.id === item.id)?.lead_id).toBeNull();
+});
+
+test("lists no archived items for a scenario with no items, and adds a reported issue to its items", async () => {
+  const s = scenarioFrom("?scenario=empty");
+  const back = mockBackEnd(s);
+  expect(await back("list_archived_queue", { project: "harness" })).toEqual([]);
+  const item = (await back("start_issue_report")) as QueueItem;
+  expect(s.items).toEqual([item]);
 });

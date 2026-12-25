@@ -60,6 +60,10 @@ fn a_capture_is_written_beside_the_database_and_an_unwritable_one_is_passed_over
     save_capture(&captures, "s1", b"in", b"out");
     let (path_in, path_out) = capture_paths(&captures, "s1");
     assert_eq!((std::fs::read(path_in).unwrap(), std::fs::read(path_out).unwrap()), (b"in".to_vec(), b"out".to_vec()));
+    // Each copy is written under another name, then renamed: none of those names is left.
+    let mut names: Vec<String> = std::fs::read_dir(&captures).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, ["s1.in.json", "s1.out.json"]);
     save_capture(&captures, "s1", b"compacted in", b"compacted out");
     let (path_in, path_out) = capture_paths(&captures, "s1");
     assert_eq!((std::fs::read(path_in).unwrap(), std::fs::read(path_out).unwrap()), (b"in".to_vec(), b"out".to_vec()), "a later prompt took its place");

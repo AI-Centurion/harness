@@ -495,6 +495,12 @@ fn the_proxy_command_serves_a_runner_on_the_port_it_names_and_refuses_other_argu
 }
 
 #[test]
+fn the_proxy_command_without_arguments_serves_the_apps_port_and_fails_while_it_is_taken() {
+    let _taken = TcpListener::bind(("127.0.0.1", port()));
+    assert_eq!(serve_cli(&[]), 1);
+}
+
+#[test]
 fn a_runners_proxy_always_trims_and_keeps_the_copies_in_the_folder_it_is_given() {
     let captures = std::env::temp_dir().join(format!("harness-proxy-runner-copies-{}", std::process::id()));
     let proxy = runner_proxy("b".into(), captures.clone());

@@ -59,6 +59,35 @@ describe("the run's files", () => {
     save("in", "x".repeat(4 * 1024 * 1024 + 1));
     expect(files.promptCopies("s1")).toBeNull();
   });
+
+  it("sends copies of exactly the most the Mac takes, and none when the copy sent on is larger", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"));
+    const save = (copy, bytes) => writeFileSync(join(files.paths.captures, `s1.${copy}.json`), bytes);
+    const most = 4 * 1024 * 1024;
+    mkdirSync(files.paths.captures);
+    save("in", "i".repeat(most));
+    save("out", "o".repeat(most));
+    expect(files.promptCopies("s1")?.header).toEqual({ op: "prompt", session: "s1", before: most });
+    expect(files.promptCopies("s1")?.body.length).toBe(2 * most);
+    save("in", "before");
+    save("out", "o".repeat(most + 1));
+    expect(files.promptCopies("s1")).toBeNull();
+  });
+
+  it("keeps the copies outside the run's folder, beside it", () => {
+    expect(runFiles("/tmp/run-1", "/tmp/session.jsonl").paths.captures).toBe("/tmp/run-1-prompt-captures");
+  });
+
+  it("gives the report only once it holds something", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"));
+    expect(files.report()).toBeNull();
+    writeFileSync(files.paths.report, "");
+    expect(files.report()).toBeNull();
+    writeFileSync(files.paths.report, "# Done");
+    expect(files.report()).toEqual(Buffer.from("# Done"));
+  });
 });
 
 describe("the images the Mac sends", () => {
@@ -115,6 +144,13 @@ describe("the images the Mac sends", () => {
       `See [Image d4.png could not be sent: It is no longer on the Mac.] and [Image e5.png did not arrive from the Mac.], not ${mac}/../x.png or /tmp/f6.png.`,
     );
   });
+
+  it("ignores a failed image whose name is not a plain file name", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"), mac);
+    files.imageFailed({ name: "a.b.png", reason: "Gone." });
+    expect(given(files, `See ${mac}/a.b.png.`)).toBe(`See ${mac}/a.b.png.`);
+  });
 });
 
 describe("claude on the runner", () => {
@@ -130,6 +166,12 @@ describe("claude on the runner", () => {
     const env = claudeEnvironment(launch, { PATH: "/bin", CLAUDE_CODE_AUTO_COMPACT_WINDOW: "1" });
     expect(env).toEqual({ PATH: "/bin", CLAUDE_CODE_AUTO_COMPACT_WINDOW: "250000" });
     expect(claudeEnvironment({}, { PATH: "/bin" })).toEqual({ PATH: "/bin" });
+  });
+
+  it("sends its requests to the proxy when there is one, over any address the runner set", () => {
+    const env = claudeEnvironment({ environment: { A: "1" } }, { PATH: "/bin", ANTHROPIC_BASE_URL: "https://elsewhere" }, "http://127.0.0.1:47817");
+    expect(env).toEqual({ PATH: "/bin", A: "1", ANTHROPIC_BASE_URL: "http://127.0.0.1:47817" });
+    expect(claudeEnvironment({}, { PATH: "/bin" }, undefined)).toEqual({ PATH: "/bin" });
   });
 });
 
