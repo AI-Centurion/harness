@@ -141,6 +141,11 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   back to the triager, which writes a new brief; the item then goes to the bottom of the queue.
 - **Merge** squash-merges with `gh pr merge`. "Update and merge" updates the branch on
   GitHub and can switch on GitHub's auto-merge, which merges later even if the app is closed.
+- **Automerge**: Harness merges the pull request of a task with `Automerge: yes`, or of a Code quality task, once
+  its checks pass and its worker has finished, whatever branch it merges into. It waits while a question for you is
+  open: a section of the description headed "Question for …" or "Questions for …", or a question the worker asked
+  you in its chat. Until then the pull request does not count as ready to merge. The hold ends once you have
+  answered in the chat and the worker has dealt with the answer and removed that section, or when you press Merge.
 - **Update branch**, **Ready for review** and **LGTM** change the pull request on GitHub without
   asking first. "Add me as reviewer and LGTM" also adds you as a reviewer.
 - **After a merge**, including one made outside the app, it fast-forwards the local default branch,

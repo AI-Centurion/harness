@@ -66,12 +66,7 @@ pub(super) fn has_turn_ended(pane: &str, usage: &Path, records: &Path, session: 
 /// The state of `item`'s agent in `pane`, with its transcript `<session>.jsonl` in `records`.
 pub(super) fn read_turn_state(app: &AppHandle, item: &QueueItem, pane: &str, records: &Path, session: &str) -> Result<TurnState, String> {
     let (_, asking, asked, _) = sessions::turn(records, session);
-    let asking = if crate::agent::is_json(pane) {
-        let waiting = with_db(&app.state::<Db>(), |c| crate::agent::waiting(c, pane))?;
-        json_asking(asking, asked.is_some(), waiting.is_some())
-    } else {
-        asking || tmux::prompting(pane).unwrap_or(false)
-    };
+    let asking = pane_asking(&app.state::<Db>(), pane, asking, asked.is_some())?;
     Ok(TurnState {
         ended: has_turn_ended(pane, &crate::commands::settings::usage_dir(app)?, records, session),
         asking,

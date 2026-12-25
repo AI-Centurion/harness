@@ -3,7 +3,7 @@
 use super::*;
 
 /// Reads `item`'s pull request every `CHECKS_EVERY` and acts on it: fetch (`current_pr_folder`, `view_pr`), record
-/// (`note_pr_changes`, `add_pr_follow_ups`), decide (`pr_outcome`), act.
+/// (`note_pr_changes`, `note_waiting_for_answer`, `add_pr_follow_ups`), decide (`pr_outcome`), act.
 pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &std::collections::HashSet<String>) -> Result<(), String> {
     if !due_for_check(item.id) {
         return Ok(());
@@ -14,7 +14,8 @@ pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueIt
     let pr = view_pr(&folder, number)?;
     let checks = pr_checks(&pr);
     note_pr_changes(app, &folder, item, &pr, &checks)?;
-    add_pr_follow_ups(app, &folder, item, number, &pr)?;
+    let waits_for_answer = note_waiting_for_answer(app, item, &pr)?;
+    add_pr_follow_ups(app, &folder, item, number, &pr, waits_for_answer)?;
     let pane = item.worker_pane.as_deref().unwrap_or_default();
     let outcome = pr_outcome(&pr, &checks, item);
     let db = app.state::<Db>();
