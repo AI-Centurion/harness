@@ -7,10 +7,10 @@
 
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use ct_codecs::{Base64UrlSafeNoPadding, Encoder};
+use harness_core::curl::quote;
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager};
 use web_push::{request_builder, ContentEncoding, SubscriptionInfo, VapidSignatureBuilder, WebPushMessageBuilder};
@@ -141,7 +141,6 @@ fn post(key: &str, sub: SubscriptionInfo, payload: &str) -> Result<u16, String> 
         .mode(0o600)
         .open(&file)
         .and_then(|mut f| f.write_all(request.body()));
-    let quote = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
     let mut config = format!(
         "url = {}\nrequest = POST\ndata-binary = {}\ngloboff\nproto = \"=https\"\nmax-time = 20\nsilent\noutput = \"/dev/null\"\nwrite-out = \"%{{http_code}}\"\n",
         quote(&request.uri().to_string()),
@@ -157,16 +156,6 @@ fn post(key: &str, sub: SubscriptionInfo, payload: &str) -> Result<u16, String> 
 
 /// Runs /usr/bin/curl with `config` on its standard input; returns the status it writes out.
 fn curl(config: &str) -> Result<u16, String> {
-    let mut child = Command::new("/usr/bin/curl")
-        .args(["--config", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("Could not run curl: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(config.as_bytes());
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let out = harness_core::curl::run(config)?;
     Ok(String::from_utf8_lossy(&out.stdout).trim().parse().unwrap_or(0))
 }
