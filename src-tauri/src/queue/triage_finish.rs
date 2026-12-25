@@ -19,10 +19,13 @@ pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout:
     let tmp = dir.join(format!("{id}-{triager_session_id}.md"));
     std::fs::write(&tmp, md).map_err(|e| format!("Could not save the ticket: {e}"))?;
     // The user decides whether it merges by itself and where it runs: until their answer is in its text, the item asks
-    // them. When the triager is very sure of GitHub and automerge, Harness writes both answers itself.
+    // them. When the triager is sure of both its answers, Harness writes them itself.
     let item = with_db(&app.state::<Db>(), |c| db::queue_item(c, id))?;
-    let answered_automatically = answers_automatically(&item, b);
-    let item = if answered_automatically { QueueItem { text: with_automatic_answers(&item.text), ..item } } else { item };
+    let automatic_answers = answers_automatically(&item, b);
+    let item = match &automatic_answers {
+        Some(answers) => QueueItem { text: with_automatic_answers(&item.text, answers), ..item },
+        None => item,
+    };
     let recommend = b["automerge"].as_bool().unwrap_or(false);
     let (automerge, clarify) = settle_automerge(&item, recommend, &text("automerge_reason"), sessions::Ask::list(&b["clarify"]));
     let clarify = settle_worker_location(&item.text, b, clarify);
@@ -44,9 +47,9 @@ pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout:
         let kept = db::finish_triage(c, id, triager_session_id, &brief)?;
         // Inside the lock, so the list never shows the new brief's row with the old file.
         if kept {
-            if answered_automatically {
+            if let Some(answers) = &automatic_answers {
                 // Read again, so a place the user picked while it was triaged stays.
-                db::set_queue_text(c, id, &with_automatic_answers(&db::queue_item(c, id)?.text))?;
+                db::set_queue_text(c, id, &with_automatic_answers(&db::queue_item(c, id)?.text, answers))?;
             }
             if !brief.github_blocker.is_empty() {
                 keep_off_github(c, id)?;
