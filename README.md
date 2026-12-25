@@ -52,9 +52,9 @@ Mac app that works with your own accounts.
 Harness is not tied to one model. Agents run on **Claude** or **DeepSeek** today, and support for more is planned. Pick an
 account for each project, or let Harness choose.
 
-**Out of tokens? The work carries on.** Add as many accounts as you have. When one reaches 95% of its five-hour or weekly limit,
-its projects move to the next account, in the same conversation, and move back once the first has room again. You choose the
-percentage for each account.
+**Out of tokens? The work carries on.** Add as many accounts as you have. When a Claude account reaches 95% of its five-hour or
+weekly limit, its projects move to the next account, in the same conversation, and move back once the first has room again. You can change
+the percentage for each one.
 
 <p align="center">
   <img src="docs/screenshots/account-switching.png" width="640" alt="The accounts in Settings: a main login, a second Claude account and a DeepSeek account, each Claude account with the percentage to switch at, and Switch accounts automatically turned on">
@@ -82,7 +82,8 @@ You don't need an issue tracker: type a task into the queue and it starts. If yo
 - **Jira:** connect your Jira Cloud site in Settings and choose which projects and issues to list. Until you do, Jira stays out of
   sight.
 
-One press turns an issue into a task in the queue. When the task is complete, Harness closes the issue, or marks it done in Jira.
+Press **Triage** on an issue to add it to the queue. Harness replaces a GitHub issue's description with the brief it writes, and
+closes the issue when the task is complete. A Jira issue keeps its description and is marked done.
 
 ## Install
 
