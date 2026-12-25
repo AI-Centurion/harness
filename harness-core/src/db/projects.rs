@@ -33,7 +33,8 @@ pub struct Project {
     pub pr_visibility: HashMap<String, PrVisibility>,
     /// Its estimated percent of its account's five-hour and weekly limits (see `usage::shares`); set by `list_projects` only.
     pub usage: Option<[f64; 2]>,
-    /// Its queue items in every section (working and Next): the rows `queue_items` returns.
+    /// How many of its queue items wait under Todo, Clarify or Overnight; not those in review or In progress. The
+    /// `list_projects` command leaves out the items whose worker is starting too.
     pub queue: usize,
     /// Its queue is paused (`queue::paused`); set by the `list_projects` command only.
     pub paused: bool,

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { queueSections } from "../queue/queueSections";
 import { SCENARIOS, scenarioFrom } from "./scenarios";
 
 test("?scenario= picks each scenario by name", () => {
@@ -14,6 +15,14 @@ test("busy-queue opens on a project it has, and its queue items have distinct id
   const s = scenarioFrom("");
   expect(s.projects.map((p) => p.id)).toContain(s.selected);
   expect(new Set(s.items.map((i) => i.id)).size).toBe(s.items.length);
+});
+
+test("busy-queue's queue counts match its items under Todo, Clarify and Overnight", () => {
+  const s = scenarioFrom("");
+  for (const p of s.projects) {
+    const { next, clarify, overnight } = queueSections(s.items.filter((i) => i.project_id === p.id && i.state !== "talking"));
+    expect([p.id, p.queue]).toEqual([p.id, next.length + clarify.length + overnight.length]);
+  }
 });
 
 test("offline is empty and fails every command; empty selects no project", () => {

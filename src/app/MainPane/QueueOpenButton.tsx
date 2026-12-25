@@ -1,8 +1,8 @@
 import { QueueIcon } from "../../icons";
 import { UnreadCount, unreadConversationsText } from "../../chat/ChatButton";
 
-// Opens the project's queue: the outlined count is its items; the orange one counts the collaborations with unread
-// messages, which show under the queue.
+// Opens the project's queue: the outlined count is its items waiting under Todo, Clarify or Overnight; the orange one
+// counts the collaborations with unread messages, which show under the queue.
 export function QueueOpenButton({ name, queue, collabUnread, open, onOpen }: { name: string; queue: number; collabUnread: number; open: boolean; onOpen: () => void }) {
   const label = `Queue of ${name}${collabUnread > 0 ? `, ${unreadConversationsText(collabUnread)}` : ""}`;
   return (

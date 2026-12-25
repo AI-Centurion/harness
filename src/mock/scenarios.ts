@@ -49,7 +49,7 @@ const projects: Project[] = [
     project_contexts: [{ path: HARNESS, tmux_session: null }],
     automatic: true,
     production: true,
-    queue: 4,
+    queue: 14,
     usage: [12, 30],
     servers: [
       makeServer(1, "harness", "mock-preview", "http://127.0.0.1:8767", { branch: "server-list-branch-titles" }),
@@ -58,7 +58,6 @@ const projects: Project[] = [
   }),
   makeProject("site", "Marketing site with a name long enough to need an ellipsis in the sidebar", {
     project_contexts: [{ path: SITE, tmux_session: null }],
-    queue: 1,
     paused: true,
   }),
   makeProject("api", "Billing API", {
