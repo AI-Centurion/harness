@@ -9,7 +9,8 @@ use super::*;
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn add_finishing_item(app: AppHandle, cwd: String, kind: String, number: i64, title: String, branch: String, note: String, manual: Option<bool>) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let done = queue::add_finishing(&app, &cwd, &kind, number, &title, &branch, &note, manual.unwrap_or(false))?;
+        let pr = db::MergedPr { number, title, branch, note, into_branch: None, worktree: None, waits_for_user: false };
+        let done = queue::add_finishing(&app, queue::Finishing { folder: &cwd, kind: &kind, pr, manual: manual.unwrap_or(false) })?;
         // A requested change, a checks fix or a conflict fix touches the item that opened the pull request.
         pr_action(&app, &cwd, number, if kind == "change" { "request change" } else { &kind });
         Ok(done.to_string())
