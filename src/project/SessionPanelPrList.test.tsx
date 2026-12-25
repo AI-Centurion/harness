@@ -48,7 +48,7 @@ test("lists pull requests that share no file first, with each row's marks", asyn
   expect(prList()).toEqual(["[No shared files]", "#2 b2", "#5 b5", "#4 b4", "[Shared files]", "#1 b1", "#3 b3", "#6 b6"]);
   expect(marks("#2 b2")).toEqual(["Ready to merge", "Open pull request", "Would merge by itself: small and green"]);
   expect(marks("#5 b5")).toEqual(["Merged"]);
-  expect(marks("#1 b1")).toEqual(["Open pull request", "Checks failed", "You are a reviewer"]);
+  expect(marks("#1 b1")).toEqual(["Open pull request", "Checks failed"]);
   expect(marks("#3 b3")).toEqual(["Open pull request", "Has conflicts"]);
   expect(marks("#4 b4")).toEqual(["Open pull request"]);
   expect(status("#4 b4")).toBe("Running checks");
