@@ -18,7 +18,7 @@ pub(super) fn update(
     with_sessions(conn, project)
 }
 
-/// Fills in what `to_project` leaves empty: the project's linked rows, its settings, and how many items its queue holds.
+/// Fills in what `to_project` leaves empty: the project's linked rows, its settings, and how many items wait in its queue.
 pub(super) fn with_sessions(conn: &Connection, mut project: Project) -> Result<Project, String> {
     let id = project.id.clone();
     project.session_ids = read_project_rows(conn, "SELECT session_id FROM project_sessions WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
@@ -60,9 +60,10 @@ pub(super) fn is_automatic(conn: &Connection, id: &str) -> Result<bool, String> 
     })
 }
 
-/// How many items the project's queue holds, without its conversations.
+/// How many of the project's live items wait below In progress, under Todo, Clarify or Overnight: not its conversations,
+/// the items in review, or those with a worker (`working`, `checks`). Nested tickets count one each.
 pub(super) fn count_queue(conn: &Connection, id: &str) -> Result<usize, String> {
-    let sql = "SELECT COUNT(*) FROM queue_items WHERE project_id = ?1 AND state <> 'talking' AND archived_at IS NULL";
+    let sql = "SELECT COUNT(*) FROM queue_items WHERE project_id = ?1 AND state NOT IN ('talking', 'review', 'working', 'checks') AND archived_at IS NULL";
     conn.query_row(sql, [id], |r| r.get::<_, i64>(0)).map(|n| n as usize).map_err(err)
 }
 

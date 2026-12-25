@@ -91,3 +91,14 @@ fn a_projects_own_automatic_switch_overrides_the_app_wide_one() {
     assert!(!automatic(None, Some("0")));
     assert!(!automatic(None, Some("true")));
 }
+
+#[test]
+fn a_projects_queue_counts_only_the_items_below_in_progress() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    for state in ["queued", "clarify", "triaging", "stopped", "review", "working", "checks"] {
+        let id = add_queue_item(&conn, &p.id, state, &[], "s", false).unwrap().id;
+        conn.execute("UPDATE queue_items SET state = ?1 WHERE id = ?2", rusqlite::params![state, id]).unwrap();
+    }
+    assert_eq!(list_projects(&conn, false).unwrap()[0].queue, 4);
+}
