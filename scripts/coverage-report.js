@@ -36,7 +36,7 @@ export function compare(before, after, baseCommit, changed) {
 /** A GitHub error that names the `changed` files whose coverage is lower than in `before`, by however little; empty when
  * there are none. A file `before` does not have cannot drop. */
 export function drops(before, after, baseCommit, changed) {
-  const dropped = measuredFiles(after, changed).filter((file) => coverageDifference(before?.files[file], after.files[file]) < 0);
+  const dropped = measuredFiles(after, changed).filter((file) => before?.files[file] && coverageDifference(before.files[file], after.files[file]) < 0);
   if (!dropped.length) return "";
   const lines = dropped.map((file) => {
     const shown = percents(before.files[file], after.files[file]);
@@ -56,13 +56,13 @@ function row(file, { before, after, decimals }) {
 
 /** Below 0 when the share of covered lines fell, however little, and 0 when it stayed the same or `before` has no lines. */
 function coverageDifference(before, after) {
-  return before ? after.covered * before.lines - before.covered * after.lines : 0;
+  return after.covered * before.lines - before.covered * after.lines;
 }
 
 /** The percentages to show, `before` null for a file without one: with one decimal, or as many as it takes to tell them
  * apart when the coverage changed. */
 function percents(before, after) {
-  if (!before?.lines) return { before: null, after: percent(after, 1), decimals: 1 };
+  if (!before?.lines) return { before: null, after: percent(after, 1) };
   let decimals = 1;
   while (coverageDifference(before, after) !== 0 && percent(before, decimals) === percent(after, decimals)) decimals++;
   return { before: percent(before, decimals), after: percent(after, decimals), decimals };
@@ -76,7 +76,7 @@ function percent({ covered, lines }, decimals) {
 function change(points, decimals) {
   const size = Number(Math.abs(points).toFixed(decimals));
   if (size === 0) return "=";
-  return `${points > 0 ? "+" : "−"}${size}%`;
+  return `${Math.sign(points) === 1 ? "+" : "−"}${size}%`;
 }
 
 function source(before, baseCommit) {
