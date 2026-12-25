@@ -17,6 +17,7 @@ import { issueAnswers } from "./issues";
 import { jiraAnswers } from "./jira";
 import { githubAppAnswers } from "./githubApp";
 import { systemAnswers } from "./system";
+import { promptSizeAnswers } from "./promptSize";
 import { RELEASE_HISTORY } from "./releases";
 import { timerAnswers } from "./timers";
 import { githubRunAnswers } from "./githubRuns";
@@ -270,6 +271,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
     ...followAnswers(s),
+    ...promptSizeAnswers(() => s.projects),
   };
 }
 
