@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { Handler, calls, later, load, settle, button, dialog, RemoteStatus, status, phone } from "./phone.helpers";
 

@@ -1,4 +1,4 @@
-import { type ReactNode, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { invoke, isRemote } from "../transport";
 import { AGENT_WORK_LINE_ENTRY, collapsed, type Project, type PullRequest, type Row, SIDEBAR_BREAKS, subscribeCollapsed, toggleCollapsed, useRefocus, type View } from "../util";
 import { QrIcon } from "../icons";

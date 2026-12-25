@@ -1,6 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
-import { invoke } from "@tauri-apps/api/core";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { type Row } from "../util";
 import { n, project, session, row, settle, ariaLabels } from "./ProjectRow.helpers";
 
