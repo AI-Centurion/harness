@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { invoke, isRemote, shown } from "./transport";
-import { collapsedError, focusMessageBox, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, readView, type Row, type Session, SIDEBAR_BREAKS, subscribeCollapsed, usePhone, useRefocus, unreadKey, type View, workPersonas } from "./util";
+import { collapsedError, focusMessageBox, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, type Row, type Session, SIDEBAR_BREAKS, subscribeCollapsed, usePhone, useRefocus, unreadKey, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
 import { type ContextProgress, type ContextTab, type ContextToAdd, DevicePrompt } from "./dialogs";
@@ -25,13 +25,14 @@ import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { Sidebar } from "./app/Sidebar";
 import { useShortcuts } from "./app/useShortcuts";
 import { useSetupCheck } from "./app/useSetupCheck";
+import { useSavedView } from "./app/useSavedView";
 import { issueReport } from "./app/issueReport";
 import { MainPane } from "./app/MainPane";
 import { reloadJiraLists } from "./jira/jira";
 import { QueuePane } from "./app/QueuePane";
 import { paneTicketLink } from "./app/openTicketLink";
 import { FindBar } from "./app/FindBar";
-import { PRODUCTION_QUALITY_KEY, readIds, readSelection, SELECTION_KEY } from "./app/storedSelection";
+import { PRODUCTION_QUALITY_KEY, readIds, readSelection } from "./app/storedSelection";
 import { accountChange, patchProject } from "./app/projectChange";
 import { pickSoleTarget } from "./waiting";
 import { shownTicket } from "./app/shownTicket";
@@ -121,41 +122,7 @@ export default function App() {
   });
   useEffect(() => blockDefaultContextMenu(), []);
 
-  // At start the view and queue item this window last showed open again, whatever another device saved for the project
-  // since; the project's view on the back end fills in only when this window saved neither.
-  const restoreAtStart = saved.view === null && saved.brief === null ? saved.project : null;
-  // The project whose saved view is being read; its view is not saved meanwhile, so an empty one does not overwrite it.
-  const viewLoading = useRef<string | null>(restoreAtStart);
-  const selectedNow = useRef(selectedId);
-  selectedNow.current = selectedId;
-  // The pages a presenter shows are not this person's selection.
-  useEffect(() => {
-    if (isFollowing()) return;
-    try {
-      localStorage.setItem(SELECTION_KEY, JSON.stringify({ project: selectedId, view, brief: briefId }));
-    } catch {}
-  }, [selectedId, view, briefId]);
-  useEffect(() => {
-    if (selectedId && viewLoading.current !== selectedId && !isFollowing()) invoke("save_project_state", { id: selectedId, state: { view } }).catch(() => {});
-  }, [selectedId, view]);
-  // Shows the view last open in project `id`, on any device, when none is open; a view the user opened while it loaded
-  // stays.
-  // `unreadSession` names a view not to show because showing it would mark its session read.
-  const restoreView = (id: string, unreadSession?: (view: View) => boolean) => {
-    viewLoading.current = id;
-    invoke<Record<string, unknown>>("get_project_state", { id })
-      .then((s) => readView(s.view), () => null)
-      .then((v) => {
-        // Not when a tapped notification opened something since (viewLoading cleared).
-        if (viewLoading.current !== id) return;
-        viewLoading.current = null;
-        if (selectedNow.current !== id) return;
-        if (v && !unreadSession?.(v)) setView((cur) => cur ?? v);
-      });
-  };
-  useEffect(() => {
-    if (restoreAtStart) restoreView(restoreAtStart);
-  }, []);
+  const { viewLoading, restoreView } = useSavedView({ saved, selectedId, view, briefId, setView });
 
   useEffect(() => {
     invoke<Settings>("get_settings").then((s) => {
