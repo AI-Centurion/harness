@@ -73,11 +73,12 @@ pub fn take_slot_for(home: &Path, request: SlotRequest, hooks: &SlotHooks) -> Re
     let need = crate::git::Need { size, grow, disk: conversation, free, agent: item.agent_name.as_deref() };
     let take = || crate::git::take_slot(Path::new(folder), &root, checkout, need, &held, &|p| (hooks.hold)(&p.to_string_lossy()));
     match take()? {
-        crate::git::Take::Wait(reason) if !(conversation && reason.starts_with(crate::git::DISK_TOO_FULL)) => match take_idle_tree(&root, &home.join(".claude"), size, item.id, hooks)? {
+        crate::git::Take::Got(slot) => Ok(crate::git::Take::Got(slot)),
+        crate::git::Take::DiskFull(reason) if conversation => Ok(crate::git::Take::DiskFull(reason)),
+        crate::git::Take::Wait(reason) | crate::git::Take::DiskFull(reason) => match take_idle_tree(&root, &home.join(".claude"), size, item.id, hooks)? {
             Ok(()) => take(),
             Err(kept) => Ok(crate::git::Take::Wait(format!("{reason}{kept}"))),
         },
-        got => Ok(got),
     }
 }
 

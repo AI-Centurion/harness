@@ -149,8 +149,7 @@ fn check_pull_requests(app: &AppHandle, seen: &mut HashMap<String, HashMap<u64, 
     let gap = PR_PASS / repos.len().max(1) as u32;
     for (repo, folder, project) in &repos {
         match pull_requests(folder) {
-            // git.rs's sentence while GitHub's limit for this login is used up.
-            Err(e) if e.contains("hourly limit") => break,
+            Err(_) if git::hourly_limit_used_up() => break,
             Err(_) => {}
             Ok(mut prs) => {
                 if let Err(e) = crate::queue::mark_agent_projects_in(&app.state::<Db>(), folder, &mut prs) {

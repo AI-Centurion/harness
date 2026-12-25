@@ -67,7 +67,7 @@ fn read_step_log_with(run: &GithubRun, job_id: i64, step: i64, gh: &dyn Fn(&[&st
     // Without the flag, gh refuses to print a log with colour codes.
     match gh(&["api", "--allow-escape-sequences", &path]) {
         Ok(log) => Ok(Some(shown_log(&log))),
-        Err(e) if e.contains("HTTP 404") => Ok(None),
+        Err(e) if git::http_status(&e) == Some(404) => Ok(None),
         Err(e) => Err(e),
     }
 }

@@ -17,22 +17,22 @@ pub struct Need<'a> {
     pub agent: Option<&'a str>,
 }
 
-/// What a take gives: a slot, or why there is none yet.
+/// What a take gives: a slot, or why there is none yet, in words for the user.
 #[derive(Debug, PartialEq)]
 pub enum Take {
     Got(PathBuf),
+    /// The slots are taken: one may come free.
     Wait(String),
+    /// The disk is too full to use one, whoever gives one back.
+    DiskFull(String),
 }
-
-/// How the reason a take waits for disk space starts (`too_full`).
-pub const DISK_TOO_FULL: &str = "the disk is too full";
 
 /// Why nothing can be checked out for a repository whose default branch git does not know.
 const NO_DEFAULT_BRANCH: &str = "The repository has no `origin/HEAD`, so its default branch is unknown.";
 
-/// Why a take waits for disk space, with `free` bytes left.
-pub(super) fn too_full(free: Option<u64>) -> String {
-    format!("{DISK_TOO_FULL}: {:.1} GB free, {} GB needed", free.unwrap_or(0) as f64 / 1e9, LOW_DISK / 1_000_000_000)
+/// The take that waits for disk space, with `free` bytes left.
+pub(super) fn too_full(free: Option<u64>) -> Take {
+    Take::DiskFull(format!("the disk is too full: {:.1} GB free, {} GB needed", free.unwrap_or(0) as f64 / 1e9, LOW_DISK / 1_000_000_000))
 }
 
 /// Takes a slot of pool `root` (shared by every repository) for the repository at `cwd`, checks `checkout` out there
@@ -45,13 +45,13 @@ pub(super) fn too_full(free: Option<u64>) -> String {
 pub fn take_slot(cwd: &Path, root: &Path, checkout: Checkout, need: Need, held: &dyn Fn(&Path) -> Option<String>, hold: &dyn Fn(&Path) -> Result<(), String>) -> Result<Take, String> {
     let room = need.free.is_none_or(|f| f >= LOW_DISK);
     if need.disk && !room {
-        return Ok(Take::Wait(too_full(need.free)));
+        return Ok(too_full(need.free));
     }
     let _pool = lock_pool(root)?;
     let (slots, holders) = pool_holders(root, held)?;
     let default = default_branch(cwd).ok_or(NO_DEFAULT_BRANCH)?;
     let Some(slot) = choose_slot(cwd, root, &slots, &holders, checkout, &default, Need { grow: need.grow && room, ..need })? else {
-        return Ok(Take::Wait(explain_wait(need, &holders)));
+        return Ok(explain_wait(need, &holders));
     };
     let take = check_out_and_hold(slot, checkout, &format!("origin/{default}"), held, hold)?;
     if let Take::Got(slot) = &take {
@@ -85,8 +85,8 @@ pub fn reuse_slot(cwd: &Path, root: &Path, slot: &Path, branch: &str, held: &dyn
 
 /// Why a take that found no slot waits: the disk is too full for a growing take (`need.grow`), else who or what holds
 /// each slot (`holders`).
-pub(super) fn explain_wait(need: Need, holders: &[Option<String>]) -> String {
-    if need.grow { too_full(need.free) } else { all_in_use(holders) }
+pub(super) fn explain_wait(need: Need, holders: &[Option<String>]) -> Take {
+    if need.grow { too_full(need.free) } else { Take::Wait(all_in_use(holders)) }
 }
 
 /// Frees local branch `branch` for `slot`, as git lets one working tree only have a branch

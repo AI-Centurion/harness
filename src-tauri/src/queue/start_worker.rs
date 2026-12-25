@@ -62,7 +62,7 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
         Some(w) => w,
         None => match take_slot(app, repo, &item, shared, now)? {
             crate::git::Take::Got(slot) => slot.to_string_lossy().into_owned(),
-            crate::git::Take::Wait(_) => return Ok(()),
+            crate::git::Take::Wait(_) | crate::git::Take::DiskFull(_) => return Ok(()),
         },
     };
     let bundle = bundle_branches(&db, &item, Path::new(repo), &branch)?;

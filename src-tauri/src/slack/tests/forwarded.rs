@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use serde_json::{json, Value};
 
+use super::super::api::CallError;
 use super::super::agent_prompt::unseen_message;
 use super::super::channel::name_from;
 use super::super::message::{kept, Me};
@@ -74,10 +75,10 @@ fn a_prompt_has_the_forwarded_message_with_a_closing_marker_in_it_broken_up() {
 fn a_conversations_name_is_asked_for_once_unless_slack_cannot_be_reached() {
     let mut name = |id: &str| id.to_string();
     assert_eq!(name_from("CNAMED", &mut name, |_| Ok(json!({ "channel": { "name": "launch" } }))), Some("#launch".into()));
-    assert_eq!(name_from("CNAMED", &mut name, |_| Err("asked again".into())), Some("#launch".into()));
+    assert_eq!(name_from("CNAMED", &mut name, |_| Err(CallError::NoAnswer("asked again".into()))), Some("#launch".into()));
     assert_eq!(name_from("DNAMED", &mut name, |_| Ok(json!({ "channel": { "is_im": true, "user": "ann" } }))), Some("a direct message with ann".into()));
-    assert_eq!(name_from("CREFUSED", &mut name, |_| Err("Slack refused conversations.info: channel_not_found".into())), None);
+    assert_eq!(name_from("CREFUSED", &mut name, |_| Err(CallError::Refused { method: "conversations.info".into(), reason: "channel_not_found".into() })), None);
     assert_eq!(name_from("CREFUSED", &mut name, |_| Ok(json!({ "channel": { "name": "late" } }))), None);
-    assert_eq!(name_from("CUNREACHED", &mut name, |_| Err("Could not reach Slack.".into())), None);
+    assert_eq!(name_from("CUNREACHED", &mut name, |_| Err(CallError::NoAnswer("Could not reach Slack.".into()))), None);
     assert_eq!(name_from("CUNREACHED", &mut name, |_| Ok(json!({ "channel": { "name": "back" } }))), Some("#back".into()));
 }

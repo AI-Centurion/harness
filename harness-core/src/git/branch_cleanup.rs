@@ -92,7 +92,7 @@ pub(super) fn update_default_branch(cwd: &Path, branch: &str, default: &str, tip
 pub(super) fn delete_merged_branch_on_github(cwd: &Path, branch: &str, default: &str, head: &str) -> Option<String> {
     let encoded = url_path(branch);
     match run("gh", cwd, &["api", &format!("repos/{{owner}}/{{repo}}/git/ref/heads/{encoded}"), "--jq", ".object.sha"]) {
-        Err(e) if e.contains("Not Found") => None,
+        Err(e) if http_status(&e) == Some(404) => None,
         Err(e) => Some(format!("The branch `{branch}` was not deleted on GitHub: {e}")),
         Ok(sha) if head.is_empty() || !sha.trim().eq_ignore_ascii_case(head) && !adds_nothing_to_default(cwd, default, sha.trim()) => {
             Some(format!("The branch `{branch}` was kept on GitHub: it has commits pushed after the merge."))
