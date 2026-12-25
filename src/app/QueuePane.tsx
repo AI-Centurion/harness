@@ -14,7 +14,7 @@ type Q = ReturnType<typeof useQueueState>;
 type W = ReturnType<typeof useWaiting>;
 
 // The queue column at the right, a drawer in narrow windows: its backdrop, its resize handle and the column.
-export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, ticket, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, openLink, chat }: {
+export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, ticket, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, archiveItemNow, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, openLink, chat }: {
   context: Project;
   queueOpen: boolean;
   closeQueue: D["closeQueue"];
@@ -37,6 +37,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   queueAdded: D["queueAdded"];
   setDeleteItem: Q["setDeleteItem"];
   setArchiveItem: Q["setArchiveItem"];
+  archiveItemNow: (item: { id: number }, closePr: boolean) => Promise<boolean>;
   setSelectedId: Setter<string | null>;
   setView: Setter<View | null>;
   unread: W["unread"];
@@ -75,6 +76,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
         onOpen={(id, brief) => (openBrief(id, brief), closeQueue())}
         onDelete={(item) => (setQueueError(null), setDeleteItem(item))}
         onArchive={(item) => (setQueueError(null), setArchiveItem(item))}
+        onArchiveNow={(item) => (setQueueError(null), void archiveItemNow(item, false))}
         onPr={(pr, cwd) => (setSelectedId(context.id), setView({ session: "project", pr, cwd }), closeQueue())}
         onIssue={(item, tracker) => {
           setSelectedId(context.id);

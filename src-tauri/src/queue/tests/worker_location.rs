@@ -32,7 +32,7 @@ fn a_new_location_replaces_the_last_line_or_is_added_at_the_end() {
 fn the_triager_is_asked_whenever_the_item_could_run_on_github() {
     let (rules, schema) = asked(&text("Fix it."), true);
     assert!(rules.contains("worker_location"));
-    assert_eq!(schema["required"], json!(["github_blocker", "worker_location", "worker_location_reason", "github_automerge_sure"]));
+    assert_eq!(schema["required"], json!(["github_blocker", "worker_location", "worker_location_reason", "location_automerge_sure"]));
     assert_eq!(asked(&text("Fix it."), false).0, "");
     // The text names a place already: what stops it running on GitHub is still asked.
     assert_eq!(asked(&text("Fix it.\nWorker location: GitHub"), true), (rules, schema));

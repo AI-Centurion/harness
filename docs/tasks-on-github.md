@@ -3,10 +3,11 @@
 A task whose text says `Worker location: GitHub` runs its Claude on a GitHub Actions runner
 (`.github/workflows/claude-worker-shared.yml`, `github-runner/`). Harness watches it and talks to it through the Mac's
 Cloudflare relay, so it looks like any other worker. For each new task the triager recommends GitHub or the Mac, and
-Harness asks. When the triager is very sure the task can be done and checked on a runner and its pull request can merge
-without review, Harness asks neither where it runs nor whether it merges by itself: it adds `Automerge: yes` and
-`Worker location: GitHub` to the task's text, and a task with no other questions goes straight into the queue. A
-`Worker location: Mac` or `Automerge: no` line already in the text always wins. Until a worker has started on a task,
+Harness asks. When the triager is sure of both where the task runs and whether its pull request merges by itself,
+whichever answers it gives, Harness asks neither: it adds its `Automerge: yes` or `no` and `Worker location: GitHub` or
+`Mac` lines to the task's text, and a task with no other questions goes straight into the queue. A `Worker location:` or
+`Automerge:` line already in the text always wins, and a task whose pull requests always wait for review is never given
+`Automerge: yes`. Until a worker has started on a task,
 the GitHub and Local Mac buttons on its page change that line.
 
 Tasks from a pull request's Code quality menu, and those that resolve a pull request's conflicts, run on GitHub without
