@@ -139,7 +139,9 @@ fn start_run(app: &AppHandle, project_id: &str, name: &str, run: RemoteRun, firs
     agent::stop(&handle)?;
     // Before the start, so the new run's first lines are read.
     with_db(&db, |c| agent::reset(c, &handle))?;
-    let run = RemoteRun { id: uuid::Uuid::new_v4().to_string(), asked_at: now(), ended: false, ..run };
+    let mut run = RemoteRun { id: uuid::Uuid::new_v4().to_string(), asked_at: now(), ended: false, ..run };
+    // The runner puts its own path to each image sent from here in place of this one (github-runner/images.js).
+    run.launch["attachments"] = crate::attachments::dir(app)?.to_string_lossy().into();
     let (run_id, code_quality) = (run.id.clone(), run.code_quality);
     let handle = agent::start_remote(name, &accounts::Login::new(&token.account, accounts::Kind::Claude, None), run, first)?;
     crate::remote::link_for_runs(app);
