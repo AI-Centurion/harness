@@ -184,6 +184,35 @@ test("the phone's drop-down runs the same handler as the tab", async () => {
   expect(onTranscript).toHaveBeenCalledTimes(1);
 });
 
+test("a message that cannot be sent stays in the box, with the reason", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+    if (cmd === "transcript_log") return EMPTY_LOG;
+    if (cmd === "pane_prompting") throw "The agent's pane is gone.";
+  });
+  view();
+  await settle();
+  const box = screen.getByRole("textbox", { name: "Message to Fix it" }) as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: "Run the tests" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await settle();
+  expect(screen.getByText("Not sent: The agent's pane is gone. Your text is kept.")).toBeTruthy();
+  expect(box.value).toBe("Run the tests");
+  expect(calls("send_to_pane")).toEqual([]);
+  vi.mocked(invoke).mockReset();
+  fireEvent.change(box, { target: { value: "" } });
+});
+
+test("the Timestamps switch keeps its setting for the next agent opened", async () => {
+  view();
+  const timestamps = () => screen.getByRole("switch", { name: "Timestamps" }) as HTMLInputElement;
+  const before = timestamps().checked;
+  fireEvent.click(timestamps());
+  cleanup();
+  view();
+  expect(timestamps().checked).toBe(!before);
+  fireEvent.click(timestamps());
+});
+
 test("the context bar is as wide as the share of the context window used", () => {
   view({ tokens: 50_000, contextWindow: 200_000 });
   const meter = screen.getByRole("meter", { name: "Context used" });
