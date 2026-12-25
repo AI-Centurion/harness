@@ -64,6 +64,9 @@ export type QueueItem = {
   agent_name?: string | null;
   // Whether its agent runs on a GitHub runner, shown as GitHub's mark in place of its robot.
   agent_on_github?: boolean;
+  // When GitHub ends that agent's job (Unix seconds), six hours after its run was asked for; null on this Mac or once
+  // the run ended.
+  agent_github_ends_at?: number | null;
   // Whether its pull request has merged and it waits in review for the user to archive it.
   pr_merged?: boolean;
   // How its agent runs now, `json` (without a terminal) or `terminal`, and its JSON agent's folder, kept while it

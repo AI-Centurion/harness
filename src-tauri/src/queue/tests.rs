@@ -118,6 +118,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         agent_asking: false,
         agent_compacting: false,
         agent_on_github: false,
+        agent_github_ends_at: None,
         agent_blocked: None,
         agent_asked: None,
         agent_tokens: None,
