@@ -1,42 +1,58 @@
-//! The Automerge and Runs on questions Harness answers itself, without asking the user, when the triager is sure of
-//! both its answers: GitHub or the Mac, automerge or not.
+//! The Automerge and Runs on questions Harness answers itself, without asking the user, when the triager names no doubt
+//! about its answer: each question on its own.
 
 use super::*;
 use serde_json::Value;
 
 /// The triager's answers Harness writes into an item's text: where its worker runs, and whether its pull request merges
-/// by itself, or None when the item's pull requests always wait for review (`no_automerge`).
-#[derive(Debug, PartialEq)]
+/// by itself. None leaves that question to the user; `automerge` is always None when the item's pull requests always
+/// wait for review (`no_automerge`).
+#[derive(Debug, Default, PartialEq)]
 pub(super) struct AutomaticAnswers {
-    pub location: &'static str,
+    pub location: Option<&'static str>,
     pub automerge: Option<bool>,
 }
 
-/// The answers Harness writes for `item` from its triager's output `brief`: the triager is sure of both
-/// (`location_automerge_sure`), names GitHub or the Mac and automerge or not, and does not recommend GitHub while
-/// naming what stops the item running there. None leaves both questions to the user.
-pub(super) fn answers_automatically(item: &QueueItem, brief: &Value) -> Option<AutomaticAnswers> {
-    let github_is_blocked = !brief["github_blocker"].as_str().unwrap_or_default().trim().is_empty();
-    let location = match brief["worker_location"].as_str()? {
-        ON_GITHUB if !github_is_blocked => ON_GITHUB,
-        ON_MAC => ON_MAC,
-        _ => return None,
+/// The answers Harness writes for `item` from its triager's output `brief`. Each needs its doubt field present and blank
+/// (`location_doubt`, `automerge_doubt`) and an answer: GitHub or the Mac, but not GitHub while the triager names what
+/// stops the item running there; automerge or not.
+pub(super) fn answers_automatically(item: &QueueItem, brief: &Value) -> AutomaticAnswers {
+    let github_is_blocked = !brief["github_blocker"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .is_empty();
+    let location = match brief["worker_location"].as_str() {
+        Some(ON_GITHUB) if !github_is_blocked => Some(ON_GITHUB),
+        Some(ON_MAC) => Some(ON_MAC),
+        _ => None,
     };
-    let automerge = brief["automerge"].as_bool()?;
-    (brief["location_automerge_sure"].as_bool() == Some(true))
-        .then_some(AutomaticAnswers { location, automerge: (!item.no_automerge).then_some(automerge) })
+    let automerge = brief["automerge"].as_bool().filter(|_| !item.no_automerge);
+    AutomaticAnswers {
+        location: location.filter(|_| has_no_doubt(brief, "location_doubt")),
+        automerge: automerge.filter(|_| has_no_doubt(brief, "automerge_doubt")),
+    }
+}
+
+/// Whether the triager left `doubt_field` blank: a missing field counts as doubt.
+fn has_no_doubt(brief: &Value, doubt_field: &str) -> bool {
+    brief[doubt_field]
+        .as_str()
+        .is_some_and(|doubt| doubt.trim().is_empty())
 }
 
 /// `text` with `Automerge: …` and `Worker location: …` lines from `answers` added where it has none: a line the user
-/// wrote wins. The worker reads where it runs from the text, and a later triage finds both questions answered.
+/// wrote wins. The worker reads where it runs from the text, and a later triage finds those questions answered.
 pub(super) fn with_automatic_answers(text: &str, answers: &AutomaticAnswers) -> String {
     let mut text = text.to_string();
     if let (Some(on), None) = (answers.automerge, automerge_answer(&text)) {
         let word = if on { "yes" } else { "no" };
-        text = format!("{}\n\n{AUTOMERGE}: {word}", text.trim_end()).trim_start().to_string();
+        text = format!("{}\n\n{AUTOMERGE}: {word}", text.trim_end())
+            .trim_start()
+            .to_string();
     }
-    if location_line(&text).is_none() {
-        text = with_worker_location(&text, answers.location);
+    if let (Some(location), None) = (answers.location, location_line(&text)) {
+        text = with_worker_location(&text, location);
     }
     text
 }
