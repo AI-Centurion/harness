@@ -159,13 +159,10 @@ pub(crate) async fn end_agent(app: AppHandle, pane: String) -> Result<(), String
 /// Ends the agent in `pane` as the End button does (see `end_agent`).
 fn end_pane(app: &AppHandle, claude: &Path, pane: &str) -> Result<(), String> {
     // A queue worker's item goes to Stopped, so it does not start again until the user says; a worker kept while
-    // its checks run just closes, and the item waits on the checks.
+    // its checks run just closes, and the item waits on the checks. Either way the watcher then stops all its servers.
     let db = app.state::<Db>();
     if let Some(item) = with_db(&db, db::all_queue_items)?.into_iter().find(|i| matches!(i.state.as_str(), "working" | "checks") && i.worker_pane.as_deref() == Some(pane)) {
-        with_db(&db, |c| db::add_event(c, item.id, "action", Some("stop")))?;
-        with_db(&db, |c| db::stop_work(c, item.id))?;
-        // Without its pane recorded, a JSON agent is not started again (queue.rs `restart_agents`).
-        with_db(&db, |c| db::close_checks_worker(c, item.id))?;
+        with_db(&db, |c| db::end_worker(c, item.id))?;
         queue::record_usage(app, &item);
         queue::remove_worker_files(app, item.id);
         queue::nudge();

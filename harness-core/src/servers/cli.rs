@@ -88,7 +88,7 @@ pub(super) fn started_reply(started: &Started) -> String {
     let s = &started.server;
     let (name, url, folder, pid) = (&s.name, &s.url, &s.folder, s.pid);
     let lasts = if s.user_facing {
-        format!("It keeps running after you end, until the user deletes it from the project's row. To stop it sooner, run `harness-command server stop {name}`.")
+        format!("It keeps running after you finish, until the user deletes it from the project's row, archives this task or ends you. To stop it sooner, run `harness-command server stop {name}`.")
     } else {
         format!("It is yours alone: the user does not see it, and it stops when you end. To stop it sooner, run `harness-command server stop {name}`.")
     };

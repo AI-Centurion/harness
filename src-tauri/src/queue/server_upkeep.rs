@@ -1,7 +1,8 @@
 //! Stops the servers whose work has ended: an agent's own (`harness server` without `--user-facing`) once its agent
-//! ends, a user-facing one once its item is archived. The watcher does it on each step, so it catches every way an
-//! agent or item ends, at once when the ending nudges it, and the servers left from before an app start on the first.
-//! From time to time it also ends the processes and deletes the server folders no server owns.
+//! ends, a user-facing one once its item is archived or the user ends its agent (`db::end_worker`). The watcher does
+//! it on each step, so it catches every way an agent or item ends, at once when the ending nudges it, and the servers
+//! left from before an app start on the first. From time to time it also ends the processes and deletes the server
+//! folders no server owns.
 
 use std::time::Instant;
 

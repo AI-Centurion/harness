@@ -44,6 +44,16 @@ pub fn set_agent_pane(conn: &Connection, id: i64, pane: &str, kind: &str) -> Res
 /// How many worker starts that fail or die without a report an item gets before it goes to `work_failed`.
 pub const WORK_ATTEMPTS: i64 = 2;
 
+/// The user ended item `id`'s worker, in `working` or `checks`: records it, closes the worker (`stop_work`,
+/// `close_checks_worker`), and makes the item's servers the agent's own, so they all stop now it is gone.
+pub fn end_worker(conn: &Connection, id: i64) -> Result<(), String> {
+    add_event(conn, id, "action", Some("stop"))?;
+    stop_work(conn, id)?;
+    // Without its pane recorded, a JSON agent is not started again (queue.rs `restart_agents`).
+    close_checks_worker(conn, id)?;
+    make_servers_agents_own(conn, id)
+}
+
 /// The user ended a working item's worker: `stopped`, in the same place. The worker's session id stays, so its page
 /// still opens.
 pub fn stop_work(conn: &Connection, id: i64) -> Result<(), String> {
