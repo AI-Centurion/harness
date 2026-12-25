@@ -2091,7 +2091,6 @@ name = "harness"
 version = "0.1.0"
 dependencies = [
  "axum",
- "claude-codes",
  "ct-codecs",
  "futures-util",
  "harness-core",

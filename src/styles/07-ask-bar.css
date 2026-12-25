@@ -30,16 +30,3 @@
   border-color: var(--accent);
   background: var(--unread-hover);
 }
-
-.ask-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.ask-status p {
-  margin: 0;
-}
-
-
