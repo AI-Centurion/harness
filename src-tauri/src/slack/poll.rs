@@ -63,7 +63,7 @@ fn once(app: &AppHandle) -> Result<(), String> {
 
 /// The signed-in user with their user groups as last fetched, so catching up one tab, which the reply box asks for every
 /// few seconds, does not list the workspace's user groups each time. Every poll fetches them again.
-static LAST_ME: Mutex<Option<Me>> = Mutex::new(None);
+pub(super) static LAST_ME: Mutex<Option<Me>> = Mutex::new(None);
 
 /// The signed-in user `id` with the user groups they are in, fetched now.
 fn me(token: &str, id: String) -> Result<Me, String> {
@@ -73,7 +73,7 @@ fn me(token: &str, id: String) -> Result<Me, String> {
 }
 
 /// The signed-in user `id` with their user groups as last fetched, or fetched now when none were for that user.
-fn last_me(token: &str, id: String) -> Result<Me, String> {
+pub(super) fn last_me(token: &str, id: String) -> Result<Me, String> {
     let last = LAST_ME.lock().unwrap_or_else(PoisonError::into_inner).clone().filter(|me| me.id == id);
     last.map_or_else(|| me(token, id), Ok)
 }
