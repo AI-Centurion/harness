@@ -254,8 +254,11 @@ test("adds a folder to a project's context once, and refuses a project that is n
   await expect(add("add_project_context", { id: "nope", path: "/x" })).rejects.toBe("no project nope");
 });
 
-test("answers a new worker's prompt size with the production rules of a project set to Production", async () => {
-  const names = async (id: string) => ((await send("prompt_size", { id })) as { name: string }[]).map((s) => s.name);
+test("answers an agent's prompt size with the production rules of a project set to Production", async () => {
+  const names = async (project: string) => {
+    const itemId = busy.items.find((i) => i.project_id === project)?.id;
+    return ((await send("prompt_size", { itemId })) as { sources: { name: string }[] }).sources.map((s) => s.name);
+  };
   expect(busy.projects.find((p) => p.id === "harness")?.production).toBe(true);
   expect(await names("harness")).toContain("Production rules");
   expect(await names("api")).not.toContain("Production rules");

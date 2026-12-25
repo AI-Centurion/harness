@@ -1,0 +1,221 @@
+/* The Raw prompt tab: the donut of what the agent started with, then its first request before and after trimming in
+   two columns, lined up row by row (log/PromptColumns.tsx). */
+.raw-prompt-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+
+.raw-prompt-note {
+  margin: 0 0 8px;
+}
+
+/* The size of what the agent started with, at the top of the tab. */
+.prompt-size {
+  --prompt-size-colour: var(--ok);
+  position: relative;
+  flex: none;
+}
+
+.prompt-size.amber {
+  --prompt-size-colour: var(--warn);
+}
+
+.prompt-size.red {
+  --prompt-size-colour: var(--error);
+}
+
+.prompt-size-ring {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 2px 2px;
+  border: none;
+  border-radius: 18px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.prompt-size-ring:hover,
+.prompt-size:focus-within .prompt-size-ring {
+  background: var(--hover);
+}
+
+.prompt-size-ring svg {
+  width: 32px;
+  height: 32px;
+}
+
+.prompt-size-track,
+.prompt-size-fill {
+  fill: none;
+  stroke-width: 3.5;
+}
+
+.prompt-size-track {
+  stroke: var(--line);
+}
+
+.prompt-size-fill {
+  stroke: var(--prompt-size-colour);
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.4s ease, stroke 0.4s ease;
+}
+
+.prompt-size-lines {
+  fill: var(--fg);
+  font-size: 9px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.prompt-size-total {
+  color: var(--prompt-size-colour);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The list of sources: under the ring, with no gap, so the pointer can move into it and scroll a long one. Over the
+   terminal's layers (they reach z-index 11). */
+.prompt-size-list {
+  display: none;
+  position: absolute;
+  z-index: 100;
+  top: 100%;
+  left: 0;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+}
+
+.prompt-size:hover .prompt-size-list,
+.prompt-size:focus-within .prompt-size-list {
+  display: block;
+}
+
+.prompt-size-list p {
+  margin: 0 0 6px;
+}
+
+.prompt-size-list strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--fg);
+}
+
+.prompt-size-list table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.prompt-size-list th,
+.prompt-size-list td {
+  padding: 2px 0;
+  text-align: right;
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+.prompt-size-list th + th,
+.prompt-size-list td + td {
+  padding-left: 12px;
+}
+
+/* The source's name: the column that gives way, breaking a long path anywhere. */
+.prompt-size-list :is(th, td):first-child {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.prompt-size-list tbody td:first-child {
+  color: var(--fg);
+}
+
+.prompt-size-list tfoot :is(th, td) {
+  border-top: 1px solid var(--border);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.prompt-columns {
+  font-size: 12px;
+}
+
+/* The Before / After switch shows on a phone only (09c-phone.css). */
+.prompt-sides {
+  display: none;
+}
+
+.prompt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.prompt-titles {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+/* A block of rows the browser lays out only near the screen; its height until then is a guess it then remembers. */
+.prompt-block {
+  font-family: ui-monospace, Menlo, monospace;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3600px;
+}
+
+.prompt-before,
+.prompt-after {
+  min-height: 1.4em;
+  padding: 0 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.prompt-before {
+  border-right: 1px solid var(--border);
+}
+
+.prompt-before.cut {
+  background: var(--diff-del-bg);
+}
+
+.prompt-after.added {
+  background: var(--diff-add-bg);
+}
+
+.prompt-before.gap,
+.prompt-after.gap {
+  background: var(--hover);
+}
+
+/* The name of where the part below it on the after side came from, as the donut's list names it. */
+.prompt-source {
+  display: block;
+  margin-top: 6px;
+  padding: 1px 0;
+  border-top: 1px solid var(--accent);
+  color: var(--accent);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: normal;
+}

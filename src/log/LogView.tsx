@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { invoke, poll, UNREACHABLE } from "../transport";
 import { COMPACTING, confirmCold, onDesktop, useDraft, useSavedScroll } from "../util";
 import { AddImageButton, ImageField, useImages, withImages } from "../images";
-import { CopyBox, Markdown } from "../markdown";
+import { CopyBox } from "../markdown";
 import { AskCard } from "../ask";
 import { AgentIcon, ConversationIcon } from "../icons";
 import { isReadOnly, useMe } from "../sharing";
@@ -24,6 +24,7 @@ import { useImagesBlocked } from "./useImagesBlocked";
 import { SlackReplyContext } from "../slack/SendToSlack";
 import { useSlackReply } from "../slack/useSlackReply";
 import { useFollowedState, useFollowedValue } from "../follow/screenStates";
+import { RawPrompt } from "./RawPrompt";
 
 const TIMESTAMPS_KEY = "logTimestamps";
 
@@ -64,7 +65,10 @@ export function LogView({
 }) {
   const el = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const readOnly = isReadOnly(useMe());
+  const me = useMe();
+  const readOnly = isReadOnly(me);
+  // A conversation's prompt stays private from people invited to a chat (guest.rs).
+  const hasRawPrompt = itemId !== undefined && !(conversation && me.access === "guest");
   const slackReply = useSlackReply(itemId, !readOnly);
   useShowPane({ kind: "log", key: logKey(sessionId, transcript), name: agent.name, pane: agent.pane ?? null });
   const [text, setText] = useDraft(project, `log:${sessionId}`);
@@ -95,13 +99,6 @@ export function LogView({
   const trail = useFollowedValue(`trail:${sessionId}`, savedTrail);
   const [tab, setTab] = useFollowedState<"transcript" | "raw">(`log-tab:${sessionId}`, "transcript");
   const shown = terminal ? "terminal" : tab;
-  const [raw, setRaw] = useState<string | null>(null);
-  const [rawError, setRawError] = useState<string | null>(null);
-  useEffect(() => {
-    if (shown !== "raw" || itemId === undefined) return;
-    setRawError(null);
-    invoke<string>("raw_prompt", { itemId }).then(setRaw, (e) => setRawError(String(e)));
-  }, [shown, itemId]);
   const pick = (t: "transcript" | "raw") => {
     const show = () => {
       setTab(t);
@@ -134,7 +131,7 @@ export function LogView({
       disabled: switching || !(agent.pane && (!background || handoff)),
       title: !agent.pane ? "This agent has no tmux pane" : !background ? undefined : handoff ? "Stop the background run and go on in a terminal" : "This agent runs without a terminal",
     },
-    ...(itemId === undefined ? [] : [{ id: "raw", label: "Raw prompt", run: () => pick("raw"), disabled: switching, title: leave }]),
+    ...(!hasRawPrompt ? [] : [{ id: "raw", label: "Raw prompt", run: () => pick("raw"), disabled: switching, title: leave }]),
   ];
   // The share of its context window the agent's context holds, as Claude Code's status line shows it.
   const used = agent.tokens != null && agent.contextWindow ? Math.min(1, agent.tokens / agent.contextWindow) : null;
@@ -403,15 +400,7 @@ export function LogView({
           </label>
         </div>
       )}
-      {shown === "raw" && (
-        <div className="log raw-prompt" tabIndex={0} aria-label="Raw prompt">
-          {rawError ? <p className="error">{rawError}</p> : raw === null ? <p className="muted">Loading…</p> : (
-            <CopyBox text={raw}>
-              <Markdown text={raw} />
-            </CopyBox>
-          )}
-        </div>
-      )}
+      {shown === "raw" && hasRawPrompt && itemId !== undefined && <RawPrompt itemId={itemId} />}
       {/* Hidden, not unmounted, behind the other tabs, so the log keeps its place and the box its text. */}
       <div className="pane" hidden={shown !== "transcript"}>
         {error && <p className="error">{error}</p>}

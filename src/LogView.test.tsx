@@ -101,16 +101,21 @@ test("Raw prompt, while the agent is in a terminal, moves it back too", async ()
   expect(screen.getByRole("tab", { name: "Raw prompt" }).getAttribute("aria-selected")).toBe("true");
 });
 
-test("Raw prompt shows its text as markdown, with the diff block's cut and added lines marked", async () => {
-  const diff = "## First request\n\n```diff\n kept\n-cut\n+added\n```";
+test("Raw prompt shows the request before and after trimming side by side, cut lines left and added lines right", async () => {
+  const rows = [
+    { kind: "same", before: "kept", after: "kept", source: "Claude Code's own" },
+    { kind: "cut", before: "cut" },
+    { kind: "added", after: "added", source: "First message" },
+  ];
+  const diff = { kind: "copies", beforeCharacters: 8, afterCharacters: 11, rows };
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "raw_prompt" ? diff : cmd === "transcript_log" ? EMPTY_LOG : undefined));
   view({ pane: "json:fix-it", kind: "json" });
   fireEvent.click(screen.getByRole("tab", { name: "Raw prompt" }));
   await settle();
   const raw = screen.getByLabelText("Raw prompt");
-  expect(raw.querySelector("h2")?.textContent).toBe("First request");
-  expect(raw.querySelector(".hljs-deletion")?.textContent).toBe("-cut");
-  expect(raw.querySelector(".hljs-addition")?.textContent).toBe("+added");
+  expect(raw.querySelector(".prompt-before.cut")?.textContent).toBe("cut");
+  expect(raw.querySelector(".prompt-after.added")?.textContent).toBe("First messageadded");
+  expect([...raw.querySelectorAll(".prompt-source")].map((s) => s.textContent)).toEqual(["Claude Code's own", "First message"]);
   vi.mocked(invoke).mockReset();
 });
 
