@@ -189,6 +189,7 @@ fn main() {
             commands::slack::update_slack_claude,
             commands::slack::slack_image,
             commands::slack::slack_post_reply,
+            commands::slack::refresh_slack_thread,
             commands::slack::send_to_slack,
             commands::slack::set_slack_projects,
             commands::settings::list_paused_claude_accounts,

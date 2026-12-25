@@ -1,11 +1,13 @@
 //! Every 45 seconds while signed in with mentions on: searches for what calls on the user, reads the direct messages
 //! apps sent them and lists the messages they reacted to with Harness's emoji, opens a tab for each new conversation
-//! (or adds to the one it belongs to), reads the newer messages of every open tab, and triages new tabs.
+//! (or adds to the one it belongs to), reads the newer messages of every open tab, and triages new tabs. A tab whose
+//! reply box has focus is also caught up on its own every few seconds (`refresh`), between these polls.
 //!
 //! Only mentions newer than when mentions were first polled count, less ten minutes, since search can lag behind;
 //! a mention any tab already holds is skipped, so a tab the user ended opens again only for a new mention. A reacted
 //! message counts whatever its age, once: it is noted as handled when it is in its tab.
 
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use rusqlite::Connection;
@@ -59,16 +61,35 @@ fn once(app: &AppHandle) -> Result<(), String> {
     triage::pending(app, &token)
 }
 
-/// The signed-in user `id` with the user groups they are in.
+/// The signed-in user with their user groups as last fetched, so catching up one tab, which the reply box asks for every
+/// few seconds, does not list the workspace's user groups each time. Every poll fetches them again.
+static LAST_ME: Mutex<Option<Me>> = Mutex::new(None);
+
+/// The signed-in user `id` with the user groups they are in, fetched now.
 fn me(token: &str, id: String) -> Result<Me, String> {
-    Ok(Me { groups: people::groups(token, &id)?, id })
+    let me = Me { groups: people::groups(token, &id)?, id };
+    *LAST_ME.lock().unwrap_or_else(PoisonError::into_inner) = Some(me.clone());
+    Ok(me)
+}
+
+/// The signed-in user `id` with their user groups as last fetched, or fetched now when none were for that user.
+fn last_me(token: &str, id: String) -> Result<Me, String> {
+    let last = LAST_ME.lock().unwrap_or_else(PoisonError::into_inner).clone().filter(|me| me.id == id);
+    last.map_or_else(|| me(token, id), Ok)
+}
+
+/// Saves what the tab `id` gained since its newest saved message; the reply box asks for this every few seconds while
+/// it has focus, so replies in the conversation show before the next poll.
+pub fn refresh(db: &Db, id: i64) -> Result<(), String> {
+    let thread = with_db(db, |c| db::slack_thread(c, id))?;
+    catch_up_now(db, &token::access(db)?, &thread)
 }
 
 /// Saves what `thread` gained since its newest saved message now rather than at the next poll, so a reply the user just
 /// posted shows at once. Messages are saved once per (thread, ts), so the next poll does not add the reply again.
 pub fn catch_up_now(db: &Db, token: &str, thread: &SlackThread) -> Result<(), String> {
     let Some(workspace) = with_db(db, store::status)?.workspace else { return Ok(()) };
-    catch_up(db, token, &me(token, workspace.user_id)?, thread)
+    catch_up(db, token, &last_me(token, workspace.user_id)?, thread)
 }
 
 /// Every search's hits and the direct messages from apps since `seen`, less the overlap, oldest first, each once.
