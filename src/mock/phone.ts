@@ -21,8 +21,9 @@ export function phoneUsage(s: Shared, now = Date.now()) {
 
 export function phoneAnswers(s: Shared): Record<string, (a: Args) => unknown> {
   let pushPhones: PushPhone[] = [{ id: 1, label: "iPhone (Safari)", added_at: "2026-03-02T09:00:00Z" }];
+  let phoneAccess = true;
   const remoteAccess = () => ({
-    on: s.sharing,
+    on: s.sharing && phoneAccess,
     sharing: s.sharing,
     relay: { state: s.sharing && s.relaySetUp ? "connected" : "off", error: null, retryIn: null },
     relayOrigin: s.relaySetUp ? RELAY : null,
@@ -30,6 +31,7 @@ export function phoneAnswers(s: Shared): Record<string, (a: Args) => unknown> {
   });
   return {
     remote_access: remoteAccess,
+    set_remote_access: (a) => ((phoneAccess = a.on as boolean), remoteAccess()),
     set_up_own_relay: () => ((s.relaySetUp = true), remoteAccess()),
     cancel_own_relay_sign_in: () => undefined,
     pairing_link: (a) => `${RELAY}/m/mock-room/#pair=mock-${String(a.access)}.mock-key`,

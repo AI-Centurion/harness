@@ -1,6 +1,5 @@
 /* The header's main action: the accent as an outline, so a merge reads as deliberate, not alarming. */
-.diff-head button.primary,
-.pair button.primary {
+.diff-head button.primary {
   border-color: var(--accent);
   color: var(--accent);
 }

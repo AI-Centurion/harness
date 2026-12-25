@@ -136,6 +136,8 @@ test("phone access and the relay link are on while sharing is on, and off while 
   const answer = sharedAnswers(s);
   expect(answer.remote_access({})).toMatchObject({ on: true, sharing: true, relay: { state: "connected", error: null, retryIn: null }, relayOrigin: "https://harness-relay.harness-1a2b3c4d.workers.dev" });
   expect(answer.pairing_link({ access: "read" })).toContain("#pair=");
+  expect(answer.set_remote_access({ on: false })).toMatchObject({ on: false, sharing: true, relay: { state: "connected" } });
+  expect(answer.set_remote_access({ on: true })).toMatchObject({ on: true });
   s.sharing = false;
   expect(answer.remote_access({})).toMatchObject({ on: false, relay: { state: "off" } });
 });

@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { HelpTip } from "../../HelpTip";
 import { HELP_LINKS } from "../../helpLinks";
-import { relayText, type RemoteStatus } from "../../phone";
+import { RelayPill, type RemoteStatus } from "../../phone";
 import { invoke } from "../../transport";
 import { SettingsCard } from "../window/SettingsCard";
 import { SettingsRow } from "../window/SettingsRow";
-import { StatusPill } from "../window/StatusPill";
 
 // Sets up the relay on the owner's own Cloudflare account after a sign-in in the browser (src-tauri/src/remote/
 // own_relay.rs), and shows how this Mac's link to it is. `status` is null until the Mac has answered.
@@ -86,20 +85,4 @@ export function RelayCard({ status, setStatus }: { status: RemoteStatus | null; 
       {!signingIn && failure && <p className="error">{failure}</p>}
     </SettingsCard>
   );
-}
-
-function RelayPill({ status }: { status: RemoteStatus }) {
-  const { relay, relayOrigin } = status;
-  return (
-    <span role="status" title={relayOrigin ? relayText(relay, relayOrigin) : undefined}>
-      <RelayState status={status} />
-    </span>
-  );
-}
-
-function RelayState({ status: { relay, ownRelay } }: { status: RemoteStatus }) {
-  if (ownRelay.signInNeeded) return <StatusPill tone="error">Sign-in expired</StatusPill>;
-  if (relay.state === "connected") return <StatusPill tone="ok">Connected</StatusPill>;
-  if (relay.state === "off") return <StatusPill tone="muted">Off</StatusPill>;
-  return relay.error ? <StatusPill tone="error">Reconnecting</StatusPill> : <StatusPill tone="muted">Connecting</StatusPill>;
 }

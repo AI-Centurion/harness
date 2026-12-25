@@ -1,21 +1,56 @@
-/* Wide enough for the QR code beside the pairing link, so the dialog fits a short window. */
-.connect.pair {
-  width: 540px;
+/* A settings window (06i) of one page, as high as its content. Its top stays in place as the content grows: 6vh is
+   where a window of the full 88vh would start. */
+.settings-window.pair-phone {
+  width: 560px;
+  height: fit-content;
+  margin-top: 6vh;
 }
 
-/* The QR code is the dialog's main content; the controls under it are quieter. Wraps under it when narrow. */
-.pair-main {
+/* The rows of the Phone access card line up with its heading: the icon under the middle of the heading's 30px icon. */
+.pair-phone .settings-card-head ~ .settings-line {
+  margin-left: 0;
+}
+
+.pair-phone .settings-card-head ~ .settings-line > .settings-icon {
+  margin: 0 7px;
+}
+
+/* The QR code beside its explanation, which goes under it when narrow, and the pairing link across the full width below. */
+.pairing {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
   gap: 16px;
-  margin: 12px 0;
-  overflow-wrap: anywhere;
 }
 
-.pair-main > div {
+.pairing > div {
   flex: 1 1 240px;
+  min-width: 0;
+}
+
+.pairing p {
+  margin: 0;
+}
+
+/* The link on one line, cut off at the end: it is there to copy, not to read. */
+.pairing .settings-row {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.pairing code {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--bg);
 }
 
 /* The SVG sets its own colours, dark on white whatever the theme, so a phone camera reads it. */
@@ -24,26 +59,21 @@
   flex: none;
   max-width: 100%;
   height: auto;
+  border-radius: 10px;
 }
 
-.pair-more {
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-  overflow-wrap: anywhere;
-}
+@media (max-width: 700px) {
+  .settings-window.pair-phone {
+    width: 100%;
+    height: 100dvh;
+    margin-top: 0;
+  }
 
-.pair p {
-  margin: 6px 0;
-}
-
-.pair-more label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.pair .settings-row button {
-  flex: none;
+  /* No list of pages to go back to, so the title starts the line. */
+  .pair-phone .settings-window-head {
+    display: flex;
+    padding-left: 16px;
+  }
 }
 
 .settings-open {

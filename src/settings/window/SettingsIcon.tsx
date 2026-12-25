@@ -124,6 +124,17 @@ const SHAPES = {
       <path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7" />
     </>
   ),
+  phone: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2.5" />
+      <path d="M11 18h2" />
+    </>
+  ),
+  qrCode: (
+    <>
+      <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM20 14v2M18 18h2v2M14 20h1" />
+    </>
+  ),
   mac: (
     <>
       <rect x="4" y="5" width="16" height="11" rx="1.5" />
