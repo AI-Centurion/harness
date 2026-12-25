@@ -45,3 +45,10 @@ fn worker_sections_match_what_a_worker_is_started_with() {
     assert!(sections.iter().any(|s| s == WORKER_RULES));
     assert!(sections.contains(&crate::names::rule("agent-name")));
 }
+
+#[test]
+fn a_workers_rules_file_holds_the_settings_and_project_rules_then_the_worker_sections() {
+    let rules = worker_rules_text("  settings\n".into(), String::new(), "agent-name", None);
+    let sections: Vec<String> = worker_sections("agent-name", None).iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+    assert_eq!(rules, format!("settings\n\n{}\n", sections.join("\n\n")));
+}

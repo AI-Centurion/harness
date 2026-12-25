@@ -72,9 +72,8 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
 
     // The rules from Settings, then the project's, then the secrets rules and the worker's own.
     let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
-    let sections = [global, crate::commands::terminals::worker_rules(app, project)?].into_iter().chain(worker_sections(&name, item.model.as_deref()));
-    let rules = sections.map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).collect::<Vec<_>>().join("\n\n");
-    let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The worker has no rules.")?;
+    let rules = worker_rules_text(global, crate::commands::terminals::worker_rules(app, project)?, &name, item.model.as_deref());
+    let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &rules)?.ok_or("The worker has no rules.")?;
     let prompt = worker_prompt(&item, &branch, resumed, &brief(app, id)) + &bundle_prompt(&branch, &bundle, &|n| brief(app, n));
 
     let session_id = uuid::Uuid::new_v4().to_string();

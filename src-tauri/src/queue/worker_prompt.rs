@@ -48,6 +48,14 @@ pub(super) fn worker_sections(name: &str, model: Option<&str>) -> Vec<String> {
     vec![tmux::secrets_rules(), queue_link_rules(), WORKER_RULES.to_string(), worker_tick_rules(), worker_cleanup_rules(model), crate::names::rule(name)]
 }
 
+/// A local worker's rules file: the rules from Settings, the project's (`worker_rules`), then `worker_sections`, each
+/// trimmed and the empty ones left out.
+pub(super) fn worker_rules_text(settings_rules: String, project_rules: String, name: &str, model: Option<&str>) -> String {
+    let sections = [settings_rules, project_rules].into_iter().chain(worker_sections(name, model));
+    let rules = sections.map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).collect::<Vec<_>>().join("\n\n");
+    format!("{rules}\n")
+}
+
 /// The rule a worker on Fable gets after its own: how to add items to the queue when its item asks for that
 /// (`harness queue cleanup`, main.rs `queue_cleanup`). Empty on any other model, which that command refuses.
 pub(super) fn worker_cleanup_rules(model: Option<&str>) -> String {
