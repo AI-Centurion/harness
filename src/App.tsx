@@ -143,6 +143,13 @@ export default function App() {
     return ok;
   };
 
+  // Archives an item, leaving its brief if it is the one open; false when the archive failed.
+  const archiveItemNow = async (item: { id: number }, closePr: boolean) => {
+    const ok = await queueCall("archive_item", { id: item.id, closePr });
+    if (ok && briefId === item.id) setBriefId(null);
+    return ok;
+  };
+
   // Copies the switch an older version kept in this window's storage into the database, once; on the phone that list
   // is the phone's own, so it is left alone. Each id leaves the list once saved, and the key goes when none is left.
   useEffect(() => {
@@ -398,7 +405,7 @@ export default function App() {
         queue={{ openNewItem, openTalk, metricsShown, beforeMetrics, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem }}
         {...{ waitingTotal, drawers, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects: visible, projectRows, setupCheck, projectCommands, adds, paneTerminal, setPaneTerminal, showPane, agentPage, personas, startConversation }}
       />
-      {queueShown && <QueuePane ticket={ticket} openLink={paneTicketLink({ openWorker, ticket, briefId, briefItem, archivedItem, metricsShown, view })} {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, setSelectedId, setView, openBrief, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
+      {queueShown && <QueuePane ticket={ticket} openLink={paneTicketLink({ openWorker, ticket, briefId, briefItem, archivedItem, metricsShown, view })} {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, archiveItemNow, setSelectedId, setView, openBrief, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
       {!chatEmbedded && shared.on && <ChatDrawer shared={shared} projects={chatProjects} selected={selectedId} onProject={openChatProject} />}
       {context && newItemOpen && (
         <NewItemDialog
@@ -437,11 +444,7 @@ export default function App() {
         <ArchiveItemDialog
           item={archiveItem}
           error={queueError}
-          onArchive={async (closePr) => {
-            const ok = await queueCall("archive_item", { id: archiveItem.id, closePr });
-            if (ok && briefId === archiveItem.id) setBriefId(null);
-            return ok;
-          }}
+          onArchive={(closePr) => archiveItemNow(archiveItem, closePr)}
           onClose={() => setArchiveItem(null)}
         />
       )}
