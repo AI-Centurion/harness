@@ -28,44 +28,55 @@ export function CodeQualityMenu({ pr, flow, quality, buttons }: Omit<MergeContro
   const [reload, reloadStatus] = useReducer(() => ({}), {});
   const [status] = usePoll<QualityStatus>("code_quality_status", flow.cwd, true, 30000, flow.number, undefined, reload);
   const loaded = typeof status === "object" ? status : null;
-  const live = quality ?? loaded?.live ?? null;
   const press = (step: string) => {
     startStep(flow, pr, step, buttons.setQualitySent).finally(reloadStatus);
   };
   return (
     <>
-      {live && (
-        <button className="open" onClick={() => openLink(`${QUEUE_LINK}${live}`)}>
-          Open #{live}
-        </button>
-      )}
+      <OpenLiveItem live={findLiveItem(quality, loaded)} />
       {typeof status === "string" && <span className="muted">Code quality: {status}</span>}
-      {loaded && !loaded.production && (
-        <ActionMenu label="Code quality" stateKey="code-quality">
-          {(close) =>
-            loaded.steps.map((s) => (
-              <li key={s.step} role="none">
-                <button role="menuitem" disabled={!s.enabled} onClick={() => (close(), press(s.step))}>
-                  {LABELS[s.step] || s.step}
-                  {s.ticked && (
-                    <span className="quality-tick" aria-label="pressed before">
-                      ✓
-                    </span>
-                  )}
-                </button>
-              </li>
-            ))
-          }
-        </ActionMenu>
-      )}
-      {buttons.qualitySent && (
-        <span className="muted" role="status">
-          {buttons.qualitySent}
-        </span>
-      )}
+      {loaded && !loaded.production && <QualityStepMenu steps={loaded.steps} press={press} />}
+      <SentNote text={buttons.qualitySent} />
     </>
   );
 }
+
+// The live code-quality item: the one the page knows of, else the one the status names.
+const findLiveItem = (quality: number | null, loaded: QualityStatus | null) => quality ?? loaded?.live ?? null;
+
+const OpenLiveItem = ({ live }: { live: number | null }) =>
+  live && (
+    <button className="open" onClick={() => openLink(`${QUEUE_LINK}${live}`)}>
+      Open #{live}
+    </button>
+  );
+
+const QualityStepMenu = ({ steps, press }: { steps: Step[]; press: (step: string) => void }) => (
+  <ActionMenu label="Code quality" stateKey="code-quality">
+    {(close) => steps.map((s) => <QualityStep key={s.step} step={s} onPress={() => (close(), press(s.step))} />)}
+  </ActionMenu>
+);
+
+const QualityStep = ({ step, onPress }: { step: Step; onPress: () => void }) => (
+  <li role="none">
+    <button role="menuitem" disabled={!step.enabled} onClick={onPress}>
+      {LABELS[step.step] || step.step}
+      {step.ticked && (
+        <span className="quality-tick" aria-label="pressed before">
+          ✓
+        </span>
+      )}
+    </button>
+  </li>
+);
+
+// What the last press did, read out.
+const SentNote = ({ text }: { text: string }) =>
+  text && (
+    <span className="muted" role="status">
+      {text}
+    </span>
+  );
 
 const describeStep = (r: string, label: string) =>
   r === "skipped"
