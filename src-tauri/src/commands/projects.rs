@@ -10,8 +10,8 @@ use crate::{git, queue, servers, tmux, usage, workspace};
 #[tauri::command]
 pub(crate) async fn list_projects(app: AppHandle, include_archived: bool) -> Result<Vec<Project>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (mut projects, paused, below, servers, starting) = with_db(&app.state::<Db>(), |c| {
-            Ok((db::list_projects(c, include_archived)?, queue::paused(c)?, queue::below_line(c)?, servers::listed(c)?, queue::force_starting_projects(c)))
+        let (mut projects, paused, below, servers) = with_db(&app.state::<Db>(), |c| {
+            Ok((queue::without_force_starting(c, db::list_projects(c, include_archived)?), queue::paused(c)?, queue::below_line(c)?, servers::listed(c)?))
         })?;
         let shares = usage::SHARES.lock().map_err(|e| e.to_string())?;
         for p in &mut projects {
@@ -19,7 +19,6 @@ pub(crate) async fn list_projects(app: AppHandle, include_archived: bool) -> Res
             p.paused = paused.contains(&p.id);
             p.below_line = below.contains(&p.id);
             p.servers = servers.iter().filter(|s| s.project_id == p.id).cloned().collect();
-            p.queue = p.queue.saturating_sub(starting.iter().filter(|&s| *s == p.id).count());
         }
         Ok(projects)
     })
