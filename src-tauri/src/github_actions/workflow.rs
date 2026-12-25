@@ -61,8 +61,8 @@ pub(super) fn set_secret(folder: &Path, name: &str, value: &str) -> Result<(), S
     Ok(())
 }
 
-/// What a run is told: its id, and how to reach this Mac. None of it is secret. Read by
-/// claude-worker-shared.yml.
+/// What a run is told: its id, and how to reach this Mac. None of it is secret.
+/// claude-worker-shared.yml reads its fields by name.
 #[derive(Serialize)]
 pub(crate) struct Dispatch<'a> {
     pub(crate) run_id: &'a str,
