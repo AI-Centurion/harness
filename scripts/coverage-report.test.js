@@ -30,6 +30,11 @@ test("each changed file with measured code gets its coverage on main, on the bra
   expect(table).toContain("Before is main at 01234567, where the branch starts.");
 });
 
+test("a rise of less than one point still shows as a rise", () => {
+  const table = compare(coverage({ a: [1, 2] }), coverage({ a: [101, 200] }), BASE, ["a"]);
+  expect(rows(table)).toEqual(["| `a` | 50% | 50.5% | +0.5% |"]);
+});
+
 test("the table says when main's coverage is of another commit or missing", () => {
   const after = coverage({ a: [1, 1] });
   expect(compare(coverage({ a: [0, 1] }, "fedcba9876"), after, BASE, ["a"])).toContain("main at fedcba98: no coverage is saved for 01234567");
