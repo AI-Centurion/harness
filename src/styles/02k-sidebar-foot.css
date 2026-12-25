@@ -1,8 +1,9 @@
-/* Under the project list: the archived projects, Settings and Pair phone, and the version. The usage rows between them
-   are in 03-usage.css. */
+/* Under the project list, each on its own full-width band: the archived projects (recessed), Settings and Pair phone
+   (raised), then the usage panel with the version line (recessed again; 03-usage.css). */
 .sidebar .archived {
-  border-top: 1px solid var(--line);
-  padding: 6px 0 0;
+  border-top: 1px solid var(--sidebar-border);
+  background: var(--sidebar-panel-bg);
+  padding: 6px 0;
   max-height: 40%;
   overflow-y: auto;
 }
@@ -25,7 +26,9 @@
 }
 
 .sidebar-actions {
-  margin: 0 12px 6px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--sidebar-border);
+  background: var(--sidebar-menu-bg);
   font-size: 12px;
   display: flex;
   justify-content: space-between;

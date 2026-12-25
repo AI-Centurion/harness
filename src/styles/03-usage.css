@@ -5,9 +5,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.sidebar-actions + .account-usage {
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+/* The usage rows, charts, alerts and version line under Settings: one recessed band. */
+.usage-panel {
+  padding-top: 4px;
+  border-top: 1px solid var(--sidebar-border);
+  background: var(--sidebar-panel-bg);
 }
 
 .account-usage-row {

@@ -341,12 +341,14 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
         {settingsOpen && (
           <SettingsDialog onClose={() => setSettingsOpen(false)} onSaved={applySettings} />
         )}
-        <AccountUsageRows />
-        <PhoneUsageRows />
-        {!isRemote && <HandsOnTime onOpen={() => showMetrics(true)} />}
-        {!isRemote && <BreakAlert />}
-        {!isRemote && <NewPluginAlert />}
-        <Updates reportIssue={reportIssue} />
+        <div className="usage-panel">
+          <AccountUsageRows />
+          <PhoneUsageRows />
+          {!isRemote && <HandsOnTime onOpen={() => showMetrics(true)} />}
+          {!isRemote && <BreakAlert />}
+          {!isRemote && <NewPluginAlert />}
+          <Updates reportIssue={reportIssue} />
+        </div>
       </aside>
       {sidebarWidth > 0 && (
         <ResizeHandle
