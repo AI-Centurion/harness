@@ -59,6 +59,11 @@
   white-space: nowrap;
 }
 
+/* The last half hour before GitHub ends an agent's job. */
+.log-bar .github-time-left.warn {
+  color: var(--warn);
+}
+
 /* A queue worker's robot head or a conversation's chat bubble, larger than in the sidebar, close to the persona. */
 .log-bar > svg.icon {
   width: 20px;
