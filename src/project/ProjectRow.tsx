@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import { plural, type Project, type PullRequest, type Row, type View, type Worker } from "../util";
+import { plural, type Project, type PullRequest, type OpenTicketRow, type Row, type View, type Worker } from "../util";
 import { AgentBubbles, Icon } from "../icons";
 import { UsageBars } from "./UsageBars";
 import { type RenameWorker } from "./WorkerRow";
@@ -55,7 +55,7 @@ export function ProjectRow({
   prHere,
   workers,
   agents = { workers: 0, conversations: 0 },
-  openWorker,
+  openTicketRow,
   onWorker,
   onEndWorker,
   onRenameWorker,
@@ -69,7 +69,8 @@ export function ProjectRow({
   workers?: Worker[];
   // How many workers and conversations of the project run, shown beside its actions button.
   agents?: { workers: number; githubWorkers?: number; conversations: number };
-  openWorker?: number | null;
+  // The open ticket's row, null while no ticket is open.
+  openTicketRow?: OpenTicketRow | null;
   onWorker?: (id: number) => void;
   onEndWorker?: (w: Worker) => void;
   onRenameWorker?: RenameWorker;
@@ -205,7 +206,7 @@ export function ProjectRow({
           sessionsFetches={sessionsFetches}
           sessionsBusy={sessionsBusy}
           workers={workers}
-          openWorker={openWorker}
+          openTicketRow={openTicketRow}
           onWorker={onWorker}
           onEndWorker={onEndWorker}
           onRenameWorker={onRenameWorker}

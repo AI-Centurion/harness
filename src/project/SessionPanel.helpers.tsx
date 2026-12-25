@@ -7,7 +7,7 @@ import { makeItem } from "../mock/fixtures";
 import { calls } from "../test/invokeCalls";
 import { defaultProjectAnswers, sampleProject } from "../test/projectFixtures";
 import { FoldingProjectRow } from "./FoldingProjectRow.helpers";
-import { prCache, type Project, type PullRequest, type QueueItem, type Row, type Session, type View, type Worker } from "../util";
+import { type OpenTicketRow, prCache, type Project, type PullRequest, type QueueItem, type Row, type Session, type View, type Worker } from "../util";
 
 type Handler = (args: any) => unknown;
 
@@ -88,7 +88,7 @@ type Opts = {
   session?: Session;
   view?: View | null;
   workers?: Worker[];
-  openWorker?: number | null;
+  openTicketRow?: OpenTicketRow | null;
   unread?: Set<string>;
   selected?: boolean;
   waiting?: { questions: number; prs: number; blocked: boolean };
@@ -160,7 +160,7 @@ export function panel(o: Opts = {}) {
         onPrs={cb.onPrs}
         prHere={o.prHere ?? (() => true)}
         workers={q ? q.workerRows : o.workers}
-        openWorker={o.openWorker}
+        openTicketRow={o.openTicketRow}
         onWorker={cb.onWorker}
         onEndWorker={q ? q.endWorker : cb.onEndWorker}
         onRenameWorker={o.noRename ? undefined : q ? q.renameWorker : cb.onRenameWorker}
