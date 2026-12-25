@@ -26,7 +26,7 @@ test("the commit list opens in place under its toggle, last on the page, and sta
   view();
   const toggle = await screen.findByRole("button", { name: /1 commit ▾/ });
   const meta = document.querySelector(".pr-meta")!;
-  expect(meta.lastElementChild).toBe(toggle.parentElement);
+  expect(meta.lastElementChild!.lastElementChild).toBe(toggle.parentElement);
   fireEvent.click(toggle);
   expect(toggle.textContent).toBe("1 commit ▴");
   expect(toggle.getAttribute("aria-expanded")).toBe("true");

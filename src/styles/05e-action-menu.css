@@ -1,14 +1,14 @@
-/* Code quality (diff/CodeQualityMenu.tsx): hangs from its button like Info's list, one full-width step a line. */
-.pr-head .quality-list {
+/* A menu of actions (diff/ActionMenu.tsx): one full-width button a line. */
+.pr-head .action-menu {
   width: max-content;
   min-width: 200px;
 }
 
-.pr-head .quality-list li {
+.pr-head .action-menu li {
   padding: 0 4px;
 }
 
-.pr-head .quality-list button {
+.pr-head .action-menu button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -16,7 +16,7 @@
   width: 100%;
 }
 
-.pr-head .quality-list button:disabled {
+.pr-head .action-menu button:disabled {
   color: var(--muted);
   cursor: default;
   background: none;

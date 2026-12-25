@@ -41,20 +41,7 @@
   position: relative;
 }
 
-/* Info: an icon and the word; the list it opens hangs from the left of the button row, so it fits a phone. */
-.pr-head .pr-info > button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.pr-head .pr-info > button .icon {
-  margin: 0;
-  padding: 0;
-  width: 14px;
-  height: 14px;
-}
-
+/* What Info and the menus open hangs from the left of the button row, so it fits a phone. */
 .pr-head .pr-info-list {
   position: absolute;
   top: calc(100% + 4px);
@@ -120,18 +107,6 @@
 
 .pr-head .pr-meta {
   margin-top: 8px;
-}
-
-/* The facts as one wrapping row of labelled items; the status rows (in progress, failed checks) sit below. */
-.pr-head .pr-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-bottom: 4px;
-}
-
-.pr-head .pr-facts > span {
-  min-width: 0;
 }
 
 .pr-head .pr-branch {
