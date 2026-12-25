@@ -33,7 +33,7 @@ export function findAgentPr(w: QueueItem, prs: FolderPr[], repoList: FolderRepo[
 
 // Whether a queue worker or conversation on pull request `p` is mid-turn: its ready dot waits until the agent stops.
 export const hasWorkingAgent = (p: FolderPr, agents: QueueItem[], repoList: FolderRepo[]) =>
-  agents.some((w) => w.agent_working && !!findAgentPr(w, [p], repoList));
+  agents.some((w) => w.agent_working && findAgentPr(w, [p], repoList));
 
 // Each working agent under the row of its pull request (by `prKey`) when `shown` lists it; `left` holds the rest, in
 // order, with every agent that waits or has finished.
