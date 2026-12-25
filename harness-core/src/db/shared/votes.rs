@@ -38,9 +38,20 @@ pub struct Tally {
 pub const MAX_CHOICES: usize = 10;
 pub const MAX_VOTE_MINUTES: i64 = 24 * 60;
 
-/// Puts chat `chat`'s line `message_id`'s question to a vote among `choices` for `minutes`, started by `login` `name`;
-/// `owner_name` names the owner among those who did not vote. A line is put to one vote at a time.
-pub fn start_vote(c: &Connection, chat: i64, message_id: i64, choices: &[String], minutes: i64, login: &str, name: &str, owner_name: &str) -> Result<OpenVote, String> {
+/// A vote to start: the chat line `message_id`'s question, put among `choices` for `minutes` by `login` `name`.
+/// `owner_name` names the owner among those who did not vote.
+pub struct NewVote<'a> {
+    pub message_id: i64,
+    pub choices: &'a [String],
+    pub minutes: i64,
+    pub login: &'a str,
+    pub name: &'a str,
+    pub owner_name: &'a str,
+}
+
+/// Starts `vote` in chat `chat`. A line is put to one vote at a time.
+pub fn start_vote(c: &Connection, chat: i64, vote: NewVote) -> Result<OpenVote, String> {
+    let NewVote { message_id, choices, minutes, login, name, owner_name } = vote;
     let choices = vote_choices(choices)?;
     if !(1..=MAX_VOTE_MINUTES).contains(&minutes) {
         return Err(format!("Give a time limit of 1 to {MAX_VOTE_MINUTES} minutes."));

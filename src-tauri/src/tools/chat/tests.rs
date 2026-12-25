@@ -85,7 +85,7 @@ fn the_chat_lists_only_its_own_projects() {
     let w = world();
     assert_eq!(list_chat_projects(&w.c, w.chat).unwrap(), format!("A ({}): /code/a", w.a));
     let c = db::create_project(&w.c, "C").unwrap().id;
-    shared::set_chat_context(&w.c, w.chat, false, &[c.clone()]).unwrap();
+    shared::set_chat_context(&w.c, w.chat, false, std::slice::from_ref(&c)).unwrap();
     assert_eq!(list_chat_projects(&w.c, w.chat).unwrap(), format!("C ({c}): no folders"));
     shared::set_chat_context(&w.c, w.chat, false, &[]).unwrap();
     assert_eq!(list_chat_projects(&w.c, w.chat).unwrap(), "This chat has no projects.");

@@ -60,7 +60,7 @@ fn the_chat_list_says_whether_sharing_is_on() {
 fn a_chat_holds_its_messages_and_invites_only() {
     let c = crate::db::open(":memory:").unwrap();
     let p = crate::db::create_project(&c, "Harness").unwrap().id;
-    let a = start_chat(&c, "A", false, &[p.clone()]).unwrap().id;
+    let a = start_chat(&c, "A", false, std::slice::from_ref(&p)).unwrap().id;
     let b = start_chat(&c, "B", false, &[p]).unwrap().id;
     shared::post(&c, a, "owner", "Will", "in a", "message").unwrap();
     shared::invite(&c, b, "daniel-key", "Daniel").unwrap();
@@ -110,7 +110,7 @@ fn a_blank_chat_is_renamed_when_it_gets_its_first_context() {
     let b = crate::db::create_project(&c, "other").unwrap().id;
     let chat = start_chat(&c, "", false, &[]).unwrap();
     assert_eq!(change_context(&c, chat.id, false, &[]).unwrap().title, format!("Chat {}", chat.id));
-    assert_eq!(change_context(&c, chat.id, false, &[a.clone()]).unwrap().title, "harn… 💬");
+    assert_eq!(change_context(&c, chat.id, false, std::slice::from_ref(&a)).unwrap().title, "harn… 💬");
     assert_eq!(change_context(&c, chat.id, false, &[b]).unwrap().title, "harn… 💬");
     let all = start_chat(&c, "", false, &[]).unwrap();
     assert_eq!(change_context(&c, all.id, true, &[]).unwrap().title, "All 💬");
@@ -128,7 +128,7 @@ fn a_chat_the_user_renamed_keeps_its_name_when_it_gets_a_context() {
 fn a_chat_is_about_known_projects_only() {
     let c = crate::db::open(":memory:").unwrap();
     let p = crate::db::create_project(&c, "Harness").unwrap().id;
-    assert_eq!(known_projects(&c, &[p.clone()]).unwrap(), [p.clone()]);
+    assert_eq!(known_projects(&c, std::slice::from_ref(&p)).unwrap(), std::slice::from_ref(&p));
     assert_eq!(known_projects(&c, &["nope".into()]).unwrap_err(), "No project with id nope.");
     assert!(start_chat(&c, "A", false, &[p, "nope".into()]).is_err());
 }
@@ -159,11 +159,18 @@ fn a_context_is_changed_only_for_an_open_chat_and_known_projects() {
     let c = crate::db::open(":memory:").unwrap();
     let a = crate::db::create_project(&c, "A").unwrap().id;
     let b = crate::db::create_project(&c, "B").unwrap().id;
-    let chat = start_chat(&c, "Chat", false, &[a.clone()]).unwrap().id;
-    assert_eq!(change_context(&c, chat, false, &[b.clone()]).unwrap().projects, [b.clone()]);
+    let chat = start_chat(&c, "Chat", false, std::slice::from_ref(&a)).unwrap().id;
+    assert_eq!(change_context(&c, chat, false, std::slice::from_ref(&b)).unwrap().projects, std::slice::from_ref(&b));
     assert!(change_context(&c, chat, false, &["nope".into()]).is_err());
-    assert_eq!(shared::chat_projects(&c, chat).unwrap(), [b.clone()]);
+    assert_eq!(shared::chat_projects(&c, chat).unwrap(), std::slice::from_ref(&b));
     assert!(change_context(&c, 99, false, &[a]).unwrap_err().contains("No chat 99"));
+}
+
+/// The owner puts line `message_id` to a vote of Yes or No.
+fn start_yes_no_vote(c: &Connection, chat: i64, message_id: i64) -> shared::OpenVote {
+    let choices = ["Yes".to_string(), "No".to_string()];
+    let vote = shared::NewVote { message_id, choices: &choices, minutes: 5, login: shared::OWNER, name: "Will", owner_name: "Will" };
+    shared::start_vote(c, chat, vote).unwrap()
 }
 
 #[test]
@@ -172,7 +179,7 @@ fn a_vote_closes_once_everyone_in_the_chat_has_voted() {
     let chat = start_chat(&c, "Release", false, &[]).unwrap().id;
     shared::invite(&c, chat, "daniel@x.com", "Daniel").unwrap();
     let q = shared::post(&c, chat, shared::OWNER, "Will", "Ship it?", "message").unwrap();
-    let opened = shared::start_vote(&c, chat, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
+    let opened = start_yes_no_vote(&c, chat, q.id);
     let will = author_for(None, will());
     vote(&c, &will, chat, opened.id, "Yes").unwrap();
     assert_eq!(chat_in(&c, chat).unwrap().votes.len(), 1);
@@ -188,7 +195,7 @@ fn the_chat_closes_votes_whose_time_is_up() {
     let c = crate::db::open(":memory:").unwrap();
     let chat = start_chat(&c, "Release", false, &[]).unwrap().id;
     let q = shared::post(&c, chat, shared::OWNER, "Will", "Ship it?", "message").unwrap();
-    shared::start_vote(&c, chat, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
+    start_yes_no_vote(&c, chat, q.id);
     c.execute("UPDATE chat_votes SET ends_at = '2000-01-01T00:00:00.000Z'", []).unwrap();
     let state = chat_in(&c, chat).unwrap();
     assert!(state.votes.is_empty());

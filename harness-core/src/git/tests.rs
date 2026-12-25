@@ -110,7 +110,11 @@ impl Holds {
         self.0.borrow().contains(&super::real(p)).then(|| format!("#{}", p.display()))
     }
     fn take(&self, dir: &Path, root: &Path, branch: &str, need: Need) -> Take {
-        take_slot(dir, root, Checkout::Branch(branch), need, &|p| self.held(p), &|p| Ok(self.0.borrow_mut().push(super::real(p)))).unwrap()
+        take_slot(dir, root, Checkout::Branch(branch), need, &|p| self.held(p), &|p| {
+            self.0.borrow_mut().push(super::real(p));
+            Ok(())
+        })
+        .unwrap()
     }
 }
 

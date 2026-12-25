@@ -3,6 +3,7 @@
 use super::*;
 
 #[tauri::command(async)]
+// The page sends each field as an argument of its own.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn save_settings(
     app: AppHandle,

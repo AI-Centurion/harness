@@ -122,8 +122,8 @@ pub fn slack_messages(conn: &Connection, thread: i64) -> Result<Vec<SlackMessage
             forwarded: list(r.get(6)?),
         })
     });
-    let messages = rows.map_err(err)?.collect::<Result<_, _>>().map_err(err);
-    messages
+    let rows = rows.map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
 }
 
 /// A JSON array column's items, or none when it cannot be read.

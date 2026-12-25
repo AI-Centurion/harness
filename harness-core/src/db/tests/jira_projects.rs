@@ -19,7 +19,7 @@ fn each_harness_project_keeps_its_own_filters_for_a_jira_project() {
         let projects = jira_projects(&conn, project, SITE).unwrap();
         projects.into_iter().map(|p| p.filters).collect::<Vec<_>>()
     };
-    assert_eq!(saved("p"), [filters.clone()]);
+    assert_eq!(saved("p"), std::slice::from_ref(&filters));
     set_jira_project_filters(&conn, "q", SITE, "ABC", &filters).unwrap();
     set_jira_project_filters(&conn, "p", SITE, "ABC", &IssueFilters::default()).unwrap();
     assert_eq!((saved("p"), saved("q")), (vec![IssueFilters::default()], vec![filters]));

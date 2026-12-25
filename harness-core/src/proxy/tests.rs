@@ -334,7 +334,7 @@ fn running_proxy_capturing(
     upstream: Upstream,
     trims: bool,
     prompt_size: Box<dyn Fn(usize, usize) + Send + Sync>,
-    save_prompt: Box<dyn Fn(&str, &[u8], &[u8]) + Send + Sync>,
+    save_prompt: SavePrompt,
 ) -> (u16, std::thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
