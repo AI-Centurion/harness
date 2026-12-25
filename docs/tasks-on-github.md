@@ -1,7 +1,7 @@
 # Tasks on GitHub
 
 A task whose text says `Worker location: GitHub` runs its Claude on a GitHub Actions runner
-(`.github/workflows/claude-worker.yml`, `github-runner/`). Harness watches it and talks to it through the Mac's
+(`.github/workflows/claude-worker-shared.yml`, `github-runner/`). Harness watches it and talks to it through the Mac's
 Cloudflare relay, so it looks like any other worker. For each new task the triager recommends GitHub or the Mac, and
 Harness asks. When the triager is very sure the task can be done and checked on a runner and its pull request can merge
 without review, Harness asks neither where it runs nor whether it merges by itself: it adds `Automerge: yes` and
@@ -22,7 +22,65 @@ request's branch and opens a pull request of its own into it, which Harness merg
 4. GitHub sends the browser back to Harness, which keeps the App's private key in the Keychain and opens the page that
    installs the App. Install it on the repository.
 
-To use another repository, install the App on it too; Harness needs nothing else from you.
+### Another repository
+Install the App on it too, then add this file to its default branch as `.github/workflows/claude-worker.yml`:
+
+```yaml
+name: Claude worker
+run-name: Claude worker ${{ fromJSON(inputs.options).run_id }}
+
+# Runs a task's Claude for the Harness app. docs/tasks-on-github.md in AI-Centurion/harness holds this file for other
+# repositories to copy.
+on:
+  workflow_dispatch:
+    inputs:
+      options:
+        description: What the Harness app tells the run, as JSON
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  claude:
+    name: Claude worker
+    uses: AI-Centurion/harness/.github/workflows/claude-worker-shared.yml@main
+    with:
+      options: ${{ inputs.options }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      HARNESS_RUNNER_SECRET: ${{ secrets.HARNESS_RUNNER_SECRET }}
+```
+
+It calls `claude-worker-shared.yml` on Harness's `main`, which does all the work, so this file stays the same when Harness
+gets new options. Before each run Harness reads it on GitHub, and starts nothing when it does not accept what Harness
+sends. The run uses two repository secrets, `CLAUDE_CODE_OAUTH_TOKEN` and `HARNESS_RUNNER_SECRET`. Harness saves both
+itself.
+
+When the repository's checks need more than GitHub's `ubuntu-latest` runner has, add its own preparation as
+`.github/actions/claude-worker-setup/action.yml`. The shared workflow runs that file, if it exists, after checking out the
+repository and installing Node, and before installing Claude Code. Such a file cannot declare `services`, so start a
+database in a step. It hands environment variables to the worker through `$GITHUB_ENV`. For example, for Postgres and Go:
+
+```yaml
+name: Claude worker setup
+description: Prepares a runner for this repository's checks.
+runs:
+  using: composite
+  steps:
+    - name: Start Postgres
+      shell: bash
+      run: |
+        docker run -d --name postgres -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=app_test postgres:17
+        timeout 60 sh -c 'until docker exec postgres pg_isready -h localhost -U postgres; do sleep 1; done'
+        echo "TEST_DATABASE_URL=postgres://postgres@localhost:5432/app_test" >> "$GITHUB_ENV"
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+    - shell: bash
+      run: go mod download
+```
 
 ### The Claude account of a run
 Just before each run, Harness saves a Claude token to the repository's secrets as `CLAUDE_CODE_OAUTH_TOKEN`. **Claude
@@ -35,8 +93,6 @@ login's token.
 
 Harness does not replace a `CLAUDE_CODE_OAUTH_TOKEN` it did not save. Runs in such a repository use that token, and the
 card lists the repository with a button that lets Harness replace the token from the next run on.
-
-Harness sets the other secret, `HARNESS_RUNNER_SECRET`, itself.
 
 ### By hand
 For an App that already exists, or to create one yourself:
@@ -59,9 +115,8 @@ For an App that already exists, or to create one yourself:
 - A run keeps the token it started with. Another account counts from the next run on.
 - The runner has none of the Mac's own plugins or skills. Only a task from the Code quality menu gets some: Harness's
   `/harness:deklonk` skill, the `clean-code` skill, and the tools `crapper`, `mutator` and `cargo llvm-cov`.
-- Another repository runs tasks with its own copy of `claude-worker.yml`, `github-runner/`, `relay/loader/` and the
-  `.github/actions/` folders the workflow uses. Harness does not update the copy. One without the workflow's
-  `code_quality` input cannot start tasks from the Code quality menu: copy these files again.
+- Every repository runs the shared workflow and runner program on Harness's `main`, which may be newer than the installed
+  app.
 - A task the triager finds cannot be completed on a runner (it needs a secret, a Mac app, or files only on the Mac) runs
   on the Mac, even if its text said GitHub. Harness does not ask where to run it, and its GitHub button is disabled;
   hovering over the button shows why. Triaging the task again decides this anew.

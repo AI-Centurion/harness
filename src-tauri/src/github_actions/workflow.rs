@@ -5,9 +5,11 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use harness_core::git::run;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-const WORKFLOW: &str = "claude-worker.yml";
+pub(super) const WORKFLOW: &str = "claude-worker.yml";
+/// The workflow's one input: a `Dispatch` as JSON, which each repository's copy passes on unread.
+pub(super) const OPTIONS: &str = "options";
 /// The repository secret each run makes its key from (github-runner/key.js).
 const RUNNER_SECRET: &str = "HARNESS_RUNNER_SECRET";
 
@@ -59,7 +61,9 @@ pub(super) fn set_secret(folder: &Path, name: &str, value: &str) -> Result<(), S
     Ok(())
 }
 
-/// What a run is told: its id, and how to reach this Mac. None of it is secret.
+/// What a run is told: its id, and how to reach this Mac. None of it is secret. Read by
+/// claude-worker-shared.yml.
+#[derive(Serialize)]
 pub(crate) struct Dispatch<'a> {
     pub(crate) run_id: &'a str,
     pub(crate) relay_origin: &'a str,
@@ -70,15 +74,8 @@ pub(crate) struct Dispatch<'a> {
 }
 
 pub(crate) fn start_run(folder: &Path, to: &Dispatch) -> Result<(), String> {
-    let inputs = [("run_id", to.run_id), ("relay_origin", to.relay_origin), ("room", to.room), ("mac_key", to.mac_key)]
-        .map(|(name, value)| format!("{name}={value}"));
-    let mut args = vec!["workflow", "run", WORKFLOW];
-    inputs.iter().for_each(|input| args.extend(["-f", input]));
-    // Only when needed: GitHub refuses an input that a repository's older copy of the workflow does not have.
-    if to.code_quality {
-        args.extend(["-f", "code_quality=true"]);
-    }
-    run("gh", folder, &args).map(drop)
+    let options = serde_json::to_string(to).map_err(|e| e.to_string())?;
+    run("gh", folder, &["workflow", "run", WORKFLOW, "-f", &format!("{OPTIONS}={options}")]).map(drop)
 }
 
 /// A run of the workflow as GitHub lists it.

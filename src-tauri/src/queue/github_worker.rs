@@ -25,6 +25,7 @@ pub(super) struct GithubStart<'a> {
 pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Result<(), String> {
     let GithubStart { item, project, agent_name, branch, folder, prompt } = *start;
     check_ready(app, item, Path::new(folder))?;
+    github_actions::check_workflow(Path::new(folder))?;
     let db = app.state::<Db>();
     // Tickets nested under it run on their own: a worker on a runner does one.
     with_db(&db, |c| db::nested_items(c, item.id)?.iter().try_for_each(|n| db::unnest_item(c, n.id)))?;
@@ -68,6 +69,7 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
 /// Carries `item`'s session on in a new run, ending the one `pane` is on; `message` is what it is told first.
 pub(super) fn resume_on_github(app: &AppHandle, item: &QueueItem, pane: &str, message: Option<&str>) -> Result<(), String> {
     let run = agent::remote_run(pane).ok_or("This agent is not on GitHub.")?;
+    github_actions::check_workflow(&run.repository_folder)?;
     agent::stop(pane)?;
     let message = message.map(|message| format!("{}{message}", tmux::HORSE));
     start_run(app, &item.project_id, pane.strip_prefix(agent::PREFIX).unwrap_or(pane), run, message.as_deref()).map(drop)

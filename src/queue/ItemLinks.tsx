@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { hasWorker, type QueueItem } from "../util";
+import { hasWorker, type QueueItem, workerLocation } from "../util";
 import { openItemPr } from "./rowClasses";
 import { GITHUB_MARK } from "../icons";
 import { isReadOnly, useMe } from "../sharing";
@@ -37,6 +37,9 @@ const LINK_ICONS: Record<TicketLink, ReactNode> = {
   ),
 };
 
+// Whether the item's agent is on GitHub, or will be: with none started, its text says where.
+const agentRunsOnGitHub = (item: QueueItem) => item.agent_on_github || (!item.worker_pane && workerLocation(item.text) === "GitHub");
+
 // An item's brief, agent and pull request, in this order along the foot of its card. One it has none of is disabled; the
 // one a click on the card opens carries a green orb, and the one whose content the main pane shows is aria-current,
 // which brightens its text. The two may be the same link or different ones. The GitHub and Jira issue it was made from come after the brief, and
@@ -69,7 +72,7 @@ export function ItemLinks({ item, env, children }: { item: QueueItem; env: RowCo
           }}
         >
           <span className={key === target ? "link-orb" : "link-orb spare"} title={key === target ? "Opens when you click the item" : undefined} />
-          {LINK_ICONS[key === "agent" && item.agent_on_github ? "github" : key]}
+          {LINK_ICONS[key === "agent" && agentRunsOnGitHub(item) ? "github" : key]}
           {label}
         </button>
       ))}

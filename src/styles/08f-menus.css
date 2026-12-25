@@ -44,6 +44,7 @@
 .queue-item .error {
   margin: 4px 0;
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 /* How many items wait in a project's queue: a quiet outline, apart from the filled badges that need the user. */
