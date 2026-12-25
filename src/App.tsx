@@ -22,7 +22,8 @@ import { useChatSwitch } from "./app/useChatSwitch";
 import { useNotificationTargets } from "./app/useNotificationTargets";
 import { blockDefaultContextMenu } from "./contextMenu";
 import { ProjectSwitcher } from "./app/ProjectSwitcher";
-import { isMac, Sidebar } from "./app/Sidebar";
+import { Sidebar } from "./app/Sidebar";
+import { useShortcuts } from "./app/useShortcuts";
 import { issueReport } from "./app/issueReport";
 import { MainPane } from "./app/MainPane";
 import { reloadJiraLists } from "./jira/jira";
@@ -86,8 +87,6 @@ export default function App() {
   const setupLocked = !!setup && !setup.done;
   // Settings put back by a reload close while setup holds the window, as Cmd+, does not open them then.
   useEffect(() => void (setupLocked && setSettingsOpen(false)), [setupLocked]);
-  const setupLockedRef = useRef(setupLocked);
-  setupLockedRef.current = setupLocked;
   useEffect(() => {
     if (isRemote) return;
     let stopped = false;
@@ -128,8 +127,9 @@ export default function App() {
   const [view, setView] = useState<View | null>(saved.view);
   const newFocus = useRefocus();
   const [switcherOpen, setSwitcherOpen] = useState(false);
-  // Read by the shortcut's listener, which is set up once.
-  const guestRef = useRef(false);
+  // An invited guest has no sidebar and reads only the open chat's projects, every project the server gives for an All
+  // chat (useChatSwitch).
+  const guest = me.access === "guest";
   const { navOpen, contextId, sidebarRef, navButtonRef, navNow, queueOpen, queueAdded, setQueueAdded, sidebarWidth, setSidebarWidth, queueWidth, setQueueWidth, openNav, closeNav, openQueue, closeQueue } = usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedId, setView });
 
   const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, queueFull, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, closeArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, agentCounts, queueCall: callQueue, queueBusy, endWorker, renameWorker } = useQueueState({ wasOpen, savedBrief: saved.brief, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
@@ -144,38 +144,14 @@ export default function App() {
     setShowBrief(brief);
   };
 
-  // Capture phase on the window, so the shortcut works inside a terminal and never reaches xterm.
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "," && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!setupLockedRef.current) setSettingsOpen(true);
-      }
-      if (e.key.toLowerCase() === "n" && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        openNewItemRef.current();
-      }
-      if (e.key.toLowerCase() === "n" && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && e.shiftKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        openNewItemRef.current(true);
-      }
-      if (e.key.toLowerCase() === "f" && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        setFindFocus((n) => n + 1);
-      }
-      if (e.key.toLowerCase() === "t" && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!setupLockedRef.current && !guestRef.current) setSwitcherOpen(true);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  useShortcuts({
+    setupLocked,
+    guest,
+    openSettings: () => setSettingsOpen(true),
+    openNewItem: (talk) => openNewItemRef.current(talk),
+    openFind: () => setFindFocus((n) => n + 1),
+    openSwitcher: () => setSwitcherOpen(true),
+  });
   useEffect(() => blockDefaultContextMenu(), []);
 
   // At start the view and queue item this window last showed open again, whatever another device saved for the project
@@ -381,7 +357,7 @@ export default function App() {
   // The project the queue and the project buttons act on.
   const context = selected;
   openNewItemRef.current = (talk) => {
-    if (!context || newItemOpen || setupLockedRef.current) return;
+    if (!context || newItemOpen || setupLocked) return;
     if (talk) openTalk();
     else openNewItem();
   };
@@ -425,10 +401,6 @@ export default function App() {
   const chatEmbedded = queueShown && !phone;
   const shared = useSharedChat(me, chatEmbedded, openQueue, closeQueue, workers);
   const shownPane = useState<ShownPane | null>(null);
-  // An invited guest has no sidebar and reads only the open chat's projects, every project the server gives for an All
-  // chat (useChatSwitch).
-  const guest = me.access === "guest";
-  guestRef.current = guest;
   const chatProjects = active.map((p) => ({ id: p.id, name: p.name }));
   const openChatProject = (id: string) => {
     setSelectedId(id);
