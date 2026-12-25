@@ -146,6 +146,9 @@ const prs: Record<string, PullRequest[]> = {
       readyToMerge: false,
     }),
     makePr(41, { title: "feat: retry GitHub calls that time out", headRefName: "retry-on-timeout", baseRefName: "main", url: "https://github.com/me/harness/pull/41", mine: true, state: "OPEN" }),
+    // Stacked on #41: a child and a grandchild, which the Work group indents under it.
+    makePr(45, { title: "feat: back off between retries", headRefName: "retry-backoff", baseRefName: "retry-on-timeout", url: "https://github.com/me/harness/pull/45", mine: true, state: "OPEN" }),
+    makePr(46, { title: "feat: show a retry count", headRefName: "retry-count", baseRefName: "retry-backoff", url: "https://github.com/me/harness/pull/46", mine: true, state: "OPEN" }),
     makePr(39, {
       title: "fix: the terminal loses its scroll position after a resize",
       headRefName: "terminal-scroll",
