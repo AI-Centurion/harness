@@ -1,0 +1,194 @@
+# Harness guide
+
+What each part of Harness does, what it changes on your Mac and on GitHub, and where it keeps its data. To install it, see the
+[README](../README.md).
+
+- [What it does](#what-it-does)
+- [What it changes outside the app](#what-it-changes-outside-the-app)
+- [Updates](#updates)
+- [Where the data lives](#where-the-data-lives)
+- [Known limits](#known-limits)
+- [Keyboard use](#keyboard-use)
+
+## What it does
+
+**Sidebar**
+- Create, rename (F2 or double-click), archive and unarchive projects.
+- Each project's ☰ menu: Add project context… (a folder), Add repository… (clone from GitHub), Project settings…, Archive.
+- A project with nothing in it shows an "Add a repository or local folder…" button in the main area.
+- Switches in the same menu, per project: "Show recently closed agents" and Prototype / Production.
+- Project settings… → Pull requests: per repository, Relevant (the default: the pull requests you
+  opened, reviewed, were asked to review or commented on, and those whose branch is checked out in a working tree on
+  this computer, with "Show all" for the rest), None, or All. Harness agents open pull requests under your login, so a
+  pull request an agent opened counts as yours only in the project whose agent opened it; in other projects it is
+  relevant only if you reviewed it, were asked to review it, commented on it, or have its branch checked out here. The
+  ready-to-merge count beside the project's name counts only relevant ones, and none from a repository set to None.
+- Production (💪 on the project) adds rules to the project's sessions: terse pull request descriptions
+  and screenshots of interface changes. The triager ends each brief with a step to run `/harness:deklonk` on
+  the files the work changed (left out when the item is itself a `/harness:deklonk` run or a clean-up). Once the work
+  itself is done and its tests and lint pass, the worker marks the pull request ready for review, then runs
+  the skill in the same pull request and adds its "Before and after" table to the description. The
+  judge, which decides whether a pull request could merge without you, says no unless that table is there
+  with every function at 100% coverage and a CRAP score under 10.
+  The skill ships with Harness as the `harness` plugin, which every session Harness starts loads; a
+  `deklonk` skill of your own in `~/.claude/skills` is turned off in those sessions, and left as it is. The
+  skill needs two command-line tools, `crapper` and `mutator`, and asks before installing them.
+  In a repository with a `.github/workflows/deklonk.yml`, as Harness's own has, the skill runs on a GitHub runner
+  instead and pushes its commits to the branch; the worker waits for it. This goes for a Production worker's last
+  step, Run all in the Code quality menu and the overnight clean-up. In every other repository it runs on this Mac.
+  When [tasks on GitHub](tasks-on-github.md) are set up, every task of the Code quality menu runs on a GitHub
+  runner as a whole, Run all included, and starts no second run.
+  The workflow starts Claude with the Actions secret `CLAUDE_CODE_OAUTH_TOKEN`, a token from `claude setup-token`.
+- Selecting a project opens its queue. The panel under the project lists its workers, pull requests,
+  project context, files, branches and working trees.
+
+**Settings** (Cmd+, or Ctrl+, from anywhere, or the button at the bottom of the sidebar)
+- The info icon beside a setting explains it. Each change is saved as you make it; text is saved when you pause typing. A persona you edit has its own Save.
+- Rules for agents: instructions given to every queue worker and conversation the app starts.
+- Notifications: a switch, on by default, for the Mac's own notifications when a worker or conversation asks a question or a pull request is ready to merge. Phones get theirs either way.
+- Limits: how many agents run in parallel and how many working trees they share, each next to the number this Mac's memory or free disk space allows for.
+- Remote work: sets up the relay your phone and the people you invite connect through. Harness signs in to Cloudflare in your browser and deploys the relay to your own free Cloudflare account. It serves only your Mac. If an update of the relay fails, Harness tries again by itself. The switch that shares Harness with the people you invite is here too.
+- GitHub runners, under Remote work: the GitHub App that lets queue items run on GitHub, and the Claude account whose token those runs use. On Automatic, Harness picks the first account below its usage limit before each run ([setting it up](tasks-on-github.md)).
+- Multiple Claude accounts: add another Claude account by pasting a token from `claude setup-token`, or remove
+  one. Adding and removing work only in the window on the Mac. The main login can have a token too, created during
+  setup or under Remote work, for tasks that run on GitHub; sessions on the Mac keep its full login.
+- Project settings…: instructions for one project's agents, and "Move to CLAUDE.md", which adds a
+  task to the queue that moves them into the repository's `CLAUDE.md` through a pull request. Also the
+  project's Claude account: Main login, an added account, or Automatic, which starts each new worker
+  on the first account (Main login first, then the order in Settings) that has not reached its usage limit.
+  A project fixed to an added account shows that account's name under the project's name. A second
+  choice sets the account for the project's runs on GitHub; it follows the app's setting until you change it.
+
+![The settings of the project Harness, with its Claude account set to Automatic on this Mac and on GitHub runners](screenshots/accounts.png)
+
+**Secrets**
+- When an agent needs a key, token or password, it asks Harness for it by name and says why, instead of asking you
+  to paste it into the chat. Every worker and conversation Harness starts gets this rule, and is told to put it in the
+  brief of any agent that may need a key.
+- Harness shows a paste box with the name and the reason, on the Mac and on a paired phone. What you paste is saved to
+  a file on the Mac that only your user can read, and the agent gets only the file's path. The key does not appear in
+  the chat, the terminal or Claude's history.
+- The file is deleted when the agent says it is done with it, or after 10 minutes, and any file left over is deleted
+  when Harness starts.
+
+![The paste box over the Harness window: an agent asks for cpln-prod-token to create the Control Plane secret for the billing service, with a password field and Save and Cancel buttons](screenshots/secret.png)
+
+**Phone** ("Pair phone" at the bottom of the sidebar, once the relay is set up in Settings → Remote work)
+- Shows a QR code that pairs one phone, with full access. The relay passes on encrypted frames only.
+  A phone with full access gets the same projects, terminals, agents and pull requests, with a row of keys under the terminal.
+- Notifications: on the phone, open Settings in Harness and switch on Notifications; on an iPhone, first add Harness
+  to the Home Screen (Share, then Add to Home Screen) and open it from there. The Pair phone dialog on the Mac lists the
+  paired devices and the phones getting notifications, with a Remove button for each.
+
+<p>
+  <img src="screenshots/phone-projects.png" width="300" alt="Harness on a phone: the project list open, with one project's pull requests and agents">
+</p>
+
+**Session panel** (opens under the selected session)
+- The session's live terminal in the main area; you can type into it.
+- Agents, each showing its transcript. An agent running in its own tmux pane has a message
+  field under its transcript, and a research agent's page (its name starts with `research-`) shows only its question,
+  its answers and your messages, as a conversation.
+- New item and Conversation buttons above every page of the project. New item opens the same box as the queue
+  column and adds the item to the project's queue. Conversation starts a conversation with its own Claude, outside
+  the queue; its page opens by itself.
+- Project context: the repositories and folders linked to the project.
+- Open pull requests with their CI state and marks for your reviews and comments.
+- Important files: the Markdown files in each project context and the `CLAUDE.md` files, shown rendered. With several project contexts they are grouped under a heading per project context.
+- Local branches and linked git working trees.
+- With several project contexts, each of these lists covers all of them, and each row starts with its
+  repository's folder name. Pull requests of different repositories on the same branch are shown
+  together under the branch name.
+- Click a heading to collapse its group in every session of the project: it shrinks to its icon and count, such as
+  "(3)", in a row at the bottom of the panel, and turns red when something in it waits for you (a question from an
+  agent, or a pull request ready to merge). Click it to open the group again.
+- A new project starts with only Pull requests, Agents and Project context open; the other groups start collapsed.
+
+![The page of a research agent: its question, an answer with a table of card decline codes, a follow-up message and its answer, and a message field at the bottom](screenshots/research-agent.png)
+
+**Pull request view**
+- The diff with syntax colouring, the description, and an "Open on GitHub" button.
+- Merge, Update and merge, Update branch, Ready for review, LGTM, Request changes, and the Code quality menu.
+
+![The Harness window with a pull request open: its title, buttons, branch and diff in the middle, the queue on the right](screenshots/pull-request.png)
+
+## What it changes outside the app
+
+- **Each worker and conversation** runs `claude` in its own tmux pane; a worker works in its own git
+  working tree under `~/harness-harness/worktrees/`.
+- **Each Claude session it starts** gets a status line and a `StopFailure` hook (through `--settings`)
+  that run the Harness binary, which writes the account's usage percentages and reset times to the
+  `usage` folder in the app's data folder; the status line you set up yourself still runs and shows.
+- **Request changes** on a file adds your text to the project's queue. On a pull request it types your
+  text into the terminal of the worker kept for that pull request while its checks run, and otherwise
+  adds a task for it at the front of the queue. On a queued item it sends your text and the current brief
+  back to the triager, which writes a new brief; the item then goes to the bottom of the queue.
+- **Merge** squash-merges with `gh pr merge`. "Update and merge" updates the branch on
+  GitHub and can switch on GitHub's auto-merge, which merges later even if the app is closed.
+- **Update branch**, **Ready for review** and **LGTM** change the pull request on GitHub without
+  asking first. "Add me as reviewer and LGTM" also adds you as a reviewer.
+- **After a merge**, including one made outside the app, it fast-forwards the local default branch,
+  deletes the merged branch on GitHub and locally, and removes its working tree, leaving any of them
+  that has changes the merge does not contain.
+- **After a merge** Harness does this clean-up itself and starts no agent for it. Each step it could
+  not do shows with the reason: after the Merge button, on the merged pull request's page until you
+  close it; after a merge made elsewhere, in the Pull requests list until you dismiss it.
+- **Flipping Prototype / Production** applies to workers started after the flip; running workers keep
+  their rules.
+- **Move to CLAUDE.md** adds a task to the queue that moves the instructions into `CLAUDE.md`.
+
+## Updates
+
+An installed Harness keeps itself up to date. A few seconds after it starts, and every 10 seconds,
+it asks GitHub for this repository's latest release. When that is newer than itself, the version
+line at the bottom of the sidebar shows a button with the new version number, and a "?" that lists
+what is new. Nothing is downloaded yet. It keeps asking while that button shows: when an even newer
+release comes out, the button shows the newer number.
+
+With **Restart for new versions** on, in Settings → General, Harness does the update by itself. It is off until you switch it on.
+
+Clicking the button, on the Mac or on your phone, downloads the newest release's `.dmg`, checks it,
+puts the app inside in place of the installed one, and restarts Harness into it. If any step
+fails, Harness keeps running the version it has, the reason shows on the version line, and the
+button stays so a click tries again.
+
+Before the app inside replaces the installed one, Harness checks that the download matches the
+checksum GitHub lists for it, that it contains `Harness.app` with this app's bundle identifier and
+the release's version, and that its code signature is intact (`codesign --verify --deep --strict`).
+There is no signature of our own: the download is trusted because GitHub serves it over HTTPS from
+this repository's releases. Anyone who can publish a release here can put any app on every Mac
+running Harness.
+
+## Where the data lives
+
+| What | Path |
+| --- | --- |
+| Database (macOS) | `~/Library/Application Support/dev.harness.desktop/harness.db` |
+| Database (Linux) | `~/.local/share/dev.harness.desktop/harness.db` |
+| Rules files | `rules.md` and `rules-<project id>.md`, next to `harness.db` |
+| Usage of each Claude account | `usage/<account>.json` and `usage/<account>.hit`, next to `harness.db` |
+| Tokens of added Claude accounts | the macOS Keychain, service `dev.harness.desktop.claude-token` |
+| Secrets pasted for an agent, for up to 10 minutes | `harness-secrets` in your user's temporary folder (`$TMPDIR`) |
+| Project folders | `~/harness-harness/projects/<project id>` |
+
+To start over with no projects, quit the app and delete `harness.db`. The app never deletes a
+project folder, and renaming or archiving a project leaves its folder in place. Repositories added
+with "Add repository…" are cloned into the project folder.
+
+## Known limits
+
+- A session not started inside tmux cannot be shown.
+- Each open terminal is an extra tmux client; with tmux's default `window-size latest`, typing in
+  the app can resize the window in your other terminal.
+- Rules and project instructions are read when a session starts; changes do not reach running
+  sessions. Sessions you linked earlier never get them.
+- The app never stops or renames a tmux session.
+- Project context paths are compared as text, so a path reached through a symlink does not match.
+- Cloud sessions show only their terminal: no working mark, agents or panel.
+- Session and transcript details come from Claude Code's undocumented files under `~/.claude`, so a
+  Claude Code update can break them.
+
+## Keyboard use
+
+Every control can be reached with Tab. Shift+F10 or the context-menu key on a project row opens its
+☰ menu. Inside a terminal, Tab goes to tmux; click the sidebar to leave it.

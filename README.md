@@ -1,349 +1,170 @@
+<div align="center">
+
+<img src="src-tauri/icons/128x128@2x.png" width="128" alt="The Harness logo: a white wheel on indigo">
+
 # Harness
 
-A desktop app for keeping a list of projects and the Claude Code sessions that work on them. Each
-project has project contexts (the repositories and folders linked to it) and a queue of tasks. Harness writes a brief for each task you add, then starts a
-Claude Code worker for it inside tmux, in its own git working tree, and shows the queue, the workers,
-and the repositories' pull requests, branches and files.
+**Run a team of coding agents from one screen.**
 
-It is built with [Tauri 2](https://v2.tauri.app/): a React + TypeScript front end in `src/` and a
-Rust back end in `src-tauri/`.
+Queue the work. Agents build it in parallel, each on its own branch. You merge what's ready, from your Mac or your phone.<br>
+Runs on Claude and DeepSeek, with more models on the way.
 
-## Harness and Claude Code
+[![Latest release](https://img.shields.io/github/v/release/AI-Centurion/harness?label=release&color=403cbf)](https://github.com/AI-Centurion/harness/releases/latest)
+[![Checks](https://github.com/AI-Centurion/harness/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/AI-Centurion/harness/actions/workflows/check.yml)
+[![MIT license](https://img.shields.io/github/license/AI-Centurion/harness?color=403cbf)](LICENSE)
+![macOS 13 or newer, Apple Silicon](https://img.shields.io/badge/macOS_13%2B-Apple_Silicon-403cbf?logo=apple)
 
-Every session Harness shows is a Claude Code session. These tables list only what Harness adds to Claude Code.
+[**Download for Mac**](https://github.com/AI-Centurion/harness/releases/latest) ·
+[Install](#install) ·
+[Guide](docs/guide.md) ·
+[Discussions](https://github.com/AI-Centurion/harness/discussions) ·
+[Contributing](CONTRIBUTING.md)
 
-### On the Mac
+<a href="docs/media/harness.mp4"><img src="docs/media/demo.webp" width="840" alt="A 24 second tour: Claude's logo turns into the Harness wheel, then the app, the ready-to-merge conditions, the phone view and a chart of merged pull requests per day"></a>
 
-| Feature | Harness | Claude Code |
-| --- | :---: | :---: |
-| The open pull requests of all of a project's repositories in one list under the project, by default only the ones you wrote, are asked to review, have reviewed or commented on, or have checked out in a working tree; Show all adds the rest. Each shows its CI state and marks for your reviews and comments | ✅ | 🟡 |
-| Merge, Update and merge, Update branch and Ready for review on any pull request in that list | ✅ | 🟡 |
-| LGTM: approve a pull request on GitHub, adding yourself as a reviewer first if needed | ✅ | — |
-| A Resolve conflicts button that hands a pull request's conflicts to the worker on it, or to a new task at the front of the queue | ✅ | 🟡 |
-| A Code quality menu on a pull request made outside Production: Add unit test coverage, Split large files, Run mutation testing, Run clean code, or Run all, each adding a task that opens a pull request into its branch. A ✓ marks a step already run, which stays off until the branch gets a commit of its own | ✅ | — |
-| After a merge, including one made on GitHub, the branch deleted on GitHub and locally, its working tree removed and the local default branch brought up to date | ✅ | 🟡 |
-| After a merge, each clean-up step that failed and why, shown in the pull request view or the Pull requests list | ✅ | 🟡 |
-| The local branches and linked working trees of all of a project's repositories in one list under the project, leaving out the default branch and any branch already listed as a pull request | ✅ | — |
-| The `CLAUDE.md` and other Markdown files that steer a project's agents, in one list next to its sessions, so you can review them often | ✅ | 🟡 |
-| A New item button that adds an item to the project's queue, and a Chat button that starts a conversation, with the conversation's draft kept through a reload | ✅ | 🟡 |
-| A research agent's page as a conversation: its question, its answers and your messages, with a message field | ✅ | 🟡 |
-| A Production switch per project that sends code review rules to its running sessions and adds them to new ones | ✅ | 🟡 |
-| Several Claude accounts; on Automatic, a project's session moves to the next account at a usage limit, in the same conversation, and back once the first has usage again | ✅ | 🟡 |
-| When an agent needs a key or password, a paste box for it; the agent gets only the path of a file that holds it, so the key never enters the chat or Claude's history | ✅ | 🟡 |
+<sub><a href="docs/media/harness.mp4">Watch it with sound</a> (24 seconds)</sub>
 
-### On the phone
+</div>
 
-Compared with Claude Code on a phone: Remote Control and the Claude mobile app.
+## Why Harness
 
-| Feature | Harness | Claude Code |
-| --- | :---: | :---: |
-| Reaches your Mac from any network through a relay on your own free Cloudflare account, encrypted end to end, with no Claude sign-in on the phone | ✅ | — |
-| Notifications on the phone once you have left the Mac (no use of the Harness window for a minute), when something needs you: a worker or conversation asks a question, an agent asks for a key, or a pull request you wrote, review or have checked out becomes ready to merge | ✅ | 🟡 |
-| Each project's open pull requests, by default only the ones you wrote, review, commented on or have checked out, with CI state | ✅ | 🟡 |
-| Merge, Update and merge, and LGTM on a pull request | ✅ | — |
-| Pasting a key an agent asked for, which goes to a file on the Mac and never into the chat | ✅ | — |
-| New item and Conversation buttons, with the conversation's draft kept on the phone while the Mac cannot be reached | ✅ | 🟡 |
-| A research agent's page as a conversation you can reply to | ✅ | — |
+An agent can write in minutes what used to take an afternoon. Run several and the slow part is you: finding which terminal is
+waiting, which pull request is ready, and what each one was for.
 
-✅ has it · 🟡 has part of it · — does not have it
+Harness puts every project, agent and pull request in one window and marks the ones that need you. It is a free, open source
+Mac app that works with your own accounts.
 
-Harness runs Claude Code and needs it installed. The Claude Code column was checked against
-[Claude Code's documentation](https://code.claude.com/docs) on 6 December 2026.
+![The Harness window: projects, pull requests and agents on the left, a pull request's diff in the middle, and the work queue and a team chat on the right](docs/screenshots/pull-request.png)
+
+<sub>Every picture here shows made-up data.</sub>
+
+## How it works
+
+1. **Add a task** to a project's queue, in your own words.
+2. **Harness writes the brief.** It reads your code first, and asks you when something is unclear.
+3. **An agent builds it** in its own git working tree, so agents don't edit each other's files, and opens a pull request.
+4. **A red dot tells you it's ready.** Harness works that out from the pull request's checks, reviews and conflicts, not from the
+   agent saying "done".
+5. **You merge.** Harness then deletes the branch and working tree and updates your local `main`.
+
+## Your models, your accounts
+
+Harness is not tied to one model. Agents run on **Claude** or **DeepSeek** today, and support for more is planned. Pick an
+account for each project, or let Harness choose.
+
+**Out of tokens? The work carries on.** Add as many accounts as you have. When a Claude account reaches 95% of its five-hour or
+weekly limit, its projects move to the next account, in the same conversation, and move back once the first has room again. You can change
+the percentage for each one.
+
+<p align="center">
+  <img src="docs/screenshots/account-switching.png" width="640" alt="The accounts in Settings: a main login, a second Claude account and a DeepSeek account, each Claude account with the percentage to switch at, and Switch accounts automatically turned on">
+</p>
+
+## Slack, next to the code it's about
+
+<img src="docs/screenshots/slack.png" width="340" align="right" alt="A Slack thread open in Harness, with a reply box and a Bring in Claude button">
+
+When someone mentions you or sends you a direct message, the thread opens as a tab in Harness. You can also pull in any thread by
+reacting to it with an emoji you choose.
+
+- **It finds the project.** Harness works out which of your projects the thread is about.
+- **An agent helps you answer.** Press **Bring in Claude** and it reads the thread with that project's code at hand.
+- **It can write like you.** Harness can learn your style from your messages in public channels.
+- **You send every reply.** The agent can only draft. Nothing is posted until you press **Send to Slack**.
+
+<br clear="right">
+
+## Issues, only if you want them
+
+You don't need an issue tracker: type a task into the queue and it starts. If your work already lives in one, bring it in.
+
+- **GitHub issues:** label an issue `triage` and it appears in its project.
+- **Jira:** connect your Jira Cloud site in Settings and choose which projects and issues to list. Until you do, Jira stays out of
+  sight.
+
+Press **Triage** on an issue to add it to the queue. Harness replaces a GitHub issue's description with the brief it writes, and
+closes the issue when the task is complete. A Jira issue keeps its description and is marked done.
 
 ## Install
 
-Releases are built for Macs with Apple Silicon. On an Intel Mac or on Linux, build from source
-(below). Harness does not run on Windows.
+You need a Mac with Apple Silicon, macOS 13 or newer, and a GitHub account. Harness runs its agents through
+[Claude Code](https://code.claude.com/docs/en/setup), whichever model they use, so you also need that installed and signed in.
 
-1. Download `Harness_<version>_aarch64.dmg` from the
-   [latest release](https://github.com/AI-Centurion/harness/releases/latest).
-2. Open the `.dmg` and drag Harness to Applications.
-3. In Terminal, run `xattr -cr /Applications/Harness.app`. The app is not signed with an Apple
-   developer certificate, so macOS blocks it after download until you do this.
-4. Open Harness.
+1. Download the `.dmg` from the [latest release](https://github.com/AI-Centurion/harness/releases/latest), open it, and drag
+   Harness to Applications.
+2. Run this in Terminal. Harness is not signed with an Apple developer certificate, so macOS blocks it until you do:
 
-It needs `tmux`, `claude`, `git` and `gh` (signed in) installed.
-It looks for them on the `PATH` your login shell sets up, as a Terminal window would.
+   ```sh
+   xattr -cr /Applications/Harness.app
+   ```
 
-### Updates
+3. Open Harness. It checks for Claude Code, `tmux`, `git` and the GitHub CLI, and helps you install and sign in to whatever is
+   missing.
 
-An installed Harness keeps itself up to date. A few seconds after it starts, and every 10 seconds,
-it asks GitHub for this repository's latest release. When that is newer than itself, the version
-line at the bottom of the sidebar shows a button with the new version number, and a "?" that lists
-what is new. Nothing is downloaded yet. It keeps asking while that button shows: when an even newer
-release comes out, the button shows the newer number.
+Then type a name under **New project**, add a repository, and press **New item** to queue your first task.
 
-Clicking the button, on the Mac or on your phone, downloads the newest release's `.dmg`, checks it,
-puts the app inside in place of the installed one, and restarts Harness into it. If any step
-fails, Harness keeps running the version it has, the reason shows on the version line, and the
-button stays so a click tries again.
+On an Intel Mac or Linux, [build it from source](CONTRIBUTING.md#build-from-source). Windows is not supported.
 
-Before the app inside replaces the installed one, Harness checks that the download matches the
-checksum GitHub lists for it, that it contains `Harness.app` with this app's bundle identifier and
-the release's version, and that its code signature is intact (`codesign --verify --deep --strict`).
-There is no signature of our own: the download is trusted because GitHub serves it over HTTPS from
-this repository's releases. Anyone who can publish a release here can put any app on every Mac
-running Harness.
+### Just want a look?
 
-## Build from source
-
-Harness builds on macOS and Linux.
-
-- **Rust** (stable) with `cargo`, from [rustup.rs](https://rustup.rs/). Add `~/.cargo/bin` to your
-  `PATH` if `cargo` is not found.
-- **Tauri CLI 2**: `cargo install tauri-cli --version "^2" --locked`
-- **Node.js** 20 or newer, with `npm`.
-- **macOS**: Xcode Command Line Tools (`xcode-select --install`). Linux needs the packages in
-  [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/).
-- `tmux`, `claude`, `git` and `gh` (signed in) on the app's `PATH`.
+With Node.js installed, this opens the interface in your browser on made-up data. No agents run.
 
 ```sh
-npm install
-cargo tauri dev
+git clone https://github.com/AI-Centurion/harness.git
+cd harness && npm install && npm run mock
 ```
 
-The first build takes several minutes. To keep a development build running in the background
-instead, run `./start.sh`; `./start.sh stop` stops it. It starts `cargo tauri dev` again whenever
-the app quits, and rebuilds after a build that failed once a file in `src-tauri` changes. Only one
-copy runs at a time, and its output goes to `$TMPDIR/harness-dev.log`. For a release bundle run `cargo tauri build` (output in
-`target/release/bundle/`). A development build never updates itself. On a Mac it starts minimized to
-the Dock without taking the focus; set `HARNESS_DEV_WINDOW_OPEN=1` to open its window normally. It
-keeps its data in `dev.harness.desktop.dev` and its tmux sessions under `harness-dev-`, separate from
-the installed app.
+## What you get
 
-### Reporting a bug or asking for a feature, and fixing it
-
-The plus button after the version at the bottom of the sidebar ("Feature or bug") starts a
-conversation in the System project with the issue reporter, told the running Harness version and
-given a fresh copy of this repository's source. It opens with a warning that everything in the
-conversation is published on GitHub, so nothing sensitive should be pasted. It then asks whether
-you are reporting a bug or asking for a feature, and next asks one open question: describe the
-feature you want, or what happened, adding screenshots if you like. Only after that answer does it
-read the source and ask follow-up questions, only those your answer left open: for a feature, what
-it does and what it is worth; for a bug, what you expected, the steps that make it happen, how
-often, and what you do about it now. It names the code that probably causes a bug, and the bug's
-issue also holds the Harness version. Once you confirm the draft, it files the issue here with the
-`triage` label and `bug` or `feature-request`.
-
-Every screenshot pasted into the conversation is attached to the issue. `file_issue` accepts only
-images pasted in Harness (the app's `attachments` folder) or into Claude Code (its
-`/tmp/claude-<uid>/…/images/` folder), so no other file on the Mac can be published. It forks this
-repository on the account `gh` is signed in as (or reuses the fork), commits the images to the
-fork's `issue-images` branch, which shares no history with `main`, and pushes it with `gh`'s
-credentials; the issue shows each image by its raw URL on that branch. The images are public on
-your fork. If the push fails, no issue is filed. `gh issue create --attach` is not used, as it
-needs write access to this repository.
-
-After filing, the issue reporter asks whether you want to fix it yourself. If you do, `fix_issue`
-forks this repository on the account `gh` is signed in as (or reuses the fork) and brings the
-fork's `main` up to this repository's `main` through GitHub's API, which also mends a fork whose
-`main` is missing or shares no history. It then looks for a project with a clone of the fork among
-its project contexts; when there is none, it makes a project named Harness and clones the fork into
-it. Last, it adds the issue, with its title, link and body, to that project's queue as an ordinary
-task: it is triaged like any other, then a worker builds it on a branch of the fork and opens a
-pull request from the fork into this repository's `main`.
-
-Repository settings this flow relies on, set by hand: under Settings → Actions → General, keep
-**Require approval for first-time contributors** (or the stricter "for all outside collaborators")
-on, so a first-time contributor's pull request runs no workflow until a maintainer approves it.
-Pull requests from forks get no secrets, `.github/CODEOWNERS` asks the owner to review every
-change, and the release and mutation workflows run only in this repository.
-
-## Releasing
-
-Every push to `main` publishes a release. GitHub Actions picks the next version from the commit
-titles since the latest tag (a `feat` gives a minor bump, anything else a patch; a breaking change
-gives a minor bump below 1.0.0 and stops the run at 1.0.0 or above), builds
-`Harness_<version>_aarch64.dmg` (Apple Silicon only), tags the commit and attaches the `.dmg` to a
-new release on this repository's [Releases page](https://github.com/AI-Centurion/harness/releases).
-
-The release is built and signed on Linux, so it needs no Mac runner. What only a Mac can make (the compiled Swift code,
-and the names the app uses from Apple's libraries) is committed in
-[`src-tauri/mac-built/`](src-tauri/mac-built/README.md); every pull request runs the same Linux build, which shows when
-it has to be remade.
-
-To publish a chosen version by hand, for example 1.0.0, from an up-to-date `main`:
-
-```sh
-git tag v1.0.0 && git push origin v1.0.0
-```
-
-## Where the data lives
-
-| What | Path |
+| | |
 | --- | --- |
-| Database (macOS) | `~/Library/Application Support/dev.harness.desktop/harness.db` |
-| Database (Linux) | `~/.local/share/dev.harness.desktop/harness.db` |
-| Rules files | `rules.md` and `rules-<project id>.md`, next to `harness.db` |
-| Usage of each Claude account | `usage/<account>.json` and `usage/<account>.hit`, next to `harness.db` |
-| Tokens of added Claude accounts | the macOS Keychain, service `dev.harness.desktop.claude-token` |
-| Secrets pasted for an agent, for up to 10 minutes | `harness-secrets` in your user's temporary folder (`$TMPDIR`) |
-| Project folders | `~/harness-harness/projects/<project id>` |
+| **A queue for each project** | Set how many tasks run at once. The rest wait their turn. |
+| **Pull requests in the app** | Read the diff, ask for changes, approve, update the branch, resolve conflicts and merge. |
+| **Production mode** | One switch per project adds strict rules: 100% test coverage of the changed functions, mutation testing and a limit on complexity. |
+| **Secrets kept out of chats** | An agent asks for a key by name. You paste it into Harness, and the agent gets only the path of a file. |
+| **Chats with your team** | Invite people to a chat about a project, and ask Claude in it. |
+| **Timers and overnight work** | Run a task on a schedule, or let idle projects get a clean-up pull request at 3 am. |
+| **Agents on GitHub** | Move tasks to GitHub's runners [once you set it up](docs/tasks-on-github.md). |
 
-To start over with no projects, quit the app and delete `harness.db`. The app never deletes a
-project folder, and renaming or archiving a project leaves its folder in place. Repositories added
-with "Add repository…" are cloned into the project folder.
+[The guide](docs/guide.md) covers each part, and [this comparison](docs/comparison.md) shows what Harness adds to Claude Code.
 
-## What it does
+## From your phone
 
-**Sidebar**
-- Create, rename (F2 or double-click), archive and unarchive projects.
-- Each project's ☰ menu: Add project context… (a folder), Add repository… (clone from GitHub), Project settings…, Archive.
-- A project with nothing in it shows an "Add a repository or local folder…" button in the main area.
-- Switches in the same menu, per project: "Show recently closed agents" and Prototype / Production.
-- Project settings… → Pull requests: per repository, Relevant (the default: the pull requests you
-  opened, reviewed, were asked to review or commented on, and those whose branch is checked out in a working tree on
-  this computer, with "Show all" for the rest), None, or All. Harness agents open pull requests under your login, so a
-  pull request an agent opened counts as yours only in the project whose agent opened it; in other projects it is
-  relevant only if you reviewed it, were asked to review it, commented on it, or have its branch checked out here. The
-  ready-to-merge count beside the project's name counts only relevant ones, and none from a repository set to None.
-- Production (💪 on the project) adds rules to the project's sessions: terse pull request descriptions
-  and screenshots of interface changes. The triager ends each brief with a step to run `/harness:deklonk` on
-  the files the work changed (left out when the item is itself a `/harness:deklonk` run or a clean-up). Once the work
-  itself is done and its tests and lint pass, the worker marks the pull request ready for review, then runs
-  the skill in the same pull request and adds its "Before and after" table to the description. The
-  judge, which decides whether a pull request could merge without you, says no unless that table is there
-  with every function at 100% coverage and a CRAP score under 10.
-  The skill ships with Harness as the `harness` plugin, which every session Harness starts loads; a
-  `deklonk` skill of your own in `~/.claude/skills` is turned off in those sessions, and left as it is. The
-  skill needs two command-line tools, `crapper` and `mutator`, and asks before installing them.
-  In a repository with a `.github/workflows/deklonk.yml`, as Harness's own has, the skill runs on a GitHub runner
-  instead and pushes its commits to the branch; the worker waits for it. This goes for a Production worker's last
-  step, Run all in the Code quality menu and the overnight clean-up. In every other repository it runs on this Mac.
-  When [tasks on GitHub](docs/tasks-on-github.md) are set up, every task of the Code quality menu runs on a GitHub
-  runner as a whole, Run all included, and starts no second run.
-  The workflow starts Claude with the Actions secret `CLAUDE_CODE_OAUTH_TOKEN`, a token from `claude setup-token`.
-- Selecting a project opens its queue. The panel under the project lists its workers, pull requests,
-  project context, files, branches and working trees.
+Scan a QR code to get your projects, agents and pull requests on your phone. It tells you when an agent has a question or a pull
+request is ready to merge.
 
-**Settings** (Cmd+, or Ctrl+, from anywhere, or the button at the bottom of the sidebar)
-- The info icon beside a setting explains it. Each change is saved as you make it; text is saved when you pause typing. A persona you edit has its own Save.
-- Rules for agents: instructions given to every queue worker and conversation the app starts.
-- Notifications: a switch, on by default, for the Mac's own notifications when a worker or conversation asks a question or a pull request is ready to merge. Phones get theirs either way.
-- Limits: how many agents run in parallel and how many working trees they share, each next to the number this Mac's memory or free disk space allows for.
-- Remote work: sets up the relay your phone and the people you invite connect through. Harness signs in to Cloudflare in your browser and deploys the relay to your own free Cloudflare account. It serves only your Mac. If an update of the relay fails, Harness tries again by itself. The switch that shares Harness with the people you invite is here too.
-- GitHub runners, under Remote work: the GitHub App that lets queue items run on GitHub, and the Claude account whose token those runs use. On Automatic, Harness picks the first account below its usage limit before each run ([setting it up](docs/tasks-on-github.md)).
-- Multiple Claude accounts: add another Claude account by pasting a token from `claude setup-token`, or remove
-  one. Adding and removing work only in the window on the Mac. The main login can have a token too, created during
-  setup or under Remote work, for tasks that run on GitHub; sessions on the Mac keep its full login.
-- Project settings…: instructions for one project's agents, and "Move to CLAUDE.md", which adds a
-  task to the queue that moves them into the repository's `CLAUDE.md` through a pull request. Also the
-  project's Claude account: Main login, an added account, or Automatic, which starts each new worker
-  on the first account (Main login first, then the order in Settings) that has not reached its usage limit.
-  A project fixed to an added account shows that account's name under the project's name. A second
-  choice sets the account for the project's runs on GitHub; it follows the app's setting until you change it.
-
-![The settings of the project Harness, with its Claude account set to Automatic on this Mac and on GitHub runners](docs/screenshots/accounts.png)
-
-**Secrets**
-- When an agent needs a key, token or password, it asks Harness for it by name and says why, instead of asking you
-  to paste it into the chat. Every worker and conversation Harness starts gets this rule, and is told to put it in the
-  brief of any agent that may need a key.
-- Harness shows a paste box with the name and the reason, on the Mac and on a paired phone. What you paste is saved to
-  a file on the Mac that only your user can read, and the agent gets only the file's path. The key does not appear in
-  the chat, the terminal or Claude's history.
-- The file is deleted when the agent says it is done with it, or after 10 minutes, and any file left over is deleted
-  when Harness starts.
-
-![The paste box over the Harness window: an agent asks for cpln-prod-token to create the Control Plane secret for the billing service, with a password field and Save and Cancel buttons](docs/screenshots/secret.png)
-
-**Phone** ("Pair phone" at the bottom of the sidebar, once the relay is set up in Settings → Remote work)
-- Shows a QR code that pairs one phone, with full access. The relay passes on encrypted frames only.
-  A phone with full access gets the same projects, terminals, agents and pull requests, with a row of keys under the terminal.
-- Notifications: on the phone, open Settings in Harness and switch on Notifications; on an iPhone, first add Harness
-  to the Home Screen (Share, then Add to Home Screen) and open it from there. The Pair phone dialog on the Mac lists the
-  paired devices and the phones getting notifications, with a Remove button for each.
-
-<p>
-  <img src="docs/screenshots/phone-sidebar.png" width="300" alt="Harness on a phone: the project list open, with the Checkout service project's agents and pull requests">
+<p align="center">
+  <img src="docs/screenshots/phone-projects.png" width="270" alt="On a phone: a project with its pull requests and agents">
+  <img src="docs/screenshots/phone-queue.png" width="270" alt="On a phone: the queue, with tasks in review and in progress">
+  <img src="docs/screenshots/phone-pull-request.png" width="270" alt="On a phone: a pull request with its diff and a Merge button">
 </p>
 
-**Session panel** (opens under the selected session)
-- The session's live terminal in the main area; you can type into it.
-- Agents, each showing its transcript. An agent running in its own tmux pane has a message
-  field under its transcript, and a research agent's page (its name starts with `research-`) shows only its question,
-  its answers and your messages, as a conversation.
-- New item and Conversation buttons above every page of the project. New item opens the same box as the queue
-  column and adds the item to the project's queue. Conversation starts a conversation with its own Claude, outside
-  the queue; its page opens by itself.
-- Project context: the repositories and folders linked to the project.
-- Open pull requests with their CI state and marks for your reviews and comments.
-- Important files: the Markdown files in each project context and the `CLAUDE.md` files, shown rendered. With several project contexts they are grouped under a heading per project context.
-- Local branches and linked git working trees.
-- With several project contexts, each of these lists covers all of them, and each row starts with its
-  repository's folder name. Pull requests of different repositories on the same branch are shown
-  together under the branch name.
-- Click a heading to collapse its group in every session of the project: it shrinks to its icon and count, such as
-  "(3)", in a row at the bottom of the panel, and turns red when something in it waits for you (a question from an
-  agent, or a pull request ready to merge). Click it to open the group again.
-- A new project starts with only Pull requests, Agents and Project context open; the other groups start collapsed.
+The phone reaches your Mac through a relay on your own free Cloudflare account. The traffic is encrypted end to end.
 
-![The page of a research agent: its question, an answer with a table of card decline codes, a follow-up message and its answer, and a message field at the bottom](docs/screenshots/research-agent.png)
+## Before you run it
 
-**Pull request view**
-- The diff with syntax colouring, the description, and an "Open on GitHub" button.
-- Merge, Update and merge, Update branch, Ready for review, LGTM, Request changes, and the Code quality menu.
+- **Agents act without asking about every step.** They run in Claude Code's `auto` permission mode, on your Mac, as you.
+- **Some small tasks can merge by themselves.** Write `Automerge: no` in a task to always merge it yourself.
+- **It uses your own plans and API keys.** Several agents at once reach a usage limit sooner than one.
+- **Your data stays on your Mac**, apart from what goes to the services you use: GitHub, the models you choose, and Cloudflare, Slack
+  or Jira if you connect them. Harness has no server of its own and collects no usage data.
 
-![A pull request in Harness: its title, branch, author and reviewers, a note that an agent is working on it, its description, and the diff with syntax colouring](docs/screenshots/pull-request.png)
+[What Harness changes on your Mac and on GitHub](docs/guide.md#what-it-changes-outside-the-app) lists the rest.
 
-## What it changes outside the app
+## Contributing
 
-- **Each worker and conversation** runs `claude` in its own tmux pane; a worker works in its own git
-  working tree under `~/harness-harness/worktrees/`.
-- **Each Claude session it starts** gets a status line and a `StopFailure` hook (through `--settings`)
-  that run the Harness binary, which writes the account's usage percentages and reset times to the
-  `usage` folder in the app's data folder; the status line you set up yourself still runs and shows.
-- **Request changes** on a file adds your text to the project's queue. On a pull request it types your
-  text into the terminal of the worker kept for that pull request while its checks run, and otherwise
-  adds a task for it at the front of the queue. On a queued item it sends your text and the current brief
-  back to the triager, which writes a new brief; the item then goes to the bottom of the queue.
-- **Merge** squash-merges with `gh pr merge`. "Update and merge" updates the branch on
-  GitHub and can switch on GitHub's auto-merge, which merges later even if the app is closed.
-- **Update branch**, **Ready for review** and **LGTM** change the pull request on GitHub without
-  asking first. "Add me as reviewer and LGTM" also adds you as a reviewer.
-- **After a merge**, including one made outside the app, it fast-forwards the local default branch,
-  deletes the merged branch on GitHub and locally, and removes its working tree, leaving any of them
-  that has changes the merge does not contain.
-- **After a merge** Harness does this clean-up itself and starts no agent for it. Each step it could
-  not do shows with the reason: after the Merge button, on the merged pull request's page until you
-  close it; after a merge made elsewhere, in the Pull requests list until you dismiss it.
-- **Flipping Prototype / Production** applies to workers started after the flip; running workers keep
-  their rules.
-- **Move to CLAUDE.md** adds a task to the queue that moves the instructions into `CLAUDE.md`.
+Harness is built with [Tauri 2](https://v2.tauri.app/), Rust and React, and much of it was built by agents running in Harness.
 
-## Known limits
+- Found a bug or want a feature? Press the plus button beside the version in the sidebar, or
+  [open an issue](https://github.com/AI-Centurion/harness/issues/new/choose). Harness can also set up the repository so your own
+  agents fix it.
+- Want to write code? Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the
+  [good first issues](https://github.com/AI-Centurion/harness/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+- Found a security problem? [Report it privately](SECURITY.md).
 
-- A session not started inside tmux cannot be shown.
-- Each open terminal is an extra tmux client; with tmux's default `window-size latest`, typing in
-  the app can resize the window in your other terminal.
-- Rules and project instructions are read when a session starts; changes do not reach running
-  sessions. Sessions you linked earlier never get them.
-- The app never stops or renames a tmux session.
-- Project context paths are compared as text, so a path reached through a symlink does not match.
-- Cloud sessions show only their terminal: no working mark, agents or panel.
-- Session and transcript details come from Claude Code's undocumented files under `~/.claude`, so a
-  Claude Code update can break them.
+If Harness saves you time, a star helps other people find it.
 
-## Keyboard use
+## License
 
-Every control can be reached with Tab. Shift+F10 or the context-menu key on a project row opens its
-☰ menu. Inside a terminal, Tab goes to tmux; click the sidebar to leave it.
-
-## Important files
-
-```
-src/App.tsx                 All UI
-src/styles.css              All styling
-src-tauri/src/main.rs       Tauri commands
-src-tauri/src/workspace.rs  Project folders
-src-tauri/src/terminal.rs   Terminals attached to tmux
-src-tauri/src/shell_path.rs The login shell's PATH for an app opened from Finder
-src-tauri/src/files.rs      A session's Markdown and CLAUDE.md files
-harness-core/src/lib.rs     The `harness` commands and Claude Code hooks, shared with harness-command
-harness-core/src/db.rs      Database and schema migrations
-harness-core/src/sessions.rs Running Claude Code sessions, agents and transcripts
-harness-core/src/tmux.rs    Starting Claude Code in tmux, typing into a pane
-harness-core/src/git.rs     Branches, working trees and pull requests
-harness-command/src/main.rs The `harness` commands and hooks without the app's window
-src-tauri/tauri.conf.json   App name, identifier, window size
-```
+[MIT](LICENSE). Harness is an independent project and is not made by Anthropic or DeepSeek. Their names are their own
+trademarks.
