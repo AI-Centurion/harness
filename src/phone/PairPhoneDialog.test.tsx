@@ -89,10 +89,10 @@ test("while the relay cannot be reached, Pair phone says why and when it tries a
   screen.getByText("Cannot reach the relay (timed out). Trying again in 8 s.");
 });
 
-test("paired devices are listed, and Remove takes one off", async () => {
+test("paired devices are listed, and Deauthorize takes one off", async () => {
   let devices = [{ key: "k1", name: "Will's iPhone", access: "full", added_at: "2026-12-01T12:00:00Z" }];
   await pairDialog({ remote_access: () => status(), list_devices: () => devices, remove_device: () => void (devices = []) });
-  fireEvent.click(button("Remove Will's iPhone"));
+  fireEvent.click(button("Deauthorize Will's iPhone"));
   await settle();
   expect(calls("remove_device")).toEqual([{ key: "k1" }]);
   expect(screen.queryByText("Will's iPhone")).toBeNull();

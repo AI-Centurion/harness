@@ -29,10 +29,10 @@ export function PairingLinkCard() {
           <div className="pairing">
             <PairingCode link={link} />
             <div>
-              <p>Scan the code with the phone's camera, or open this link on the phone:</p>
-              <ShareLink url={link} />
-              <p className="settings-note">Pairs one phone, within 10 minutes. Anyone who sees or photographs it can use it first.</p>
+              <p>Scan the code with the phone's camera, or open the link below on the phone.</p>
+              <p className="settings-note">Keep this QR code and URL secret. Valid for 10 minutes</p>
             </div>
+            <ShareLink url={link} />
           </div>
         </SettingsCardBody>
       )}

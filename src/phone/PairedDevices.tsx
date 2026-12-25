@@ -5,7 +5,7 @@ import { ACCESS_TEXT } from "../dialogs/DeviceList";
 import { SettingsRows } from "../settings/window/SettingsCard";
 import { SettingsRow } from "../settings/window/SettingsRow";
 
-// The browsers paired with this Mac, each with Remove.
+// The browsers paired with this Mac, each with Deauthorize.
 export function PairedDevices() {
   const { devices, reload } = useDevices(true);
   const [busy, setBusy] = useState(false);
@@ -20,8 +20,8 @@ export function PairedDevices() {
     <SettingsRows title="Paired devices">
       {devices.map((d) => (
         <SettingsRow key={d.key} icon="phone" name={d.name} note={`Added ${day(d.added_at)} · ${ACCESS_TEXT[d.access]}`}>
-          <button type="button" className="close" disabled={busy} aria-label={`Remove ${d.name}`} onClick={() => remove(d.key)}>
-            Remove
+          <button type="button" className="close" disabled={busy} aria-label={`Deauthorize ${d.name}`} onClick={() => remove(d.key)}>
+            Deauthorize
           </button>
         </SettingsRow>
       ))}
