@@ -4,7 +4,6 @@
 //! images, goes in as one stream-json user message, and the answer comes back as stream-json lines. Each run is
 //! recorded in the System project (system_runs.rs), and its transcript kept for the user to read.
 
-use std::io::Write;
 use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
@@ -45,12 +44,8 @@ fn run_as(app: &AppHandle, role: &str, schema: &Value, ask: &Ask, session: &str)
 }
 
 /// What `cmd` prints when given `message` on its standard input.
-pub(super) fn output(mut cmd: Command, message: &str) -> Result<Vec<u8>, String> {
-    let mut child = cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(message.as_bytes());
-    }
-    Ok(child.wait_with_output().map_err(|e| e.to_string())?.stdout)
+pub(super) fn output(cmd: Command, message: &str) -> Result<Vec<u8>, String> {
+    Ok(crate::claude_answer::send_and_wait(crate::claude_answer::start(cmd)?, message)?.stdout)
 }
 
 /// The one stream-json line `claude` reads: a user message with the images, then the text.
