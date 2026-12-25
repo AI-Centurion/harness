@@ -1,3 +1,4 @@
+import { type CSSProperties } from "react";
 import { type View, type Worker } from "../util";
 import { QueueIcon } from "../icons";
 import { Group } from "./Group";
@@ -77,9 +78,10 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
             under={under}
             removable
             agentIcons={(p) => <PrAgentIcons pr={p.number} agents={agentsOn(p)} unread={agentRow.unread} expanded={isExpanded(p)} onToggle={() => toggleExpandedWorkRow(prRowName(p))} />}
-            below={(p) =>
+            isExpanded={(p) => agentsOn(p).length > 0 && isExpanded(p)}
+            below={(p, depth, blockClass) =>
               agentsOn(p).length > 0 && (
-                <li key={`agents:${prKey(p)}`} className="pr-agents slide" data-open={isExpanded(p)} inert={!isExpanded(p)}>
+                <li key={`agents:${prKey(p)}`} className={`pr-agents slide ${blockClass}`.trim()} style={{ "--depth": depth } as CSSProperties} data-open={isExpanded(p)} inert={!isExpanded(p)}>
                   <ul>{agentsOn(p).map((w) => renderAgent(w))}</ul>
                 </li>
               )

@@ -16,6 +16,20 @@ const startsRepo = (rows: Headed[], i: number) => rows[i].repo !== undefined && 
 const startsGroup = (rows: Headed[], i: number) =>
   rows[i].heading !== undefined && (i === 0 || rows[i - 1].heading !== rows[i].heading || rows[i - 1].repo !== rows[i].repo);
 
+// For each row, whether it sits under an expanded ancestor and whether it ends the blue block of an expanded pull request
+// (the block runs from the expanded row to its last descendant). Rows come ordered with their children after them.
+export function blockOf(rows: { pr: FolderPr; depth: number }[], expanded: (p: FolderPr) => boolean) {
+  const stack: { depth: number; root: number }[] = [];
+  const roots = rows.map(({ pr, depth }, i) => {
+    while (stack.length && stack[stack.length - 1].depth >= depth) stack.pop();
+    const ancestorRoot = stack.length ? stack[stack.length - 1].root : -1;
+    const root = ancestorRoot >= 0 ? ancestorRoot : expanded(pr) ? i : -1;
+    stack.push({ depth, root });
+    return { root, underExpanded: ancestorRoot >= 0 };
+  });
+  return roots.map(({ root, underExpanded }, i) => ({ underExpanded, inBlock: root >= 0, ends: root >= 0 && roots[i + 1]?.root !== root }));
+}
+
 type PrListProps = {
   rows: { pr: FolderPr; depth: number; heading?: string; repo?: string }[];
   arranged: ArrangedPrs;
@@ -28,9 +42,12 @@ type PrListProps = {
   onWorker?: (id: number) => void;
   workers: Worker[];
   verdicts: Verdicts;
-  below: (p: FolderPr, depth: number) => ReactNode;
-  // The Work group's button with the agents on a pull request, on its row; its rows are then not indented.
+  // What follows a row; `blockClass` is the class that fits it into the blue block of an expanded pull request above it.
+  below: (p: FolderPr, depth: number, blockClass: string) => ReactNode;
+  // The Work group's button with the agents on a pull request, on its row.
   agentIcons?: (p: FolderPr) => ReactNode;
+  // Whether a pull request shows its agents under it (the Work group).
+  isExpanded?: (p: FolderPr) => boolean;
   // The agents shown under each pull request's row (by `prKey`); an agent there is not repeated in the row's status line.
   under: Map<string, Worker[]>;
   // Whether each row has a trash button, as in the Work group.
@@ -38,7 +55,8 @@ type PrListProps = {
   children: ReactNode;
 };
 
-export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, below, agentIcons, under, removable, children }: PrListProps) {
+export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, below, agentIcons, isExpanded, under, removable, children }: PrListProps) {
+  const blocks = blockOf(rows, (p) => isExpanded?.(p) ?? false);
   const statusOf = (p: FolderPr) => {
     const status = prStatus(p, workOn(workers, p.headRefName));
     return !agentIcons && status?.agent && under.get(prKey(p))?.some((w) => w.id === status.agent?.item) ? null : status;
@@ -63,7 +81,8 @@ export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey
         <PrRow
           key={prKey(p)}
           p={p}
-          depth={agentIcons ? 0 : depth}
+          depth={depth}
+          blockClass={[blocks[i].underExpanded && "in-block", blocks[i].ends && !isExpanded?.(p) && "block-end"].filter(Boolean).join(" ")}
           relevant={relevant(p)}
           current={isOpen(p)}
           status={statusOf(p)}
@@ -77,7 +96,7 @@ export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey
           <span className="label">{`${grouping === "branch" ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>
           <PrBadges p={p} workers={workers} verdicts={verdicts} />
         </PrRow>,
-        below(p, depth),
+        below(p, depth, blocks[i].inBlock && !blocks[i].ends ? "in-block" : ""),
       ])}
       {children}
     </ul>
