@@ -18,7 +18,19 @@
   padding-right: 32px;
 }
 
-.removable:hover {
+/* A row under an expanded pull request sits inside its block: no gap or corners, until the block's last row. */
+.work .removable.in-block {
+  background: var(--pr-agents-bg);
+  border-radius: 0;
+}
+
+.work .removable.in-block.block-end {
+  margin-bottom: 4px;
+  border-radius: 0 0 6px 6px;
+}
+
+.removable:hover,
+.work .removable.in-block:hover {
   background: var(--row-hover);
 }
 
@@ -27,11 +39,13 @@
   border-radius: 6px 6px 0 0;
 }
 
-.removable:has(> .item.pr[aria-current="true"]) {
+.removable:has(> .item.pr[aria-current="true"]),
+.work .removable.in-block:has(> .item.pr[aria-current="true"]) {
   background: var(--open-pr-bg);
 }
 
-.removable:has(> .item.pr:active) {
+.removable:has(> .item.pr:active),
+.work .removable.in-block:has(> .item.pr:active) {
   background: color-mix(in srgb, var(--accent) 32%, var(--sidebar-bg));
   transition-duration: 0ms;
 }
@@ -39,7 +53,7 @@
 .removable > .item.pr {
   flex: 1;
   min-width: 0;
-  padding: 4px 0 4px 10px;
+  padding: 4px 0 4px calc(10px + var(--depth, 0) * 14px);
 }
 
 .removable > .item.pr:is(:hover, [aria-current="true"]) {
@@ -87,6 +101,12 @@
   margin-bottom: 4px;
 }
 
+/* An agents row with more of the block below it. */
+.pr-agents.slide.in-block {
+  margin-bottom: 0;
+  border-radius: 0;
+}
+
 .pr-agents.slide > ul {
   opacity: 0;
   transition: opacity 180ms ease;
@@ -97,7 +117,7 @@
 }
 
 .work .pr-agents .agent-row .line {
-  padding-left: 10px;
+  padding-left: calc(10px + var(--depth, 0) * 14px);
 }
 
 /* An agent's tree icon, and the working tree that slides out under the agent. */
