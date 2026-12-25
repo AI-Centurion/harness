@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke, poll, shown, UNREACHABLE } from "../transport";
-import { type ArchiveTarget, type Asked, type FullLimits, hasWorker, itemTitle, QUEUE_ERROR_EVENT, type QueueBusy, type QueueCall, type QueueItem, type View, withWorkerLocation, type Worker, type WorkerLocation } from "../util";
+import { type ArchiveTarget, type Asked, type FullLimits, hasWorker, type OpenTicketRow, itemTitle, QUEUE_ERROR_EVENT, type QueueBusy, type QueueCall, type QueueItem, type View, withWorkerLocation, type Worker, type WorkerLocation } from "../util";
 import { queueLayout } from "./usePhoneDrawers";
 import { useOptimisticCall } from "./useOptimisticCall";
 import type { OpenArchived } from "../metrics";
@@ -152,6 +152,14 @@ function findOpenWorker(id: number | null, item: QueueItem | undefined, clarifyT
   return workers.find((i) => i.id === id) ?? clarifyTalk ?? (item && hasWorker(item) ? item : undefined);
 }
 
+// The ticket's own worker or its clarify conversation, else its pull request; only an agent with a pane open has a row.
+function findOpenTicketRow(item: QueueItem | undefined, clarifyTalk: QueueItem | undefined, workers: QueueItem[]): OpenTicketRow {
+  const worker = [workers.find((w) => w.id === item?.id), clarifyTalk].find((w) => w?.worker_pane);
+  if (worker) return { worker: worker.id };
+  if (item?.pr_number && item.pr_folder) return { pr: { number: item.pr_number, cwd: item.pr_folder } };
+  return {};
+}
+
 // A Claude Code dialog in worker pane `pane`, such as a choice of model, which its transcript never holds: asked every
 // 2 seconds, null while there is none or no pane. An answer that comes after the pane changed is dropped.
 function useWorkerAsked(pane: string | null | undefined) {
@@ -250,6 +258,8 @@ export function useQueueState({ wasOpen, savedBrief, dialog, settingsOpen, pairO
   const clarifyTalk = findClarifyTalk(briefItem, workers);
   const openWorker = showBrief ? undefined : findOpenWorker(briefId, briefItem, clarifyTalk, workers);
   const workerAsked = useWorkerAsked(openWorker?.worker_pane);
+  // Null while no ticket is open. A conversation opened from the sidebar is in no project's queue but is its own row.
+  const openTicketRow = briefId === null ? null : findOpenTicketRow(briefItem ?? allQueue.find((i) => i.id === briefId), clarifyTalk, workers);
   const projectWorkers = workers.filter((w) => w.project_id === selectedId);
   // Each project's running workers and conversations, counted apart: the robot heads and speech bubbles beside its name.
   const agentCounts = new Map<string, { workers: number; githubWorkers?: number; conversations: number }>();
@@ -275,5 +285,5 @@ export function useQueueState({ wasOpen, savedBrief, dialog, settingsOpen, pairO
     await optimistic.run({ cmd: "rename_queue_item", args, key: String(w.id), expect: expectedChange("rename_queue_item", args), onError: (e) => (error = e) });
     return error;
   };
-  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, queueFull, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, closeArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, agentCounts, queueCall, queueBusy: busy, endWorker, renameWorker };
+  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, queueFull, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, closeArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, openTicketRow, workerAsked, projectWorkers, workerRows, agentCounts, queueCall, queueBusy: busy, endWorker, renameWorker };
 }

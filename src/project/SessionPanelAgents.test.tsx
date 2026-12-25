@@ -21,7 +21,7 @@ test("Agents lists running workers with their state, marks and end buttons", asy
       worker(5),
       worker(6, { worker_pane: null }),
     ],
-    openWorker: 3,
+    openTicketRow: { worker: 3 },
     unread: new Set(["w\n5"]),
   });
   await settle();

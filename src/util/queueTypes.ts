@@ -167,3 +167,7 @@ export type ArchivedItem = QueueItem & {
 };
 
 export type ToolCount = { tool: string; program: string; calls: number; items: number };
+
+// The sidebar row of the ticket open in the middle pane: an agent's row by its item id, or a pull request's row by its
+// number and folder; neither when the ticket has no row.
+export type OpenTicketRow = { worker?: number; pr?: { number: number; cwd: string } };

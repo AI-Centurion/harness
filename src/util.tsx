@@ -18,7 +18,7 @@ export { useRefocus } from "./util/useRefocus";
 export { MODELS, workPersonas } from "./util/personas";
 export type { Persona } from "./util/personas";
 export { plural } from "./util/plural";
-export type { ArchivedItem, ArchiveTarget, FullLimits, QueueBusy, QueueCall, QueueItem, Times, ToolCount, Usage, Worker } from "./util/queueTypes";
+export type { ArchivedItem, ArchiveTarget, FullLimits, OpenTicketRow, QueueBusy, QueueCall, QueueItem, Times, ToolCount, Usage, Worker } from "./util/queueTypes";
 export { useVerdicts } from "./util/useVerdicts";
 export { agentStep, COMPACTING, hasWorker, itemTitle } from "./util/queueItem";
 export { onDesktop, phoneLayout, QUEUE_BREAKS, SIDEBAR_BREAKS } from "./util/layout";

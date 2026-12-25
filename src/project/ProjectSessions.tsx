@@ -1,4 +1,4 @@
-import { prVisibility, type Project, type PullRequest, type Row, showsDependabot, type View, type Worker } from "../util";
+import { prVisibility, type OpenTicketRow, type Project, type PullRequest, type Row, showsDependabot, type View, type Worker } from "../util";
 import { type RenameWorker } from "./WorkerRow";
 import { SessionPanel } from "./SessionPanel";
 import { SessionRow } from "./SessionRow";
@@ -20,7 +20,7 @@ export function ProjectSessions({
   rows,
   open,
   workers,
-  openWorker,
+  openTicketRow,
   onWorker,
   onEndWorker,
   onRenameWorker,
@@ -39,7 +39,8 @@ export function ProjectSessions({
   hidden: View | null;
   onHide: (v: View | null) => void;
   workers?: Worker[];
-  openWorker?: number | null;
+  // The open ticket's row, null while no ticket is open.
+  openTicketRow?: OpenTicketRow | null;
   onWorker?: (id: number) => void;
   onEndWorker?: (w: Worker) => void;
   onRenameWorker?: RenameWorker;
@@ -78,7 +79,7 @@ export function ProjectSessions({
                 prHere={shared.prHere}
                 unread={shared.unread}
                 workers={workers}
-                openWorker={openWorker}
+                openTicketRow={openTicketRow}
                 onWorker={onWorker}
                 onEndWorker={onEndWorker}
                 onRenameWorker={onRenameWorker}
