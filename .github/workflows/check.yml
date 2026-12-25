@@ -80,7 +80,7 @@ jobs:
       # Tauri reads ../dist while the Rust code compiles.
       - run: npm run build
       - wait-all:
-      - run: cargo clippy --workspace --all-targets
+      - run: cargo clippy --workspace --all-targets -- -D warnings
       # The app, harness-core and harness-command.
       - run: cargo test --workspace
       # Harness's own code is compiled again in every run, so only the dependencies are worth keeping.
