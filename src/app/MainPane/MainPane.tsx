@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import { invoke, isRemote } from "../../transport";
-import { itemTitle, type Persona, phoneLayout, type Project, type Row, type SetupCheck, SIDEBAR_BREAKS, type View, waitingText } from "../../util";
+import { itemTitle, type Persona, phoneLayout, type Project, type Row, SIDEBAR_BREAKS, type View, waitingText } from "../../util";
 import { PlusIcon, SidebarIcon, TalkIcon } from "../../icons";
 import { SessionTerminal } from "../../terminal";
 import { BranchFileDiff, DiffView } from "../../diff";
@@ -18,6 +18,8 @@ import type { Open, useQueueState } from "../useQueueState";
 import { queueLayout, type usePhoneDrawers } from "../usePhoneDrawers";
 import type { useNotificationTargets } from "../useNotificationTargets";
 import type { useSessions } from "../useSessions";
+import type { useSetupCheck } from "../useSetupCheck";
+import type { useProjectCommands } from "../useProjectCommands";
 import { ColdDialog } from "./ColdDialog";
 import { SecretDialog } from "./SecretDialog";
 import { AskControls } from "./AskControls";
@@ -35,7 +37,7 @@ export type N = ReturnType<typeof useNotificationTargets>;
 type S = ReturnType<typeof useSessions>;
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, endSetup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, drawers, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupCheck, projectCommands, projectDialog, adds, paneTerminal, setPaneTerminal, showPane, agentPage, queue, personas, startConversation }: {
   // Questions and pull requests waiting for the user across all projects, shown on the buttons that open the sidebar.
   waitingTotal: number;
   // Collaborations with unread messages, on the queue button while they show under the queue.
@@ -44,13 +46,8 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
   chatButton?: ReactNode;
   // An invited guest's way to the chat, where they pick a project, when no project is shown.
   openChat?: () => void;
-  navButtonRef: D["navButtonRef"];
-  navOpen: boolean;
-  openNav: D["openNav"];
-  setSidebarWidth: D["setSidebarWidth"];
-  queueOpen: boolean;
-  openQueue: D["openQueue"];
-  setQueueWidth: D["setQueueWidth"];
+  // The top bar's buttons that open the sidebar and the queue, as drawers or columns.
+  drawers: Pick<D, "navButtonRef" | "navOpen" | "openNav" | "setSidebarWidth" | "queueOpen" | "openQueue" | "setQueueWidth">;
   view: View | null;
   setView: Setter<View | null>;
   viewRow: N["viewRow"];
@@ -62,50 +59,35 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
   setSelectedId: Setter<string | null>;
   projects: Project[];
   projectRows: (p: Project) => Row[];
-  setupLocked: boolean;
-  setup: { check: SetupCheck; done: boolean } | null;
-  endSetup: () => void;
-  openNewItem: Q["openNewItem"];
-  openTalk: Q["openTalk"];
-  toggleQuality: (p: Project) => void;
-  // The ids of projects with a command running, and the command; their controls are disabled until it ends.
-  busyProjects: ReadonlyMap<string, string>;
-  setAccount: (p: Project, account: string) => Promise<void>;
-  setPrVisibility: (p: Project, visibility: Project["pr_visibility"]) => Promise<void>;
-  setDependabotPrs: (p: Project, on: boolean, overrides: Record<string, boolean>) => Promise<void>;
-  metricsShown: boolean;
-  beforeMetrics: Q["beforeMetrics"];
-  dialog: Open["dialog"];
-  setDialog: Setter<Open["dialog"]>;
-  dialogProject: Project | undefined;
-  closeDialog: () => void;
-  mutate: Mutate;
-  load: S["load"];
-  addContexts: (p: Project, items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>;
-  deleteProject: (id: string) => Promise<string | null>;
+  setupCheck: ReturnType<typeof useSetupCheck>;
+  // `busyProjects`: the ids of projects with a command running, and the command; their controls are disabled until it ends.
+  projectCommands: Pick<ReturnType<typeof useProjectCommands>, "busyProjects" | "toggleQuality" | "setAccount" | "setPrVisibility" | "setDependabotPrs">;
+  // The project dialog that is open (Add project context, important file, delete, archive or settings), and what it runs.
+  projectDialog: {
+    dialog: Open["dialog"];
+    setDialog: Setter<Open["dialog"]>;
+    dialogProject: Project | undefined;
+    closeDialog: () => void;
+    mutate: Mutate;
+    load: S["load"];
+    addContexts: (p: Project, items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>;
+    deleteProject: (id: string) => Promise<string | null>;
+  };
   adds: Adds;
   paneTerminal: string | null;
   setPaneTerminal: Setter<string | null>;
   showPane: (pane: string) => Promise<void>;
   agentPage: (log: ReactNode) => ReactNode;
-  briefId: Q["briefId"];
-  setBriefId: Q["setBriefId"];
-  setShowBrief: Q["setShowBrief"];
-  briefItem: Q["briefItem"];
-  archivedItem: Q["archivedItem"];
-  openWorker: Q["openWorker"];
-  workerAsked: Q["workerAsked"];
-  projectWorkers: Q["projectWorkers"];
-  allQueue: Q["allQueue"];
-  queueError: Q["queueError"];
-  setQueueError: Q["setQueueError"];
-  queueCall: Q["queueCall"];
-  queueBusy: Q["queueBusy"];
-  setDeleteItem: Q["setDeleteItem"];
-  setArchiveItem: Q["setArchiveItem"];
+  // The open queue item and the queue's commands.
+  queue: Pick<Q, "openNewItem" | "openTalk" | "metricsShown" | "beforeMetrics" | "briefId" | "setBriefId" | "setShowBrief" | "briefItem" | "archivedItem" | "openWorker" | "workerAsked" | "projectWorkers" | "allQueue" | "queueError" | "setQueueError" | "queueCall" | "queueBusy" | "setDeleteItem" | "setArchiveItem">;
   personas: Persona[] | null;
   startConversation: (p: Project, text: string, images: string[], model?: string) => Promise<boolean>;
 }) {
+  const { navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth } = drawers;
+  const { setup, setupLocked, endSetup } = setupCheck;
+  const { busyProjects, toggleQuality, setAccount, setPrVisibility, setDependabotPrs } = projectCommands;
+  const { dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject } = projectDialog;
+  const { openNewItem, openTalk, metricsShown, beforeMetrics, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem } = queue;
   // Closes a metrics pane, back to the project and page shown before it opened.
   function closeMetrics() {
     const b = beforeMetrics.current;
