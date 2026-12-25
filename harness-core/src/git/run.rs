@@ -7,11 +7,6 @@ pub const FOLDER_GONE: &str = "This folder no longer exists.";
 pub const NOT_A_REPOSITORY: &str = "Not a git repository.";
 pub const NO_GITHUB_REMOTE: &str = "No GitHub remote.";
 
-/// Whether `run`'s error `e` says the folder has no GitHub repository, as opposed to GitHub failing to answer.
-pub fn has_no_github_repository(e: &str) -> bool {
-    [FOLDER_GONE, NOT_A_REPOSITORY, NO_GITHUB_REMOTE].contains(&e)
-}
-
 pub fn run(program: &str, cwd: &Path, args: &[&str]) -> Result<String, String> {
     run_bytes(program, cwd, args).map(|out| String::from_utf8_lossy(&out).into_owned())
 }
