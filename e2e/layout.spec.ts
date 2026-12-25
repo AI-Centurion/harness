@@ -124,8 +124,29 @@ test("busy-queue's agent lists its runs on GitHub beside the toggles, and a fail
   await expect(panel.getByText("Process completed with exit code 1.")).toBeVisible();
   await withinWidth(page, panel);
   await checkLayout(page);
-  expect(await clipped(page, [".github-runs-panel"])).toEqual([]);
+  expect(await clipped(page, [".runs-dropdown-panel"])).toEqual([]);
   await expect(panel).toHaveScreenshot("busy-queue-github-runs.png");
+});
+
+test("busy-queue's agent lists its commands running on this Mac beside its runs on GitHub, and one opens on its output", async ({ page }) => {
+  await open(page, "busy-queue");
+  if (await page.locator(".nav-open-button").isVisible()) await page.locator(".nav-open-button").click();
+  await page.locator("#nav").getByRole("button", { name: /dark-mode-toggle/ }).filter({ visible: true }).first().click();
+  const button = page.getByRole("button", { name: "1 running on this Mac" });
+  const github = page.getByRole("button", { name: "1 running on GitHub" });
+  const middle = async (item: Locator) => ((b) => Math.round(b.y + b.height / 2))((await item.boundingBox())!);
+  for (const other of [github, ...(await page.locator(".log-toggles label").all())]) {
+    expect(Math.abs((await middle(button)) - (await middle(other)))).toBeLessThanOrEqual(1);
+  }
+  await withinWidth(page, page.locator(".log-toggles > *"));
+  await button.click();
+  const panel = page.getByRole("dialog", { name: "Running on this Mac" });
+  await panel.getByRole("button", { name: /Wait for the pull request's checks to finish/ }).click();
+  await expect(panel.getByText("e2e: queued")).toBeVisible();
+  await withinWidth(page, panel);
+  await checkLayout(page);
+  expect(await clipped(page, [".runs-dropdown-panel"])).toEqual([]);
+  await expect(panel).toHaveScreenshot("busy-queue-background-commands.png");
 });
 
 // The controls that change Harness, none of which someone invited to read it may see.

@@ -24,5 +24,5 @@ export function duration(ms: number) {
 // How long a run or step took, counting up while it has no end.
 export function TimeTaken({ start, end }: { start: string; end: string | null }) {
   const now = useNow(end === null);
-  return <span className="github-time">{duration((end === null ? now : Date.parse(end)) - Date.parse(start))}</span>;
+  return <span className="run-time">{duration((end === null ? now : Date.parse(end)) - Date.parse(start))}</span>;
 }

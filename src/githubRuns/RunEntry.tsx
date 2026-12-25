@@ -10,7 +10,7 @@ export function RunEntry({ itemId, run }: { itemId: number; run: GithubRun }) {
   return (
     <li>
       <div className="github-run">
-        <button className="github-row" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <button className="run-row" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <StateMark conclusion={run.conclusion} />
           <code title={run.command}>{run.command}</code>
           <TimeTaken start={run.started_at} end={run.finished_at} />
