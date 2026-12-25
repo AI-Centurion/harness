@@ -9,11 +9,12 @@ import { isConversation } from "./promptSize";
 
 const OWN = "Claude Code's own";
 
-// Rows of `kind` for `lines`, from `source` when they are on the after side.
-function rows(kind: DiffRow["kind"], source: string | undefined, lines: string[]): DiffRow[] {
+// Rows of `kind` for `lines`, from `source` when they are on the after side. The fixtures add no lines, so every row
+// has a line before trimming.
+function rows(kind: "same" | "cut", source: string | undefined, lines: string[]): DiffRow[] {
   return lines.map((line) => ({
     kind,
-    ...(kind === "added" ? {} : { before: line }),
+    before: line,
     ...(kind === "cut" ? {} : { after: line, source }),
   }));
 }
