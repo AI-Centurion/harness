@@ -53,7 +53,8 @@ async function startWhenReady() {
   starting = true;
   checkOut(launch.branch);
   setUpGit(homedir(), launch.author);
-  // HARNESS_PROXY_BINARY is the release's harness-command, which claude-worker-shared.yml fetches; claude gets the stand-in in bin/ instead.
+  // HARNESS_PROXY_BINARY is the release's harness-command, which claude-worker-shared.yml fetches; claude gets the
+  // stand-in in bin/ instead.
   const { HARNESS_PROXY_BINARY, ...env } = process.env;
   const { url, why } = await startProxy(launch, HARNESS_PROXY_BINARY, files.paths.captures);
   // In the errors the Mac keeps, not printed: the Actions log of a public repository can be read by anyone.
