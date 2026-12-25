@@ -8,7 +8,6 @@ import { isReadOnly, MeContext, useWhoami } from "./sharing";
 import { ChatButton, ChatDrawer, SharedChat, type ShownPane, ShownPaneContext, useSharedChat } from "./chat";
 import { ReadOnlyBanner } from "./readonly";
 import { type Open, readOpen, useQueueState } from "./app/useQueueState";
-import { useOptimisticCall } from "./app/useOptimisticCall";
 import { queueLayout, usePhoneDrawers } from "./app/usePhoneDrawers";
 import { useSessions } from "./app/useSessions";
 import { useProjectDrag } from "./app/useProjectDrag";
@@ -26,6 +25,7 @@ import { Sidebar } from "./app/Sidebar";
 import { useShortcuts } from "./app/useShortcuts";
 import { useSetupCheck } from "./app/useSetupCheck";
 import { useSavedView } from "./app/useSavedView";
+import { useProjectCommands } from "./app/useProjectCommands";
 import { issueReport } from "./app/issueReport";
 import { MainPane } from "./app/MainPane";
 import { reloadJiraLists } from "./jira/jira";
@@ -33,7 +33,6 @@ import { QueuePane } from "./app/QueuePane";
 import { paneTicketLink } from "./app/openTicketLink";
 import { FindBar } from "./app/FindBar";
 import { PRODUCTION_QUALITY_KEY, readIds, readSelection } from "./app/storedSelection";
-import { accountChange, patchProject } from "./app/projectChange";
 import { pickSoleTarget } from "./waiting";
 import { shownTicket } from "./app/shownTicket";
 import { FollowLayer } from "./follow/FollowLayer";
@@ -42,8 +41,6 @@ import { isFollowing } from "./follow/session";
 import { useFollowedPage } from "./app/useFollowedPage";
 
 export default function App() {
-  // The projects as last loaded; `projects` shows them with the changes of the project commands still running.
-  const [loadedProjects, setLoadedProjects] = useState<Project[]>([]);
   // Each folder's open pull requests and working trees, as the sweep below last found them.
   const [swept, setSwept] = useState<Swept>({});
   // The open project's 5 s poll replaces the sweep's older list, so the sidebar counts what the project shows.
@@ -68,10 +65,7 @@ export default function App() {
     return () => document.removeEventListener("pointerdown", away, true);
   }, [archivedOpen]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // A project command's error, kept apart from loadError because the list load that follows the command clears that.
-  const [projectError, setProjectError] = useState<string | null>(null);
   const collapsedFailed = useSyncExternalStore(subscribeCollapsed, () => collapsedError);
-  const [unarchiveError, setUnarchiveError] = useState<{ id: string; message: string } | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [sessionsFetches, setSessionsFetches] = useState(0);
   // Calls answered, so overlapping calls (the 5 s poll and refreshes after actions) count as in flight until all answer.
@@ -137,31 +131,16 @@ export default function App() {
     } catch {}
   }, []);
 
-  // Project commands that show their change at once. The busy key is the project id, so each project runs one at a time.
-  const projectCalls = useOptimisticCall(loadedProjects, {
-    onSuccess: () => setProjectError(null),
-    onError: setProjectError,
+  const { projects, setLoadedProjects, busyProjects, loadStarted, loadLanded, projectError, unarchiveError, unarchive, toggleQuality, toggleAutomatic, setAccount, setPrVisibility, setDependabotPrs } = useProjectCommands({
     reload: () => void Promise.all([load(), loadTmux()]),
   });
-  const projects = projectCalls.shown;
-  const busyProjects = projectCalls.busy;
-  const { loadSessions, loadTmux, loads, load } = useSessions({ setSessionsFetches, setSessions, setSessionsDone, setTmuxSessions, setProjects: setLoadedProjects, setDialog, setLoadError, loadStarted: projectCalls.loadStarted, loadLanded: projectCalls.loadLanded });
+  const { loadSessions, loadTmux, loads, load } = useSessions({ setSessionsFetches, setSessions, setSessionsDone, setTmuxSessions, setProjects: setLoadedProjects, setDialog, setLoadError, loadStarted, loadLanded });
   // A queue command; pausing or resuming a queue also lists the projects again, for the pause icon in the sidebar.
   const queueCall: typeof callQueue = async (cmd, args) => {
     const ok = await callQueue(cmd, args);
     if (ok && cmd === "set_queue_paused") void load();
     return ok;
   };
-  // Runs `cmd` on project `id`, showing `change` at once; an error puts the project back and goes to `onError`, else
-  // to the sidebar's project error. False if it failed, or a command already runs on the project.
-  const projectCall = (id: string, cmd: string, args: Record<string, unknown>, change: Partial<Project>, onError?: (message: string) => void) =>
-    projectCalls.run({ cmd, args: { id, ...args }, key: id, expect: patchProject(id, change), onError });
-  // A project command for a form that shows its own error: throws the command's error, or says another one is running.
-  async function projectCallOrThrow(id: string, cmd: string, args: Record<string, unknown>, change: Partial<Project>) {
-    let failed: string | null = null;
-    const ran = await projectCall(id, cmd, args, change, (message) => (failed = message));
-    if (!ran) throw failed ?? "Another change to this project is still saving.";
-  }
 
   // Copies the switch an older version kept in this window's storage into the database, once; on the phone that list
   // is the phone's own, so it is left alone. Each id leaves the list once saved, and the key goes when none is left.
@@ -260,10 +239,6 @@ export default function App() {
     setDialog(null);
     // The menu item that opened the dialog is gone, so focus goes back to the menu's button.
     document.getElementById(`actions-${dialog?.id}`)?.focus();
-  }
-
-  async function unarchive(id: string) {
-    if (await projectCall(id, "unarchive_project", {}, { archived: false }, (message) => setUnarchiveError({ id, message }))) setUnarchiveError(null);
   }
 
   // Clears the selection as Archive does, and drops the id from the menu switches' lists.
@@ -368,14 +343,6 @@ export default function App() {
   };
   const { folded, toggleFolded } = useChatSwitch({ tab: projectsLoaded ? openTab(shared, guest) : null, guest, active, allQueue, selectedId, view, briefId, showBrief, briefNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, closeArchived, openChatProject });
   const { terminals, viewRow, viewSession, openTerminalLink } = useNotificationTargets({ projectsLoaded, active: live, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setArchiveTarget, openQueue, closeQueue });
-  // shortcut: workers already running keep the rules they started with; tell them if a mid-task switch matters.
-  const toggleQuality = (p: Project) => void projectCall(p.id, "set_project_production", { production: !p.production }, { production: !p.production });
-  const toggleAutomatic = (p: Project) => void projectCall(p.id, "set_project_automatic", { on: !p.automatic }, { automatic: !p.automatic });
-  const setAccount = (p: Project, account: string) => projectCallOrThrow(p.id, "set_project_account", { account }, accountChange(account));
-  const setPrVisibility = (p: Project, visibility: Project["pr_visibility"]) =>
-    projectCallOrThrow(p.id, "set_project_pr_visibility", { visibility }, { pr_visibility: visibility });
-  const setDependabotPrs = (p: Project, on: boolean, overrides: Record<string, boolean>) =>
-    projectCallOrThrow(p.id, "set_project_dependabot_prs", { on, overrides }, { dependabot_prs: on, dependabot_overrides: overrides });
   // Starts a conversation agent in its own tmux session, outside the queue, and opens its page.
   async function startConversation(p: Project, text: string, images: string[], model?: string) {
     try {
