@@ -1,12 +1,14 @@
-import { type PrVisibility, type View, type Worker, workOn } from "../util";
+import { type OpenTicketRow, type PrVisibility, type View, type Worker, workOn } from "../util";
 import { type FolderPr } from "./folderPr";
 import { groupPrs, type PrGrouping } from "./groupPrs";
 import { filterPrs } from "./prFilters";
 
-// Whether a pull request is the one open in the view, when the view is this row's.
-export function makeOpenPrTest(view: View | null, rowKey: string) {
-  const openPr = view?.session === rowKey ? view : undefined;
-  return (p: FolderPr) => openPr?.pr === p.number && openPr.cwd === p.cwd;
+// Whether a pull request is the open one: the open ticket's while a ticket is open (`openTicketRow`), which covers the
+// view, else the one open in the view when the view is this row's.
+export function makeOpenPrTest(view: View | null, rowKey: string, openTicketRow: OpenTicketRow | null = null) {
+  const viewPr = view?.session === rowKey && view.pr !== undefined ? { number: view.pr, cwd: view.cwd } : undefined;
+  const openPr = openTicketRow ? openTicketRow.pr : viewPr;
+  return (p: FolderPr) => openPr?.number === p.number && openPr.cwd === p.cwd;
 }
 
 // All listed pull requests, not only the first few, so titles do not shift when the list expands.
