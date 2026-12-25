@@ -153,6 +153,11 @@ fn a_session_command_reaches_only_sessions_of_projects_in_the_guests_chats() {
         assert_eq!(go(&w, "transcript_log", json!({ "session_id": session })), Ok(()), "{session}");
     }
     assert_eq!(go(&w, "session_artifacts", json!({ "cwd": "linked" })), Ok(()));
+    for command in ["background_commands", "background_command_output"] {
+        assert_eq!(go(&w, command, json!({ "session_id": "linked", "transcript": "linked" })), Ok(()));
+        assert_eq!(go(&w, command, json!({ "session_id": "elsewhere", "transcript": "elsewhere" })).unwrap_err(), OUTSIDE);
+        assert_eq!(go(&w, command, json!({ "session_id": "linked", "transcript": "../x" })).unwrap_err(), OUTSIDE);
+    }
     assert_eq!(go(&w, "transcript_log", json!({ "session_id": "elsewhere" })).unwrap_err(), OUTSIDE);
     assert_eq!(go(&w, "transcript_log", json!({ "session_id": "unknown" })).unwrap_err(), OUTSIDE);
     assert_eq!(go(&w, "transcript_log", json!({})).unwrap_err(), OUTSIDE);
