@@ -177,9 +177,7 @@ pub(crate) async fn post_chat(app: AppHandle, db: State<'_, Db>, caller: Option<
         std::thread::spawn(move || {
             if let Err(e) = crate::chat::ask(&app, chat, &owner, &by.name, &text) {
                 let why = format!("Claude could not start: {e}");
-                if let Err(e) = with_db(&app.state::<Db>(), |c| shared::post(c, chat, shared::CLAUDE, crate::chat::CLAUDE_NAME, &why, "claude")) {
-                    eprintln!("Could not tell chat {chat} \"{why}\": {e}");
-                }
+                let _ = with_db(&app.state::<Db>(), |c| shared::post(c, chat, shared::CLAUDE, crate::chat::CLAUDE_NAME, &why, "claude")).inspect_err(|e| eprintln!("Could not tell chat {chat} \"{why}\": {e}"));
             }
         });
     }

@@ -139,9 +139,7 @@ fn send_pointers_soon(app: AppHandle, chat: i64) {
             sessions.change_room(chat, |room| room.send_pointers(c));
             Ok(())
         });
-        if let Err(e) = sent {
-            eprintln!("Could not send the cursors of chat {chat}: {e}");
-        }
+        let _ = sent.inspect_err(|e| eprintln!("Could not send the cursors of chat {chat}: {e}"));
     });
 }
 
