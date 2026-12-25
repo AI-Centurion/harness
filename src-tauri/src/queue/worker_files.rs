@@ -51,11 +51,6 @@ pub(super) fn prompt_sections(home: &Path, data: &Path, id: i64, persona: Option
         }
     };
     let read = |p: &Path| std::fs::read_to_string(p).ok();
-    let md = |dir: &Path| {
-        let mut f: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "md")).collect();
-        f.sort();
-        f
-    };
     let launch = data.join(format!("launch-{id}.sh"));
     add(&format!("Command line: {}", launch.display()), read(&launch));
     let rules = data.join(format!("worker-rules-{id}.md"));
@@ -65,23 +60,10 @@ pub(super) fn prompt_sections(home: &Path, data: &Path, id: i64, persona: Option
         let prompt = read(&agents).and_then(|a| serde_json::from_str::<serde_json::Value>(&a).ok()).and_then(|a| a[p]["prompt"].as_str().map(String::from));
         add(&format!("--agent {p}: {}", agents.display()), prompt);
     }
+    for f in instruction_files(home, folder) {
+        add(&f.to_string_lossy(), read(&f));
+    }
     let claude = home.join(".claude");
-    let user = claude.join("CLAUDE.md");
-    add(&user.to_string_lossy(), read(&user));
-    for f in md(&claude.join("rules")) {
-        add(&f.to_string_lossy(), read(&f));
-    }
-    // Claude Code reads the CLAUDE.md files of the folder it runs in and of each folder above it, the top one first.
-    let mut dirs: Vec<&Path> = Path::new(folder).ancestors().collect();
-    dirs.reverse();
-    for d in &dirs {
-        for f in [d.join("CLAUDE.md"), d.join(".claude/CLAUDE.md"), d.join("CLAUDE.local.md")] {
-            add(&f.to_string_lossy(), read(&f));
-        }
-    }
-    for f in md(&Path::new(folder).join(".claude/rules")) {
-        add(&f.to_string_lossy(), read(&f));
-    }
     let records = sessions::records_dir(&claude, folder);
     let memory = records.join("memory/MEMORY.md");
     add(&memory.to_string_lossy(), read(&memory));
@@ -90,6 +72,28 @@ pub(super) fn prompt_sections(home: &Path, data: &Path, id: i64, persona: Option
         add(&format!("First message: {}", transcript.display()), read(&transcript).and_then(|t| first_message(&t)));
     }
     out
+}
+
+/// The instruction files Claude Code reads when it starts in `folder`, in the order it sends them, whether or not each
+/// exists: the user's `~/.claude/CLAUDE.md` and `~/.claude/rules/*.md`, then the CLAUDE.md files of the folder and of
+/// each folder above it, the top one first, then the folder's `.claude/rules/*.md`. Those in subfolders, which it reads
+/// only when it works there, are not among them.
+pub(super) fn instruction_files(home: &Path, folder: &str) -> Vec<PathBuf> {
+    let md = |dir: &Path| {
+        let mut f: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "md")).collect();
+        f.sort();
+        f
+    };
+    let claude = home.join(".claude");
+    let mut files = vec![claude.join("CLAUDE.md")];
+    files.extend(md(&claude.join("rules")));
+    let mut dirs: Vec<&Path> = Path::new(folder).ancestors().collect();
+    dirs.reverse();
+    for d in dirs {
+        files.extend([d.join("CLAUDE.md"), d.join(".claude/CLAUDE.md"), d.join("CLAUDE.local.md")]);
+    }
+    files.extend(md(&Path::new(folder).join(".claude/rules")));
+    files
 }
 
 /// The text of the first user message in a transcript's JSONL.

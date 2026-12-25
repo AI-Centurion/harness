@@ -75,19 +75,27 @@ fn launch(args: &[String]) -> Launch {
     }
 }
 
+/// Answers a launch that does not open the window, returning its exit code: the help on `out` for `--help`, or on `err`
+/// with code 2 for arguments no command took. None when the window opens.
+fn answer_launch(launch: Launch, out: &mut impl std::io::Write, err: &mut impl std::io::Write) -> Option<i32> {
+    use std::io::Write;
+    let (to, code) = match launch {
+        Launch::Open => return None,
+        Launch::Help => (out as &mut dyn Write, 0),
+        Launch::Unknown => (err as &mut dyn Write, 2),
+    };
+    let _ = write!(to, "{}", harness_core::help(true)).and_then(|_| to.flush());
+    Some(code)
+}
+
 fn main() {
     // Claude Code running a session's status line or hook, or an agent one of its commands: no window then.
     let args: Vec<String> = std::env::args().collect();
     if let Some(code) = harness_core::dispatch(&args[1..]) {
         std::process::exit(code);
     }
-    match launch(&args[1..]) {
-        Launch::Open => {}
-        Launch::Help => return print!("{}", harness_core::help(true)),
-        Launch::Unknown => {
-            eprint!("{}", harness_core::help(true));
-            std::process::exit(2);
-        }
+    if let Some(code) = answer_launch(launch(&args[1..]), &mut std::io::stdout(), &mut std::io::stderr()) {
+        std::process::exit(code);
     }
     log_file::start();
     // First, while this is the only thread: it sets PATH, which other threads may be reading.
@@ -340,6 +348,7 @@ fn main() {
             commands::terminals::save_secret,
             commands::terminals::cancel_secret,
             commands::queue::list_queue,
+            commands::queue::prompt_size,
             commands::queue::list_all_queue,
             commands::queue::start_conversation,
             commands::queue::queue_ahead,
