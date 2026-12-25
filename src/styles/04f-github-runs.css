@@ -3,6 +3,7 @@
    that drops from it across the row, over the log (githubRuns/RunsDropdown.tsx). */
 .log-toggles {
   position: relative;
+  container-type: inline-size;
 }
 
 /* The last of the buttons pushes the toggles to the right. */
@@ -161,7 +162,16 @@
   margin: 4px 8px;
 }
 
-/* The phone's narrower side padding (09c-phone.css), and buttons short enough to leave both toggles on their row. */
+/* Two buttons in a row as narrow as the desktop's transcript beside the queue drop their "running", leaving
+   Timestamps and Trail on the same row. */
+@container (max-width: 640px) {
+  .runs-dropdown:has(+ .runs-dropdown) .runs-dropdown-state,
+  .runs-dropdown + .runs-dropdown .runs-dropdown-state {
+    display: none;
+  }
+}
+
+/* The phone's narrower side padding (09c-phone.css), and buttons short enough to leave both toggles on their row; with both buttons, the toggles take the next row. */
 @media (max-width: 700px) {
   .runs-dropdown-state {
     display: none;
