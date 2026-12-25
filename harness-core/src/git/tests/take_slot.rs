@@ -65,7 +65,7 @@ fn do_it_now_grows_above_four_only_with_ten_gb_free() {
         holds.take(&dir, &root, &format!("b{n}"), PLAIN);
     }
     let low = Need { size: 4, grow: true, disk: false, free: Some(9_000_000_000), agent: None };
-    let Take::Wait(why) = holds.take(&dir, &root, "now", low) else { panic!("grew on a full disk") };
+    let Take::DiskFull(why) = holds.take(&dir, &root, "now", low) else { panic!("grew on a full disk") };
     assert!(why.starts_with("the disk is too full"), "{why}");
     let room = Need { size: 4, grow: true, disk: false, free: Some(LOW_DISK), agent: None };
     let Take::Got(five) = holds.take(&dir, &root, "now", room) else { panic!("did not grow") };
@@ -75,7 +75,7 @@ fn do_it_now_grows_above_four_only_with_ten_gb_free() {
     assert!(!five.exists() && branch_exists(&dir, "now"));
     // A conversation waits on a full disk even with slots free.
     let talk = Need { size: 4, grow: false, disk: true, free: Some(1), agent: None };
-    assert!(matches!(holds.take(&dir, &root, "talk", talk), Take::Wait(w) if w.starts_with("the disk is too full")));
+    assert!(matches!(holds.take(&dir, &root, "talk", talk), Take::DiskFull(_)));
 }
 
 #[test]

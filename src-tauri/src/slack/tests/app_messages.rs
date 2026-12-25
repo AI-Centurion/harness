@@ -1,5 +1,6 @@
 use serde_json::{json, Value};
 
+use super::super::api::CallError;
 use super::super::app_messages::{direct_messages, hits, next_turn, DirectMessage};
 use super::super::message::Me;
 use super::super::people::{known_app, look_up_app_from};
@@ -73,8 +74,18 @@ fn apps_take_turns_when_there_are_more_than_one_poll_reads() {
 fn whether_a_user_is_an_app_is_kept_unless_slack_was_busy_or_out_of_reach() {
     look_up_app_from("UAPPKNOWN1", |_| Ok(json!({ "user": { "is_bot": true } })));
     look_up_app_from("UPERSON001", |_| Ok(json!({ "user": { "is_bot": false } })));
-    look_up_app_from("UREFUSED01", |_| Err("Slack refused users.info: user_not_found".into()));
-    look_up_app_from("UBUSY00001", |_| Err("Slack refused users.info: ratelimited".into()));
-    look_up_app_from("UOFFLINE01", |_| Err("Could not reach Slack.".into()));
+    look_up_app_from("UREFUSED01", |_| Err(CallError::Refused { method: "users.info".into(), reason: "user_not_found".into() }));
+    look_up_app_from("UBUSY00001", |_| Err(CallError::Refused { method: "users.info".into(), reason: "ratelimited".into() }));
+    look_up_app_from("UOFFLINE01", |_| Err(CallError::NoAnswer("Could not reach Slack.".into())));
     assert_eq!(["UAPPKNOWN1", "UPERSON001", "UREFUSED01", "UBUSY00001", "UOFFLINE01"].map(known_app), [Some(true), Some(false), Some(false), None, None]);
+}
+
+#[test]
+fn a_failed_call_reads_as_a_sentence_and_only_a_rate_limit_is_one() {
+    let refused = |reason: &str| CallError::Refused { method: "users.info".into(), reason: reason.into() };
+    assert_eq!(String::from(refused("user_not_found")), "Slack refused users.info: user_not_found");
+    assert_eq!(String::from(CallError::NoAnswer("Could not reach Slack.".into())), "Could not reach Slack.");
+    assert!(refused("ratelimited").is_rate_limit());
+    assert!(!refused("user_not_found").is_rate_limit());
+    assert!(!CallError::NoAnswer("ratelimited".into()).is_rate_limit());
 }

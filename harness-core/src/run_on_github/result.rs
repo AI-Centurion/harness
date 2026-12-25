@@ -29,7 +29,7 @@ fn read_result_with(run: &GithubRun, gh: &dyn Fn(&[&str]) -> Result<String, Stri
     let id = run.started.run_id.to_string();
     let view = ["run", "view", &id, "--repo", &run.repository];
     let answer = gh(&[&view[..], &["--json", "status,conclusion,updatedAt"]].concat());
-    let deleted = answer.as_ref().is_err_and(|e| e.contains("HTTP 404"));
+    let deleted = answer.as_ref().is_err_and(|e| git::http_status(e) == Some(404));
     let finished = answer.ok().and_then(|a| serde_json::from_str::<Value>(&a).ok()).filter(|a| a["status"] == "completed");
     let Some(finished) = finished else {
         return (deleted || run.overdue).then(|| GithubRunResult { conclusion: UNKNOWN.into(), finished_at: None, errors: None, message: None });

@@ -9,15 +9,20 @@ pub(super) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
+/// Whether GitHub's hourly limit for this login is used up, so every read of pull requests fails until it resets.
+pub fn hourly_limit_used_up() -> bool {
+    now() < *LIMITED_UNTIL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Err with the sentence the page shows while GitHub's hourly limit is used up.
 pub(super) fn limited() -> Result<(), String> {
-    let until = *LIMITED_UNTIL.lock().unwrap_or_else(|e| e.into_inner());
-    if now() >= until {
+    if !hourly_limit_used_up() {
         return Ok(());
     }
+    let until = *LIMITED_UNTIL.lock().unwrap_or_else(|e| e.into_inner());
     // `date -r` is the macOS form; the app runs only there.
     let at = run("date", Path::new("/"), &["-r", &until.to_string(), "+%H:%M"]).map(|t| t.trim().to_string());
-    let at = at.unwrap_or_else(|_| format!("in {} minutes", (until - now()).div_ceil(60)));
+    let at = at.unwrap_or_else(|_| format!("in {} minutes", until.saturating_sub(now()).div_ceil(60)));
     Err(format!("GitHub's hourly limit for this login is used up; pull requests refresh again at {at}."))
 }
 

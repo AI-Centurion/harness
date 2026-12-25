@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use serde_json::Value;
 
-use super::api;
+use super::api::{self, CallError};
 
 /// Each user ID asked about, with its name, or None when Slack had no name for it, so it is not asked for again.
 static NAMES: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
@@ -29,13 +29,13 @@ pub fn name(token: &str, user: &str) -> String {
 }
 
 /// `name`, with `users_info` answering Slack's `users.info` for a user.
-pub fn name_from(user: &str, users_info: impl FnOnce(&str) -> Result<Value, String>) -> String {
+pub fn name_from(user: &str, users_info: impl FnOnce(&str) -> Result<Value, CallError>) -> String {
     if let Some(found) = known(user) {
         return found.unwrap_or_else(|| user.to_string());
     }
     let found = match users_info(user) {
         Ok(v) => shown_name(&v["user"]),
-        Err(e) if e.starts_with("Slack refused") => {
+        Err(e @ CallError::Refused { .. }) => {
             eprintln!("Slack: no name for {user}: {e}");
             None
         }
@@ -57,10 +57,10 @@ pub fn look_up_app(token: &str, user: &str) {
 
 /// `look_up_app`, with `users_info` answering Slack's `users.info` for a user. A user Slack will not tell about counts
 /// as no app; when Slack is busy or cannot be reached, the user stays unknown, to be looked up again.
-pub fn look_up_app_from(user: &str, users_info: impl FnOnce(&str) -> Result<Value, String>) {
+pub fn look_up_app_from(user: &str, users_info: impl FnOnce(&str) -> Result<Value, CallError>) {
     let is_app = match users_info(user) {
         Ok(v) => v["user"]["is_bot"] == true,
-        Err(e) if e.starts_with("Slack refused") && !e.ends_with("ratelimited") => false,
+        Err(e @ CallError::Refused { .. }) if !e.is_rate_limit() => false,
         Err(_) => return,
     };
     APPS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(user.to_string(), is_app);

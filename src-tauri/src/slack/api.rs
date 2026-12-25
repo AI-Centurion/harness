@@ -49,7 +49,8 @@ pub fn auth_test(token: &str) -> Result<Who, String> {
 pub fn post_message(token: &str, channel: &str, text: &str, thread_ts: Option<&str>) -> Result<(), String> {
     let mut fields = vec![("channel", channel), ("text", text)];
     fields.extend(thread_ts.map(|ts| ("thread_ts", ts)));
-    call("chat.postMessage", Some(token), &fields).map(|_| ())
+    call("chat.postMessage", Some(token), &fields)?;
+    Ok(())
 }
 
 /// Tells Slack to drop `token`; best effort, as signing out goes on either way.
@@ -79,12 +80,43 @@ pub fn text(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_string()
 }
 
+/// Why a call to Slack gave no answer to use. As text, a sentence for the user or the log.
+#[derive(Debug, PartialEq)]
+pub enum CallError {
+    /// Slack answered `method` with an error, `reason`, such as `channel_not_found`.
+    Refused { method: String, reason: String },
+    /// Slack could not be reached or its answer could not be read.
+    NoAnswer(String),
+}
+
+impl CallError {
+    /// Whether Slack refused only because it was asked too often, so the same call can work later.
+    pub fn is_rate_limit(&self) -> bool {
+        matches!(self, Self::Refused { reason, .. } if reason == "ratelimited")
+    }
+}
+
+impl std::fmt::Display for CallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Self::Refused { method, reason } => write!(f, "Slack refused {method}: {reason}"),
+            Self::NoAnswer(why) => f.write_str(why),
+        }
+    }
+}
+
+impl From<CallError> for String {
+    fn from(e: CallError) -> Self {
+        e.to_string()
+    }
+}
+
 /// Posts `fields` to Slack's `method`, with `token` as the bearer when given; its answer, or what Slack said was wrong.
-pub fn call(method: &str, token: Option<&str>, fields: &[(&str, &str)]) -> Result<Value, String> {
-    let out = curl(&config(method, token, fields))?;
-    let v: Value = serde_json::from_slice(&out).map_err(|_| format!("Slack's answer to {method} could not be read."))?;
+pub fn call(method: &str, token: Option<&str>, fields: &[(&str, &str)]) -> Result<Value, CallError> {
+    let out = curl(&config(method, token, fields)).map_err(CallError::NoAnswer)?;
+    let v: Value = serde_json::from_slice(&out).map_err(|_| CallError::NoAnswer(format!("Slack's answer to {method} could not be read.")))?;
     if v["ok"] != true {
-        return Err(format!("Slack refused {method}: {}", v["error"].as_str().unwrap_or("no reason given")));
+        return Err(CallError::Refused { method: method.to_string(), reason: v["error"].as_str().unwrap_or("no reason given").to_string() });
     }
     Ok(v)
 }
