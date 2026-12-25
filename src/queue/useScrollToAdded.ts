@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { autoScrollBehavior } from "../util/motion";
 
 // Scrolls `listEl` to the bottom once the item the user added (`added` bumped) arrives in a list of `length` items.
 export function useScrollToAdded(listEl: { current: HTMLElement | null }, added: number, length: number) {
@@ -11,7 +12,7 @@ export function useScrollToAdded(listEl: { current: HTMLElement | null }, added:
       pendingLen.current = length;
     }
     if (pendingLen.current !== null && length > pendingLen.current && listEl.current) {
-      listEl.current.scrollTop = listEl.current.scrollHeight;
+      listEl.current.scrollTo({ top: listEl.current.scrollHeight, behavior: autoScrollBehavior() });
       pendingLen.current = null;
     }
   }, [added, length]);
