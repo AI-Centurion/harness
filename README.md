@@ -4,9 +4,10 @@
 
 # Harness
 
-**Run a team of Claude Code agents from one screen.**
+**Run a team of coding agents from one screen.**
 
-Queue the work. Agents build it in parallel, each on its own branch. You merge what's ready, from your Mac or your phone.
+Queue the work. Agents build it in parallel, each on its own branch. You merge what's ready, from your Mac or your phone.<br>
+Runs on Claude and DeepSeek, with more models on the way.
 
 [![Latest release](https://img.shields.io/github/v/release/AI-Centurion/harness?label=release&color=403cbf)](https://github.com/AI-Centurion/harness/releases/latest)
 [![Checks](https://github.com/AI-Centurion/harness/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/AI-Centurion/harness/actions/workflows/check.yml)
@@ -31,7 +32,7 @@ An agent can write in minutes what used to take an afternoon. Run several and th
 waiting, which pull request is ready, and what each one was for.
 
 Harness puts every project, agent and pull request in one window and marks the ones that need you. It is a free, open source
-Mac app that runs the Claude Code you already have, with your own account.
+Mac app that works with your own accounts.
 
 ![The Harness window: projects, pull requests and agents on the left, a pull request's diff in the middle, and the work queue and a team chat on the right](docs/screenshots/pull-request.png)
 
@@ -46,10 +47,47 @@ Mac app that runs the Claude Code you already have, with your own account.
    agent saying "done".
 5. **You merge.** Harness then deletes the branch and working tree and updates your local `main`.
 
+## Your models, your accounts
+
+Harness is not tied to one model. Agents run on **Claude** or **DeepSeek** today, and support for more is planned. Pick an
+account for each project, or let Harness choose.
+
+**Out of tokens? The work carries on.** Add as many accounts as you have. When one reaches 95% of its five-hour or weekly limit,
+its projects move to the next account, in the same conversation, and move back once the first has room again. You choose the
+percentage for each account.
+
+<p align="center">
+  <img src="docs/screenshots/account-switching.png" width="640" alt="The accounts in Settings: a main login, a second Claude account and a DeepSeek account, each Claude account with the percentage to switch at, and Switch accounts automatically turned on">
+</p>
+
+## Slack, next to the code it's about
+
+<img src="docs/screenshots/slack.png" width="340" align="right" alt="A Slack thread open in Harness, with a reply box and a Bring in Claude button">
+
+When someone mentions you or sends you a direct message, the thread opens as a tab in Harness. You can also pull in any thread by
+reacting to it with an emoji you choose.
+
+- **It finds the project.** Harness works out which of your projects the thread is about.
+- **An agent helps you answer.** Press **Bring in Claude** and it reads the thread with that project's code at hand.
+- **It can write like you.** Harness can learn your style from your messages in public channels.
+- **You send every reply.** The agent can only draft. Nothing is posted until you press **Send to Slack**.
+
+<br clear="right">
+
+## Issues, only if you want them
+
+You don't need an issue tracker: type a task into the queue and it starts. If your work already lives in one, bring it in.
+
+- **GitHub issues:** label an issue `triage` and it appears in its project.
+- **Jira:** connect your Jira Cloud site in Settings and choose which projects and issues to list. Until you do, Jira stays out of
+  sight.
+
+One press turns an issue into a task in the queue. When the task is complete, Harness closes the issue, or marks it done in Jira.
+
 ## Install
 
-You need a Mac with Apple Silicon, macOS 13 or newer, a [Claude Code](https://code.claude.com/docs/en/setup) login and a GitHub
-account.
+You need a Mac with Apple Silicon, macOS 13 or newer, and a GitHub account. Harness runs its agents through
+[Claude Code](https://code.claude.com/docs/en/setup), whichever model they use, so you also need that installed and signed in.
 
 1. Download the `.dmg` from the [latest release](https://github.com/AI-Centurion/harness/releases/latest), open it, and drag
    Harness to Applications.
@@ -82,9 +120,7 @@ cd harness && npm install && npm run mock
 | **A queue for each project** | Set how many tasks run at once. The rest wait their turn. |
 | **Pull requests in the app** | Read the diff, ask for changes, approve, update the branch, resolve conflicts and merge. |
 | **Production mode** | One switch per project adds strict rules: 100% test coverage of the changed functions, mutation testing and a limit on complexity. |
-| **Several Claude accounts** | When one reaches its usage limit, the work carries on with the next. |
 | **Secrets kept out of chats** | An agent asks for a key by name. You paste it into Harness, and the agent gets only the path of a file. |
-| **Issues and messages** | See GitHub issues, Jira issues and Slack channels beside the work they belong to. |
 | **Chats with your team** | Invite people to a chat about a project, and ask Claude in it. |
 | **Timers and overnight work** | Run a task on a schedule, or let idle projects get a clean-up pull request at 3 am. |
 | **Agents on GitHub** | Move tasks to GitHub's runners [once you set it up](docs/tasks-on-github.md). |
@@ -108,9 +144,9 @@ The phone reaches your Mac through a relay on your own free Cloudflare account. 
 
 - **Agents act without asking about every step.** They run in Claude Code's `auto` permission mode, on your Mac, as you.
 - **Some small tasks can merge by themselves.** Write `Automerge: no` in a task to always merge it yourself.
-- **It uses your Claude plan.** Several agents at once reach a usage limit sooner than one.
-- **Your data stays on your Mac**, apart from what goes to the services you use: Claude, GitHub, and Cloudflare, Slack or Jira
-  if you connect them. Harness has no server of its own and collects no usage data.
+- **It uses your own plans and API keys.** Several agents at once reach a usage limit sooner than one.
+- **Your data stays on your Mac**, apart from what goes to the services you use: GitHub, the models you choose, and Cloudflare, Slack
+  or Jira if you connect them. Harness has no server of its own and collects no usage data.
 
 [What Harness changes on your Mac and on GitHub](docs/guide.md#what-it-changes-outside-the-app) lists the rest.
 
@@ -129,4 +165,5 @@ If Harness saves you time, a star helps other people find it.
 
 ## License
 
-[MIT](LICENSE). Harness is an independent project and is not made by Anthropic. Claude is a trademark of Anthropic.
+[MIT](LICENSE). Harness is an independent project and is not made by Anthropic or DeepSeek. Their names are their own
+trademarks.
