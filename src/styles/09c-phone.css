@@ -270,8 +270,7 @@
   .log-bar,
   .log-toggles,
   .log-send,
-  .diff-head,
-  .ask-bar {
+  .diff-head {
     padding-left: 12px;
     padding-right: 12px;
   }
@@ -290,13 +289,7 @@
     display: none;
   }
 
-  .ask-bar > .ask-project,
-  .ask-bar > .ask-open,
-  .ask-bar > .quality-row {
-    display: none;
-  }
-
-  .ask-bar:not(:has(.ask-status)) {
+  .ask-bar {
     display: none;
   }
 
