@@ -4,7 +4,7 @@ use super::*;
 
 /// Open pull requests as `gh` returns them (number, title, headRefName, headRefOid, baseRefName, url, state, isDraft, mergeable, mergeStateStatus), with `checks` in
 /// place of gh's statusCheckRollup, `reviewer`: whether the `gh` user is asked to review it or has reviewed it,
-/// `mine`: whether they wrote it, `involved`: either (both about the `gh` login only: a Harness agent that pushes as a bot account opens pull requests that are neither; src-tauri marks those `agentProject`), `awaitingReview`: whether a review is still asked of someone but them, and `dependabot`: whether Dependabot opened it (all false if the login can't be read), and `mergeBlock` as `merge_block_value` gives it.
+/// `mine`: whether they wrote it, `involved`: either (both about the `gh` login only: a Harness agent that pushes as a bot account opens pull requests that are neither; src-tauri marks those `agentProject`), `awaitingReview`: whether a review is still asked of someone but them, `openQuestion`: whether its description asks the user something still open (`has_open_question`), and `dependabot`: whether Dependabot opened it (all false if the login can't be read), and `mergeBlock` as `merge_block_value` gives it.
 /// At most 30 s old; see `pull_requests_within`.
 pub fn pull_requests(cwd: &Path) -> Result<Value, String> {
     pull_requests_within(cwd, Duration::from_secs(30))
@@ -71,7 +71,7 @@ pub(super) fn awaiting_review(requests: &Value, me: Option<&str>) -> bool {
 }
 
 pub(super) fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
-    let fields = "number,title,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews,files,reviewDecision";
+    let fields = "number,title,body,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews,files,reviewDecision";
     // shortcut: at most 200 open pull requests (35 take about 3 s and 120 KB); page if a repository has more.
     let out = run("gh", cwd, &["pr", "list", "--state", "open", "--limit", "200", "--json", fields])?;
     let mut prs: Vec<Value> = serde_json::from_str(&out).map_err(|e| e.to_string())?;
@@ -80,6 +80,8 @@ pub(super) fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
     for pr in &mut prs {
         let mut take = |k: &str| pr.as_object_mut().and_then(|o| o.remove(k)).unwrap_or(Value::Null);
         let (rollup, author, requests, reviews, files, review) = (take("statusCheckRollup"), take("author"), take("reviewRequests"), take("latestReviews"), take("files"), take("reviewDecision"));
+        // The description is read only for its open question (true when it cannot be read): the cached list and the phone page do not carry it.
+        let description = take("body");
         // shortcut: a review requested from a team I am on does not count (a team has no login, and its
         // members cost an API call per team); look them up if that hides pull requests I should see.
         let reviewer = requests.as_array().is_some_and(|a| a.iter().any(is_me))
@@ -89,6 +91,7 @@ pub(super) fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
         pr["mine"] = is_me(&author).into();
         pr["dependabot"] = (author["login"] == "app/dependabot").into();
         pr["involved"] = (reviewer || is_me(&author)).into();
+        pr["openQuestion"] = description.as_str().is_none_or(has_open_question).into();
         pr["checks"] = checks(rollup.as_array().map_or(&[], |v| v), &pr["headRefOid"]);
         // Paths only: the cached answer and the phone page do not need additions and deletions.
         // shortcut: gh gives at most 100 files per pull request, so a file past those is not seen as shared; read

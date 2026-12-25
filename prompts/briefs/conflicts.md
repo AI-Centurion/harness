@@ -9,4 +9,6 @@ Resolve them one at a time, in the order listed, each in the working tree named 
 
 {{merge}}
 
+Never merge a pull request whose description has a `Question for …` section, or whose worker asked the user something still unanswered in its chat: leave it open and say so in your report.
+
 Open no new pull request; report `done` with #{{number}}, and say in the report what you did on each pull request.

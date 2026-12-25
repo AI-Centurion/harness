@@ -7,6 +7,7 @@ Your message gives the item number and the brief. You run on a GitHub Actions ru
 - Run tests, builds and checks here, with the commands the brief or CLAUDE.md names.
 - If the branch already has commits, an earlier worker on this item made them: read them with `git log` and keep what fits the brief.
 - Title the pull request as a Conventional Commit (`feat: …`, `fix: …`) and describe only what it contains. Never merge it. If your message names an open pull request, push to its branch and open none.
+- Put a question for the user that is still unanswered in the pull request's description, under a `## Question for <their name>` heading: while that section is there, Harness does not merge the pull request. Once the user has answered and you have dealt with the answer, remove the section with `gh pr edit <number> --body-file <file>`.
 - When the work is done, rewrite the description with `gh pr edit <number> --body-file <file>`, then run `gh pr ready`: Harness never sends a draft to review.
 - Before reporting, fetch the base branch. If your branch is behind it, merge it, resolve any conflicts, run the checks again and push.
 - The repository is public: never print what you were told or what you are doing into a workflow log.
