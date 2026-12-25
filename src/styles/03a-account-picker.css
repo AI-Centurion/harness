@@ -1,0 +1,72 @@
+/* The sidebar's account list: the account in use, a button that opens the others above it. */
+.account-picker .account-usage-row {
+  width: calc(100% + 8px);
+  margin: 0 -4px;
+  padding: 2px 4px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-picker .account-usage-row:hover {
+  background: var(--row-hover);
+}
+
+.account-picker .account-usage-row[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.account-picker .account-usage-row[aria-disabled="true"]:hover {
+  background: none;
+}
+
+.account-picker > div.account-usage-row {
+  cursor: default;
+}
+
+.account-picker-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each account flies up from the account in use, the farthest last. */
+.account-picker-list > li {
+  animation: account-fly-up 200ms ease-out both;
+  animation-delay: calc(var(--fly-rows) * 25ms);
+}
+
+@keyframes account-fly-up {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--fly-rows) * 100%));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-picker-list > li {
+    animation: none;
+  }
+}
+
+/* After the name of the account in use, for two minutes after Automatic changed to it. */
+.account-usage-changed {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.account-picker-error {
+  margin: 0 0 4px;
+  color: var(--error);
+  white-space: normal;
+}

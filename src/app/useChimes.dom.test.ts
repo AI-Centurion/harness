@@ -1,8 +1,8 @@
 // The chime on a new red count: once for a new red item, twice when a project becomes blocked, never on open, on
-// removal or for anything blue.
+// removal or for anything blue. And the knock on a new chat key.
 import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { chimeKey, playChime, resetChimesForTest, setChimesOn, startQuietForTest, useChimes } from "./useChimes";
+import { chimeKey, playChime, resetChimesForTest, setChimesOn, startQuietForTest, useChimes, useKnock } from "./useChimes";
 
 const started: number[] = [];
 const resume = vi.fn(() => Promise.resolve());
@@ -16,12 +16,12 @@ class FakeContext {
   }
   resume = resume;
   createGain() {
-    return { gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() }, connect: (n: unknown) => n };
+    return { gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }, connect: (n: unknown) => n };
   }
   createOscillator() {
     const osc = {
       type: "",
-      frequency: { value: 0 },
+      frequency: { value: 0, setValueAtTime: (hz: number) => (osc.frequency.value = hz), exponentialRampToValueAtTime: vi.fn() },
       connect: (n: unknown) => n,
       start: (at: number) => started.push(osc.frequency.value, at),
       stop: vi.fn(),
@@ -249,6 +249,61 @@ describe("cooldown", () => {
     setChimesOn(false);
     await elapse(10_000);
     expect(tones()).toEqual([880]);
+  });
+});
+
+describe("knock", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const KNOCK = [480, 1500];
+  const elapse = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const chat = (keys: string[]) => renderHook(({ keys }) => useKnock(keys), { initialProps: { keys } });
+
+  test("a new chat key knocks once, both parts together, and the first render and a key that comes back do not", async () => {
+    const { rerender } = chat(["a"]);
+    await elapse(0);
+    expect(started).toEqual([]);
+    rerender({ keys: ["a", "b"] });
+    await elapse(0);
+    expect(tones()).toEqual(KNOCK);
+    expect(started[1]).toBe(started[3]);
+    rerender({ keys: ["a"] });
+    rerender({ keys: ["a", "b"] });
+    await elapse(10_000);
+    expect(tones()).toEqual(KNOCK);
+  });
+
+  test("new chat keys inside 10 s are held and knock once", async () => {
+    const { rerender } = chat([]);
+    rerender({ keys: ["a"] });
+    rerender({ keys: ["a", "b"] });
+    rerender({ keys: ["a", "b", "c"] });
+    await elapse(9_999);
+    expect(tones()).toEqual(KNOCK);
+    await elapse(1);
+    expect(tones()).toEqual([...KNOCK, ...KNOCK]);
+  });
+
+  test("a chime's cooldown does not hold back a knock", async () => {
+    const red = setup();
+    const { rerender } = chat([]);
+    red.rerender({ red: ["a"], blocked: [] });
+    await elapse(0);
+    rerender({ keys: ["a"] });
+    await elapse(0);
+    expect(tones()).toEqual([880, ...KNOCK]);
+  });
+
+  test("the switch off silences the knock and drops a held one", async () => {
+    const { rerender } = chat([]);
+    rerender({ keys: ["a"] });
+    await elapse(0);
+    rerender({ keys: ["a", "b"] });
+    setChimesOn(false);
+    rerender({ keys: ["a", "b", "c"] });
+    setChimesOn(true);
+    await elapse(10_000);
+    expect(tones()).toEqual(KNOCK);
   });
 });
 

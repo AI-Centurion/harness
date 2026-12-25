@@ -235,8 +235,11 @@ export function useQueueState({ wasOpen, savedBrief, dialog, settingsOpen, pairO
   const beforeMetrics = useRef<{ project: string | null; view: View | null } | null>(null);
   // Metrics hide the queue, unless a queue item or worker took the main pane meanwhile.
   const metricsShown = !!view?.metrics && briefId === null && archivedItem === null;
+  // The archived item a step back or forward opens with its project or view, as briefNext does for a brief.
+  const archivedNext = useRef<OpenArchived | null>(null);
   useEffect(() => {
-    setArchivedItem(null);
+    setArchivedItem(archivedNext.current);
+    archivedNext.current = null;
     setBriefId(briefNext.current);
     briefNext.current = null;
   }, [selectedId, view]);
@@ -285,5 +288,5 @@ export function useQueueState({ wasOpen, savedBrief, dialog, settingsOpen, pairO
     await optimistic.run({ cmd: "rename_queue_item", args, key: String(w.id), expect: expectedChange("rename_queue_item", args), onError: (e) => (error = e) });
     return error;
   };
-  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, queueFull, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, closeArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, openTicketRow, workerAsked, projectWorkers, workerRows, agentCounts, queueCall, queueBusy: busy, endWorker, renameWorker };
+  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, queueFull, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, closeArchived, briefNext, archivedNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, openTicketRow, workerAsked, projectWorkers, workerRows, agentCounts, queueCall, queueBusy: busy, endWorker, renameWorker };
 }

@@ -24,9 +24,13 @@ export type QueueItem = {
   model: string | null;
   model_reason: string | null;
   // The triager judged its pull request safe to merge without a person reading it once deklonked and green, and why.
-  // Shown as a 🔥; nothing merges on it yet.
+  // Harness then merges it once its checks pass.
   automerge: boolean;
   automerge_reason: string | null;
+  // Why its pull request merges, or merged, with nothing more from the user, shown as a 🔥 (queue.rs
+  // `merge_without_user_reason`): automerge is on, it is a code-quality ticket, the user pressed merge and Harness
+  // waits for the checks, or the user turned on GitHub's auto-merge. Null when the user still merges it.
+  merge_without_user_reason: MergeWithoutUserReason | null;
   // Why the triager found that its work cannot be completed on a GitHub runner, so only the Mac can be chosen.
   github_blocker: string | null;
   size: string | null;
@@ -60,6 +64,9 @@ export type QueueItem = {
   agent_name?: string | null;
   // Whether its agent runs on a GitHub runner, shown as GitHub's mark in place of its robot.
   agent_on_github?: boolean;
+  // When GitHub ends that agent's job (Unix seconds), six hours after its run was asked for; null on this Mac or once
+  // the run ended.
+  agent_github_ends_at?: number | null;
   // Whether its pull request has merged and it waits in review for the user to archive it.
   pr_merged?: boolean;
   // How its agent runs now, `json` (without a terminal) or `terminal`, and its JSON agent's folder, kept while it
@@ -121,6 +128,8 @@ export type QueueItem = {
   waiting: string | null;
   waiting_since: number | null;
 };
+
+export type MergeWithoutUserReason = "automerge" | "code_quality" | "harness_wait" | "github_auto_merge";
 
 // A working queue item as the Agents panel lists it: `label` names its project.
 export type Worker = QueueItem & { label: string };

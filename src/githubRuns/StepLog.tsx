@@ -13,7 +13,7 @@ export function StepLog(step: { itemId: number; runId: number; jobId: number; st
   }, [log]);
   if (log == null) return error ? <p className="error">{error}</p> : <p className="muted">Loading the log…</p>;
   return (
-    <pre ref={text} className="github-log" tabIndex={0} aria-label="Step log">
+    <pre ref={text} className="run-log" tabIndex={0} aria-label="Step log">
       {log || "This step wrote nothing."}
     </pre>
   );

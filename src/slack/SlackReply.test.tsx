@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import { backend, button, calls } from "../chat/chat.helpers";
 import { SLACK_THREADS, slackAnswers } from "../mock/slack";
 import { SlackReply } from "./SlackReply";
+import { FOCUSED_REFRESH_MS } from "./useFocusedRefresh";
 
 const [BILLING_THREAD, ANN_DM] = SLACK_THREADS;
 
@@ -60,4 +61,46 @@ test("a pasted image blocks Send while it uploads, then posts with no text; an i
   expect(calls("slack_post_reply")).toEqual([{ id: 1, text: "", images: [SAVED] }]);
   await act(async () => post());
   await waitFor(() => expect(button("Send").disabled).toBe(true));
+});
+
+test("while the box has focus the tab is read from Slack at once and every 5 seconds, a tick skipped while one runs; blur, another tab and unmount stop it", async () => {
+  vi.useFakeTimers();
+  let finish = () => {};
+  backend({ refresh_slack_thread: () => new Promise<void>((r) => (finish = r)) });
+  const { rerender, unmount } = render(<SlackReply thread={BILLING_THREAD} />);
+  const box = screen.getByRole("textbox", { name: "Reply" });
+  const refreshed = () => calls("refresh_slack_thread");
+  await act(async () => vi.advanceTimersByTime(FOCUSED_REFRESH_MS));
+  expect(refreshed()).toEqual([]);
+  fireEvent.focus(box);
+  expect(refreshed()).toEqual([{ id: 1 }]);
+  await act(async () => vi.advanceTimersByTime(FOCUSED_REFRESH_MS));
+  expect(refreshed()).toHaveLength(1);
+  await act(async () => finish());
+  await act(async () => vi.advanceTimersByTime(FOCUSED_REFRESH_MS));
+  expect(refreshed()).toEqual([{ id: 1 }, { id: 1 }]);
+  await act(async () => finish());
+  fireEvent.blur(box);
+  await act(async () => vi.advanceTimersByTime(3 * FOCUSED_REFRESH_MS));
+  expect(refreshed()).toHaveLength(2);
+  fireEvent.focus(box);
+  await act(async () => finish());
+  rerender(<SlackReply thread={ANN_DM} />);
+  await act(async () => finish());
+  expect(refreshed().slice(2)).toEqual([{ id: 1 }, { id: ANN_DM.id }]);
+  unmount();
+  await act(async () => vi.advanceTimersByTime(3 * FOCUSED_REFRESH_MS));
+  expect(refreshed()).toHaveLength(4);
+  vi.useRealTimers();
+});
+
+test("a refresh that fails shows no error and leaves the draft", async () => {
+  backend({ refresh_slack_thread: () => Promise.reject("Slack is down") });
+  render(<SlackReply thread={BILLING_THREAD} />);
+  const box = screen.getByRole("textbox", { name: "Reply" }) as HTMLInputElement;
+  fireEvent.change(box, { target: { value: "half a reply" } });
+  fireEvent.focus(box);
+  await waitFor(() => expect(calls("refresh_slack_thread")).toHaveLength(1));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(box.value).toBe("half a reply");
 });

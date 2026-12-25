@@ -221,6 +221,8 @@ pub const LABELS: &[(&str, Label)] = &[
     ("item_github_runs", Read),
     ("github_run_jobs", Read),
     ("github_step_log", Read),
+    ("background_commands", Read),
+    ("background_command_output", Read),
     ("read_attachment", Read),
     // Saves an image someone adds to a message, chat messages included, so guests may too; remote.rs `attach` runs it
     // for the raw body and keeps it under attachments::MAX.
@@ -244,6 +246,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("account_usage", Private),
     ("tickets_closed_today", Private),
     ("global_metrics", Private),
+    ("prompt_size", Private),
     ("list_devices", Private),
     ("phone_usage", Private),
     ("folder_options", Private),
@@ -281,6 +284,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("send_to_slack", Write),
     ("set_slack_projects", Write),
     ("slack_post_reply", Write),
+    ("refresh_slack_thread", Write),
     ("list_paused_claude_accounts", Private),
     ("list_claude_account_thresholds", Private),
     ("pending_plugins", Private),
@@ -423,6 +427,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("save_main_claude_token", Mac),
     ("remove_claude_account", Mac),
     ("set_claude_account_paused", Mac),
+    ("select_claude_account", Mac),
     ("set_claude_account_threshold", Mac),
     // Slack sign-in opens the Mac's browser and its token is the owner's; both are managed at the Mac only.
     ("slack_sign_in", Mac),

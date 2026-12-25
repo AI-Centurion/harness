@@ -32,7 +32,7 @@ fn a_new_location_replaces_the_last_line_or_is_added_at_the_end() {
 fn the_triager_is_asked_whenever_the_item_could_run_on_github() {
     let (rules, schema) = asked(&text("Fix it."), true);
     assert!(rules.contains("worker_location"));
-    assert_eq!(schema["required"], json!(["github_blocker", "worker_location", "worker_location_reason", "github_automerge_sure"]));
+    assert_eq!(schema["required"], json!(["github_blocker", "worker_location", "worker_location_reason", "location_automerge_sure"]));
     assert_eq!(asked(&text("Fix it."), false).0, "");
     // The text names a place already: what stops it running on GitHub is still asked.
     assert_eq!(asked(&text("Fix it.\nWorker location: GitHub"), true), (rules, schema));
@@ -76,4 +76,12 @@ fn github_is_refused_with_the_triagers_reason() {
     assert_eq!(check_item_fits_github(&text("Fix it.")), Ok(()));
     let blocked = QueueItem { github_blocker: Some("It needs Xcode.".into()), ..text("Fix it.") };
     assert_eq!(check_item_fits_github(&blocked), Err("This task cannot run on GitHub: It needs Xcode.".into()));
+}
+
+#[test]
+fn a_new_run_names_the_attachments_folder_whose_images_its_runner_is_sent() {
+    let earlier = crate::agent::RemoteRun { id: "earlier".into(), ended: true, launch: json!({ "session": "s1" }), ..Default::default() };
+    let run = new_run(earlier, std::path::Path::new("/data/attachments"));
+    assert_eq!(run.launch, json!({ "session": "s1", "attachments": "/data/attachments" }));
+    assert!(run.id != "earlier" && !run.ended);
 }

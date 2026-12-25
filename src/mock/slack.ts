@@ -127,6 +127,7 @@ export function slackAnswers(signedIn: boolean) {
       const id = a.id as number;
       messages[id] = withReply(messages[id] ?? [], a.text as string);
     },
+    refresh_slack_thread: () => undefined,
     send_to_slack: async () => {
       if (status.needs_resign_in) throw "Sign in to Slack again to send.";
       await new Promise((done) => setTimeout(done, 1000));

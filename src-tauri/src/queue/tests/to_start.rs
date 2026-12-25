@@ -194,3 +194,16 @@ fn finishing_items_go_below_the_front_run_and_above_the_rest() {
     // One dragged down the queue is not part of the front run.
     assert_eq!(front_position(&[(1, true), (2, false), (3, true)]), 2);
 }
+
+#[test]
+fn a_projects_queue_count_leaves_out_the_items_whose_worker_do_it_now_is_starting() {
+    let (c, ids) = projects_db(&["p", "q"]);
+    let id = add_item(&c, &ids[0], "queued");
+    add_item(&c, &ids[0], "queued");
+    // An id no other test uses, as the starting items are shared by every test.
+    c.execute("UPDATE queue_items SET id = 900001 WHERE id = ?1", [id]).unwrap();
+    FORCE_STARTING.lock().unwrap().insert(900001);
+    let projects = without_force_starting(&c, db::list_projects(&c, false).unwrap());
+    FORCE_STARTING.lock().unwrap().remove(&900001);
+    assert_eq!(projects.iter().map(|p| p.queue).collect::<Vec<_>>(), [1, 0]);
+}

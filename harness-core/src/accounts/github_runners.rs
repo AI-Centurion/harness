@@ -37,7 +37,7 @@ fn refuse_unusable(c: &Connection, account: &str) -> Result<(), String> {
 }
 
 /// The accounts to take a token from for the project's next run, best first: the chosen one, or on Automatic each Claude
-/// account in its `order`, those below their switch threshold before the rest, whose usage comes back first ahead.
+/// account in its `order` after the account selected in the sidebar, those below their switch threshold before the rest, whose usage comes back first ahead.
 pub fn github_runner_accounts(c: &Connection, project_id: &str) -> Result<Vec<Saved>, String> {
     let own = project_github_runner_account(c, project_id)?;
     let choice = if own.is_empty() { github_runner_account(c)? } else { own };
@@ -47,8 +47,10 @@ pub fn github_runner_accounts(c: &Connection, project_id: &str) -> Result<Vec<Sa
 
 fn automatic_accounts(c: &Connection) -> Result<Vec<String>, String> {
     let (now, thresholds, kinds) = (crate::usage::now(), thresholds(c)?, kinds(c)?);
+    let selected = live_selection(c, now, &thresholds)?;
+    let rest = order(c)?.into_iter().filter(|name| Some(name) != selected.as_ref());
     let mut accounts = Vec::new();
-    for name in order(c)? {
+    for name in selected.clone().into_iter().chain(rest) {
         if kinds.get(&name).copied().unwrap_or_default() == Kind::Claude {
             accounts.push((crate::usage::limited_until(c, &name, now, thresholds.of(&name))?, name));
         }

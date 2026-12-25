@@ -107,9 +107,10 @@
   margin-left: 5px;
 }
 
-/* Todo's sad pandas, one per full limit that keeps its items from starting (LimitPandas). */
+/* Todo's sad panda, with a badge beside it for each full limit that keeps its items from starting (HeadingPandas). */
 .queue-pandas {
   display: inline-flex;
+  align-items: center;
   gap: 4px;
   margin-left: 8px;
   color: var(--unread);
@@ -120,7 +121,8 @@
   margin-left: 5px;
 }
 
-.queue-pandas .sad-panda {
+.queue-pandas .sad-panda,
+.queue-pandas .panda-badge {
   flex: none;
 }
 
@@ -157,7 +159,8 @@
 }
 
 .queue-archive h3 {
-  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 18%, var(--sidebar-bg));
+  color: color-mix(in srgb, var(--muted) 80%, var(--fg));
 }
 
 /* Archive is a bar above Collaborate; open, it grows as the queue's tickets shrink away, up to the Queue row. */

@@ -134,10 +134,16 @@ impl Night<'_> {
         with_db(self.db, |c| add_items(c, project))
     }
 
-    /// Whether `project` gets tonight's items: it is above the agent line, its queue is empty, its account has
-    /// room, and it has no open pull request. The pull requests come last, as they may ask GitHub.
+    /// Whether `project` gets tonight's items: it is above the agent line, its queue is empty in every section (In
+    /// progress and Review too), its account has room, and it has no open pull request. The pull requests come last,
+    /// as they may ask GitHub.
     fn eligible(&self, project: &db::Project) -> Result<bool, String> {
-        Ok(above_agent_line(project) && project.queue == 0 && !self.account_is_busy(project)? && !self.has_open_prs(project)?)
+        Ok(above_agent_line(project) && self.queue_is_empty(project)? && !self.account_is_busy(project)? && !self.has_open_prs(project)?)
+    }
+
+    /// Whether `project` has no live item, waiting or not: `db::Project::queue` counts only the waiting ones.
+    fn queue_is_empty(&self, project: &db::Project) -> Result<bool, String> {
+        with_db(self.db, |c| db::queue_items(c, &project.id)).map(|items| items.is_empty())
     }
 
     /// Whether the account `project`'s items would run on (its own, or Automatic's pick) has used `threshold`

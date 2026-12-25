@@ -125,12 +125,13 @@ function repoImagePath(file: string, src: string): string | null {
 }
 
 // A sent message's images: Claude Code records each pasted one as `[Image: source: <path>]`, and a queue worker's
-// prompt lists them under IMAGES_HEADING as `- <path>`. A file name in Harness's attachments folder counts, and so
+// prompt lists them under IMAGES_HEADING as `- <path>`. A file name in Harness's attachments folder counts, as does one
+// in the images folder of a GitHub run, where the runner keeps the copies it is sent (github-runner/images.js), and so
 // does an image Claude Code saved in its own temporary folder (`/private/tmp/claude-<uid>/…/images/<n>.png`), kept
 // whole as an absolute path. When Claude Code scales an image down, the `[Image: source: …]` line carries resize
 // notes after the path (`, original 2816x1376, displayed at 2576x1259. …`); they are dropped with the line.
 const IMAGES_HEADING = "Images that come with it; Read each one:";
-const ATTACHMENT_LINE = /^(?:- |\[Image: source: )?\/.*\/dev\.harness\.desktop\/attachments\/([\w-]+\.(?:png|jpg|gif|webp))(?:,[^\]]*\]|\]?)$/;
+const ATTACHMENT_LINE = /^(?:- |\[Image: source: )?\/.*\/(?:dev\.harness\.desktop\/attachments|harness-run-[\w-]+\/images)\/([\w-]+\.(?:png|jpg|gif|webp))(?:,[^\]]*\]|\]?)$/;
 const CLAUDE_IMAGE_LINE = /^\[Image: source: (\/(?:private\/)?tmp\/claude-\d+\/.*\/images\/[\w-]+\.(?:png|jpg|gif|webp))(?:,[^\]]*)?\]$/;
 const splitImages = (text: string) => {
   const images: string[] = [];

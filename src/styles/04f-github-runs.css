@@ -1,21 +1,28 @@
-/* The commands an agent started on GitHub (githubRuns/GithubRunsMenu.tsx): a button at the left of Timestamps and
-   Trail, and the list that drops from it across the row, over the log. */
+/* The commands an agent started on GitHub (githubRuns/GithubRunsMenu.tsx) and those it left running on this Mac
+   (backgroundCommands/BackgroundCommandsMenu.tsx): each a button at the left of Timestamps and Trail, and the list
+   that drops from it across the row, over the log (githubRuns/RunsDropdown.tsx). */
 .log-toggles {
   position: relative;
+  container-type: inline-size;
 }
 
-.github-runs {
+/* The last of the buttons pushes the toggles to the right. */
+.runs-dropdown {
   margin-right: auto;
 }
 
-.github-runs-button {
+.runs-dropdown:has(+ .runs-dropdown) {
+  margin-right: 0;
+}
+
+.runs-dropdown-button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   white-space: nowrap;
 }
 
-.github-runs-panel {
+.runs-dropdown-panel {
   position: absolute;
   top: 100%;
   left: 32px;
@@ -33,11 +40,11 @@
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
 }
 
-.github-runs-panel:focus {
+.runs-dropdown-panel:focus {
   outline: none;
 }
 
-.github-runs-panel ul {
+.runs-dropdown-panel ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -55,7 +62,7 @@
 }
 
 /* A run or a step: its mark, its name cut to the row, its time at the right. */
-.github-row {
+.run-row {
   flex: 1;
   display: flex;
   align-items: center;
@@ -68,7 +75,7 @@
   text-align: left;
 }
 
-.github-row > code,
+.run-row > code,
 .github-step-name {
   flex: 1;
   min-width: 0;
@@ -77,12 +84,12 @@
   white-space: nowrap;
 }
 
-.github-row > .spinner {
+.run-row > .spinner {
   flex: none;
   margin: 0 2px;
 }
 
-.github-time {
+.run-time {
   flex: none;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -116,7 +123,7 @@
   margin: 4px 8px;
 }
 
-.github-log {
+.run-log {
   max-height: 40vh;
   overflow: auto;
   margin: 2px 8px 6px;
@@ -128,13 +135,49 @@
   border-radius: 4px;
 }
 
-/* The phone's narrower side padding (09c-phone.css), and a button short enough to leave both toggles on its row. */
+/* A background command: its description over its command line, both cut to the row. */
+.background-command {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.background-command > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.background-command > code {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.background-output {
+  margin: 0 0 4px 20px;
+}
+
+.background-output p {
+  margin: 4px 8px;
+}
+
+/* Two buttons in a row as narrow as the desktop's transcript beside the queue drop their "running", leaving
+   Timestamps and Trail on the same row. */
+@container (max-width: 640px) {
+  .runs-dropdown:has(+ .runs-dropdown) .runs-dropdown-state,
+  .runs-dropdown + .runs-dropdown .runs-dropdown-state {
+    display: none;
+  }
+}
+
+/* The phone's narrower side padding (09c-phone.css), and buttons short enough to leave both toggles on their row; with both buttons, the toggles take the next row. */
 @media (max-width: 700px) {
-  .github-runs-state {
+  .runs-dropdown-state {
     display: none;
   }
 
-  .github-runs-panel {
+  .runs-dropdown-panel {
     left: 12px;
     max-width: calc(100% - 24px);
   }

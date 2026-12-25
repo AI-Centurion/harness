@@ -2,29 +2,44 @@
 
 use super::*;
 
-/// One Claude account's limits for the sidebar footer: (percent used, reset time) for the five-hour window, then the
-/// weekly one; None for a window not reported yet or already reset.
+/// One account's limits for the sidebar footer: (percent used, reset time) for the five-hour window, then the weekly
+/// one; None for a window not reported yet or already reset.
 #[derive(serde::Serialize)]
 pub(crate) struct AccountUsage {
     account: String,
     windows: [Option<(f64, u64)>; 2],
     /// The account Automatic starts new sessions on now.
     active: bool,
+    /// On the active account, when Automatic last changed to it, in seconds since 1970; None when it has not.
+    changed_at: Option<u64>,
+    /// Why the account cannot be selected for Automatic in the sidebar; None when it can.
+    unselectable_reason: Option<String>,
 }
 
 /// Every Claude account in Automatic's order, paused ones too, the main login first, with its last reported usage.
-/// DeepSeek accounts have no Claude limits, so none is listed.
+/// DeepSeek accounts have no Claude limits, so none is listed, except the one Automatic is on, with no figures.
 #[tauri::command(async)]
 pub(crate) fn account_usage(db: State<Db>) -> Result<Vec<AccountUsage>, String> {
     let now = usage::now();
     with_db(&db, |c| {
-        let active = accounts::pick(c, Some(accounts::AUTO))?;
-        accounts::claude_order(c)?
+        let automatic = accounts::automatic_account(c, now)?;
+        let mut names = accounts::claude_order(c)?;
+        if !names.contains(&automatic.name) {
+            names.push(automatic.name.clone());
+        }
+        names
             .into_iter()
             .map(|account| {
                 let w = usage::windows(c, &account)?;
                 let pick = |name: &str| w.iter().find(|x| x.2 == name && x.1 > now).map(|x| (x.0, x.1));
-                Ok(AccountUsage { windows: [pick("five-hour"), pick("weekly")], active: account == active, account })
+                let active = account == automatic.name;
+                Ok(AccountUsage {
+                    windows: [pick("five-hour"), pick("weekly")],
+                    active,
+                    changed_at: automatic.changed_at.filter(|_| active),
+                    unselectable_reason: accounts::unselectable_reason(c, &account, now)?,
+                    account,
+                })
             })
             .collect()
     })
@@ -35,12 +50,17 @@ pub(crate) fn usage_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("usage"))
 }
 
-/// Every minute, each project's share of its account's usage limits, for `list_projects`; see `usage::shares`.
+/// Every minute, each project's share of its account's usage limits, for `list_projects` (see `usage::shares`), and the
+/// account Automatic is on, so a change is recorded and a selection at its switch threshold forgotten while the window
+/// is hidden.
 pub(crate) fn watch_usage(app: AppHandle) {
     std::thread::spawn(move || {
         let mut scans = std::collections::HashMap::new();
         loop {
             let _ = measure_usage(&app, &mut scans);
+            if let Err(e) = with_db(&app.state::<Db>(), |c| accounts::automatic_account(c, usage::now())) {
+                eprintln!("usage: {e}");
+            }
             if let Err(e) = queue::move_off_limits(&app) {
                 eprintln!("usage: {e}");
             }

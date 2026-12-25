@@ -49,7 +49,7 @@ const projects: Project[] = [
     project_contexts: [{ path: HARNESS, tmux_session: null }],
     automatic: true,
     production: true,
-    queue: 4,
+    queue: 14,
     usage: [12, 30],
     servers: [
       makeServer(1, "harness", "mock-preview", "http://127.0.0.1:8767", { branch: "server-list-branch-titles" }),
@@ -58,7 +58,6 @@ const projects: Project[] = [
   }),
   makeProject("site", "Marketing site with a name long enough to need an ellipsis in the sidebar", {
     project_contexts: [{ path: SITE, tmux_session: null }],
-    queue: 1,
     paused: true,
   }),
   makeProject("api", "Billing API", {
@@ -81,7 +80,7 @@ const item = (over: Partial<QueueItem>) =>
 const working = { agent_kind: "terminal", agent_working: true, worker_pane: "%3", worktree: "/Users/me/harness-harness/worktrees/wt-1" };
 
 const items: QueueItem[] = [
-  item({ state: "working", name: "dark-mode-toggle", description: "Add a dark mode switch to Settings", jira_url: DARK_MODE_ISSUE, branch: "dark-mode-toggle", step: "Running npm test", agent_number: 1, agent_name: "plucky-otter", ...working, worker_session_id: "sid-dark-mode-toggle" }),
+  item({ state: "working", name: "dark-mode-toggle", description: "Add a dark mode switch to Settings", jira_url: DARK_MODE_ISSUE, branch: "dark-mode-toggle", step: "Running npm test", agent_number: 1, agent_name: "plucky-otter", ...working, worker_session_id: "sid-dark-mode-toggle", agent_on_github: true, agent_github_ends_at: NOW / 1000 + (5 * 60 + 12) * 60 }),
   item({
     state: "checks",
     name: "fix-sidebar-overflow",
@@ -101,9 +100,12 @@ const items: QueueItem[] = [
     worktree: "/Users/me/harness-harness/worktrees/wt-2",
   }),
   item({ state: "review", name: "retry-on-timeout", description: "Retry GitHub calls that time out", branch: "retry-on-timeout", pr_number: 41, pr_url: "https://github.com/me/harness/pull/41", pr_folder: HARNESS }),
+  item({ state: "queued", kind: "deklonk", name: "deklonk-retry-on-timeout", description: "Deklonk pull request #41", branch: "retry-on-timeout", pr_number: 41, pr_folder: HARNESS, merge_without_user_reason: "code_quality" }),
+  item({ state: "review", name: "queue-search", description: "Search the queue by ticket text", branch: "queue-search", pr_number: 43, pr_url: "https://github.com/me/harness/pull/43", pr_folder: HARNESS, merge_without_user_reason: "harness_wait" }),
+  item({ state: "review", name: "copy-branch-name", description: "Copy a ticket's branch name from its menu", branch: "copy-branch-name", pr_number: 40, pr_url: "https://github.com/me/harness/pull/40", pr_folder: HARNESS, pr_merged: true, merge_without_user_reason: "github_auto_merge" }),
   item({ state: "triaging", text: "The queue column jumps when an item finishes", step: "Reading src/queue.tsx", description: null, category: null, size: null, model: null }),
   item({ state: "clarify", name: "export-history", description: "Export the queue history as CSV", clarify: [{ question: "Which columns?", header: "Columns", options: [], multiSelect: false }] }),
-  item({ state: "queued", name: "keyboard-shortcuts", text: "Add keyboard shortcuts for the queue\nWorker location: GitHub", description: "Add keyboard shortcuts for the queue", automerge: true, automerge_reason: "A key handler with tests; nothing visual changes" }),
+  item({ state: "queued", name: "keyboard-shortcuts", text: "Add keyboard shortcuts for the queue\nWorker location: GitHub", description: "Add keyboard shortcuts for the queue", automerge: true, automerge_reason: "A key handler with tests; nothing visual changes", merge_without_user_reason: "automerge" }),
   item({ state: "queued", name: "overnight-cleanup", description: "Clean up merged branches overnight", github_blocker: "It deletes branches and working trees that are only on this Mac", overnight: true, category: "chore", size: "small" }),
   item({ state: "stopped", name: "nightly-backup", description: "Back up the queue database overnight", overnight: true, category: "chore", size: "small", model: "sonnet" }),
   item({ state: "queued", name: "paused-item", description: "A paused item waits until resumed", paused: true }),
@@ -143,6 +145,9 @@ const prs: Record<string, PullRequest[]> = {
       readyToMerge: false,
     }),
     makePr(41, { title: "feat: retry GitHub calls that time out", headRefName: "retry-on-timeout", baseRefName: "main", url: "https://github.com/me/harness/pull/41", mine: true, state: "OPEN" }),
+    // Stacked on #41: a child and a grandchild, which the Work group indents under it.
+    makePr(45, { title: "feat: back off between retries", headRefName: "retry-backoff", baseRefName: "retry-on-timeout", url: "https://github.com/me/harness/pull/45", mine: true, state: "OPEN" }),
+    makePr(46, { title: "feat: show a retry count", headRefName: "retry-count", baseRefName: "retry-backoff", url: "https://github.com/me/harness/pull/46", mine: true, state: "OPEN" }),
     makePr(39, {
       title: "fix: the terminal loses its scroll position after a resize",
       headRefName: "terminal-scroll",

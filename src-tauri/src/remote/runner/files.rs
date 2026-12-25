@@ -1,17 +1,19 @@
 //! The files of one run, which is all a runner can reach. It adds to four of its task's: Claude's output and errors,
-//! its session file and its report. It is sent the inbox, and the session file it resumes.
+//! its session file and its report. It is sent the inbox, the images the inbox names, and the session file it resumes.
 
+use std::collections::{HashMap, VecDeque};
 use std::fs::OpenOptions;
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
 use super::*;
+use super::images;
 use crate::agent::{self, RemoteRun};
 
 /// The most of a file one message carries.
-const CHUNK: usize = 60_000;
+pub(super) const CHUNK: usize = 60_000;
 
 /// How much of the files sent to the runner it has.
 #[derive(Default, serde::Deserialize)]
@@ -19,6 +21,14 @@ const CHUNK: usize = 60_000;
 pub(super) struct Held {
     pub(super) inbox: u64,
     pub(super) transcript: u64,
+    /// Each image's file name, and how much of it.
+    pub(super) images: HashMap<String, u64>,
+    /// How far into the inbox the lines have been read for images; the inbox is sent no further than this.
+    #[serde(skip)]
+    pub(super) scanned: u64,
+    /// The images the lines read so far name, still to be sent.
+    #[serde(skip)]
+    pub(super) waiting: VecDeque<String>,
 }
 
 pub(super) struct RunFiles {
@@ -77,7 +87,8 @@ impl RunFiles {
         append(&path, &msg.body).map_err(|_| "The file could not be written.")
     }
 
-    /// The next message for the runner, past what `has` says it has; `has` then counts it.
+    /// The next message for the runner, past what `has` says it has; `has` then counts it. The images a line of the
+    /// inbox names go before the line.
     pub(super) fn unsent(&self, has: &mut Held) -> Option<Msg> {
         let inbox = self.folder.join("inbox.jsonl");
         let resumed = self.run.transcript_start;
@@ -87,7 +98,32 @@ impl RunFiles {
             *at += msg.body.len() as u64;
             Some(msg)
         };
-        next("transcript", &self.run.transcript, &mut has.transcript, resumed).or_else(|| next("inbox", &inbox, &mut has.inbox, length(&inbox)))
+        if let Some(msg) = next("transcript", &self.run.transcript, &mut has.transcript, resumed) {
+            return Some(msg);
+        }
+        let attachments = self.attachments();
+        loop {
+            if let Some(msg) = attachments.as_ref().and_then(|(folder, _)| images::next(folder, has)) {
+                return Some(msg);
+            }
+            if has.inbox < has.scanned {
+                let end = has.scanned;
+                return next("inbox", &inbox, &mut has.inbox, end);
+            }
+            let line = read_line(&inbox, has.scanned)?;
+            has.scanned += line.len() as u64;
+            if let Some((_, written)) = &attachments {
+                has.waiting.extend(images::named(&String::from_utf8_lossy(&line), written));
+            }
+        }
+    }
+
+    /// This Mac's attachments folder, as the run was started with it, and its path as JSON writes it. None for a run
+    /// started by a version of Harness that sent no images.
+    fn attachments(&self) -> Option<(PathBuf, String)> {
+        let folder = self.run.launch["attachments"].as_str()?;
+        let written = serde_json::to_string(folder).ok()?;
+        Some((PathBuf::from(folder), written[1..written.len() - 1].to_string()))
     }
 }
 
@@ -95,8 +131,17 @@ fn length(path: &Path) -> u64 {
     std::fs::metadata(path).map_or(0, |m| m.len())
 }
 
+/// The whole line of the file that starts at `at`, with its line break; None until all of it is there.
+fn read_line(path: &Path, at: u64) -> Option<Vec<u8>> {
+    let mut file = std::fs::File::open(path).ok()?;
+    file.seek(SeekFrom::Start(at)).ok()?;
+    let mut line = Vec::new();
+    BufReader::new(file).read_until(b'\n', &mut line).ok()?;
+    line.ends_with(b"\n").then_some(line)
+}
+
 /// Up to `most` bytes of the file from `at`; None when there are none.
-fn read_from(path: &Path, at: u64, most: u64) -> Option<Vec<u8>> {
+pub(super) fn read_from(path: &Path, at: u64, most: u64) -> Option<Vec<u8>> {
     let mut file = std::fs::File::open(path).ok()?;
     file.seek(SeekFrom::Start(at)).ok()?;
     let mut bytes = Vec::new();

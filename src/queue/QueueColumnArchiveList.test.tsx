@@ -5,6 +5,7 @@ import { ArchivedItemView } from "../metrics";
 import { Props, show, settle, btn, quiet, archived } from "./QueueColumn.helpers";
 
 // The archive lists head (with two spawned items) and a lone item.
+const chat = { error: null, onOpen: () => {}, onStart: async () => true };
 const openArchive = async (over: Partial<Props> = {}) => {
   const head = archived({ id: 40, description: "Head item", group_id: 40, spawned: { before_pr: 1, follow_up: 1 }, group_times_line: "Group took 9 min" });
   const kid1 = archived({ id: 41, description: "First spawned", group_id: 40, spawn_kind: "checks", spawn_type: "follow_up" });
@@ -143,13 +144,13 @@ test("the archive with nothing in it says so", async () => {
 
 test("the middle pane shows an archived item's times, report and, for a group's first item, the group's sums", () => {
   const head = archived({ id: 60, description: "Head item", spawned: { before_pr: 1, follow_up: 2 }, group_times_line: "Group took 9 min", group_usage_line: "3 sessions" });
-  const { rerender } = render(<ArchivedItemView item={head} group={4} />);
+  const { rerender } = render(<ArchivedItemView item={head} group={4} projects={[]} chat={chat} />);
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Head item");
   expect(screen.getByText("Took 5 min")).toBeTruthy();
   expect(screen.getByText("1 session")).toBeTruthy();
   expect(screen.getByText("The report")).toBeTruthy();
   expect(screen.getByText(/^Group of 4/).textContent).toBe("Group of 4: spawned 1 before the pull request and 2 after it · Group took 9 min · 3 sessions");
-  rerender(<ArchivedItemView item={archived({ id: 61, worker_report: null })} group={1} />);
+  rerender(<ArchivedItemView item={archived({ id: 61, worker_report: null })} group={1} projects={[]} chat={chat} />);
   expect(screen.queryByText(/Group of/)).toBeNull();
   expect(screen.getByText("No report.")).toBeTruthy();
 });

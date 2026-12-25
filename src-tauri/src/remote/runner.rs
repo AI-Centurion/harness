@@ -4,13 +4,15 @@
 //!
 //! The runner's handshake names its run and how much of the inbox and session file it has. This Mac answers with how
 //! much it holds of each file the runner writes, so neither side loses or repeats anything across a dropped connection,
-//! then sends what to start `claude` with, and the inbox as it grows.
+//! then sends what to start `claude` with, and the inbox as it grows, each image a line names ahead of the line
+//! (images.rs).
 
 use serde_json::json;
 
 use super::*;
 
 mod files;
+mod images;
 mod access;
 mod keys;
 mod token;

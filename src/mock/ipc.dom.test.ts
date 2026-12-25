@@ -118,7 +118,7 @@ test("answers the settings and the app's state", async () => {
   expect(await send("get_project_state")).toEqual({});
   expect(await send("get_pr_pins")).toEqual({ open_unpinned: [], closed_unpinned: [] });
   expect(await send("pane_prompting")).toBe(false);
-  for (const cmd of ["markdown_files", "commented_pull_requests", "pr_verdicts", "account_usage", "secret_requests"])
+  for (const cmd of ["markdown_files", "commented_pull_requests", "pr_verdicts", "secret_requests"])
     expect(await send(cmd)).toEqual([]);
   for (const cmd of ["get_expanded_work_rows", "list_paused_claude_accounts", "pending_plugins", "session_artifacts"])
     expect(await send(cmd)).toEqual([]);
@@ -252,4 +252,11 @@ test("adds a folder to a project's context once, and refuses a project that is n
   expect(await add("add_project_context", { id: "harness", path: "/Users/me/workspace/notes" })).toBe(false);
   expect(s.projects[0].project_contexts.map((c) => c.path)).toEqual([HARNESS, "/Users/me/workspace/notes"]);
   await expect(add("add_project_context", { id: "nope", path: "/x" })).rejects.toBe("no project nope");
+});
+
+test("answers a new worker's prompt size with the production rules of a project set to Production", async () => {
+  const names = async (id: string) => ((await send("prompt_size", { id })) as { name: string }[]).map((s) => s.name);
+  expect(busy.projects.find((p) => p.id === "harness")?.production).toBe(true);
+  expect(await names("harness")).toContain("Production rules");
+  expect(await names("api")).not.toContain("Production rules");
 });

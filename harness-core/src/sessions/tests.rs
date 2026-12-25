@@ -9,6 +9,7 @@ mod log_lines;
 mod artifacts;
 mod token_usage;
 mod background;
+mod background_commands;
 mod unread;
 mod line_scan;
 mod last_answer;
@@ -250,8 +251,18 @@ fn unix_now() -> i64 {
 /// timeout and was moved to the background, with what it had printed so far.
 fn task_started(id: &str, time: &str, timed_out: bool) -> Value {
     let stdout = if timed_out { "mutants: 120 of 400 tested" } else { "" };
-    serde_json::json!({"type": "user", "timestamp": time, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "Command running in background"}]},
+    serde_json::json!({"type": "user", "timestamp": time, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": format!("call-{id}"), "content": "Command running in background"}]},
         "toolUseResult": {"stdout": stdout, "stderr": "", "interrupted": false, "backgroundTaskId": id, "backgroundOutputPath": format!("/tmp/tasks/{id}.output")}})
+}
+
+/// The agent's Bash call `call-{id}` that runs `command`: asking for the background with `background`, else one that
+/// may be moved there on its timeout.
+fn bash_call(id: &str, command: &str, background: bool) -> Value {
+    let mut input = serde_json::json!({"command": command, "description": format!("Run {command}"), "timeout": 600000});
+    if background {
+        input["run_in_background"] = true.into();
+    }
+    serde_json::json!({"type": "assistant", "timestamp": STARTED, "message": {"role": "assistant", "content": [{"type": "tool_use", "id": format!("call-{id}"), "name": "Bash", "input": input}]}})
 }
 
 fn notification(id: &str) -> String {

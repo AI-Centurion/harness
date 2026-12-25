@@ -50,7 +50,8 @@ pub fn paused(c: &Connection) -> Result<Vec<String>, String> {
     Ok(saved.map(|v| serde_json::from_str(&v).map_err(|e| e.to_string())).transpose()?.unwrap_or_default())
 }
 
-/// Pauses or resumes a saved account. The main login cannot be paused, so Automatic always has an account.
+/// Pauses or resumes a saved account, forgetting it as Automatic's selection when paused. The main login cannot be
+/// paused, so Automatic always has an account.
 pub fn set_paused(c: &Connection, name: &str, on: bool) -> Result<(), String> {
     if !names(c)?.iter().any(|n| n == name) {
         return Err(format!("There is no saved account named {name}."));
@@ -58,6 +59,7 @@ pub fn set_paused(c: &Connection, name: &str, on: bool) -> Result<(), String> {
     let mut list: Vec<String> = paused(c)?.into_iter().filter(|n| n != name).collect();
     if on {
         list.push(name.to_string());
+        clear_selection(c, name)?;
     }
     db::set_setting(c, PAUSED, &serde_json::to_string(&list).map_err(|e| e.to_string())?)
 }

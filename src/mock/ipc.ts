@@ -6,7 +6,7 @@ import { makeCappedFile, makePrDiff, RAW_PROMPT } from "./fixtures";
 import type { Entry } from "../log";
 import type { QueueItem } from "../util";
 import type { LogPage } from "../logPage";
-import { HARNESS, type Scenario } from "./scenarios";
+import { HARNESS, NOW, type Scenario } from "./scenarios";
 import { sharedAnswers } from "./shared";
 import { followAnswers } from "./follow";
 import { globalMetrics } from "./globalMetrics";
@@ -17,14 +17,17 @@ import { issueAnswers } from "./issues";
 import { jiraAnswers } from "./jira";
 import { githubAppAnswers } from "./githubApp";
 import { systemAnswers } from "./system";
+import { promptSizeAnswers } from "./promptSize";
 import { RELEASE_HISTORY } from "./releases";
 import { timerAnswers } from "./timers";
 import { githubRunAnswers } from "./githubRuns";
+import { backgroundCommandAnswers } from "./backgroundCommands";
 import { workerLocation } from "../util/workerLocation";
 import { fileAnswers } from "./files";
 import { backupAnswers } from "./backup";
 import { MEMORY_WARNING } from "./memoryWarning";
 import { archivedItems } from "./archive";
+import { accountUsageAnswers } from "./accountUsage";
 // Not from ../util, which would load the transport before mock/main.tsx has set up the mock.
 import { type WorkerLocation, withWorkerLocation } from "../util/workerLocation";
 
@@ -157,7 +160,8 @@ function answers(s: Scenario): Record<string, Answer> {
     list_projects: () => s.projects,
     list_remote_sessions: () => s.sessions,
     tmux_sessions: () => s.tmux,
-    list_queue: (a) => s.items.filter((i) => i.project_id === a.project),
+    // Without its conversations, as the back end lists a queue (db::queue_items).
+    list_queue: (a) => s.items.filter((i) => i.project_id === a.project && i.state !== "talking"),
     list_all_queue: () => s.items,
     queue_ahead: (a) => {
       const p = s.projects.find((p) => p.id === a.project);
@@ -191,7 +195,6 @@ function answers(s: Scenario): Record<string, Answer> {
     update_status: () => ({ version: "0.0.0-mock", status: { state: "up_to_date" } }),
     release_history: () => RELEASE_HISTORY,
     health: () => (s.name === "busy-queue" ? [MEMORY_WARNING] : []),
-    account_usage: none,
     tickets_closed_today: () => s.closedPerHour,
     global_metrics: (a) => globalMetrics(s, a.project),
     secret_requests: none,
@@ -265,10 +268,13 @@ function answers(s: Scenario): Record<string, Answer> {
     ...jiraAnswers(s.name === "busy-queue"),
     ...timerAnswers(s.name === "busy-queue"),
     ...githubRunAnswers(s.name === "busy-queue"),
+    ...backgroundCommandAnswers(s.name === "busy-queue"),
+    ...accountUsageAnswers(s.name === "busy-queue", NOW),
     ...githubAppAnswers(() => s.projects),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
     ...followAnswers(s),
+    ...promptSizeAnswers(() => s.projects),
   };
 }
 

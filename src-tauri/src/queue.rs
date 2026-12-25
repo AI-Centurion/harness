@@ -59,6 +59,7 @@ mod memory_hold;
 mod usage_records;
 mod prompt_diff;
 mod worker_files;
+mod prompt_size;
 mod report;
 mod check_worker;
 mod pr_outcome;
@@ -122,6 +123,7 @@ pub use memory_hold::*;
 pub use usage_records::*;
 pub use prompt_diff::*;
 pub use worker_files::*;
+pub use prompt_size::*;
 use report::*;
 use check_worker::*;
 use pr_outcome::*;
@@ -151,7 +153,7 @@ use stale_checks_tickets::*;
 pub(crate) use issue_sync::*;
 
 pub(crate) use harness_core::queue::{
-    clean_pools, holder, is_code_quality, move_item, pool_size, take_slot_for, worker_checkout, SlotHooks, SlotRequest, TREES_MAX, TREES_MIN, CODE_QUALITY,
+    clean_pools, holder, is_code_quality, GITHUB_AUTO_MERGE, HARNESS_WAIT, move_item, pool_size, take_slot_for, worker_checkout, SlotHooks, SlotRequest, TREES_MAX, TREES_MIN, CODE_QUALITY,
     WORKING_TREES_TOTAL,
 };
 

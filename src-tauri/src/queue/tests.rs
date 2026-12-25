@@ -13,6 +13,7 @@ mod triage;
 mod triage_nest;
 mod prompt_diff;
 mod worker_files;
+mod prompt_size;
 mod start_worker;
 mod to_start;
 mod merge_ready;
@@ -104,6 +105,8 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         worker_started: false,
         pr_merged: false,
         earlier_branches: vec![],
+        merge_requested: None,
+        merge_without_user_reason: None,
         agent_folder: None,
         name: None,
         agent_written: false,
@@ -115,6 +118,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         agent_asking: false,
         agent_compacting: false,
         agent_on_github: false,
+        agent_github_ends_at: None,
         agent_blocked: None,
         agent_asked: None,
         agent_tokens: None,
