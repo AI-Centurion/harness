@@ -82,3 +82,13 @@ test("no Code quality menu for a pull request whose ticket was made in Productio
 test("the mock's steps are the menu's", () => {
   expect(qualityStatus([]).steps.map((s) => s.step)).toEqual(CODE_QUALITY);
 });
+
+test("what a press sent is read out as a status", async () => {
+  backend({ code_quality_status: () => qualityStatus([]), add_finishing_item: () => "added" });
+  view();
+  await menu();
+  fireEvent.click(step(/Run clean code/));
+  const sent = await screen.findByText("Started: Run clean code.");
+  expect(sent.getAttribute("role")).toBe("status");
+  expect(sent.className).toBe("muted");
+});

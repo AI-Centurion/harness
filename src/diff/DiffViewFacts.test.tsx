@@ -101,3 +101,9 @@ test("no description for a body of only comments", async () => {
   expect(container.querySelector(".pr-description")).toBeNull();
   expect(screen.getByText("This pull request changes no files.")).toBeTruthy();
 });
+
+test("the changes can take the keyboard focus in the page's order", async () => {
+  view();
+  const changes = await screen.findByLabelText(/^Changes in pull request/);
+  expect(changes.getAttribute("tabindex")).toBe("0");
+});

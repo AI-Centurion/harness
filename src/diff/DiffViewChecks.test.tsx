@@ -101,3 +101,20 @@ test("shut, the checks name only the failed ones; pressed, every one", async () 
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(listed()).toEqual(["build: passed", "lint: failed", "test: running"]);
 });
+
+test("the bar has a segment for each check, passed first, then failed, cancelled and running", async () => {
+  const run = (name: string, state: string, result?: string) => ({ name, state, result, step: name });
+  const runs = [run("a", "running"), run("b", "failed", "cancelled"), run("c", "passed"), run("d", "failed"), run("e", "passed")];
+  backend({ pull_request_diff: () => prd({ checks: { state: "failed", failing: ["d"], runs } }) });
+  const { container } = view();
+  await screen.findByRole("button", { name: /2 of 5 checks passed/ });
+  expect([...container.querySelectorAll(".checks-bar i")].map((i) => i.className)).toEqual(["passed", "passed", "failed", "cancelled", "running"]);
+});
+
+test("shut, with no check failed or cancelled, the checks list nothing", async () => {
+  const run = (name: string, state: string) => ({ name, state, step: name });
+  backend({ pull_request_diff: () => prd({ checks: { state: "pending", failing: [], runs: [run("build", "passed"), run("test", "running")] } }) });
+  const { container } = view();
+  await screen.findByRole("button", { name: /1 of 2 checks passed, 1 running/ });
+  expect(container.querySelector(".checks-list")).toBeNull();
+});
