@@ -100,9 +100,12 @@ export function run([command, ...args], input) {
   return report(existsSync(before) ? read(before) : null, read(after), baseCommit, input().split("\n"));
 }
 
-if (import.meta.main) {
+/** Runs the command `process` was started with. */
+export function main(process, input) {
   const args = process.argv.slice(2);
-  const output = run(args, () => readFileSync(0, "utf8"));
+  const output = run(args, input);
   process.stdout.write(output);
   if (args[0] === "drops" && output) process.exitCode = 1;
 }
+
+if (import.meta.main) main(process, () => readFileSync(0, "utf8"));
