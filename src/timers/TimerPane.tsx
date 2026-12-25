@@ -4,6 +4,7 @@ import { invoke } from "../transport";
 import { plainCron, shortTime, type Timer, timerName, timersChanged } from "./timers";
 import { TimerForm } from "./TimerForm";
 import { TimerRuns } from "./TimerRuns";
+import { StartChatButton } from "../StartChatButton";
 
 type TimerPaneProps = {
   project: string;
@@ -51,6 +52,7 @@ export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps
       <header className="diff-head">
         <h2>{timerName(timer)}</h2>
         <div className="actions">
+          <StartChatButton text={timerChatText(timer)} onChat={onChat} />
           {!editing && <button onClick={() => setEditing(true)}>Edit</button>}
           <button onClick={pause}>{timer.paused ? "Resume" : "Pause"}</button>
           {deleting ? (
@@ -95,6 +97,9 @@ export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps
     </div>
   );
 }
+
+// What a chat about a timer starts with: its name, its schedule and the prompt each run gets.
+const timerChatText = (t: Timer) => `About the Harness timer "${timerName(t)}", which runs on the schedule ${t.cron}${plainCron(t.cron) ? ` (${plainCron(t.cron)})` : ""} with this prompt:\n\n${t.prompt}`;
 
 // The form that adds a timer to the project, then opens it.
 function NewTimerPane({ project, onOpen }: Pick<TimerPaneProps, "project" | "onOpen">) {

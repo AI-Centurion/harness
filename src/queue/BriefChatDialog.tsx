@@ -20,9 +20,14 @@ export function BriefChatDialog({ item, projects, brief, chat, onClose }: { item
   );
 }
 
+// What the item is and where it stands: its state (or that it is archived), its branch, its pull request and the
+// error that stopped it, then what was asked for and the brief when it has one.
 const chatPreamble = (item: QueueItem, title: string, brief: string | null) =>
   [
-    `About queue item T${item.id} (${title}), in state ${item.state}${item.branch ? `, branch ${item.branch}` : ""}${item.pr_number ? `, pull request #${item.pr_number}${item.pr_url ? ` (${item.pr_url})` : ""}` : ""}.`,
+    `About queue item T${item.id} (${title}), ${item.archived_at ? "archived " : ""}in state ${item.state}${item.branch ? `, branch ${item.branch}` : ""}${item.pr_number ? `, pull request #${item.pr_number}${item.pr_url ? ` (${item.pr_url})` : ""}` : ""}.`,
+    item.error && `Its error:\n${item.error}`,
     `What was asked for:\n${item.text}`,
-    `The brief:\n${brief || "No brief."}`,
-  ].join("\n\n");
+    brief ? `The brief:\n${brief}` : "It has no brief.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
