@@ -2,7 +2,10 @@ use std::time::Duration;
 
 use super::*;
 
-fn direct() -> (Direct, mpsc::UnboundedReceiver<Vec<u8>>, mpsc::UnboundedSender<Vec<u8>>, oneshot::Sender<()>) {
+/// A direct channel, with the other ends of what it sends, what it receives and whether it is open.
+type DirectWithOtherEnds = (Direct, mpsc::UnboundedReceiver<Vec<u8>>, mpsc::UnboundedSender<Vec<u8>>, oneshot::Sender<()>);
+
+fn direct() -> DirectWithOtherEnds {
     let (to_session, inbound) = mpsc::unbounded_channel();
     let (outbound, from_session) = mpsc::unbounded_channel();
     let (open_tx, open) = oneshot::channel();

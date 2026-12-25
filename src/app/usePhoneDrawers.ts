@@ -85,7 +85,10 @@ export function usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedI
       setNavOpen(!!s?.nav);
       // A page whose project or session has gone shows what a stale saved selection shows: the "Select…" placeholder.
       // While following, the page is the presenter's.
-      if (s?.page && !isFollowing()) (setSelectedId(s.page.project), setView(s.page.view));
+      if (s?.page && !isFollowing()) {
+        setSelectedId(s.page.project);
+        setView(s.page.view);
+      }
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);

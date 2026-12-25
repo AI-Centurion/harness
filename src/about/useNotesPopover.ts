@@ -16,7 +16,10 @@ export function useNotesPopover(hasNotes: boolean) {
     onPointerLeave: requireMouse(() => setOpen(false)),
     onKeyDown: (e: KeyboardEvent) => {
       // Prevented, so the phone's sidebar drawer stays open (see closeNav).
-      if (open && hasNotes && e.key === "Escape") (e.preventDefault(), setOpen(false));
+      if (open && hasNotes && e.key === "Escape") {
+        e.preventDefault();
+        setOpen(false);
+      }
     },
     onBlur: (e: FocusEvent) => box.current?.contains(e.relatedTarget as Node) || setOpen(false),
   };

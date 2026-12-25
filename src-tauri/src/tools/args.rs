@@ -50,7 +50,7 @@ pub(super) fn status(args: &Value) -> Result<(&'static str, &'static [&'static s
 }
 
 /// A GitHub `owner/name`, never a URL.
-pub(super) fn github_repo<'a>(args: &'a Value) -> Result<&'a str, String> {
+pub(super) fn github_repo(args: &Value) -> Result<&str, String> {
     let repo = text(args, "repository", 200)?;
     if repo.contains(':') || git::repo_name(repo).is_err() {
         return Err(format!("Give the repository as owner/name, not \"{repo}\"."));

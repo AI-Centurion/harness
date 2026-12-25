@@ -13,8 +13,11 @@ use crate::{with_db, Db};
 /// How long a fetched list is used before it is fetched again.
 const KEEP: Duration = Duration::from_secs(60 * 60);
 
-/// The last list fetched: when, for which workspace, and the list.
-static CACHE: Mutex<Option<(Instant, String, HashMap<String, String>)>> = Mutex::new(None);
+/// A fetched list: when, for which workspace, and the list.
+type FetchedList = (Instant, String, HashMap<String, String>);
+
+/// The last list fetched.
+static CACHE: Mutex<Option<FetchedList>> = Mutex::new(None);
 
 /// Each custom emoji's name with its image's address, or `alias:name` for an alias of a standard emoji. Empty when
 /// signed out or when the sign-in lacks `emoji:read`.

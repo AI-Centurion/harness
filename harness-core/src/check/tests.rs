@@ -23,6 +23,7 @@ fn the_repositorys_workflow_gives_its_checks_and_the_build_each_with_its_job_and
             step("typecheck", "npm run lint", Side::Ui),
             step("ui-tests", "npm test", Side::Ui),
             step("rust", "npm run build", Side::Ui),
+            step("rust", "cargo clippy --workspace --all-targets -- -D warnings", Side::Rust),
             step("rust", "cargo test --workspace", Side::Rust),
         ]
     );
@@ -76,18 +77,35 @@ fn npm_ci_is_needed_when_node_modules_is_missing_or_older_than_the_lockfile() {
 }
 
 #[test]
-fn the_plan_builds_dist_and_adds_clippy_only_for_the_rust_side_and_installs_only_when_out_of_date() {
+fn the_plan_builds_dist_only_for_the_rust_side_installs_only_when_out_of_date_and_adds_no_second_clippy() {
     let dir = temp_dir("plan");
+    let clippy = "cargo clippy --workspace --all-targets -- -D warnings";
     let commands = |sides: &[Side]| {
         let plan = plan(CHECK_YML, sides, &dir);
         (plan.setup, plan.steps.into_iter().map(|s| s.command).collect::<Vec<_>>())
     };
     assert_eq!(commands(&[Side::Ui]), (vec![], strings(&["npx tsc --noEmit", "npm run lint", "npm test"])));
-    assert_eq!(commands(&[Side::Rust]), (vec![BUILD], strings(&["cargo test --workspace"])));
+    assert_eq!(commands(&[Side::Rust]), (vec![BUILD], strings(&[clippy, "cargo test --workspace"])));
     std::fs::write(dir.join("Cargo.toml"), "").unwrap();
     std::fs::write(dir.join("package-lock.json"), "{}").unwrap();
     std::fs::create_dir(dir.join("dist")).unwrap();
-    assert_eq!(commands(&[Side::Rust]), (vec![NPM_CI], strings(&["cargo test --workspace", CLIPPY])));
+    assert_eq!(commands(&[Side::Rust]), (vec![NPM_CI], strings(&[clippy, "cargo test --workspace"])));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_workflow_without_clippy_gets_clippy_for_a_rust_side_with_a_cargo_toml_only() {
+    let dir = temp_dir("plan-no-clippy");
+    let text = CHECK_YML.replace("      - run: cargo clippy --workspace --all-targets -- -D warnings\n", "");
+    let commands = |sides: &[Side]| plan(&text, sides, &dir).steps.into_iter().map(|s| (s.job, s.command)).collect::<Vec<_>>();
+    let step = |job: &str, command: &str| (job.to_string(), command.to_string());
+    assert_eq!(commands(&[Side::Rust]), [step("rust", "cargo test --workspace")]);
+    std::fs::write(dir.join("Cargo.toml"), "").unwrap();
+    assert_eq!(commands(&[Side::Rust]), [step("rust", "cargo test --workspace"), step("clippy", CLIPPY)]);
+    assert_eq!(commands(&[Side::Ui]), [step("typecheck", "npx tsc --noEmit"), step("typecheck", "npm run lint"), step("ui-tests", "npm test")]);
+    std::fs::remove_file(dir.join("Cargo.toml")).unwrap();
+    std::fs::create_dir(dir.join("Cargo.toml")).unwrap();
+    assert_eq!(commands(&[Side::Rust]), [step("rust", "cargo test --workspace")], "a folder named Cargo.toml is no manifest");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

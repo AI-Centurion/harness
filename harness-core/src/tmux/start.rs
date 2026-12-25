@@ -25,8 +25,11 @@ pub(super) fn set_account(session: &str, login: &Login) -> Result<(), String> {
 /// The account the session's next pane starts on, as `set_account` left it; None for a session started without one.
 pub fn account(session: &str) -> Option<String> {
     let out = tmux(&["show-environment", "-t", &format!("={session}"), "HARNESS_ACCOUNT"]).ok()?;
+    if !out.status.success() {
+        return None;
+    }
     let line = String::from_utf8_lossy(&out.stdout);
-    Some(line.trim().strip_prefix("HARNESS_ACCOUNT=")?.to_string()).filter(|_| out.status.success())
+    Some(line.trim().strip_prefix("HARNESS_ACCOUNT=")?.to_string())
 }
 
 /// The shell tmux starts in a new pane.

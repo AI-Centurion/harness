@@ -259,7 +259,7 @@ test("an agent with no pane is not asked for its account", async () => {
 });
 
 test("an answer that comes after the page has closed is dropped", async () => {
-  let answer = (_: string) => {};
+  let answer: (kind: string) => void = () => {};
   vi.mocked(invoke).mockImplementation((cmd: string) =>
     cmd === "agent_account_kind" ? new Promise((r) => (answer = r)) : Promise.resolve(cmd === "transcript_log" ? EMPTY_LOG : undefined),
   );

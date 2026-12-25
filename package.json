@@ -8,7 +8,7 @@
     "build": "vite build && node scripts/build-relay.js",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "lint": "oxlint -A all -D react/rules-of-hooks --react-plugin src",
+    "lint": "oxlint --deny-warnings src",
     "mock": "vite --open /mock.html",
     "e2e": "sh scripts/e2e.sh",
     "e2e:update": "sh scripts/e2e.sh --update-snapshots"

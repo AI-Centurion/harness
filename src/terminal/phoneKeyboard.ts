@@ -65,6 +65,7 @@ class PhoneKeyboard {
    * whole word.
    */
   emptyLineAfterControlKey(data: string) {
+    // oxlint-disable-next-line no-control-regex -- finds the bytes that control keys send.
     if (!/[\0-\x1f\x7f]/.test(data)) return;
     if (data.includes("\r") || (!this.sending && !this.composing)) this.textarea.value = this.line = "";
   }

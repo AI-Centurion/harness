@@ -243,6 +243,7 @@ fn a_tick_into_a_read_only_file_says_it_could_not_write() {
     assert!(err.starts_with(&format!("Could not write {}: ", path.display())), "{err}");
     assert_eq!(db::queue_item(&conn, id).unwrap().updated_at, "old");
     let mut perms = std::fs::metadata(&path).unwrap().permissions();
+    // Makes the test's own temporary file writable again, which others may write then too.
     #[allow(clippy::permissions_set_readonly_false)]
     perms.set_readonly(false);
     std::fs::set_permissions(&path, perms).unwrap();

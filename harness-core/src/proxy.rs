@@ -154,6 +154,9 @@ fn bind(port: u16, wait: Duration) -> Option<TcpListener> {
     }
 }
 
+/// Takes a session's id and the body of its first prompt, as it came in and as it was sent on.
+type SavePrompt = Box<dyn Fn(&str, &[u8], &[u8]) + Send + Sync>;
+
 /// A running proxy: its build, where it sends requests, whether to trim them now, and what it does with the body size
 /// in bytes, as it came in and as it was sent on, of an agent's first prompt (`is_first_prompt`). That
 /// request's bodies, as it came in and as it was sent on, also go to `save_prompt` with the session's id.
@@ -162,7 +165,7 @@ struct Proxy {
     upstream: Upstream,
     trims: Box<dyn Fn() -> bool + Send + Sync>,
     prompt_size: Box<dyn Fn(usize, usize) + Send + Sync>,
-    save_prompt: Box<dyn Fn(&str, &[u8], &[u8]) + Send + Sync>,
+    save_prompt: SavePrompt,
 }
 
 /// Serves each connection on a thread of its own until one asks to stop; then waits for the others to end.

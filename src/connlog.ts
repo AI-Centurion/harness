@@ -83,7 +83,10 @@ export function record(kind: string, text = "", extra?: Partial<Entry>) {
   if (!on) return;
   entries = [...entries, { at: Date.now(), up: Math.round(performance.now()), kind, text, ...extra }].slice(-MAX_ENTRIES);
   let json = JSON.stringify(entries);
-  while (json.length > MAX_CHARS && entries.length > 1) (entries = entries.slice(Math.ceil(entries.length / 10))), (json = JSON.stringify(entries));
+  while (json.length > MAX_CHARS && entries.length > 1) {
+    entries = entries.slice(Math.ceil(entries.length / 10));
+    json = JSON.stringify(entries);
+  }
   try {
     localStorage.setItem(KEY, json);
   } catch {}

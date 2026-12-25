@@ -25,7 +25,9 @@ export function connectToMac(term: Terminal, program: TerminalProgram, onError: 
   // An empty chunk is the end of output: the program in the terminal exited.
   output.onmessage = (bytes) => {
     const chunk = new Uint8Array(bytes);
-    if (live) chunk.length ? term.write(chunk) : onExit?.();
+    if (!live) return;
+    if (chunk.length) term.write(chunk);
+    else onExit?.();
   };
   const fail = (e: unknown) => onError(String(e));
   openOnMac(id, program, term, output).then(() => {

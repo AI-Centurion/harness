@@ -20,7 +20,7 @@ export function ArchivedRow({ item, group, open, onOpen, env }: { item: Archived
   return (
     <div data-id={item.id} className={className} onClick={show}>
       <div className="queue-body">
-        <WorkerMeta item={item} env={env} state={<ItemStateLine item={item} />} />
+        <WorkerMeta item={item} state={<ItemStateLine item={item} />} />
         <button
           className="queue-title"
           aria-current={open || undefined}

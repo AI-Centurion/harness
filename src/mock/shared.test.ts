@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Chat, ChatInfo, ChatList, ChatMessage, OpenVote } from "../chat";
+import type { Chat, ChatList, ChatMessage, OpenVote } from "../chat";
 import type { Invite } from "../sharing";
 import { phoneUsage } from "./phone";
 import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "./shared";

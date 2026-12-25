@@ -8,6 +8,7 @@ import { interceptPastedImages, useTerminalImages, type ImageNote } from "./term
 
 /** Types a key bar key, by way of term.input so its bytes take the typed keys' path to tmux. Arrows follow the application cursor mode as xterm's do. */
 function pressKey(term: Terminal | null, bytes: string) {
+  // oxlint-disable-next-line no-control-regex -- an arrow key's bytes start with the escape character.
   term?.input(term.modes.applicationCursorKeysMode && /^\x1b\[[A-D]$/.test(bytes) ? bytes.replace("[", "O") : bytes);
 }
 
