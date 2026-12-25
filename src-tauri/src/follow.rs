@@ -138,7 +138,7 @@ fn send_pointers_soon(app: AppHandle, chat: i64) {
         let _ = with_db(&app.state::<Db>(), |c| {
             sessions.change_room(chat, |room| room.send_pointers(c));
             Ok(())
-        });
+        }).inspect_err(|e| eprintln!("Could not send the cursors of chat {chat}: {e}"));
     });
 }
 
