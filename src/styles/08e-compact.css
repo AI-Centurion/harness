@@ -32,3 +32,17 @@
 .queue.grid :is(.queue-archive-item, .queue-archive-spawned) {
   display: contents;
 }
+
+/* The Archive button of a tile in review, on the phone: on its own line under the title, at the right. */
+.queue.grid .queue-item > .queue-actions {
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+@media (max-width: 700px) {
+  .queue.grid .queue-item > .queue-actions button {
+    min-height: 32px;
+    padding: 4px 14px;
+    font-size: 13px;
+  }
+}
