@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 import { TimerPane } from "./TimerPane";
@@ -112,7 +112,7 @@ test("a finding's Chat starts a conversation about it, and Create ticket makes i
   const onChat = vi.fn(async () => true);
   pane(1, vi.fn(), onChat);
   await settle();
-  fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+  fireEvent.click(within(document.querySelector(".timer-findings")!).getByRole("button", { name: "Chat" }));
   expect(onChat).toHaveBeenCalledWith(expect.stringContaining("Disk full"));
   fireEvent.click(screen.getByRole("button", { name: "Create ticket" }));
   await settle();

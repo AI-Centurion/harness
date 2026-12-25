@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { press, Timeline } from "./dayCharts";
 import { invoke } from "./transport";
 import { type ArchivedItem, itemTitle, plural, type Project, type ToolCount } from "./util";
+import type { ChatStarter } from "./diff";
+import { ItemChatButton } from "./queue/ItemChatButton";
 import { Markdown } from "./markdown";
 import { useShowPane } from "./chat";
 import { WorkerLocationButtons } from "./queue/WorkerLocationButtons";
@@ -375,8 +377,8 @@ function ArchiveRow({ i }: { i: ArchivedItem }) {
 type OpenArchived = { item: ArchivedItem; group: number };
 
 // An archived item in the middle pane: what it was, how and when it ended, its times, its group's sums when it leads
-// one, and its report.
-function ArchivedItemView({ item: i, group }: OpenArchived) {
+// one, and its report; Chat starts a conversation about it in its own project.
+function ArchivedItemView({ item: i, group, projects, chat }: OpenArchived & { projects: Project[]; chat: ChatStarter }) {
   const spawned = i.spawned ?? {};
   useShowPane({ kind: "archived", key: String(i.id), name: itemTitle(i), pane: null });
   return (
@@ -388,6 +390,9 @@ function ArchivedItemView({ item: i, group }: OpenArchived) {
       <span className="queue-badges">
         <WorkerLocationButtons item={i} call={async () => false} busy={false} />
       </span>
+      <div className="brief-actions">
+        <ItemChatButton item={i} projects={projects} chat={chat} />
+      </div>
       <p className="muted">{archivedWhen(i)}</p>
       <p className="muted">{i.times_line}</p>
       {i.usage.sessions > 0 && <p className="muted">{i.usage_line}</p>}
