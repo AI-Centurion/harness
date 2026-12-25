@@ -1,10 +1,20 @@
-import { type QueueCall, type QueueItem } from "../util";
+import { type MergeWithoutUserReason, type QueueCall, type QueueItem } from "../util";
 
-// The 🔥 for an item whose pull request merges by itself once its checks pass and its worker has finished.
+// What the 🔥 names for each reason a ticket's pull request merges without the user: a short label and a tooltip,
+// both true before and after the merge.
+const REASONS: Record<MergeWithoutUserReason, { label: string; tooltip: (item: QueueItem) => string }> = {
+  automerge: { label: "automerge on", tooltip: (item) => `Automerge is on: ${item.automerge_reason ?? "safe to merge automatically after deklonk"}` },
+  code_quality: { label: "code quality ticket", tooltip: () => "Code quality ticket: Harness merges its pull request once the checks pass." },
+  harness_wait: { label: "merge pressed", tooltip: () => "You pressed merge: Harness merges the pull request once its checks pass." },
+  github_auto_merge: { label: "GitHub auto-merge", tooltip: () => "You turned on GitHub's auto-merge: GitHub merges the pull request once its checks pass." },
+};
+
+// The 🔥 for a ticket whose pull request merges, or merged, with nothing more from the user; its tooltip says why.
 export function AutomergeFlame({ item }: { item: QueueItem }) {
-  if (!item.automerge) return null;
+  const reason = item.merge_without_user_reason && REASONS[item.merge_without_user_reason];
+  if (!reason) return null;
   return (
-    <span className="automerge" title={item.automerge_reason ?? "Safe to merge automatically after deklonk"} aria-label="Auto-mergeable" role="img">
+    <span className="automerge" title={reason.tooltip(item)} aria-label={`Merges by itself: ${reason.label}`} role="img">
       🔥
     </span>
   );

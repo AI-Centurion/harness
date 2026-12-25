@@ -18,7 +18,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
             waiting = 'all 4 are in use', waiting_since = 1700,
             clarify = '[\"Which?\", {\"question\":\"How?\",\"header\":\"H\",\"options\":[{\"label\":\"A\",\"description\":\"D\"}],\"multiSelect\":true}, \" \"]',
             paused = 1, agent_number = 3, taken_tree = '/wt-2', agent_name = 'odd-yak', automerge = 1, automerge_reason = 'Tests cover it', brief_edited = 1, production = 1, lead_id = 5, role = 'judge',
-            issue_url = 'https://issue', jira_url = 'https://jira', issue_error = 'Refused', github_blocker = 'Needs Xcode'
+            issue_url = 'https://issue', jira_url = 'https://jira', issue_error = 'Refused', github_blocker = 'Needs Xcode', merge_requested = 'harness_wait'
          WHERE id = ?1",
         [id],
     )
@@ -82,6 +82,8 @@ fn a_queue_row_maps_every_column_to_its_field() {
         worker_started: true,
         pr_merged: false,
         earlier_branches: vec![],
+        merge_requested: Some("harness_wait".into()),
+        merge_without_user_reason: Some("automerge"),
         agent_kind: Some("json".into()),
         agent_folder: Some("af".into()),
         name: Some("do the thing".into()),

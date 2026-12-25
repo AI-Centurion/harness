@@ -81,6 +81,7 @@ export const makeItem = (over: Partial<QueueItem> = {}): QueueItem => ({
   model_reason: null,
   automerge: false,
   automerge_reason: null,
+  merge_without_user_reason: null,
   github_blocker: null,
   size: null,
   overlaps: [],

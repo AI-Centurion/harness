@@ -20,7 +20,7 @@ const ARCHIVE = [
   archivedItem(95, "Remove the old import button", { ...pullRequest(37), category: "chore", size: "small", group_id: 94 }),
   archivedItem(93, "How does the overnight section pick its items?", { kind: "conversation", category: null, size: null }),
   archivedItem(91, "Try a horizontal queue", { deleted: true }),
-  archivedItem(90, "Keep the terminal's scroll position when switching projects", { ...pullRequest(34), category: "bug", automerge: true }),
+  archivedItem(90, "Keep the terminal's scroll position when switching projects", { ...pullRequest(34), category: "bug", automerge: true, merge_without_user_reason: "automerge" }),
 ];
 
 // The archived items whose text holds `search`, the discarded ones only with `deleted`.
