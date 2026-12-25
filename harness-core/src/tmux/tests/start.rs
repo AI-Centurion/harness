@@ -51,3 +51,21 @@ fn a_worker_that_cannot_start_leaves_no_session() {
         assert_eq!(calls(&log).last().unwrap(), "kill-session -t =harness-dev-w", "{fail}");
     }
 }
+
+#[test]
+fn the_account_is_what_tmux_holds_for_the_session_and_none_when_it_holds_none() {
+    let ask = "show-environment -t =w HARNESS_ACCOUNT";
+    let log = fake(|_| printed("HARNESS_ACCOUNT=@work\n"));
+    assert_eq!(account("w").as_deref(), Some("@work"));
+    assert_eq!(calls(&log), [ask]);
+    for (answer, why) in [
+        (printed("-HARNESS_ACCOUNT\n"), "unset"),
+        (printed(""), "nothing printed"),
+        (ran(1, "HARNESS_ACCOUNT=@work\n", "unknown variable"), "refused"),
+        (Err("`tmux` is not installed or not on the app's PATH.".to_string()), "no tmux"),
+    ] {
+        let mut answer = Some(answer);
+        fake(move |_| answer.take().unwrap());
+        assert_eq!(account("w"), None, "{why}");
+    }
+}

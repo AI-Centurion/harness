@@ -42,7 +42,7 @@ pub(super) fn look(app: &AppHandle) {
         _ => None,
     };
     // For a version not shown yet, or every NOTES_AGAIN, and before taking the lock: GitHub's API allows 60 requests an hour.
-    let due = fetched.map_or(true, |at| at.elapsed() >= NOTES_AGAIN);
+    let due = fetched.is_none_or(|at| at.elapsed() >= NOTES_AGAIN);
     let new_notes = match &found {
         Ok(Some(version)) if shown.as_ref() != Some(version) || due => {
             *fetched = Some(Instant::now());

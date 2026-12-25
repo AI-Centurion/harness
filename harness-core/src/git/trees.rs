@@ -67,10 +67,12 @@ pub(super) fn slot_agent(path: &Path) -> Option<&str> {
 pub const LOW_DISK: u64 = 10_000_000_000;
 
 /// Bytes free to an ordinary user on the disk holding `path`.
+// macOS counts the free blocks in 32 bits, Linux in 64, where the conversion does nothing.
+#[cfg_attr(target_os = "linux", allow(clippy::useless_conversion))]
 pub fn free_space(path: &Path) -> Option<u64> {
     use std::os::unix::ffi::OsStrExt;
     let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
     // SAFETY: a NUL-terminated path, and a zeroed struct that statvfs fills.
     let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    (unsafe { libc::statvfs(path.as_ptr(), &mut s) } == 0).then(|| u64::from(s.f_bavail) * u64::from(s.f_frsize))
+    (unsafe { libc::statvfs(path.as_ptr(), &mut s) } == 0).then(|| u64::from(s.f_bavail) * s.f_frsize)
 }

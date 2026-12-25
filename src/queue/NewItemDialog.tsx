@@ -25,8 +25,11 @@ export function NewItemDialog({ project, name, talk, subject, draft, error, onAd
   async function add() {
     if (!canAdd) return;
     setSending(true);
-    if (await onAdd(text.trim(), pictures.images.flatMap((i) => (i.path ? [i.path] : [])), talk ? model : undefined)) (setText(""), pictures.clear(), dialog.current?.close());
-    else setSending(false);
+    if (await onAdd(text.trim(), pictures.images.flatMap((i) => (i.path ? [i.path] : [])), talk ? model : undefined)) {
+      setText("");
+      pictures.clear();
+      dialog.current?.close();
+    } else setSending(false);
   }
 
   return (

@@ -27,9 +27,7 @@ describe("the agent work line", () => {
     const b: Backend = { projects };
     b.more = {
       reorder_projects: ({ ids, below }) => {
-        b.projects = [
-          ...(ids as string[]).map((id) => ({ ...projects.find((p) => p.id === id)!, below_line: (below as string[]).includes(id) })),
-        ];
+        b.projects = (ids as string[]).map((id) => ({ ...projects.find((p) => p.id === id)!, below_line: (below as string[]).includes(id) }));
         return null;
       },
     };

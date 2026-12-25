@@ -68,8 +68,16 @@ export function useTabOverflow(bar: RefObject<HTMLElement | null>, row: RefObjec
   const observed = useRef(new Set<Element>());
   useLayoutEffect(() => {
     if (!observer.current || !row.current) return;
-    for (const tab of observed.current) if (tab.parentElement !== row.current) (observer.current.unobserve(tab), observed.current.delete(tab));
-    for (const tab of row.current.children) if (!observed.current.has(tab)) (observer.current.observe(tab), observed.current.add(tab));
+    for (const tab of observed.current) {
+      if (tab.parentElement === row.current) continue;
+      observer.current.unobserve(tab);
+      observed.current.delete(tab);
+    }
+    for (const tab of row.current.children) {
+      if (observed.current.has(tab)) continue;
+      observer.current.observe(tab);
+      observed.current.add(tab);
+    }
   });
 
   return { shown: measuring || placed.fit === null ? null : new Set(placed.fit.shown), measuring };

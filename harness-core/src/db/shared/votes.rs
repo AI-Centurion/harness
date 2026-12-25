@@ -38,13 +38,37 @@ pub struct Tally {
 pub const MAX_CHOICES: usize = 10;
 pub const MAX_VOTE_MINUTES: i64 = 24 * 60;
 
-/// Puts chat `chat`'s line `message_id`'s question to a vote among `choices` for `minutes`, started by `login` `name`;
-/// `owner_name` names the owner among those who did not vote. A line is put to one vote at a time.
-pub fn start_vote(c: &Connection, chat: i64, message_id: i64, choices: &[String], minutes: i64, login: &str, name: &str, owner_name: &str) -> Result<OpenVote, String> {
+/// A vote to start: the chat line `message_id`'s question, put among `choices` for `minutes` by `login` `name`.
+/// `owner_name` names the owner among those who did not vote.
+pub struct NewVote<'a> {
+    pub message_id: i64,
+    pub choices: &'a [String],
+    pub minutes: i64,
+    pub login: &'a str,
+    pub name: &'a str,
+    pub owner_name: &'a str,
+}
+
+/// Starts `vote` in chat `chat`. A line is put to one vote at a time.
+pub fn start_vote(c: &Connection, chat: i64, vote: NewVote) -> Result<OpenVote, String> {
+    let NewVote { message_id, choices, minutes, login, name, owner_name } = vote;
     let choices = vote_choices(choices)?;
     if !(1..=MAX_VOTE_MINUTES).contains(&minutes) {
         return Err(format!("Give a time limit of 1 to {MAX_VOTE_MINUTES} minutes."));
     }
+    let question = read_votable_question(c, chat, message_id)?;
+    c.execute(
+        "INSERT INTO chat_votes (chat_id, message_id, question, choices, started_by, name, owner_name, ends_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?8))",
+        params![chat, message_id, question, serde_json::to_string(&choices).map_err(|e| e.to_string())?, login, name, owner_name, format!("+{minutes} minutes")],
+    )
+    .map_err(err)?;
+    open_vote(c, chat, c.last_insert_rowid())
+}
+
+/// The text of chat `chat`'s line `message_id`, refused unless the chat is open and the line is a message of that chat
+/// not being voted on already.
+fn read_votable_question(c: &Connection, chat: i64, message_id: i64) -> Result<String, String> {
     open_chat(c, chat)?;
     let question = message(c, message_id)?;
     if question.chat_id != chat {
@@ -56,13 +80,7 @@ pub fn start_vote(c: &Connection, chat: i64, message_id: i64, choices: &[String]
     if open_votes(c, chat)?.iter().any(|v| v.message_id == message_id) {
         return Err("That question is being voted on already.".into());
     }
-    c.execute(
-        "INSERT INTO chat_votes (chat_id, message_id, question, choices, started_by, name, owner_name, ends_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?8))",
-        params![chat, message_id, question.text, serde_json::to_string(&choices).map_err(|e| e.to_string())?, login, name, owner_name, format!("+{minutes} minutes")],
-    )
-    .map_err(err)?;
-    open_vote(c, chat, c.last_insert_rowid())
+    Ok(question.text)
 }
 
 /// `choices` trimmed: at least two, no more than `MAX_CHOICES`, none empty and no two the same.

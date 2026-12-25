@@ -34,8 +34,8 @@ fn servers_are_split_into_the_users_and_the_agents_own() {
     (new.name, new.user_facing) = ("own", false);
     let own = super::add_server(&conn, &new).unwrap();
     assert_eq!((own.user_facing, own.item_id), (false, Some(3)));
-    assert_eq!(user_facing_servers(&conn).unwrap(), [shown.clone()]);
-    assert_eq!(agent_servers(&conn).unwrap(), [own.clone()]);
+    assert_eq!(user_facing_servers(&conn).unwrap(), std::slice::from_ref(&shown));
+    assert_eq!(agent_servers(&conn).unwrap(), std::slice::from_ref(&own));
     assert_eq!(all_servers(&conn).unwrap(), [shown, own]);
 }
 

@@ -321,3 +321,51 @@ fn a_failed_copy_keeps_the_installed_app() {
     let left: Vec<_> = std::fs::read_dir(&parent).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(left, vec![std::ffi::OsString::from("Harness.app")]);
 }
+
+/// Answers this thread's curl calls with `answer`; returns the arguments of each call.
+fn fake_curl(answer: Result<&str, &str>) -> std::rc::Rc<std::cell::RefCell<Vec<Vec<String>>>> {
+    let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let log = calls.clone();
+    let answer: Result<Vec<u8>, String> = answer.map(|a| a.as_bytes().to_vec()).map_err(String::from);
+    FAKE_CURL.set(Some(Box::new(move |args: &[&str]| {
+        log.borrow_mut().push(args.iter().map(|a| a.to_string()).collect());
+        answer.clone()
+    })));
+    calls
+}
+
+#[test]
+fn the_history_lists_every_published_release_newest_first_with_its_date_and_items() {
+    let releases = json!([
+        { "tag_name": "v0.3.9", "body": "no section", "published_at": "2026-01-01T00:00:00Z" },
+        { "tag_name": "v0.10.0", "body": "## What's new\n- feat: ten (#10)\n- fix: eleven\n## Other\n- not this", "published_at": "2026-03-01T00:00:00Z" },
+        { "tag_name": "0.4.0", "published_at": "2026-02-01T00:00:00Z" },
+        { "tag_name": "v0.11.0", "draft": true, "body": "## What's new\n- draft" },
+        { "tag_name": "v0.12.0", "prerelease": true, "body": "## What's new\n- pre" },
+        { "tag_name": "v0.9", "body": "## What's new\n- not a version" },
+        { "body": "## What's new\n- no tag" },
+        { "tag_name": "v0.5.0", "draft": false, "prerelease": false, "body": "## What's new\n- five" },
+    ])
+    .to_string();
+    let calls = fake_curl(Ok(&releases));
+    assert_eq!(
+        serde_json::to_value(history().unwrap()).unwrap(),
+        json!([
+            { "version": "0.10.0", "items": [{ "text": "feat: ten" }, { "text": "fix: eleven" }], "published": "2026-03-01T00:00:00Z" },
+            { "version": "0.5.0", "items": [{ "text": "five" }] },
+            { "version": "0.4.0", "items": [], "published": "2026-02-01T00:00:00Z" },
+            { "version": "0.3.9", "items": [], "published": "2026-01-01T00:00:00Z" },
+        ])
+    );
+    assert_eq!(*calls.borrow(), [["--max-time", "30", "--header", "Accept: application/vnd.github+json", ALL_RELEASES]]);
+}
+
+#[test]
+fn the_history_says_why_github_gave_none() {
+    fake_curl(Err("Could not reach GitHub: timed out"));
+    assert_eq!(history().err(), Some("Could not reach GitHub: timed out".into()));
+    fake_curl(Ok("<html>"));
+    assert!(history().err().unwrap().starts_with("Could not read GitHub's answer: "));
+    fake_curl(Ok("{}"));
+    assert!(history().err().unwrap().starts_with("Could not read GitHub's answer: "));
+}

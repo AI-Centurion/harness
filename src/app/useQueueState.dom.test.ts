@@ -138,7 +138,7 @@ test("a queue that fails to load says why, and an unreachable Mac says nothing h
 
 test.each(["lands", "fails"])("a load that %s after the queue closed changes nothing and does not load again", async (end) => {
   vi.useFakeTimers();
-  const pending = { resolve: (_: unknown) => {}, reject: (_: unknown) => {}, promise: new Promise(() => {}) };
+  const pending: { resolve: (value: unknown) => void; reject: (reason: unknown) => void; promise: Promise<unknown> } = { resolve: () => {}, reject: () => {}, promise: new Promise(() => {}) };
   pending.promise = new Promise((resolve, reject) => Object.assign(pending, { resolve, reject }));
   let loads = 0;
   vi.mocked(invoke).mockImplementation((async (cmd: string) => (cmd === "list_queue" ? (loads++, pending.promise) : [])) as typeof invoke);
@@ -215,7 +215,7 @@ test("the open worker's pane is asked for a dialog every 2 seconds, and an answe
   vi.useFakeTimers();
   const asked = { time: "t", questions: [] };
   const answers: Record<string, () => Promise<unknown>> = { a: async () => asked, b: () => Promise.reject("gone") };
-  const late = { resolve: (_: unknown) => {} };
+  const late: { resolve: (value: unknown) => void } = { resolve: () => {} };
   const worker = (id: number, pane: string) => makeItem({ id, project_id: "proj", state: "working", worker_pane: pane } as Partial<QueueItem>);
   backend([], [worker(30, "a"), worker(31, "b"), worker(32, "c")], (pane) => answers[pane]?.() ?? new Promise((resolve) => (late.resolve = resolve)));
   const { result, unmount } = await loadedWith();

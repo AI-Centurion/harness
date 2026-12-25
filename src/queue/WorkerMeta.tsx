@@ -1,9 +1,8 @@
 import { type ReactNode } from "react";
 import { type QueueItem } from "../util";
-import { type RowContext } from "./rowContext";
 
 // The model, persona and size of an item whose worker runs.
-export function WorkerMeta({ item, env, state }: { item: QueueItem; env: RowContext; state: ReactNode }) {
+export function WorkerMeta({ item, state }: { item: QueueItem; state: ReactNode }) {
   return (
     <div className="queue-meta">
       <span className="queue-lead">

@@ -236,7 +236,10 @@ describe("with a project and key", () => {
       if (cmd === "save_attachment") return `/att/saved-${urls}.png`;
       if (cmd === "get_project_state") return { ...state };
       if (cmd === "save_project_state") {
-        for (const [k, v] of Object.entries(a!.state as object)) v === null ? delete state[k] : (state[k] = v);
+        for (const [k, v] of Object.entries(a!.state as object)) {
+          if (v === null) delete state[k];
+          else state[k] = v;
+        }
         return;
       }
       if (cmd === "read_attachment") {

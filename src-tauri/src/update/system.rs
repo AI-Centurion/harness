@@ -23,8 +23,20 @@ pub(super) fn parse(version: &str) -> Option<[u64; 3]> {
     parts.next().is_none().then_some(v)
 }
 
+#[cfg(test)]
+type FakeCurl = Box<dyn FnMut(&[&str]) -> Result<Vec<u8>, String>>;
+#[cfg(test)]
+thread_local! {
+    /// A test's answer to `curl`, so none reaches GitHub.
+    pub(super) static FAKE_CURL: std::cell::RefCell<Option<FakeCurl>> = const { std::cell::RefCell::new(None) };
+}
+
 /// HTTPS only, redirects included unless `--no-location` follows; `--disable` (first) skips the user's ~/.curlrc. The User-Agent names only the app.
 pub(super) fn curl(args: &[&str]) -> Result<Vec<u8>, String> {
+    #[cfg(test)]
+    if let Some(out) = FAKE_CURL.with_borrow_mut(|f| f.as_mut().map(|f| f(args))) {
+        return out;
+    }
     let out = Command::new("/usr/bin/curl")
         .args(["--disable", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https"])
         .args(["--connect-timeout", "15", "--user-agent", "Harness"])

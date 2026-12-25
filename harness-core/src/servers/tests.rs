@@ -159,7 +159,7 @@ fn a_copy_drops_git_owns_what_its_links_into_the_tree_lead_to_and_drops_its_link
     let dest = home.join("server/tree");
     std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
 
-    copy_tree(&source, &dest, &Roots { owned: &[source.clone()], dropped: &[home.join("caches")] }).unwrap();
+    copy_tree(&source, &dest, &Roots { owned: std::slice::from_ref(&source), dropped: &[home.join("caches")] }).unwrap();
 
     assert!(!dest.join(".git").exists());
     let is_link = |p: &str| std::fs::symlink_metadata(dest.join(p)).unwrap().is_symlink();

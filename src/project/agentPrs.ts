@@ -12,8 +12,9 @@ function findTreeBranch(path: string | null, repoList: FolderRepo[]) {
   return undefined;
 }
 
-// The branch a conversation is working on: its pull request's, else the one its working tree has checked out.
-export const findAgentBranch = (w: Worker, prs: FolderPr[], repoList: FolderRepo[]) =>
+// The branch a conversation is working on: its pull request's, else the one its working tree has checked out. No `prs`
+// is none loaded yet.
+export const findAgentBranch = (w: Worker, prs: FolderPr[] = [], repoList: FolderRepo[]) =>
   w.state === "talking" ? (findAgentPr(w, prs, repoList)?.headRefName ?? findTreeBranch(w.worktree, repoList)?.branch) : undefined;
 
 // A queue worker's recorded pull request, by its folder or its URL. A conversation records none.

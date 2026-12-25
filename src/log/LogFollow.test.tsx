@@ -13,7 +13,7 @@ async function following() {
   let view = 100;
   Object.defineProperty(log, "clientHeight", { configurable: true, get: () => view });
   Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => height });
-  Object.defineProperty(log, "scrollTop", { configurable: true, get: () => top, set: (v: number) => void (top = v) });
+  Object.defineProperty(log, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = v; } });
   await settle();
   // A scroll event at `to`, as the browser reports it after the position changed.
   const scroll = (to: number) => {

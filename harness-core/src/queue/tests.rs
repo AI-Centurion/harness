@@ -188,7 +188,10 @@ fn an_idle_workers_tree_goes_to_the_waiting_item_unless_it_cannot_be_released() 
     let hooks = SlotHooks {
         items: &|| Ok(items.borrow().clone()),
         hold: &|_| Ok(()),
-        took: &|id, slot| Ok(took.borrow_mut().push((id, slot.to_string()))),
+        took: &|id, slot| {
+            took.borrow_mut().push((id, slot.to_string()));
+            Ok(())
+        },
     };
     // A worker mid-turn keeps its tree, with nothing to add to the reason.
     assert_eq!(take_idle_tree(&root, &claude, 4, 2, &hooks), Ok(Err(String::new())));
