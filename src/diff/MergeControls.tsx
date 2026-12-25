@@ -10,12 +10,7 @@ export type MergeControlsProps = { pr: PullRequestDiff; flow: MergeFlow; quality
 
 export function MergeControls(props: MergeControlsProps) {
   const { pr, flow } = props;
-  if (pr.state !== "OPEN")
-    return (
-      <span className="muted" role="status">
-        {pr.state === "MERGED" ? `Merged into ${pr.baseRefName}` : "Closed"}
-      </span>
-    );
+  if (pr.state !== "OPEN") return null;
   if (pr.autoMergeRequest) return <AutoMergeOn flow={flow} />;
   if (flow.merge === "idle") return <IdleActions {...props} />;
   if (flow.merge === "updating" || flow.merge === "waiting") return <MergeProgress pr={pr} flow={flow} />;

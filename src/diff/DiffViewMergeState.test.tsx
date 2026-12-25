@@ -8,7 +8,7 @@ test("a merged pull request shows read-only", async () => {
   view({ workers: [worker(7)] });
   expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe("#5 Add things");
   expect(status()).toEqual(["Merged into main"]);
-  for (const name of ["Merge", "LGTM", "Request changes", "Open the queue worker's log"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  for (const name of ["Merge", "Review ▾", "Request changes", /^Open the log of/]) expect(screen.queryByRole("button", { name })).toBeNull();
   expect(button("Open on GitHub")).toBeTruthy();
 });
 
@@ -17,7 +17,7 @@ test("a closed pull request shows read-only", async () => {
   view();
   expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe("#5 Add things");
   expect(status()).toEqual(["Closed"]);
-  expect(screen.queryByRole("button", { name: /LGTM/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Review ▾" })).toBeNull();
 });
 
 test("with auto-merge on, says GitHub will merge it, and Cancel turns auto-merge off", async () => {

@@ -15,7 +15,8 @@ import { useIdleButtons } from "./useIdleButtons";
 import { PrHeading } from "./PrHeading";
 import { PrErrors } from "./PrErrors";
 import { MergeControls } from "./MergeControls";
-import { ApproveButton } from "./ApproveButton";
+import { ReviewMenu } from "./ReviewMenu";
+import { describePrStatus } from "./describePrStatus";
 import { type FactContext } from "./facts";
 import { PinnedFacts } from "./PinnedFacts";
 import { usePrPins } from "./usePrPins";
@@ -58,21 +59,16 @@ export function PullRequestPage({ project, name, cwd, number, workers, multi, ch
             <PrHeading pr={pr} reference={ref} loading={firstLoad} />
             <div className="actions">
               <MergeControls pr={pr} flow={flow} quality={quality} request={request} buttons={buttons} />
-              {!closed && <ApproveButton pr={pr} approval={approval} />}
-              <OpenOnGitHubButton cwd={cwd} number={number} onError={setOpenError} />
-              {!closed && (
-                <button ref={requestDialog.button} className="open" onClick={requestDialog.show}>
-                  Request changes
-                </button>
-              )}
+              {!closed && <ReviewMenu pr={pr} approval={approval} requestButton={requestDialog.button} onRequestChanges={requestDialog.show} />}
               <button ref={chatDialog.button} className="open" onClick={() => (chat.onOpen(), chatDialog.show())}>
                 Chat
               </button>
+              <OpenOnGitHubButton cwd={cwd} number={number} onError={setOpenError} />
               <InfoDropdown facts={facts} unpinned={unpinned} onPin={(id, pinned) => pins.set(closed, id, pinned)} />
             </div>
           </div>
           <PrErrors errors={[flow.mergeError, approval.approveError, openError, pins.error, describeRefreshError(refreshError)]} />
-          <PinnedFacts facts={facts} unpinned={unpinned} />
+          <PinnedFacts facts={facts} unpinned={unpinned} status={describePrStatus(pr, quality)} />
         </header>
         {description && <div className="pr-description">{description}</div>}
         <DiffFiles files={files} source={{ cwd, head: pr.headRefOid, base: pr.baseRefName, number }} />
