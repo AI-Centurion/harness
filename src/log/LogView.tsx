@@ -11,6 +11,7 @@ import { MicButton, useDictation } from "../dictation";
 import { logKey, useShowPane } from "../chat";
 import { appendPage, type LoadedLog, type LogPage, openLog, prependPage, shownEntries } from "../logPage";
 import { type Entry, type LogAgent } from "./types";
+import { GitHubJobTimeLeft } from "./GitHubJobTimeLeft";
 import { TOOL_FAMILY, toolMark, toolName } from "./toolFamily";
 import { GithubRunsMenu } from "../githubRuns/GithubRunsMenu";
 import { LogEntry } from "./LogEntry";
@@ -348,6 +349,7 @@ export function LogView({
     >
       <div className="log-bar">
         {onTerminal && (conversation ? <ConversationIcon name={agent.agentName} /> : <AgentIcon label="Queue worker" onGitHub={agent.onGitHub} />)}
+        {agent.githubEndsAt != null && <GitHubJobTimeLeft endsAt={agent.githubEndsAt} />}
         {agent.persona && <span className="persona">Persona: {agent.persona}</span>}
         {agent.model && <span className="persona">{agent.model.replace(/^claude-/, "")}</span>}
         {agent.tokens != null && (

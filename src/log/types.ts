@@ -8,6 +8,8 @@ export type LogAgent = {
   agentName?: string | null;
   // Whether it runs on a GitHub runner.
   onGitHub?: boolean;
+  // When GitHub ends its job (Unix seconds); none on this Mac or once its run ended.
+  githubEndsAt?: number | null;
   working: boolean;
   // Whether Claude Code is compacting its conversation, which the working row then says.
   compacting?: boolean;
