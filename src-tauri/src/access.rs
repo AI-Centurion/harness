@@ -425,6 +425,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("save_main_claude_token", Mac),
     ("remove_claude_account", Mac),
     ("set_claude_account_paused", Mac),
+    ("select_claude_account", Mac),
     ("set_claude_account_threshold", Mac),
     // Slack sign-in opens the Mac's browser and its token is the owner's; both are managed at the Mac only.
     ("slack_sign_in", Mac),
