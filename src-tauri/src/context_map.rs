@@ -5,14 +5,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::process::{Command, Stdio};
 use std::sync::{LazyLock, Mutex};
 
-use serde_json::{json, Value};
+use serde_json::json;
 use tauri::{AppHandle, Manager};
 
 use crate::db::{self, ContextEntry};
-use crate::{accounts, personas, with_db, Db};
+use crate::{accounts, claude_answer, personas, with_db, Db};
 
 /// Listing lines per mapper run: about 15k tokens, well inside what Haiku reads well at once.
 const CHUNK: usize = 600;
@@ -279,33 +278,21 @@ fn ask_mapper(app: &AppHandle, project: &str, context: &str, message: &str, sess
         "additionalProperties": false,
     })
     .to_string();
-    let mut cmd = Command::new("claude");
-    cmd.current_dir(context)
-        .args(["-p", "--session-id", session, "--model", model])
-        .args(["--output-format", "json", "--json-schema", &schema])
-        .args(["--tools", &me.tool_flag(), "--permission-mode", "dontAsk", "--settings", &settings])
-        .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
-        .args(["--append-system-prompt", &me.body])
-        .arg("--plugin-dir")
-        .arg(crate::plugin_dir(app))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    login.apply(&mut cmd);
-    let mut child = cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        use std::io::Write;
-        let _ = stdin.write_all(message.as_bytes());
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| {
-        let err = String::from_utf8_lossy(&out.stderr);
-        err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("the mapper gave no answer").to_string()
-    })?;
-    let entries = v["structured_output"]["entries"].as_array().filter(|_| v["is_error"] != true);
-    let Some(entries) = entries else {
-        return Err(v["result"].as_str().filter(|r| !r.is_empty()).unwrap_or("the mapper returned no map").to_string());
+    let plugin = crate::plugin_dir(app);
+    let launch = claude_answer::Launch {
+        session,
+        model,
+        schema: &schema,
+        tools: &me.tool_flag(),
+        settings: &settings,
+        system_prompt: &me.body,
+        plugin_folder: &plugin,
+        extra_folder: None,
+        fallback_models: &[],
     };
+    let cmd = claude_answer::command(Path::new(context), &launch, &login);
+    let answer = claude_answer::ask(cmd, message, "the mapper gave no answer", "the mapper returned no map")?;
+    let entries = answer["entries"].as_array().ok_or("the mapper returned no map")?;
     Ok(entries
         .iter()
         .filter_map(|e| Some((e["path"].as_str()?.to_string(), e["description"].as_str()?.to_string())))

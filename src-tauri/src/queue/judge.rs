@@ -115,32 +115,21 @@ fn ask(app: &AppHandle, project: &db::Project, cwd: &Path, message: &str, sessio
         "additionalProperties": false,
     })
     .to_string();
-    let mut cmd = Command::new("claude");
-    cmd.current_dir(cwd)
-        .args(["-p", "--session-id", session, "--model", model])
-        .args(["--output-format", "json", "--json-schema", &schema])
-        .args(["--tools", &me.tool_flag(), "--permission-mode", "dontAsk", "--settings", &settings])
-        .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
-        .args(["--append-system-prompt", &me.body])
-        .arg("--plugin-dir")
-        .arg(crate::plugin_dir(app))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    login.apply(&mut cmd);
-    let mut child = cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        use std::io::Write;
-        let _ = stdin.write_all(message.as_bytes());
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| {
-        let err = String::from_utf8_lossy(&out.stderr);
-        err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("it gave no answer").to_string()
-    })?;
-    let b = &v["structured_output"];
-    match (v["is_error"] == true, b["yes"].as_bool(), b["reason"].as_str()) {
-        (false, Some(yes), Some(reason)) => Ok((yes, reason.trim().to_string())),
-        _ => Err(v["result"].as_str().filter(|r| !r.is_empty()).unwrap_or("it returned no verdict").to_string()),
+    let plugin = crate::plugin_dir(app);
+    let launch = claude_answer::Launch {
+        session,
+        model,
+        schema: &schema,
+        tools: &me.tool_flag(),
+        settings: &settings,
+        system_prompt: &me.body,
+        plugin_folder: &plugin,
+        extra_folder: None,
+        fallback_models: &[],
+    };
+    let answer = claude_answer::ask(claude_answer::command(cwd, &launch, &login), message, "it gave no answer", "it returned no verdict")?;
+    match (answer["yes"].as_bool(), answer["reason"].as_str()) {
+        (Some(yes), Some(reason)) => Ok((yes, reason.trim().to_string())),
+        _ => Err("it returned no verdict".to_string()),
     }
 }
