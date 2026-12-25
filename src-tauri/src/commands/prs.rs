@@ -213,7 +213,7 @@ pub(crate) fn wait_to_merge(app: AppHandle, pending: State<'_, PendingMerges>, c
     let key = (cwd.clone(), number);
     {
         let mut pending = pending.lock();
-        record_merge_request(&app, &cwd, number, queue::HARNESS_WAIT, true);
+        record_merge_request(&app, &cwd, number, queue::HARNESS_WAIT);
         pending.insert(key.clone(), Pending::Waiting(wait));
     }
     std::thread::spawn(move || {
@@ -250,17 +250,25 @@ pub(crate) fn wait_to_merge(app: AppHandle, pending: State<'_, PendingMerges>, c
         };
         let mut pending = pending.lock();
         if outcome["state"] == "failed" && matches!(pending.get(&key), Some(Pending::Waiting(w)) if *w == wait) {
-            record_merge_request(&app, &cwd, number, queue::HARNESS_WAIT, false);
+            clear_merge_request(&app, &cwd, number, queue::HARNESS_WAIT);
         }
         pending.insert(key, Pending::Done(outcome));
     });
 }
 
-/// Records on the item of pull request `number` in `cwd` that the user's merge goes on without them (`on`), as `how`,
-/// or clears it; the queue shows it at its next 2-second load. A failure is logged: the merge itself goes on.
-fn record_merge_request(app: &AppHandle, cwd: &str, number: u32, how: &str, on: bool) {
-    let n = number.into();
-    let recorded = with_db(&app.state::<Db>(), |c| if on { db::set_merge_requested(c, cwd, n, how) } else { db::clear_merge_requested(c, cwd, n, how) });
+/// Records on the item of pull request `number` in `cwd` that the user's merge goes on without them, as `how`
+/// (`db::set_merge_requested`); the queue shows it at its next 2-second load.
+fn record_merge_request(app: &AppHandle, cwd: &str, number: u32, how: &str) {
+    log_merge_request_failure(number, with_db(&app.state::<Db>(), |c| db::set_merge_requested(c, cwd, number.into(), how)));
+}
+
+/// Clears what `record_merge_request` recorded as `how` (`db::clear_merge_requested`).
+fn clear_merge_request(app: &AppHandle, cwd: &str, number: u32, how: &str) {
+    log_merge_request_failure(number, with_db(&app.state::<Db>(), |c| db::clear_merge_requested(c, cwd, number.into(), how)));
+}
+
+/// Logs a failure to record or clear a merge; the merge itself goes on.
+fn log_merge_request_failure(number: u32, recorded: Result<(), String>) {
     if let Err(e) = recorded {
         eprintln!("queue: pull request #{number}: could not record the merge: {e}");
     }
@@ -307,7 +315,7 @@ fn blocked_message(reason: &serde_json::Value) -> &'static str {
 pub(crate) fn cancel_wait_to_merge(app: AppHandle, pending: State<'_, PendingMerges>, cwd: String, number: u32) {
     let mut pending = pending.lock();
     if let Some(Pending::Waiting(_)) = pending.get(&(cwd.clone(), number)) {
-        record_merge_request(&app, &cwd, number, queue::HARNESS_WAIT, false);
+        clear_merge_request(&app, &cwd, number, queue::HARNESS_WAIT);
         pending.remove(&(cwd, number));
     }
 }
@@ -388,7 +396,7 @@ pub(crate) async fn update_pull_request_branch(cwd: String, number: u32) -> Resu
 pub(crate) async fn enable_auto_merge(app: AppHandle, cwd: String, number: u32, head: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         git::enable_auto_merge(Path::new(&cwd), number, &head)?;
-        record_merge_request(&app, &cwd, number, queue::GITHUB_AUTO_MERGE, true);
+        record_merge_request(&app, &cwd, number, queue::GITHUB_AUTO_MERGE);
         Ok(())
     })
     .await
@@ -399,7 +407,7 @@ pub(crate) async fn enable_auto_merge(app: AppHandle, cwd: String, number: u32, 
 pub(crate) async fn disable_auto_merge(app: AppHandle, cwd: String, number: u32) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         git::disable_auto_merge(Path::new(&cwd), number)?;
-        record_merge_request(&app, &cwd, number, queue::GITHUB_AUTO_MERGE, false);
+        clear_merge_request(&app, &cwd, number, queue::GITHUB_AUTO_MERGE);
         Ok(())
     })
     .await
