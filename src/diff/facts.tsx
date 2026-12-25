@@ -20,9 +20,12 @@ export type FactContext = {
   onWorker: (id: number) => void;
 };
 
+// Where a pinned fact sits on the page: in the wrapping line of short ones, as a panel below it, or last, with what is
+// happening on the branch.
+export type FactPlace = "line" | "panel" | "activity";
+
 // One fact about the pull request: what it is called under Info, and its markup, null when it has nothing to show.
-// `row`: drawn on its own line below the others, not in the wrapping row of facts.
-type Fact = { id: string; label: string; row?: boolean; show: (c: FactContext) => ReactNode };
+type Fact = { id: string; label: string; place: FactPlace; show: (c: FactContext) => ReactNode };
 
 // The pull request's owner/name on GitHub, from its link.
 const repoOf = (pr: PullRequestDiff) => pr.url.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\//)?.[1];
@@ -53,18 +56,18 @@ const OpenedFact = ({ pr }: { pr: PullRequestDiff }) => (
   </span>
 );
 
-// In the order the page shows them.
+// In the order Info lists them.
 export const FACTS: Fact[] = [
-  { id: "repository", label: "Repository", show: (c) => {
+  { id: "repository", label: "Repository", place: "line", show: (c) => {
       const repo = repoOf(c.pr);
       return repo ? <RepositoryFact repo={repo} /> : null;
     } },
-  { id: "branches", label: "Branches", show: (c) => <BranchesFact pr={c.pr} /> },
-  { id: "files", label: "Files changed", show: (c) => <FilesFact files={c.files} /> },
-  { id: "opened", label: "Opened", show: (c) => <OpenedFact pr={c.pr} /> },
-  { id: "tokens", label: "Tokens", show: (c) => (hasTokens(c.tokens) ? <TokensFact tokens={c.tokens} /> : null) },
-  { id: "reviewers", label: "Reviewers", show: (c) => (c.pr.reviewers ? <ReviewersFact reviewers={c.pr.reviewers} /> : null) },
-  { id: "agents", label: "Agents", row: true, show: (c) => (!c.closed && c.busy.length > 0 ? <BusyWorkers busy={c.busy} onWorker={c.onWorker} /> : null) },
-  { id: "checks", label: "Checks", row: true, show: (c) => (showsChecks(c.pr.checks) ? <CheckRuns checks={c.pr.checks} /> : null) },
-  { id: "commits", label: "Commits", row: true, show: (c) => (c.pr.commits && c.pr.commits.length > 0 ? <CommitList commits={c.pr.commits} onOpenPr={c.onOpenPr} /> : null) },
+  { id: "branches", label: "Branches", place: "line", show: (c) => <BranchesFact pr={c.pr} /> },
+  { id: "files", label: "Files changed", place: "line", show: (c) => <FilesFact files={c.files} /> },
+  { id: "opened", label: "Opened", place: "line", show: (c) => <OpenedFact pr={c.pr} /> },
+  { id: "tokens", label: "Tokens", place: "line", show: (c) => (hasTokens(c.tokens) ? <TokensFact tokens={c.tokens} /> : null) },
+  { id: "reviewers", label: "Reviewers", place: "line", show: (c) => (c.pr.reviewers ? <ReviewersFact reviewers={c.pr.reviewers} /> : null) },
+  { id: "agents", label: "Agents", place: "activity", show: (c) => (!c.closed && c.busy.length > 0 ? <BusyWorkers busy={c.busy} onWorker={c.onWorker} /> : null) },
+  { id: "checks", label: "Checks", place: "panel", show: (c) => (showsChecks(c.pr.checks) ? <CheckRuns checks={c.pr.checks} /> : null) },
+  { id: "commits", label: "Commits", place: "activity", show: (c) => (c.pr.commits && c.pr.commits.length > 0 ? <CommitList commits={c.pr.commits} onOpenPr={c.onOpenPr} /> : null) },
 ];

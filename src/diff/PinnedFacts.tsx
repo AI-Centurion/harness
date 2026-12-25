@@ -1,20 +1,19 @@
 import { Fragment } from "react";
-import { type FactContext, FACTS } from "./facts";
+import { FACTS, type FactContext, type FactPlace } from "./facts";
+import { type PrStatus } from "./describePrStatus";
+import { PrStatusLabel } from "./PrStatusLabel";
 
-// The facts pinned for the pull request's state, in the row of facts and the rows below it, as the page always showed them.
-export function PinnedFacts({ facts, unpinned }: { facts: FactContext; unpinned: string[] }) {
-  const shown = FACTS.filter((f) => !unpinned.includes(f.id)).map((f) => ({ ...f, node: f.show(facts) }));
-  const inline = shown.filter((f) => !f.row && f.node);
+// The pull request's status and its pinned facts: a line of short ones, the checks, then the agents and the commits.
+export function PinnedFacts({ facts, unpinned, status }: { facts: FactContext; unpinned: string[]; status: PrStatus }) {
+  const pinnedIn = (place: FactPlace) => FACTS.filter((f) => f.place === place && !unpinned.includes(f.id)).map((f) => <Fragment key={f.id}>{f.show(facts)}</Fragment>);
   return (
     <div className="pr-meta">
-      {inline.length > 0 && (
-        <div className="pr-facts">
-          {inline.map((f) => (
-            <Fragment key={f.id}>{f.node}</Fragment>
-          ))}
-        </div>
-      )}
-      {shown.filter((f) => f.row).map((f) => <Fragment key={f.id}>{f.node}</Fragment>)}
+      <div className="muted pr-facts">
+        <PrStatusLabel status={status} announced={facts.closed} />
+        {pinnedIn("line")}
+      </div>
+      {pinnedIn("panel")}
+      <div className="pr-activity">{pinnedIn("activity")}</div>
     </div>
   );
 }

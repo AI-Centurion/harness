@@ -126,7 +126,8 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 
 **Pull request view**
 - The diff with syntax colouring, the description, and an "Open on GitHub" button.
-- Merge, Update and merge, Update branch, Ready for review, LGTM, Request changes, and the Code quality menu.
+- Merge, Update and merge, Update branch, Ready for review, the Code quality menu, and the Review menu with LGTM and Request changes.
+- One bar for the checks: how many passed, failed or are running. Click it for every check; failed ones are always listed.
 
 ![The Harness window with a pull request open: its title, buttons, branch and diff in the middle, the queue on the right](screenshots/pull-request.png)
 
