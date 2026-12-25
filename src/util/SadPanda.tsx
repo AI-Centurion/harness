@@ -4,7 +4,7 @@ import { type ReactNode } from "react";
 // Progress Limit reached, or every queue working tree in use; or macOS memory pressure holding back every start.
 export type PandaMark = "robot" | "wip" | "folder" | "memory";
 
-// The mark beside a sad panda's head that says what keeps items from starting.
+// The badge beside a sad panda's head, drawn at x 18 to 40 of a 40-wide canvas, that says what keeps items from starting.
 const PANDA_MARKS: Record<PandaMark, ReactNode> = {
   robot: (
     <g className="panda-mark">
@@ -39,12 +39,10 @@ const PANDA_MARKS: Record<PandaMark, ReactNode> = {
   ),
 };
 
-// A sad panda on a queue heading for what keeps its items from starting; `mark` says what, and `title` is the hover
-// text that says it in words.
-export function SadPanda({ mark, title }: { mark: PandaMark; title: string }) {
+// A sad panda's head, shown once on a queue heading; the badges beside it say what keeps items from starting.
+export function SadPanda() {
   return (
-    <svg className="sad-panda" data-mark={mark} viewBox="0 0 40 18" width="40" height="18" role="img" aria-label={title}>
-      <title>{title}</title>
+    <svg className="sad-panda" viewBox="0 0 16 18" width="16" height="18" aria-hidden="true">
       <circle cx="3.5" cy="4" r="2.2" fill="#222" />
       <circle cx="12.5" cy="4" r="2.2" fill="#222" />
       <circle cx="8" cy="9" r="6" fill="#fff" stroke="#222" strokeWidth="0.8" />
@@ -56,6 +54,16 @@ export function SadPanda({ mark, title }: { mark: PandaMark; title: string }) {
       <ellipse cx="8" cy="10.6" rx="0.8" ry="0.5" fill="#222" />
       <path d="M6.6 13c0.8-0.8 2-0.8 2.8 0" fill="none" stroke="#222" strokeWidth="0.7" strokeLinecap="round" />
       <path d="M5.4 10.2v1.2" stroke="#4a90d9" strokeWidth="0.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// One badge of `PANDA_MARKS`, cropped to its own svg; `mark` says what is full, and `title` is the hover text that says
+// it in words.
+export function PandaBadge({ mark, title }: { mark: PandaMark; title: string }) {
+  return (
+    <svg className="panda-badge" data-mark={mark} viewBox="18 0 22 18" width="22" height="18" role="img" aria-label={title}>
+      <title>{title}</title>
       {PANDA_MARKS[mark]}
     </svg>
   );

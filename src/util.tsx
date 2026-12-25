@@ -26,7 +26,7 @@ export { dragDialog } from "./util/dragDialog";
 export { usePhone } from "./util/usePhone";
 export { focusMessageBox } from "./util/focusMessageBox";
 export { MEMORY_SHORT, waitingText } from "./util/waiting";
-export { SadPanda } from "./util/SadPanda";
+export { PandaBadge, SadPanda } from "./util/SadPanda";
 export type { PandaMark } from "./util/SadPanda";
 export { useDialogButton } from "./util/useDialogButton";
 export { noAutocomplete } from "./util/noAutocomplete";
