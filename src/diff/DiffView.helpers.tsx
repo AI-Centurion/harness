@@ -2,7 +2,12 @@ import { render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, type Mock, vi } from "vitest";
 import { DiffView } from "../diff";
+import { stubDialogElement } from "../test/dialogElement";
+import { calls } from "../test/invokeCalls";
+import { fail, later } from "../test/promises";
 import { type QueueItem } from "../util";
+
+export { calls, fail, later };
 
 type Handler = (args: any) => unknown;
 
@@ -14,20 +19,6 @@ export let handlers: Record<string, Handler> = {};
 export function backend(over: Record<string, Handler> = {}) {
   handlers = { pull_request_diff: () => prd(), saved_pull_request_diff: () => null, pending_merge: () => null, ...over };
   vi.mocked(invoke).mockImplementation((async (cmd: string, args?: unknown) => handlers[cmd]?.(args)) as typeof invoke);
-}
-
-export const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
-
-export const fail = (message: string) => () => {
-  throw message;
-};
-
-// A promise the test settles by hand, for what shows while a command is still running.
-export function later<T = unknown>() {
-  let resolve!: (v: T) => void;
-  let reject!: (e: unknown) => void;
-  const promise = new Promise<T>((res, rej) => ((resolve = res), (reject = rej)));
-  return { promise, resolve, reject };
 }
 
 export const prd = (over: Record<string, unknown> = {}) => ({
@@ -93,14 +84,7 @@ beforeEach(() => {
   );
   localStorage.clear();
   backend();
-  // jsdom has no modal dialogs.
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-    this.dispatchEvent(new Event("close"));
-  };
+  stubDialogElement();
 });
 
 afterEach(() => {

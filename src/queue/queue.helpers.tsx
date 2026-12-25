@@ -1,8 +1,13 @@
 import { act, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { afterEach, beforeEach, expect, vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import { makeItem, makeProject } from "../mock/fixtures";
 import { BriefView } from "../queue";
+import { stubDialogElement } from "../test/dialogElement";
+import { calls } from "../test/invokeCalls";
+import { later } from "../test/promises";
+
+export { calls, later };
 
 export const item = makeItem;
 
@@ -18,16 +23,6 @@ export function backend(over: Record<string, Handler> = {}) {
   vi.mocked(invoke).mockImplementation((async (cmd: string, args?: unknown) => handlers[cmd]?.(args)) as typeof invoke);
 }
 
-export const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
-
-// A promise the test settles by hand, for what shows while a command is still running.
-export function later<T = unknown>() {
-  let resolve!: (v: T) => void;
-  let reject!: (e: unknown) => void;
-  const promise = new Promise<T>((res, rej) => ((resolve = res), (reject = rej)));
-  return { promise, resolve, reject };
-}
-
 export const settle = () => act(async () => {});
 
 export const btn = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -36,21 +31,12 @@ export const btn = (name: string | RegExp) => screen.getByRole("button", { name 
 // flame left of the title.
 export const buttons = () => screen.getAllByRole<HTMLButtonElement>("button").filter((b) => b.tagName === "BUTTON" && !b.classList.contains("automerge-toggle"));
 
-export const noBtn = (name: string | RegExp) => expect(screen.queryByRole("button", { name })).toBeNull();
-
 export const h3s = () => screen.queryAllByRole("heading", { level: 3 }).map((h) => h.textContent);
 
 beforeEach(() => {
   localStorage.clear();
   backend();
-  // jsdom has no modal dialogs.
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-    this.dispatchEvent(new Event("close"));
-  };
+  stubDialogElement();
 });
 
 afterEach(() => vi.unstubAllGlobals());
