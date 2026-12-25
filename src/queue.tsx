@@ -9,3 +9,4 @@ export { Fold } from "./queue/Fold";
 export type { Ahead } from "./queue/QueueNotices";
 export { QueueColumn } from "./queue/QueueColumn";
 export { BriefView } from "./queue/BriefView";
+export { ItemChatButton } from "./queue/ItemChatButton";

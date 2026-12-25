@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { invoke, poll, UNREACHABLE } from "../transport";
 import { COMPACTING, confirmCold, onDesktop, useDraft, useSavedScroll } from "../util";
 import { AddImageButton, ImageField, useImages, withImages } from "../images";
@@ -41,6 +41,7 @@ export function LogView({
   onTranscript,
   itemId,
   project = null,
+  actions,
 }: {
   sessionId: string;
   transcript: string;
@@ -58,6 +59,8 @@ export function LogView({
   itemId?: number;
   // Where the unsent text is saved; none for a run outside a project.
   project?: string | null;
+  // Buttons about what the page shows, such as its worker's item: first in the row under the tabs, on the Transcript tab.
+  actions?: ReactNode;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -379,6 +382,7 @@ export function LogView({
       )}
       {shown === "transcript" && (
         <div className="log-toggles">
+          {actions}
           {itemId !== undefined && <GithubRunsMenu itemId={itemId} />}
           <label>
             Timestamps
