@@ -19,7 +19,7 @@ const NOT_IMAGE: &str = "This file is not an image Harness can send. Use a PNG, 
 /// Files older than this are deleted when the app starts.
 const KEEP: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-fn dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(crate::commands::settings::data_dir(app)?.join("attachments"))
 }
 

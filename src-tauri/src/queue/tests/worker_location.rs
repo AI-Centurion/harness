@@ -77,3 +77,11 @@ fn github_is_refused_with_the_triagers_reason() {
     let blocked = QueueItem { github_blocker: Some("It needs Xcode.".into()), ..text("Fix it.") };
     assert_eq!(check_item_fits_github(&blocked), Err("This task cannot run on GitHub: It needs Xcode.".into()));
 }
+
+#[test]
+fn a_new_run_names_the_attachments_folder_whose_images_its_runner_is_sent() {
+    let earlier = crate::agent::RemoteRun { id: "earlier".into(), ended: true, launch: json!({ "session": "s1" }), ..Default::default() };
+    let run = new_run(earlier, std::path::Path::new("/data/attachments"));
+    assert_eq!(run.launch, json!({ "session": "s1", "attachments": "/data/attachments" }));
+    assert!(run.id != "earlier" && !run.ended);
+}
