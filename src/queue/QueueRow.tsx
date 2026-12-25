@@ -17,11 +17,11 @@ const canMove = (item: QueueItem) => (item.state === "queued" && !item.starting)
 // on no pull request of its own, and is nested under nothing.
 const mayLead = (item: QueueItem) => ["queued", "triaging", "hold"].includes(item.state) && !item.starting && item.lead_id === null && item.kind === null && item.pr_number === null;
 
-// What a click on a list row leaves alone: the controls in it do their own work.
+// What a click on a row or tile leaves alone: the controls in it do their own work.
 const CONTROLS = "button, a, select, input, textarea, [role=menu], [role=menuitem]";
 
-// An item of a section: a tile in the grid, with the title only, the hover text and the brief carrying the rest; a
-// row in the list. `to` is the section a drop on it lands in. While a command runs on it, it says so with aria-busy.
+// An item of a section: a tile in the grid, with the title only (and Archive on the phone, which has no other place
+// for it), the hover text and the brief carrying the rest; a row in the list. `to` is the section a drop on it lands in. While a command runs on it, it says so with aria-busy.
 export function QueueRow({ item, section, to, env }: { item: QueueItem; section: QueueItem[]; to?: string; env: RowContext }) {
   const movable = !env.phone && canMove(item);
   const busy = env.busy.items.has(item.id);
@@ -36,9 +36,10 @@ export function QueueRow({ item, section, to, env }: { item: QueueItem; section:
   };
   if (env.grid)
     return (
-      <li {...liProps} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
+      <li {...liProps} title={tileTitle(item, env.unread)} onClick={(e) => !(e.target as Element).closest(CONTROLS) && showItem(item, env)}>
         <ItemOrbs item={item} unread={env.unread} />
         <TicketHeadline item={item} />
+        {env.phone && <ArchiveAction item={item} env={env} />}
       </li>
     );
   const why = fableReason(item, env.verdicts);
