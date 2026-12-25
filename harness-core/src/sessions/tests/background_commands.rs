@@ -78,3 +78,20 @@ fn a_background_commands_output_is_read_from_the_file_its_transcript_names() {
     assert!(read_background_output(&claude, "s", "../../x", "b1").is_err());
     std::fs::remove_dir_all(&claude).unwrap();
 }
+
+#[test]
+fn only_the_latest_bash_calls_are_kept_to_name_a_task() {
+    // A call with no id names nothing.
+    let mut unnamed = bash_call("b1", "make", true);
+    unnamed["message"]["content"][0].as_object_mut().unwrap().remove("id");
+    assert_eq!(listed_at(&[unnamed, task_started("b1", STARTED, false)], LATER)[0].command, None);
+    // A call 200 Bash calls back is forgotten; the one just before them is still known.
+    let others: Vec<Value> = (0..199).map(|i| bash_call(&format!("x{i}"), "ls", false)).collect();
+    let records = [&[bash_call("old", "make old", true), bash_call("kept", "make kept", true)][..], &others, &[task_started("old", STARTED, false), task_started("kept", STARTED, false)]].concat();
+    let listed = listed_at(&records, LATER);
+    let command = |id: &str| listed.iter().find(|c| c.task_id == id).unwrap().command.clone();
+    assert_eq!(command("old"), None);
+    assert_eq!(command("kept"), Some("make kept".into()));
+    // A start whose time cannot be read is not listed.
+    assert!(listed_at(&[task_started("b1", "yesterday", false)], LATER).is_empty());
+}
