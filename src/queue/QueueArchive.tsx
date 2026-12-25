@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { autoScrollBehavior } from "../util/motion";
 import { invoke } from "../transport";
 import { type ArchivedItem, type ArchiveTarget } from "../util";
 import type { OpenArchived } from "../metrics";
@@ -88,7 +89,7 @@ export function QueueArchive({ project, target, deleted, onTargetShown, openId, 
     onOpenArchived({ item, group: group[0] === item ? group.length : 1 });
     // Scroll once the archive has finished opening, so the row is centred where it comes to rest.
     const opening = (row.closest(".queue")?.getAnimations({ subtree: true }) ?? []).filter((a) => a instanceof CSSTransition);
-    Promise.allSettled(opening.map((a) => a.finished)).then(() => row.scrollIntoView({ block: "center" }));
+    Promise.allSettled(opening.map((a) => a.finished)).then(() => row.scrollIntoView({ block: "center", behavior: autoScrollBehavior() }));
     onTargetShown();
   }, [items, target]);
   const row = (i: ArchivedItem, group: number) => <ArchivedRow item={i} group={group} open={openId === i.id} onOpen={onOpenArchived} env={env} />;

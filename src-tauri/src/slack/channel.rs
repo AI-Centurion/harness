@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 use serde_json::Value;
 
+use super::api::CallError;
 use super::format::{one_line, readable};
 use super::{api, people, search};
 use crate::db::SlackThread;
@@ -20,13 +21,13 @@ pub fn name(token: &str, id: &str) -> Option<String> {
 }
 
 /// `name`, with `conversations_info` answering Slack's `conversations.info` for a conversation.
-pub fn name_from(id: &str, name: &mut dyn FnMut(&str) -> String, conversations_info: impl FnOnce(&str) -> Result<Value, String>) -> Option<String> {
+pub fn name_from(id: &str, name: &mut dyn FnMut(&str) -> String, conversations_info: impl FnOnce(&str) -> Result<Value, CallError>) -> Option<String> {
     if let Some(found) = NAMES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).get(id) {
         return found.clone();
     }
     let found = match conversations_info(id) {
         Ok(v) => Some(conversation(is_direct(&v["channel"]), &search::channel_name(&v["channel"], name))),
-        Err(e) if e.starts_with("Slack refused") => None,
+        Err(CallError::Refused { .. }) => None,
         Err(_) => return None,
     };
     NAMES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(id.to_string(), found.clone());

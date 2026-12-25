@@ -47,6 +47,7 @@ pub use merge_block::*;
 pub use open_question::*;
 use fetch_cache::*;
 use rate_limit::*;
+pub use rate_limit::hourly_limit_used_up;
 pub use run::*;
 pub use pr_diff::*;
 pub use diff_parse::*;

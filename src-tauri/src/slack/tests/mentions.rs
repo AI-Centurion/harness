@@ -1,5 +1,6 @@
 use serde_json::{json, Value};
 
+use super::super::api::CallError;
 use super::super::message::{kept, Me};
 use super::super::format::readable;
 use super::super::people::{learn, member_of, name, name_from, profile_name, shown_name};
@@ -179,7 +180,7 @@ fn a_name_slack_gives_is_kept_and_not_asked_for_again() {
 
 #[test]
 fn a_user_slack_refuses_or_has_no_name_for_stays_an_id_and_is_not_asked_for_again() {
-    assert_eq!(name_from("UR3FUSED01", |_| Err("Slack refused users.info: user_not_found".into())), "UR3FUSED01");
+    assert_eq!(name_from("UR3FUSED01", |_| Err(CallError::Refused { method: "users.info".into(), reason: "user_not_found".into() })), "UR3FUSED01");
     assert_eq!(name_from("UR3FUSED01", |_| Ok(json!({ "user": { "profile": { "real_name": "Late" } } }))), "UR3FUSED01");
     assert_eq!(name_from("UN0NAME001", |_| Ok(json!({ "user": {} }))), "UN0NAME001");
     assert_eq!(name_from("UN0NAME001", |_| Ok(json!({ "user": { "name": "late" } }))), "UN0NAME001");
@@ -187,6 +188,6 @@ fn a_user_slack_refuses_or_has_no_name_for_stays_an_id_and_is_not_asked_for_agai
 
 #[test]
 fn a_user_asked_about_while_slack_cannot_be_reached_is_asked_about_again() {
-    assert_eq!(name_from("UUNREACH01", |_| Err("Could not reach Slack.".into())), "UUNREACH01");
+    assert_eq!(name_from("UUNREACH01", |_| Err(CallError::NoAnswer("Could not reach Slack.".into()))), "UUNREACH01");
     assert_eq!(name_from("UUNREACH01", |_| Ok(json!({ "user": { "name": "back" } }))), "back");
 }

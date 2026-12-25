@@ -127,3 +127,12 @@ fn pull_request_diff_lists_the_files_of_a_diff_too_large() {
     std::fs::write(dir.join(".git/gh-ref"), other).unwrap();
     assert_eq!(super::pull_request_diff(&dir, 5).unwrap_err(), "HTTP 500: Server Error");
 }
+
+#[test]
+fn the_http_status_is_read_from_both_ways_gh_writes_it() {
+    assert_eq!(super::http_status("gh: Not Found (HTTP 404)"), Some(404));
+    assert_eq!(super::http_status("HTTP 422: No commit found for SHA: x"), Some(422));
+    assert_eq!(super::http_status("HTTP request refused (HTTP 403)"), Some(403));
+    assert_eq!(super::http_status("error connecting to api.github.com"), None);
+    assert_eq!(super::http_status("HTTP 4"), None);
+}
