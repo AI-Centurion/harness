@@ -75,8 +75,9 @@ export function SessionPanel(props: SessionPanelProps) {
   const [repos, repoFetches, repoBusy] = usePolls<Repo>("git_repo", cwds, open, 5000);
   const { repoList, repoErrors } = splitRepos(repos, cwds, pre);
   const prs = readCachedPrs(cwds);
-  // The pull request poll outlives this render; it reads the latest test through the ref.
-  const relevantRef = useRef<(p: FolderPr) => boolean>(() => false);
+  // The pull request poll outlives this render; it reads the latest test through the ref, set below before any poll
+  // can answer.
+  const relevantRef = useRef<(p: FolderPr) => boolean>(null!);
   const polls = usePullRequestPolls(cwds, open, props.onPrs, relevantRef, pre);
   const [filesBy, filesFetches, filesBusy] = usePolls<{ label: string; path: string }[]>("markdown_files", cwds, open, 5000);
   const files = collectFoundFiles(filesBy, cwds);
@@ -111,7 +112,7 @@ export function SessionPanel(props: SessionPanelProps) {
     onRenameWorker: props.onRenameWorker,
     holdsTree: makeHeldTreeTest(treesShut, repoList, workers),
     trees,
-    branchOf: (w: Worker) => findAgentBranch(w, prs ?? [], repoList),
+    branchOf: (w: Worker) => findAgentBranch(w, prs, repoList),
   };
 
   return (
