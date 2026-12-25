@@ -13,7 +13,7 @@ vi.mock("./Sidebar", () => ({
 }));
 
 function setup(state: Partial<Pick<ShortcutActions, "setupLocked" | "guest">> = {}) {
-  const actions = { setupLocked: false, guest: false, openSettings: vi.fn(), openNewItem: vi.fn(), openFind: vi.fn(), openSwitcher: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), ...state };
+  const actions = { setupLocked: false, guest: false, openSettings: vi.fn(), openNewItem: vi.fn(), openHarnessItem: vi.fn(), openFind: vi.fn(), openSwitcher: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), ...state };
   const hook = renderHook((props: ShortcutActions) => useShortcuts(props), { initialProps: actions });
   return { ...hook, actions };
 }
@@ -46,11 +46,10 @@ test("the wrong modifiers match nothing and the key goes on to the page", () => 
     press({ key: "n", ctrlKey: false }),
     press({ key: "n", ctrlKey: false, metaKey: true }),
     press({ key: "n", altKey: true }),
-    press({ key: "f", shiftKey: true }),
     press({ key: "t", shiftKey: true }),
     press({ key: "x" }),
   ];
-  expect(presses.map((e) => e.defaultPrevented)).toEqual([false, false, false, false, false, false]);
+  expect(presses.map((e) => e.defaultPrevented)).toEqual([false, false, false, false, false]);
   for (const action of [actions.openSettings, actions.openNewItem, actions.openFind, actions.openSwitcher]) expect(action).not.toHaveBeenCalled();
 });
 
