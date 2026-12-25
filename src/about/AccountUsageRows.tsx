@@ -1,65 +1,82 @@
-import { useEffect, useState } from "react";
-import { poll } from "../transport";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { invoke, isRemote, poll } from "../transport";
+import { type AccountUsage, AccountUsageCells, accountLabel } from "./AccountUsageCells";
+import { useChangedMark } from "./useChangedMark";
+import { useCloseOnEscapeOrOutside } from "./useCloseOnEscapeOrOutside";
 
-// One Claude account's limits, from account_usage in main.rs: [percent used, reset time] for the five-hour window,
-// then the weekly one; null when not reported yet or already reset.
-// active: the account Automatic starts new sessions on now.
-type AccountUsage = { account: string; windows: [[number, number] | null, [number, number] | null]; active: boolean };
+export { hourText } from "./AccountUsageCells";
 
-// "7pm", or "7:30pm" off the hour.
-export const hourText = (d: Date) =>
-  `${d.getHours() % 12 || 12}${d.getMinutes() ? `:${String(d.getMinutes()).padStart(2, "0")}` : ""}${d.getHours() < 12 ? "am" : "pm"}`;
-// "4th".
-const dayText = (n: number) => `${n}${[11, 12, 13].includes(n % 100) ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
-
-// Above the version line: one row per Claude account with its five-hour and weekly usage, when each resets, and a 2px
-// bar per figure.
+// Above the version line: the account new sessions on Automatic start on, with its five-hour and weekly usage. Clicking
+// it opens the other accounts above it; choosing one makes Automatic start new sessions on it.
 export function AccountUsageRows() {
   const [rows, setRows] = useState<AccountUsage[]>([]);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [changed, noteChange] = useChangedMark();
+  const box = useRef<HTMLDivElement>(null);
+  const load = useCallback(
+    () =>
+      poll<AccountUsage[]>("account_usage").then((list) => {
+        setRows(list);
+        noteChange(list.find((r) => r.active)?.changed_at ?? null);
+      }),
+    [noteChange],
+  );
   useEffect(() => {
-    const load = () => document.hidden || poll<AccountUsage[]>("account_usage").then(setRows, () => {});
-    load();
-    const timer = setInterval(load, 30_000);
+    const refresh = () => document.hidden || load().catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 30_000);
     return () => clearInterval(timer);
-  }, []);
-  if (!rows.length) return null;
-  const cell = (w: [number, number] | null, weekly: boolean, label: string) => {
-    if (!w)
-      return (
-        <div className="account-usage-cell" role="group" aria-label={`${label}: no figures yet`}>
-          {"\u00a0"}
-          <div className="account-usage-bar" />
-        </div>
-      );
-    const [used, resets] = w;
-    const d = new Date(resets * 1000);
-    const when = weekly ? `${dayText(d.getDate())} ${hourText(d)}` : hourText(d);
-    const pct = Math.min(100, Math.round(used));
+  }, [load]);
+  useCloseOnEscapeOrOutside(open, box, setOpen);
+  const active = rows.find((r) => r.active) ?? rows[0];
+  if (!active) return null;
+  const others = rows.filter((r) => r !== active);
+  const select = (row: AccountUsage) =>
+    invoke("select_claude_account", { name: row.account })
+      .then(() => (setOpen(false), setError(null), load()))
+      .catch((e) => setError(String(e)));
+  const title = "Claude usage: the five-hour limit, then the weekly limit, and when each resets";
+  if (isRemote)
     return (
-      <div className="account-usage-cell" role="group" aria-label={`${label}: ${pct}% used, resets ${when}`}>
-        {when}
-        <div className="account-usage-bar">
-          <span style={{ width: `${pct}%` }} />
+      <div className="muted account-usage account-picker" title={title}>
+        <div className="account-usage-row">
+          <AccountUsageCells row={active} changed={changed} />
         </div>
       </div>
     );
-  };
   return (
-    <div className="muted account-usage" title="Claude usage: the five-hour limit, then the weekly limit, and when each resets">
-      {rows.map((r) => {
-        const name = r.account === "@main" ? "Main" : r.account;
-        return (
-          <div key={r.account} className="account-usage-row">
-            <span aria-hidden="true">{r.active ? "→" : ""}</span>
-            <span className="account-usage-name">
-              {name}
-              {r.active && <span className="sr-only">, new sessions start here</span>}
-            </span>
-            {cell(r.windows[0], false, `${name}, five-hour limit`)}
-            {cell(r.windows[1], true, `${name}, weekly limit`)}
-          </div>
-        );
-      })}
+    <div className="muted account-usage account-picker" ref={box}>
+      {open && (
+        <ul className="account-picker-list" aria-label="Accounts new sessions can start on">
+          {others.map((r, i) => (
+            // How many rows it flies past from the account in use.
+            <li key={r.account} style={{ "--fly-rows": others.length - i } as CSSProperties}>
+              <button
+                className="account-usage-row"
+                aria-disabled={r.unselectable_reason ? true : undefined}
+                title={r.unselectable_reason ?? `Start new sessions on ${accountLabel(r.account)}`}
+                onClick={() => r.unselectable_reason || void select(r)}
+              >
+                <AccountUsageCells row={r} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && (
+        <p className="account-picker-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button
+        className="account-usage-row"
+        aria-expanded={open}
+        title={open ? title : `${title}. Click to choose the account new sessions start on.`}
+        onClick={() => (setOpen(!open), setError(null))}
+      >
+        <AccountUsageCells row={active} changed={changed} />
+      </button>
     </div>
   );
 }
