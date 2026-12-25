@@ -22,12 +22,12 @@ pub(super) fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, p
 }
 
 /// Adds what `item`'s pull request `pr` (`number`, in `folder`) calls for: for an open pull request that merges by itself
-/// (`merges_itself`), its merge once its checks pass and its worker has finished (`merge_when_ready`, `worker_finished`),
-/// after which the next poll sees it merged and archives the item.
-pub(super) fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, pr: &Value) -> Result<(), String> {
+/// (`merges_itself`), its merge once its checks pass, its worker has finished (`merge_when_ready`, `worker_finished`) and
+/// it does not wait for the user's answer (`waits_for_answer`, from `note_waiting_for_answer`), after which the next poll sees it merged and archives the item.
+pub(super) fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, pr: &Value, waits_for_answer: bool) -> Result<(), String> {
     if merges_itself(item, pr) {
         let finished = worker_finished(&with_db(&app.state::<Db>(), |c| Ok(agent_of(c, item.clone())))?);
-        merge_when_ready(app, folder, item.id, number, pr, finished)?;
+        merge_when_ready(app, folder, item.id, number, pr, finished, waits_for_answer)?;
     }
     Ok(())
 }
