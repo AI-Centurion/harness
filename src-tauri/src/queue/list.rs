@@ -25,10 +25,12 @@ pub fn list(app: &AppHandle, project: &str) -> Result<Vec<QueueItem>, String> {
 }
 
 /// Sets `agent_on_github` on each working, checking or conversing item whose agent runs on GitHub, so the card shows
-/// GitHub's logo instead of the robot.
+/// GitHub's logo instead of the robot, and, while its run goes on, `agent_github_ends_at` to when GitHub ends the job.
 fn mark_agent_on_github(items: &mut [QueueItem]) {
     for item in items.iter_mut().filter(|i| matches!(i.state.as_str(), "working" | "checks" | "talking")) {
-        item.agent_on_github = item.worker_pane.as_deref().is_some_and(|p| crate::agent::remote_run(p).is_some());
+        let run = item.worker_pane.as_deref().and_then(crate::agent::remote_run);
+        item.agent_on_github = run.is_some();
+        item.agent_github_ends_at = run.filter(|r| !r.ended).map(|r| r.asked_at + GITHUB_JOB_TIMEOUT);
     }
 }
 

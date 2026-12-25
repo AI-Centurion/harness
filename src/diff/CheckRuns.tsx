@@ -1,7 +1,7 @@
 import { type PullRequestDiff } from "./types";
 import { useNow } from "./useNow";
 import { formatChecksElapsed } from "./checksClock";
-import { CheckRunsRow } from "./CheckRunsRow";
+import { CheckRunsPanel } from "./CheckRunsPanel";
 import { ChecksMark } from "./ChecksMark";
 
 export const showsChecks = (checks: PullRequestDiff["checks"]) => (checks.runs ?? []).some((r) => r.result !== "skipped") || checks.state === "failed";
@@ -14,7 +14,7 @@ export function CheckRuns({ checks }: { checks: PullRequestDiff["checks"] }) {
   const runs = all.filter((r) => r.result !== "skipped");
   return (
     <>
-      {runs.length > 0 && <CheckRunsRow runs={runs} elapsed={formatChecksElapsed(runs, running ? now : null)} />}
+      {runs.length > 0 && <CheckRunsPanel runs={runs} elapsed={formatChecksElapsed(runs, running ? now : null)} />}
       {checks.state === "failed" && runs.length === 0 && (
         <div className="muted">
           <ChecksMark checks={checks} conflict={false} gap={false} /> Checks failed: {checks.failing.join(", ")}

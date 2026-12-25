@@ -118,7 +118,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
             key={`worker-${openWorker.id}`}
             sessionId={openWorker.worker_session_id}
             transcript={openWorker.worker_session_id}
-            agent={{ name: itemTitle(openWorker), agentName: openWorker.agent_name, onGitHub: openWorker.agent_on_github, working: openWorker.agent_working, compacting: openWorker.agent_compacting, pane: openWorker.worker_pane, persona: openWorker.persona, model: openWorker.model, tokens: openWorker.agent_tokens, contextWindow: openWorker.agent_context_window, asked: openWorker.agent_asked ?? workerAsked }}
+            agent={{ name: itemTitle(openWorker), agentName: openWorker.agent_name, onGitHub: openWorker.agent_on_github, githubEndsAt: openWorker.agent_github_ends_at, working: openWorker.agent_working, compacting: openWorker.agent_compacting, pane: openWorker.worker_pane, persona: openWorker.persona, model: openWorker.model, tokens: openWorker.agent_tokens, contextWindow: openWorker.agent_context_window, asked: openWorker.agent_asked ?? workerAsked }}
             conversation={openWorker.state === "talking"}
             onTerminal={showPane}
             handoff={{ id: openWorker.id, kind: openWorker.agent_kind, folder: openWorker.agent_folder }}
