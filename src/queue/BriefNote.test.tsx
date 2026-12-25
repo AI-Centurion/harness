@@ -26,7 +26,7 @@ test("Move to project lists the other live projects and moves the item to the on
 
 test("a held item's buttons, and Cancel clears the note and puts it back", async () => {
   const { p } = await brief({ item: item({ state: "hold" }) });
-  expect(buttons().map((b) => b.textContent)).toEqual(["Cancel", "Send to triage", "Do it now", "Archive", "Delete"]);
+  expect(buttons().map((b) => b.textContent)).toEqual(["Cancel", "Send to triage", "Do it now", "Chat", "Archive", "Delete"]);
   const box = screen.getByLabelText("What should change?") as HTMLTextAreaElement;
   expect(box.id).toBe("brief-note");
   fireEvent.change(box, { target: { value: "Shorter" } });
@@ -83,7 +83,7 @@ test("a note being sent is not sent twice", async () => {
 
 test("failed and stopped items retry", async () => {
   const { p, rerender } = await brief({ item: item({ state: "failed" }) });
-  expect(buttons().map((b) => b.textContent)).toEqual(["Retry", "Archive", "Delete"]);
+  expect(buttons().map((b) => b.textContent)).toEqual(["Retry", "Chat", "Archive", "Delete"]);
   fireEvent.click(btn("Retry"));
   expect(p.call).toHaveBeenLastCalledWith("retry_queue_item", { id: 7 });
   for (const state of ["work_failed", "stopped"] as const) {

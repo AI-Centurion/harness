@@ -52,15 +52,15 @@ test("each kind of pane tells the chat what it shows", () => {
   const none = () => {};
   const pane = (kind: ShownPane["kind"], key: string, name: string, tmux: string | null = null) => ({ kind, key, name, pane: tmux });
   expect(shownBy(<BriefView item={item} error={null} personas={null} projects={[]} call={async () => true} running={undefined} chat={starter} onDelete={none} onArchive={none} onMoved={none} onPr={none} />)).toEqual(pane("brief", "7", itemTitle(item)));
-  expect(shownBy(<ArchivedItemView item={archived} group={1} />)).toEqual(pane("archived", "7", itemTitle(item)));
+  expect(shownBy(<ArchivedItemView item={archived} group={1} projects={[]} chat={starter} />)).toEqual(pane("archived", "7", itemTitle(item)));
   expect(shownBy(<MetricsPane project={makeProject("p1", "Widgets")} onClose={none} />)).toEqual(pane("metrics", "p1", "Widgets"));
   expect(shownBy(<GlobalMetricsPane projects={[makeProject("p1", "Widgets")]} onClose={none} />)).toEqual(pane("global-metrics", "all", "All projects"));
   expect(shownBy(<DiffView project="p1" name="Widgets" cwd="/r" number={5} workers={[]} multi={false} chat={starter} onMerged={none} onOpenPr={none} onSent={none} onWorker={none} />)).toEqual(pane("pr", "/r#5", "#5"));
-  expect(shownBy(<BranchFileDiff cwd="/r" branch="feat" path="src/a.ts" from="src/b.ts" />)).toEqual(pane("branch-diff", "/r\nfeat\nsrc/b.ts\nsrc/a.ts", "a.ts on feat"));
-  expect(shownBy(<BranchFileDiff cwd="/r" branch="feat" path="a.ts" />)).toEqual(pane("branch-diff", "/r\nfeat\n\na.ts", "a.ts on feat"));
-  expect(shownBy(<FileView cwd="/r" path="src/a.ts" name="a.ts" project="p1" tree onSent={none} />)).toEqual(pane("file", "tree\np1\nsrc/a.ts", "a.ts"));
-  expect(shownBy(<FileView cwd="/r" path="README.md" name="README.md" project="p1" onSent={none} />)).toEqual(pane("file", "md\n/r\nREADME.md", "README.md"));
-  expect(shownBy(<ArtifactView url="https://claude.ai/a/1" name="Plan" />)).toEqual(pane("artifact", "https://claude.ai/a/1", "Plan"));
+  expect(shownBy(<BranchFileDiff cwd="/r" branch="feat" path="src/a.ts" from="src/b.ts" onChat={starter.onStart} />)).toEqual(pane("branch-diff", "/r\nfeat\nsrc/b.ts\nsrc/a.ts", "a.ts on feat"));
+  expect(shownBy(<BranchFileDiff cwd="/r" branch="feat" path="a.ts" onChat={starter.onStart} />)).toEqual(pane("branch-diff", "/r\nfeat\n\na.ts", "a.ts on feat"));
+  expect(shownBy(<FileView cwd="/r" path="src/a.ts" name="a.ts" project="p1" tree onSent={none} onChat={starter.onStart} />)).toEqual(pane("file", "tree\np1\nsrc/a.ts", "a.ts"));
+  expect(shownBy(<FileView cwd="/r" path="README.md" name="README.md" project="p1" onSent={none} onChat={starter.onStart} />)).toEqual(pane("file", "md\n/r\nREADME.md", "README.md"));
+  expect(shownBy(<ArtifactView url="https://claude.ai/a/1" name="Plan" onChat={starter.onStart} />)).toEqual(pane("artifact", "https://claude.ai/a/1", "Plan"));
   expect(shownBy(<LogView sessionId="s1" transcript="t1" agent={{ name: "Fix it", working: false, pane: "%7" }} />)).toEqual(pane("log", "s1/t1", "Fix it", "%7"));
 });
 

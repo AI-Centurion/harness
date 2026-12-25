@@ -6,6 +6,7 @@ import { RequestDialog } from "./diff";
 import { useShowPane } from "./chat";
 import { FileGitHubButton } from "./FileGitHubButton";
 import { FileImage } from "./FileImage";
+import { StartChatButton } from "./StartChatButton";
 import { isImage } from "./diff/files";
 import { useFollowedSet } from "./follow/screenStates";
 
@@ -179,8 +180,9 @@ function artifactCall(cmd: string, args: Record<string, unknown>) {
 }
 
 // An artifact's claude.ai page: a native webview (see open_artifact in main.rs) laid over this placeholder. It draws
-// above all HTML, so it hides while a dialog or menu is open, and when the view changes.
-export function ArtifactView({ url, name }: { url: string; name: string }) {
+// above all HTML, so it hides while a dialog or menu is open, and when the view changes. Its header names it and has
+// Chat.
+export function ArtifactView({ url, name, onChat }: { url: string; name: string; onChat: (text: string) => Promise<boolean> }) {
   const box = useRef<HTMLDivElement>(null);
   useShowPane({ kind: "artifact", key: url, name, pane: null });
   const [error, setError] = useState<string | null>(null);
@@ -212,7 +214,19 @@ export function ArtifactView({ url, name }: { url: string; name: string }) {
       artifactCall("place_artifact", { bounds: null });
     };
   }, [url]);
-  return <div ref={box} className="pane">{error && <p className="error">{error}</p>}</div>;
+  return (
+    <div className="pane">
+      <header className="diff-head">
+        <h2>{name}</h2>
+        <div className="actions">
+          <StartChatButton text={`About the Claude artifact "${name}", at ${url}.`} onChat={onChat} />
+        </div>
+      </header>
+      <div ref={box} className="pane">
+        {error && <p className="error">{error}</p>}
+      </div>
+    </div>
+  );
 }
 
 // A Markdown file in a session's folder, read-only, refreshed every 2 seconds so the agent's edits
@@ -237,7 +251,7 @@ function FileContents({ file, path }: { file: { text: string; truncated: boolean
   );
 }
 
-export function FileView({ cwd, path, name, project, tree, onSent }: { cwd: string; path: string; name: string; project: string; tree?: boolean; onSent: () => void }) {
+export function FileView({ cwd, path, name, project, tree, onSent, onChat }: { cwd: string; path: string; name: string; project: string; tree?: boolean; onSent: () => void; onChat: (text: string) => Promise<boolean> }) {
   // An image from a file tree is drawn, not polled as text.
   const image = !!tree && isImage(path);
   const [file] = usePoll<{ text: string; truncated: boolean }>(tree ? "read_file" : "read_markdown", cwd, !image, 2000, undefined, path, 0, project);
@@ -255,6 +269,7 @@ export function FileView({ cwd, path, name, project, tree, onSent }: { cwd: stri
         <h2>{name}</h2>
         <div className="actions">
           <FileGitHubButton project={project} path={path} />
+          <StartChatButton text={fileChatText(cwd, path, tree)} onChat={onChat} />
           <button ref={button} className="primary" onClick={() => setAsking(true)}>
             Request changes
           </button>
@@ -281,3 +296,6 @@ export function FileView({ cwd, path, name, project, tree, onSent }: { cwd: stri
   );
 }
 
+// What a chat about a file starts with: its full path. A file tree's path is already one; any other is in `cwd`.
+const fileChatText = (cwd: string, path: string, tree?: boolean) =>
+  tree ? `About the file ${path}, opened from the project's file tree.` : `About the file ${cwd}/${path}.`;

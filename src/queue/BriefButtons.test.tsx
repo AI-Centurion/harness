@@ -4,7 +4,7 @@ import { item, project, btn, brief, buttons } from "./queue.helpers";
 
 test("a queued item's buttons, in order", async () => {
   await brief();
-  expect(buttons().map((b) => b.textContent)).toEqual(["Request changes", "Overnight", "Pause", "Do it now", "Archive", "Delete"]);
+  expect(buttons().map((b) => b.textContent)).toEqual(["Request changes", "Overnight", "Pause", "Do it now", "Chat", "Archive", "Delete"]);
   expect(btn("Request changes").className).toBe("primary");
   expect(btn("Delete").className).toBe("close");
 });
@@ -18,7 +18,7 @@ test("Request changes holds a queued item", async () => {
 
 test("an item waiting on its checks is marked done or failed, or sent back to the queue", async () => {
   const { p } = await brief({ item: item({ state: "checks" }) });
-  expect(buttons().map((b) => b.textContent)).toEqual(["Mark done", "Mark failed", "Back to queue", "Archive", "Delete"]);
+  expect(buttons().map((b) => b.textContent)).toEqual(["Mark done", "Mark failed", "Back to queue", "Chat", "Archive", "Delete"]);
   for (const [name, to] of [["Mark done", "done"], ["Mark failed", "failed"], ["Back to queue", "queued"]]) {
     fireEvent.click(btn(name));
     expect(p.call).toHaveBeenLastCalledWith("leave_checks", { id: 7, to });
@@ -65,6 +65,7 @@ test("while any command runs on a queued item, its buttons and menus are disable
     ["Overnight", true],
     ["Pause", true],
     ["Do it now", true],
+    ["Chat", true],
     ["Archive", true],
     ["Delete", true],
   ]);
@@ -85,6 +86,7 @@ test("while a command runs on an item in any other state, its buttons are disabl
     ["Cancel", false],
     ["Send to triage", true],
     ["Do it now", false],
+    ["Chat", false],
     ["Archive", false],
     ["Delete", false],
   ]);

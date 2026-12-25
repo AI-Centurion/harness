@@ -4,12 +4,12 @@ import { item, project, backend, brief } from "./queue.helpers";
 
 const chatButton = () => screen.queryByRole("button", { name: "Chat" });
 
-test("only a review item shows Chat", async () => {
+test("an item shows Chat in every state", async () => {
   const { rerender } = await brief({ item: item({ state: "review" }) });
   expect(chatButton()).toBeTruthy();
-  for (const state of ["queued", "hold", "working", "checks", "failed"] as const) {
+  for (const state of ["queued", "hold", "working", "checks", "failed", "stopped", "triaging", "clarify"] as const) {
     await rerender({ item: item({ state }) });
-    expect(chatButton()).toBeNull();
+    expect(chatButton()).toBeTruthy();
   }
 });
 
@@ -58,7 +58,7 @@ test("the message names no branch or pull request an item lacks, and says when i
   const text = (p.chat.onStart as ReturnType<typeof vi.fn>).mock.calls[0][0];
   expect(text).toContain("in state review, pull request #5.");
   expect(text).not.toContain("branch");
-  expect(text).toContain("The brief:\nNo brief.");
+  expect(text).toContain("It has no brief.");
 });
 
 test("a bare review item names neither branch nor pull request", async () => {
