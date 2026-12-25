@@ -1,7 +1,8 @@
-name: Cargo test
+name: Cargo test and check
 
-# Runs one `cargo test` command on a branch in place of this Mac. `harness-command run-on-github` finds a command among
-# the options below, starts this workflow with it on the caller's branch, and Harness tells the caller the result.
+# Runs one `cargo test` or `cargo check` command on a branch in place of this Mac. `harness-command run-on-github` finds
+# a command among the options below, starts this workflow with it on the caller's branch, and Harness tells the caller
+# the result. A check here does not compile code for macOS only, and its warnings are in the run's log.
 on:
   workflow_dispatch:
     inputs:
@@ -15,6 +16,10 @@ on:
           - cargo test
           - cargo test -p harness-core
           - cargo test -p harness
+          - cargo check
+          - cargo check --tests --manifest-path src-tauri/Cargo.toml
+          - cargo check --workspace
+          - cargo check --workspace --tests
 
 run-name: ${{ inputs.command }}
 
@@ -28,17 +33,19 @@ jobs:
       # Each half reports its own failures.
       fail-fast: false
       matrix:
-        # --bins is the app and harness-command, --lib is harness-core. A run of all the tests gives each a runner.
+        # --bins is the app and harness-command, --lib is harness-core. A run of all the tests gives each a runner; a
+        # `cargo check` runs as written on one.
         # harness-core is tested with --workspace, as `-p harness-core` picks other features of its dependencies than
         # check.yml compiled for the cache, and would compile them again for over a minute.
         command: >-
-          ${{ fromJSON(inputs.command == 'cargo test -p harness' && '["cargo test -p harness"]'
+          ${{ fromJSON((inputs.command == 'cargo test -p harness' || startsWith(inputs.command, 'cargo check'))
+          && format('["{0}"]', inputs.command)
           || inputs.command == 'cargo test -p harness-core' && '["cargo test --workspace --lib"]'
           || '["cargo test --workspace --bins", "cargo test --workspace --lib"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # harness-core needs neither Tauri's Linux packages nor the built UI.
+      # harness-core's tests need neither Tauri's Linux packages nor the built UI.
       TESTS_APP: ${{ matrix.command != 'cargo test --workspace --lib' }}
       # Its files help only a second compile in the same folder.
       CARGO_INCREMENTAL: 0

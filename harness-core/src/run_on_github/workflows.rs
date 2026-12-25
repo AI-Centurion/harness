@@ -47,8 +47,17 @@ mod tests {
     const CARGO_TEST_YML: &str = include_str!("../../../.github/workflows/cargo-test.yml");
 
     #[test]
-    fn the_repositorys_workflow_accepts_full_cargo_test_runs() {
-        let accepted = ["cargo test --workspace", "cargo test", "cargo test -p harness-core", "cargo test -p harness"];
+    fn the_repositorys_workflow_accepts_full_cargo_test_and_check_runs() {
+        let accepted = [
+            "cargo test --workspace",
+            "cargo test",
+            "cargo test -p harness-core",
+            "cargo test -p harness",
+            "cargo check",
+            "cargo check --tests --manifest-path src-tauri/Cargo.toml",
+            "cargo check --workspace",
+            "cargo check --workspace --tests",
+        ];
         assert_eq!(accepted_commands(CARGO_TEST_YML), accepted);
     }
 
