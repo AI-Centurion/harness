@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { claudeArguments, claudeEnvironment, transcriptPath } from "./claude.js";
 import { CHUNK, runFiles } from "./files.js";
+import { wholeLines } from "./images.js";
 import { saveToken, setUpGit } from "./github.js";
 import { keyPair, runPrivateKey } from "./key.js";
 
@@ -26,7 +27,7 @@ describe("the run's files", () => {
     const files = runFiles(at, join(at, "projects", "session.jsonl"));
     files.append({ file: "transcript", at: 0 }, "earlier\n");
     files.append({ file: "inbox", at: 0 }, "first\n");
-    expect(files.has()).toEqual({ inbox: 6, transcript: 8 });
+    expect(files.has()).toEqual({ inbox: 6, transcript: 8, images: {} });
     expect(() => files.append({ file: "inbox", at: 0 }, "first\n")).toThrow();
     expect(() => files.append({ file: "report", at: 0 }, "done")).toThrow();
     expect(readFileSync(files.paths.inbox, "utf8")).toBe("first\n");
@@ -42,6 +43,62 @@ describe("the run's files", () => {
     expect(files.sendNew(held, (header, body) => sent.push([header.file, header.at, body.length]))).toBe(true);
     expect(sent).toEqual([["outbox", 0, CHUNK], ["outbox", CHUNK, 5], ["errors", 4, 3]]);
     expect(files.heldAll(held)).toBe(true);
+  });
+});
+
+describe("the images the Mac sends", () => {
+  const mac = "/Users/ada/Library/Application Support/dev.harness.desktop/attachments";
+  const line = (text) => `${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`;
+  const given = (files, text) => JSON.parse(files.withRunnerPaths(line(text))).message.content;
+
+  it("gives claude the runner's path to an image attached to a task", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"), mac);
+    files.append({ file: "image", name: "a1.png", at: 0 }, "image");
+    expect(given(files, `Images that come with it; Read each one:\n- ${mac}/a1.png\n`)).toBe(`Images that come with it; Read each one:\n- ${join(at, "images", "a1.png")}\n`);
+    expect(readFileSync(join(at, "images", "a1.png"), "utf8")).toBe("image");
+  });
+
+  it("gives claude the runner's path to an image pasted while it runs, a whole line at a time", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"), mac);
+    files.append({ file: "image", name: "b2.png", at: 0 }, "image");
+    const written = [];
+    const give = wholeLines(files.withRunnerPaths, (bytes) => written.push(bytes.toString()));
+    const inbox = Buffer.from(line("first") + line(`Look:\n${mac}/b2.png`));
+    // The Mac's messages end partway through the path.
+    const cut = inbox.indexOf("b2.png");
+    give(inbox.subarray(0, cut));
+    give(inbox.subarray(cut));
+    expect(written.join("")).toBe(line("first") + line(`Look:\n${join(at, "images", "b2.png")}`));
+  });
+
+  it("carries on from the part of an image it has", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"), mac);
+    files.append({ file: "image", name: "c3.png", at: 0 }, "x".repeat(CHUNK));
+    expect(files.has().images).toEqual({ "c3.png": CHUNK });
+    expect(() => files.append({ file: "image", name: "c3.png", at: 0 }, "x")).toThrow();
+    files.append({ file: "image", name: "c3.png", at: CHUNK }, "end");
+    expect(files.has().images).toEqual({ "c3.png": CHUNK + 3 });
+  });
+
+  it("refuses an image whose name is not a plain file name", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"), mac);
+    for (const name of ["../report.md", "a/b.png", "a..png", "a.b.png", ".png", "", undefined]) {
+      expect(() => files.append({ file: "image", name, at: 0 }, "x"), String(name)).toThrow();
+    }
+    expect(files.has().images).toEqual({});
+  });
+
+  it("tells claude which image could not be sent and why, and leaves the rest of the message", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"), mac);
+    files.imageFailed({ name: "d4.png", reason: "It is no longer on the Mac." });
+    expect(given(files, `See ${mac}/d4.png and ${mac}/e5.png, not ${mac}/../x.png or /tmp/f6.png.`)).toBe(
+      `See [Image d4.png could not be sent: It is no longer on the Mac.] and [Image e5.png did not arrive from the Mac.], not ${mac}/../x.png or /tmp/f6.png.`,
+    );
   });
 });
 
