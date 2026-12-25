@@ -84,6 +84,22 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   <img src="screenshots/phone-projects.png" width="300" alt="Harness on a phone: the project list open, with one project's pull requests and agents">
 </p>
 
+**Follow me** (in the shared chat)
+- Click "Follow me" in a chat and everyone else who has that chat open sees what you are looking at: your project, item,
+  tab, menus, dialogs and scrolling, as you change them. Anyone in the chat can do it, also people you invited. One
+  person presents at a time; when someone else clicks "Follow me", they take over.
+- A bar across the top names who presents and who follows. "Stop presenting" ends it for everyone, and so does closing
+  Harness or losing the connection. Each window then stays on the page it was on.
+- "Stop following" gives you your own window back; "Rejoin" follows again while the person still presents. Someone who
+  opens the chat later gets a "Follow" button.
+- You see each other's cursors with their names, on the same thing in every window, whatever its size.
+- While you follow, the page is read-only: a drag draws a line in your color on everyone's screen and a click leaves a
+  small mark, and both fade after a few seconds. You can still write in the chat. The presenter's clicks work as usual;
+  the "Draw" button makes them draw instead.
+- People you invited see only the projects you invited them to. On anything else, such as Settings, their window says
+  that you are on something they can't see, until you move on.
+- Text you type but have not sent or saved is not shown to the others.
+
 **Session panel** (opens under the selected session)
 - The session's live terminal in the main area; you can type into it.
 - Agents, each showing its transcript. An agent running in its own tmux pane has a message

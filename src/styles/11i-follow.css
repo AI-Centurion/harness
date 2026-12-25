@@ -24,6 +24,11 @@
     height: calc(100dvh - var(--follow-bar-h));
     margin-top: var(--follow-bar-h);
   }
+
+  /* The bar right above the phone's chat says the same. */
+  .chat.drawer .follow-controls {
+    display: none;
+  }
 }
 
 .follow-layer {
