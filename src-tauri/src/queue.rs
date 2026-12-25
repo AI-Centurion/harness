@@ -11,7 +11,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::{Condvar, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::db::{self, QueueItem};
 use crate::commands::settings::data_dir;
-use crate::{accounts, home, personas, prompts, sessions, tmux, with_db, workspace, Db};
+use crate::{accounts, claude_answer, home, personas, prompts, sessions, tmux, with_db, workspace, Db};
 
 mod briefs;
 mod finishing;

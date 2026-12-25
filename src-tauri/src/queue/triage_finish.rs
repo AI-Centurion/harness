@@ -4,16 +4,8 @@ use super::*;
 
 /// Saves the brief from the triager's output, or returns why there is none.
 pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], stderr: &[u8]) -> Result<(), String> {
-    let out: Value = serde_json::from_slice(stdout).map_err(|_| {
-        let err = String::from_utf8_lossy(stderr);
-        let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("it gave no answer");
-        format!("The triager stopped: {last}")
-    })?;
-    let b = &out["structured_output"];
-    if out["is_error"] == true || !b.is_object() {
-        let why = out["result"].as_str().filter(|r| !r.is_empty()).unwrap_or("it returned no brief");
-        return Err(format!("The triager failed: {why}"));
-    }
+    let out = claude_answer::read_result(stdout, stderr, "it gave no answer").map_err(|last| format!("The triager stopped: {last}"))?;
+    let b = claude_answer::structured_answer(&out, "it returned no brief").map_err(|why| format!("The triager failed: {why}"))?;
     // An item for another project goes there without a word, and its triager there writes the brief.
     if let Some(session) = with_db(&app.state::<Db>(), |c| triage_move(c, id, triager_session_id, b))? {
         return crate::commands::queue::start_triager(app, id, &session);
