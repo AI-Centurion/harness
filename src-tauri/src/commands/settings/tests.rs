@@ -11,6 +11,7 @@ mod save;
 mod checks;
 mod project_account;
 mod theme;
+mod memory_warning;
 
 fn memory_db() -> Connection {
     db::open(":memory:").unwrap()

@@ -16,6 +16,10 @@ impl Processes for ListedProcesses {
         self.0.iter().map(|&(id, parent, _)| ProcessEntry { id: id as i32, parent, name: "sleep".into() }).collect()
     }
 
+    fn program(&self, _id: i32) -> Option<PathBuf> {
+        None
+    }
+
     fn arguments(&self, _id: i32) -> Option<String> {
         None
     }

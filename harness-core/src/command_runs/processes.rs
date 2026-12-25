@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod memory_use;
+pub use memory_use::*;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
@@ -27,9 +29,11 @@ pub struct ProcessUsage {
     pub written_bytes: u64,
 }
 
-/// Where the recorder reads the processes: the system (`SystemProcesses`), or a stand-in in tests.
+/// Where the processes are read: the system (`SystemProcesses`), or a stand-in in tests.
 pub trait Processes {
     fn list(&self) -> Vec<ProcessEntry>;
+    /// The full path of the process's program.
+    fn program(&self, id: i32) -> Option<PathBuf>;
     /// The process's program and arguments, joined.
     fn arguments(&self, id: i32) -> Option<String>;
     fn usage(&self, id: i32) -> Option<ProcessUsage>;

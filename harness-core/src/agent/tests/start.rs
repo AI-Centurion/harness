@@ -150,3 +150,17 @@ fn an_agent_starts_with_the_agents_path() {
     let path = process.get_envs().find(|(k, _)| *k == "PATH").and_then(|(_, v)| v).map(|v| v.to_string_lossy().into_owned());
     assert_eq!(path, Some(crate::search_path::for_agents()));
 }
+
+#[test]
+fn first_processes_names_an_agent_only_while_it_runs() {
+    let folder = folder("listed");
+    std::fs::write(folder.join("stay"), "").unwrap();
+    let handle = start("pin-listed", &folder.to_string_lossy(), &Login::main(), "claude --model opus", None).unwrap();
+    wait_for("claude to start", || folder.join("stdin").exists());
+    let id: i32 = read_to_string(data().join("agents/pin-listed/pid")).parse().unwrap();
+    let listed = || first_processes().into_iter().find(|(name, _)| name == "pin-listed");
+    assert_eq!(listed(), Some(("pin-listed".to_string(), id)));
+    assert!(live().contains(&handle));
+    stop(&handle).unwrap();
+    assert_eq!(listed(), None);
+}

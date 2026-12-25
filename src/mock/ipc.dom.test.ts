@@ -106,6 +106,11 @@ test("answers a folder's pull requests and working trees, and none for a folder 
   expect(await send("folder_repos", { paths: ["/a", "/b"] })).toEqual([null, null]);
 });
 
+test("only busy-queue is short of memory", async () => {
+  expect(await send("health")).toMatchObject([{ title: "The Mac is short of memory", memory_users: expect.arrayContaining([{ name: "Slack", bytes: expect.any(Number) }]) }]);
+  for (const name of ["empty", "guest"]) expect(await mockBackEnd(scenarioFrom(`?scenario=${name}`))("health")).toEqual([]);
+});
+
 test("answers the settings and the app's state", async () => {
   expect(await send("get_settings")).toMatchObject({ folders_location: "/Users/me/workspace" });
   expect(await send("update_status")).toEqual({ version: "0.0.0-mock", status: { state: "up_to_date" } });
@@ -113,7 +118,7 @@ test("answers the settings and the app's state", async () => {
   expect(await send("get_project_state")).toEqual({});
   expect(await send("get_pr_pins")).toEqual({ open_unpinned: [], closed_unpinned: [] });
   expect(await send("pane_prompting")).toBe(false);
-  for (const cmd of ["markdown_files", "commented_pull_requests", "pr_verdicts", "health", "account_usage", "secret_requests"])
+  for (const cmd of ["markdown_files", "commented_pull_requests", "pr_verdicts", "account_usage", "secret_requests"])
     expect(await send(cmd)).toEqual([]);
   for (const cmd of ["get_expanded_work_rows", "list_paused_claude_accounts", "pending_plugins", "session_artifacts"])
     expect(await send(cmd)).toEqual([]);

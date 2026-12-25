@@ -47,3 +47,17 @@ pub fn sessions() -> Vec<String> {
         _ => Vec::new(),
     }
 }
+
+/// The session name and the first process's id of each tmux pane; none when tmux is missing or not running.
+pub fn first_processes() -> Vec<(String, i32)> {
+    match tmux(&["list-panes", "-a", "-F", "#{pane_pid} #{session_name}"]) {
+        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).lines().filter_map(first_process).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The session name and process id in `line`, `<process id> <session name>`.
+fn first_process(line: &str) -> Option<(String, i32)> {
+    let (id, session) = line.split_once(' ')?;
+    Some((session.to_string(), id.parse().ok()?))
+}

@@ -12,6 +12,14 @@ impl Processes for SystemProcesses {
         all_ids().into_iter().filter_map(process_entry).collect()
     }
 
+    fn program(&self, id: i32) -> Option<PathBuf> {
+        let mut path = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+        // SAFETY: `path` holds the number of bytes given.
+        let length = unsafe { libc::proc_pidpath(id, path.as_mut_ptr().cast(), path.len() as u32) };
+        let length = usize::try_from(length).ok().filter(|&l| l > 0)?;
+        Some(PathBuf::from(std::ffi::OsStr::from_bytes(&path[..length])))
+    }
+
     fn arguments(&self, id: i32) -> Option<String> {
         let mut name = [libc::CTL_KERN, libc::KERN_PROCARGS2, id];
         let mut size = 0;
@@ -52,11 +60,11 @@ impl Processes for SystemProcesses {
     }
 }
 
-/// The process `id`, None when it has ended.
+/// The process `id`, None when it has ended. The short information is all that macOS gives for other users' processes.
 pub fn process_entry(id: i32) -> Option<ProcessEntry> {
-    let info: libc::proc_bsdinfo = process_info(id, libc::PROC_PIDTBSDINFO)?;
-    let name: Vec<u8> = info.pbi_comm.iter().map(|&c| c as u8).take_while(|&b| b != 0).collect();
-    Some(ProcessEntry { id, parent: info.pbi_ppid as i32, name: String::from_utf8_lossy(&name).into_owned() })
+    let info: libc::proc_bsdshortinfo = process_info(id, libc::PROC_PIDT_SHORTBSDINFO)?;
+    let name: Vec<u8> = info.pbsi_comm.iter().map(|&c| c as u8).take_while(|&b| b != 0).collect();
+    Some(ProcessEntry { id, parent: info.pbsi_ppid as i32, name: String::from_utf8_lossy(&name).into_owned() })
 }
 
 /// The ids of every running process, with room for some that start between the two calls.

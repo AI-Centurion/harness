@@ -2,16 +2,21 @@
 
 use super::*;
 
+/// A pass clears the marks before its checks, so this is all that a pass whose checks fail does about them.
 #[test]
-fn memory_is_short_at_warning_and_critical_pressure() {
-    assert!(!memory_short(1));
-    assert!(memory_short(2));
-    assert!(memory_short(4));
-}
-
-#[test]
-fn memory_pressure_reads_a_level_macos_knows() {
-    assert!([1, 2, 4].contains(&memory_pressure()));
+fn the_memory_marks_go_with_the_hold_and_other_reasons_to_wait_stay() {
+    let (c, projects) = projects_db(&["p"]);
+    let [held, on_tree] = [MEMORY_SHORT, "all 4 are in use"].map(|reason| {
+        let id = add_item(&c, &projects[0], "queued");
+        db::set_waiting(&c, id, Some(reason)).unwrap();
+        id
+    });
+    let waiting = |id| db::all_queue_items(&c).unwrap().into_iter().find(|i| i.id == id).unwrap().waiting;
+    clear_memory_marks(&c, true).unwrap();
+    assert_eq!(waiting(held).as_deref(), Some(MEMORY_SHORT));
+    clear_memory_marks(&c, false).unwrap();
+    assert_eq!(waiting(held), None);
+    assert_eq!(waiting(on_tree).as_deref(), Some("all 4 are in use"));
 }
 
 #[test]

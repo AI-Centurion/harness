@@ -2,31 +2,23 @@
 
 use super::*;
 
-/// Why an item that would start now waits while macOS memory pressure is high (`memory_short`); the front end's
-/// `MEMORY_SHORT` matches it.
+/// Why an item that would start now waits while the hold is on (`memory_held`); the front end's `MEMORY_SHORT` matches it.
 pub(super) const MEMORY_SHORT: &str = "Memory is short";
 
-/// macOS's memory pressure level (`sysctl kern.memorystatus_vm_pressure_level`): 1 normal, 2 warning, 4 critical. 1 when
-/// it cannot be read, and on any other system.
-#[cfg(target_os = "macos")]
-pub(super) fn memory_pressure() -> u32 {
-    let mut level: u32 = 0;
-    let mut size = std::mem::size_of::<u32>();
-    let read = unsafe { libc::sysctlbyname(c"kern.memorystatus_vm_pressure_level".as_ptr(), (&mut level as *mut u32).cast(), &mut size, std::ptr::null_mut(), 0) };
-    if read == 0 { level } else { 1 }
+/// Takes the memory mark off every item once workers are no longer `held` back.
+pub(super) fn clear_memory_marks(c: &rusqlite::Connection, held: bool) -> Result<(), String> {
+    if held {
+        return Ok(());
+    }
+    let items = db::all_queue_items(c)?;
+    items.iter().filter(|i| waits_on_memory(i)).try_for_each(|i| db::pause_waiting(c, i.id))
 }
 
-#[cfg(not(target_os = "macos"))]
-pub(super) fn memory_pressure() -> u32 {
-    1
+fn waits_on_memory(item: &QueueItem) -> bool {
+    item.waiting.as_deref() == Some(MEMORY_SHORT)
 }
 
-/// Whether memory pressure `level` is at warning or critical, when no new worker starts.
-pub(super) fn memory_short(level: u32) -> bool {
-    level >= 2
-}
-
-/// What a start pass does with the items it would start (`starts`) when memory is `short` or not (`memory_gate`).
+/// What a start pass does with the items it would start (`starts`) when memory is `short` (`memory_held`) or not.
 #[derive(Debug, PartialEq)]
 pub(super) struct MemoryGate {
     /// The items to start: all of `starts`, or only those whose worker runs on GitHub while memory is short.
@@ -43,10 +35,9 @@ pub(super) struct MemoryGate {
 pub(super) fn memory_gate(starts: &[i64], items: &[QueueItem], short: bool) -> MemoryGate {
     let on_github = |id: &i64| items.iter().any(|i| i.id == *id && runs_on_github(&i.text));
     let (start, held): (Vec<i64>, Vec<i64>) = starts.iter().partition(|id| !short || on_github(id));
-    let marked = |i: &&QueueItem| i.waiting.as_deref() == Some(MEMORY_SHORT);
     MemoryGate {
         start,
-        mark: held.iter().copied().filter(|id| !items.iter().filter(marked).any(|i| i.id == *id)).collect(),
-        clear: items.iter().filter(marked).map(|i| i.id).filter(|id| !held.contains(id)).collect(),
+        mark: held.iter().copied().filter(|id| !items.iter().filter(|i| waits_on_memory(i)).any(|i| i.id == *id)).collect(),
+        clear: items.iter().filter(|i| waits_on_memory(i)).map(|i| i.id).filter(|id| !held.contains(id)).collect(),
     }
 }

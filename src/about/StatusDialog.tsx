@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MemoryUserList } from "./MemoryUserList";
 import { type Health } from "./StatusOrb";
 
 export function StatusDialog({ warnings, onClose }: { warnings: Health; onClose: () => void }) {
@@ -27,6 +28,7 @@ export function StatusDialog({ warnings, onClose }: { warnings: Health; onClose:
               {w.description}
               {w.resets_at ? ` It resets ${when(w.resets_at)}.` : null}
             </p>
+            {w.memory_users.length > 0 && <MemoryUserList users={w.memory_users} />}
           </section>
         ))
       )}

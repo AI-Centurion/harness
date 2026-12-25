@@ -1,5 +1,7 @@
 use std::cell::RefCell;
 
+mod memory_use;
+
 use super::*;
 use serde_json::json;
 
@@ -24,6 +26,10 @@ impl FakeProcesses {
 impl Processes for FakeProcesses {
     fn list(&self) -> Vec<ProcessEntry> {
         self.0.borrow().iter().map(|p| ProcessEntry { id: p.0, parent: p.1, name: String::new() }).collect()
+    }
+
+    fn program(&self, _id: i32) -> Option<PathBuf> {
+        None
     }
 
     fn arguments(&self, id: i32) -> Option<String> {
