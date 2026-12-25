@@ -56,6 +56,19 @@ pub fn start_vote(c: &Connection, chat: i64, vote: NewVote) -> Result<OpenVote, 
     if !(1..=MAX_VOTE_MINUTES).contains(&minutes) {
         return Err(format!("Give a time limit of 1 to {MAX_VOTE_MINUTES} minutes."));
     }
+    let question = refuse_unvotable_question(c, chat, message_id)?;
+    c.execute(
+        "INSERT INTO chat_votes (chat_id, message_id, question, choices, started_by, name, owner_name, ends_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?8))",
+        params![chat, message_id, question, serde_json::to_string(&choices).map_err(|e| e.to_string())?, login, name, owner_name, format!("+{minutes} minutes")],
+    )
+    .map_err(err)?;
+    open_vote(c, chat, c.last_insert_rowid())
+}
+
+/// The text of chat `chat`'s line `message_id`, refused unless the chat is open and the line is a message of that chat
+/// not being voted on already.
+fn refuse_unvotable_question(c: &Connection, chat: i64, message_id: i64) -> Result<String, String> {
     open_chat(c, chat)?;
     let question = message(c, message_id)?;
     if question.chat_id != chat {
@@ -67,13 +80,7 @@ pub fn start_vote(c: &Connection, chat: i64, vote: NewVote) -> Result<OpenVote, 
     if open_votes(c, chat)?.iter().any(|v| v.message_id == message_id) {
         return Err("That question is being voted on already.".into());
     }
-    c.execute(
-        "INSERT INTO chat_votes (chat_id, message_id, question, choices, started_by, name, owner_name, ends_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?8))",
-        params![chat, message_id, question.text, serde_json::to_string(&choices).map_err(|e| e.to_string())?, login, name, owner_name, format!("+{minutes} minutes")],
-    )
-    .map_err(err)?;
-    open_vote(c, chat, c.last_insert_rowid())
+    Ok(question.text)
 }
 
 /// `choices` trimmed: at least two, no more than `MAX_CHOICES`, none empty and no two the same.

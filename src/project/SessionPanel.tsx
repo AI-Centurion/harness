@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { coldNote, collapsed, type PrVisibility, type PullRequest, type Repo, type Session, setWorktrees, subscribeCollapsed, useVerdicts, type View, type Worker } from "../util";
 import { BranchIcon, TreeIcon } from "../icons";
 import { Group } from "./Group";
@@ -163,11 +163,19 @@ export function SessionPanel(props: SessionPanelProps) {
             />
           </>
         )}
-        {projectContexts && <IssuesGroup project={project} folderRepos={folderRepos} open={open} rowKey={rowKey} view={view} onView={onView} />}
-        {projectContexts && <JiraGroup project={project} open={open} rowKey={rowKey} view={view} onView={onView} />}
-        {projectContexts && <TimersGroup project={project} open={open} rowKey={rowKey} view={view} onView={onView} />}
-        {props.system && <SystemRunsGroup project={project} open={open} rowKey={rowKey} view={view} onView={onView} />}
-        {projectContexts && <ProjectContextGroup project={project} contexts={projectContexts} folderRepos={folderRepos} trees={trees} onAdd={props.onAddContexts} onRemove={props.onRemoveProjectContext} />}
+        <ProjectRowGroups
+          project={project}
+          projectContexts={projectContexts}
+          system={props.system}
+          folderRepos={folderRepos}
+          trees={trees}
+          open={open}
+          rowKey={rowKey}
+          view={view}
+          onView={onView}
+          onAddContexts={props.onAddContexts}
+          onRemoveProjectContext={props.onRemoveProjectContext}
+        />
         <ImportantFilesGroup
           project={project}
           fetches={filesFetches}
@@ -186,11 +194,51 @@ export function SessionPanel(props: SessionPanelProps) {
           <BranchRows branches={branches} pre={pre} rowKey={rowKey} view={view} onView={onView} />
         </Group>
         {!workView && (
-          <Group project={project} text="Working trees" icon={<TreeIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, worktreeCount)}>
-            <ul className={multi ? "nested-trees" : undefined}>{renderTreeRows(repoList, multi, workers, trees, label)}</ul>
-          </Group>
+          <WorkingTreesGroup project={project} multi={multi} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, worktreeCount)}>
+            {renderTreeRows(repoList, multi, workers, trees, label)}
+          </WorkingTreesGroup>
         )}
       </div>
     </div>
+  );
+}
+
+type RowGroupProps = { project: string; open: boolean; rowKey: string; view: View | null; onView: (v: View) => void };
+
+// The groups only a project's row has: its GitHub and Jira issues, timers and project contexts, and the System
+// project's helper runs.
+function ProjectRowGroups({
+  projectContexts,
+  system,
+  folderRepos,
+  trees,
+  onAddContexts,
+  onRemoveProjectContext,
+  ...row
+}: RowGroupProps & {
+  projectContexts?: string[];
+  system?: boolean;
+  folderRepos: ReturnType<typeof useFolderRepos>;
+  trees: ReturnType<typeof useFileTrees>;
+  onAddContexts?: () => void;
+  onRemoveProjectContext?: (path: string) => void;
+}) {
+  return (
+    <>
+      {projectContexts && <IssuesGroup {...row} folderRepos={folderRepos} />}
+      {projectContexts && <JiraGroup {...row} />}
+      {projectContexts && <TimersGroup {...row} />}
+      {system && <SystemRunsGroup {...row} />}
+      {projectContexts && <ProjectContextGroup project={row.project} contexts={projectContexts} folderRepos={folderRepos} trees={trees} onAdd={onAddContexts} onRemove={onRemoveProjectContext} />}
+    </>
+  );
+}
+
+// The working trees of the project's folders; nested under each folder's name when it has several.
+function WorkingTreesGroup({ project, multi, fetches, busy, count, children }: { project: string; multi: boolean; fetches: number; busy: boolean; count: number | undefined; children: ReactNode }) {
+  return (
+    <Group project={project} text="Working trees" icon={<TreeIcon />} fetches={fetches} busy={busy} count={count}>
+      <ul className={multi ? "nested-trees" : undefined}>{children}</ul>
+    </Group>
   );
 }
