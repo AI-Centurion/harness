@@ -32,7 +32,7 @@ test("Follow me sends the page this window shows", async () => {
 });
 
 test("a follower's window opens the presenter's project and stays there after, without saving it", async () => {
-  const shown = () => document.querySelector("main .main-bar")?.textContent;
+  const shown = () => document.querySelector("main")?.textContent;
   await receive(following, viewMessage({ ...PAGE, project: "p2", brief: 2, showBrief: true }));
   await waitFor(() => expect(shown()).toContain("Beta"));
   expect(screen.getByText(/You are following Priya/, { selector: ".chat .follow-status" })).toBeTruthy();

@@ -5,7 +5,7 @@ import { useFollowSession, useIsFollowing } from "../follow/session";
 import { type ArchiveTarget, type QueueItem, readView, type View } from "../util";
 import { type Open } from "./useQueueState";
 
-type Set<T> = (value: T) => void;
+type Setter<T> = (value: T) => void;
 type OpenDialogs = { settings: boolean; pair: boolean; switcher: boolean; project: Open["dialog"]; newItem: Open["newItem"]; deleteItem: QueueItem | null; archiveItem: QueueItem | null };
 type FollowedPageInput = {
   selectedId: string | null;
@@ -18,20 +18,20 @@ type FollowedPageInput = {
   allQueue: QueueItem[];
   viewLoading: MutableRefObject<string | null>;
   briefNext: MutableRefObject<number | null>;
-  setSelectedId: Set<string | null>;
-  setView: Set<View | null>;
-  setBriefId: Set<number | null>;
-  setShowBrief: Set<boolean>;
-  setArchiveTarget: Set<ArchiveTarget | null>;
+  setSelectedId: Setter<string | null>;
+  setView: Setter<View | null>;
+  setBriefId: Setter<number | null>;
+  setShowBrief: Setter<boolean>;
+  setArchiveTarget: Setter<ArchiveTarget | null>;
   closeArchived: () => void;
-  setPaneTerminal: Set<string | null>;
-  setSettingsOpen: Set<boolean>;
-  setPairOpen: Set<boolean>;
-  setSwitcherOpen: Set<boolean>;
-  setDialog: Set<Open["dialog"]>;
-  setNewItemOpen: Set<Open["newItem"]>;
-  setDeleteItem: Set<QueueItem | null>;
-  setArchiveItem: Set<QueueItem | null>;
+  setPaneTerminal: Setter<string | null>;
+  setSettingsOpen: Setter<boolean>;
+  setPairOpen: Setter<boolean>;
+  setSwitcherOpen: Setter<boolean>;
+  setDialog: Setter<Open["dialog"]>;
+  setNewItemOpen: Setter<Open["newItem"]>;
+  setDeleteItem: Setter<QueueItem | null>;
+  setArchiveItem: Setter<QueueItem | null>;
 };
 
 // Keeps this window's page ready to present, and while it follows, shows the presenter's page in it.
