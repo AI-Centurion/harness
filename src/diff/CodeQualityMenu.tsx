@@ -1,11 +1,10 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { invoke } from "../transport";
 import { openLink, QUEUE_LINK, usePoll } from "../util";
 import { type PullRequestDiff } from "./types";
 import { type MergeFlow } from "./useMergeFlow";
 import { type MergeControlsProps } from "./MergeControls";
-import { useDismiss } from "./useDismiss";
-import { useFollowedState } from "../follow/screenStates";
+import { ActionMenu } from "./ActionMenu";
 
 // The menu's buttons, by the kind of item each adds (util/branchWork.ts `CODE_QUALITY`).
 const LABELS: Record<string, string> = {
@@ -25,15 +24,11 @@ export type QualityStatus = { production: boolean; live: number | null; steps: S
 // every step is off while a code-quality item is live. Hidden for a pull request whose ticket was added in Production,
 // which gets its code-quality item by itself. "Open #n" opens the live item.
 export function CodeQualityMenu({ pr, flow, quality, buttons }: Omit<MergeControlsProps, "request">) {
-  const [open, setOpen] = useFollowedState("code-quality", false);
   const [reload, setReload] = useState(0);
-  const box = useRef<HTMLSpanElement>(null);
-  useDismiss(open, () => setOpen(false), box);
   const [status] = usePoll<QualityStatus>("code_quality_status", flow.cwd, true, 30000, flow.number, undefined, reload);
   const loaded = typeof status === "object" ? status : null;
   const live = quality ?? loaded?.live ?? null;
   const press = (step: string) => {
-    setOpen(false);
     startStep(flow, pr, step, buttons.setQualitySent).finally(() => setReload((n) => n + 1));
   };
   return (
@@ -45,27 +40,22 @@ export function CodeQualityMenu({ pr, flow, quality, buttons }: Omit<MergeContro
       )}
       {typeof status === "string" && <span className="muted">Code quality: {status}</span>}
       {loaded && !loaded.production && (
-        <span ref={box} className="pr-info">
-          <button className="open" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((o) => !o)}>
-            Code quality ▾
-          </button>
-          {open && (
-            <ul className="pr-info-list quality-list" role="menu" aria-label="Code quality">
-              {loaded.steps.map((s) => (
-                <li key={s.step} role="none">
-                  <button role="menuitem" disabled={!s.enabled} onClick={() => press(s.step)}>
-                    {LABELS[s.step] ?? s.step}
-                    {s.ticked && (
-                      <span className="quality-tick" aria-label="pressed before">
-                        ✓
-                      </span>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </span>
+        <ActionMenu label="Code quality" stateKey="code-quality">
+          {(close) =>
+            loaded.steps.map((s) => (
+              <li key={s.step} role="none">
+                <button role="menuitem" disabled={!s.enabled} onClick={() => (close(), press(s.step))}>
+                  {LABELS[s.step] ?? s.step}
+                  {s.ticked && (
+                    <span className="quality-tick" aria-label="pressed before">
+                      ✓
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))
+          }
+        </ActionMenu>
       )}
       {buttons.qualitySent && (
         <span className="muted" role="status">

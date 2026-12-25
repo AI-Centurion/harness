@@ -4,7 +4,7 @@ import { type PullRequestDiff } from "./types";
 export function PrHeading({ pr, reference, loading = false }: { pr: PullRequestDiff; reference: string; loading?: boolean }) {
   return (
     <h2 className={loading ? "pr-title-busy" : undefined} aria-busy={loading || undefined}>
-      {reference} {pr.title}
+      <span className="pr-reference">{reference}</span> {pr.title}
     </h2>
   );
 }

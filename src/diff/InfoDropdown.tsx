@@ -19,7 +19,7 @@ const PinIcon = () => (
   </Icon>
 );
 
-// "Info", opening every fact on its own line with a pin button; a pinned fact also shows on the page. Escape or a click
+// An "i" button, opening every fact on its own line with a pin button; a pinned fact also shows on the page. Escape or a click
 // outside closes it.
 export function InfoDropdown({ facts, unpinned, onPin }: { facts: FactContext; unpinned: string[]; onPin: (id: string, pinned: boolean) => void }) {
   const [open, setOpen] = useFollowedState("pull-request-info", false);
@@ -27,8 +27,8 @@ export function InfoDropdown({ facts, unpinned, onPin }: { facts: FactContext; u
   useDismiss(open, () => setOpen(false), box);
   return (
     <span ref={box} className="pr-info">
-      <button className="open" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <InfoIcon /> Info
+      <button className="open icon-button" aria-label="Info" title="Info" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <InfoIcon />
       </button>
       {open && (
         <ul className="pr-info-list" aria-label="Pull request info">

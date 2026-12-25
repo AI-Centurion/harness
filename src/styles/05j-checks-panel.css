@@ -1,0 +1,81 @@
+/* The pull request's checks: a count, a bar and the list. */
+.pr-head .checks-panel {
+  margin: 12px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* Its mark, the count, then the time and the arrow at the right. */
+.pr-head .checks-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 7px;
+}
+
+.pr-head .checks-panel .spinner,
+.pr-head .checks-panel .mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin: 0;
+}
+
+.pr-head .checks-count {
+  flex: 1;
+  font-weight: 500;
+}
+
+.pr-head .checks-timer {
+  font-variant-numeric: tabular-nums;
+}
+
+/* One segment a check. */
+.pr-head .checks-bar {
+  display: flex;
+  gap: 2px;
+  padding: 0 12px 11px;
+}
+
+.pr-head .checks-bar i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.pr-head .checks-bar .passed {
+  background: var(--ok);
+}
+
+.pr-head .checks-bar :is(.failed, .cancelled) {
+  background: var(--warn);
+}
+
+/* In columns as wide as fit, each check's mark beside the first line of its name. */
+.pr-head .checks-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: 5px 20px;
+  margin: 0;
+  padding: 11px 12px;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.pr-head .checks-list li {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  line-height: 18px;
+}
+
+.pr-head .checks-list :is(.spinner, .mark) {
+  margin-top: 3px;
+}
+
+.pr-head .checks-list :is(.failed, .cancelled, .running) > span:last-child {
+  color: var(--fg);
+}
