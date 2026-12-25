@@ -3,13 +3,13 @@ import { invoke, isRemote } from "../../transport";
 import { itemTitle, type Persona, phoneLayout, type Project, type Row, SIDEBAR_BREAKS, type View, waitingText } from "../../util";
 import { PlusIcon, SidebarIcon, TalkIcon } from "../../icons";
 import { SessionTerminal } from "../../terminal";
-import { BranchFileDiff, DiffView } from "../../diff";
+import { BranchFileDiff, type ChatStarter, DiffView } from "../../diff";
 import { LogView } from "../../log";
 import { BackupOffer, Setup } from "../../settings";
 import { PhoneWelcome } from "../../phone";
 import { ArchivedItemView, MetricsPane } from "../../metrics";
 import { GlobalMetricsPane } from "../../globalMetrics";
-import { BriefView, TALK_HINT } from "../../queue";
+import { BriefView, ItemChatButton, TALK_HINT } from "../../queue";
 import { newShortcut } from "../newShortcut";
 import { AddContextsDialog, ArchiveDialog, type ContextProgress, type ContextToAdd, DeleteDialog, FileDialog, ProjectSettingsDialog } from "../../dialogs";
 import { ArtifactView, FileView } from "../../files";
@@ -97,6 +97,12 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
   }
 
   const presenterHidden = useFollowSession((s) => s.hidden);
+  // Starts a conversation in project `p` from a dialog that shows the error of the last start.
+  const chatIn = (p: Project): ChatStarter => ({ error: queueError, onOpen: () => setQueueError(null), onStart: (text, images, model) => startConversation(p, text, images, model) });
+  // Starts a conversation in the shown project with `text`, the thing a pane shows.
+  const startChat = (text: string) => startConversation(selected!, text, []);
+  // The project a queue item belongs to, which an archived item opened from the all-projects metrics may not be.
+  const itemProject = (projectId: string) => projects.find((p) => p.id === projectId) ?? selected!;
 
   function paneContent() {
     // A working item shows its worker's page instead of its brief; an open brief switches when the worker starts.
@@ -120,6 +126,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
             onTranscript={() => setPaneTerminal(null)}
             itemId={openWorker.id}
             project={openWorker.project_id}
+            actions={openWorker.state !== "talking" && <ItemChatButton item={openWorker} projects={projects} chat={chatIn(itemProject(openWorker.project_id))} />}
           />
         </>
       );
@@ -134,7 +141,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
           projects={projects}
           call={queueCall}
           running={queueBusy.items.get(briefItem.id)}
-          chat={{ error: queueError, onOpen: () => setQueueError(null), onStart: (text, images, model) => startConversation(selected!, text, images, model) }}
+          chat={chatIn(selected!)}
           onDelete={() => (setQueueError(null), setDeleteItem(briefItem))}
           onArchive={() => (setQueueError(null), setArchiveItem(briefItem))}
           onMoved={() => setBriefId(null)}
@@ -143,7 +150,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
       ) : (
         <p className="muted">This item is no longer in the queue.</p>
       );
-    if (archivedItem) return <ArchivedItemView key={archivedItem.item.id} {...archivedItem} />;
+    if (archivedItem) return <ArchivedItemView key={archivedItem.item.id} {...archivedItem} projects={projects} chat={chatIn(itemProject(archivedItem.item.project_id))} />;
     if (metricsShown && view?.global) return <GlobalMetricsPane projects={projects} onClose={closeMetrics} />;
     if (metricsShown && selected) return <MetricsPane key={selected.id} project={selected} onClose={closeMetrics} />;
     // A helper run in System: that project has no folder, so this comes before the empty check.
@@ -156,11 +163,11 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
           project={selected.id}
           url={view.jiraIssue}
           hasTicket={allQueue.some((i) => i.jira_url === view.jiraIssue)}
-          onChat={(text) => startConversation(selected, text, [])}
+          onChat={startChat}
         />
       );
     if (selected && view?.ticketIssue !== undefined)
-      return <IssuePane key={`ticket${view.ticketIssue}`} project={selected.id} ticket={view.ticketIssue} onChat={(text) => startConversation(selected, text, [])} />;
+      return <IssuePane key={`ticket${view.ticketIssue}`} project={selected.id} ticket={view.ticketIssue} onChat={startChat} />;
     // Nothing in it: no folder and no session running.
     if (selected && !selected.project_contexts.length && projectRows(selected).every((r) => r.project)) {
       const a = adds(selected);
@@ -178,7 +185,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
     const showTerminal = () =>
       setView((v) => (v && view && v.session === view.session && v.pr === view.pr && v.cwd === view.cwd && v.file === view.file ? { session: v.session } : v));
     if (view?.branch !== undefined && view.file !== undefined && view.cwd !== undefined)
-      return <BranchFileDiff key={`${view.cwd}\n${view.branch}\n${view.file}`} cwd={view.cwd} branch={view.branch} path={view.file} from={view.from} />;
+      return <BranchFileDiff key={`${view.cwd}\n${view.branch}\n${view.file}`} cwd={view.cwd} branch={view.branch} path={view.file} from={view.from} onChat={startChat} />;
     if (view?.file !== undefined)
       return (
         <FileView
@@ -189,18 +196,19 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
           project={selected!.id}
           tree={view.tree}
           onSent={showTerminal}
+          onChat={startChat}
         />
       );
-    if (view?.artifact !== undefined) return <ArtifactView url={view.artifact} name={view.label ?? view.artifact} />;
+    if (view?.artifact !== undefined) return <ArtifactView url={view.artifact} name={view.label ?? view.artifact} onChat={startChat} />;
     if (view?.issue !== undefined && view.cwd !== undefined)
-      return <IssuePane key={`${view.cwd}#issue${view.issue}`} project={selected!.id} cwd={view.cwd} number={view.issue} onChat={(text) => startConversation(selected!, text, [])} />;
+      return <IssuePane key={`${view.cwd}#issue${view.issue}`} project={selected!.id} cwd={view.cwd} number={view.issue} onChat={startChat} />;
     if (view?.timer !== undefined)
       return (
         <TimerPane
           key={`timer-${view.timer}`}
           project={selected!.id}
           id={view.timer}
-          onChat={(text) => startConversation(selected!, text, [])}
+          onChat={startChat}
           onRun={(item) => {
             setBriefId(item);
             setShowBrief(false);
@@ -218,7 +226,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
           number={view.pr}
           workers={projectWorkers}
           multi={viewRow.cwds.length > 1}
-          chat={{ error: queueError, onOpen: () => setQueueError(null), onStart: (text, images, model) => startConversation(selected!, text, images, model) }}
+          chat={chatIn(selected!)}
           onMerged={showTerminal}
           onOpenPr={(pr) => setView({ session: view.session, pr, cwd: view.cwd })}
           onSent={showTerminal}
