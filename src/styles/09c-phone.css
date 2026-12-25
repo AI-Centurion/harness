@@ -366,8 +366,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* With one side shown, nothing lines up beside a gap, so the gaps go too. */
   .showing-before .prompt-after,
-  .showing-after .prompt-before {
+  .showing-after .prompt-before,
+  .prompt-row .gap {
     display: none;
   }
 

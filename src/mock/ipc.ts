@@ -208,7 +208,10 @@ function answers(s: Scenario): Record<string, Answer> {
     pending_plugins: none,
     transcript_log: (a) => logPage(s.logs[a.transcript as string] ?? [], a.before, a.after),
     session_artifacts: none,
-    raw_prompt: (a) => rawPromptAnswer(s.items.find((i) => i.id === a.itemId)),
+    raw_prompt: (a) => {
+      const item = s.items.find((i) => i.id === a.itemId);
+      return rawPromptAnswer(item, s.projects.find((p) => p.id === item?.project_id));
+    },
     pane_dialog: nothing,
     pane_prompting: () => false,
     open_terminal: (a) => streamTerminal(a.onOutput as Channel<ArrayBuffer>),

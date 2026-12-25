@@ -1,7 +1,7 @@
 // An agent's Raw prompt tab (worker_files.rs `raw_prompt`): a worker's or a conversation's first request before and
 // after the proxy trimmed it, each line after it labelled with its source; for an agent with no session yet, why there
 // are no copies and the rebuilt text.
-import type { QueueItem } from "../util";
+import type { Project, QueueItem } from "../util";
 import type { RawPromptAnswer } from "../log/RawPrompt";
 import type { DiffRow } from "../log/PromptColumns";
 import { workerLocation } from "../util/workerLocation";
@@ -71,9 +71,10 @@ const MAC_REASON =
   "The proxy saved no copy of this session's first request: it started with Trim prompts off, on a DeepSeek account, or in an older version of Harness.";
 const GITHUB_REASON = "This agent ran on a GitHub runner before Harness trimmed prompts there, so no copies of its first request were kept.";
 
-// The answer for `item`: copies for an agent with a session, a conversation's own; else why there are none.
-export function rawPromptAnswer(item: QueueItem | undefined): RawPromptAnswer {
-  if (item?.worker_session_id) return copies(isConversation(item) ? CONVERSATION : WORKER);
+// The answer for `item` in `project`: copies for an agent with a session, a conversation's own; none for one on a
+// DeepSeek account, whose requests the proxy does not trim, or with no session yet, with the reason.
+export function rawPromptAnswer(item: QueueItem | undefined, project: Project | undefined): RawPromptAnswer {
+  if (item?.worker_session_id && project?.account_kind !== "deepseek") return copies(isConversation(item) ? CONVERSATION : WORKER);
   const reason = item && workerLocation(item.text) === "GitHub" ? GITHUB_REASON : MAC_REASON;
   return { kind: "noCopies", reason, text: REBUILT };
 }
