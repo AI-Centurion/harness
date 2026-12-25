@@ -155,6 +155,8 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         commands::github_runs::item_github_runs,
         commands::github_runs::github_run_jobs,
         commands::github_runs::github_step_log,
+        commands::background_commands::background_commands,
+        commands::background_commands::background_command_output,
         commands::terminals::session_artifacts,
         commands::prs::git_repo,
         commands::prs::origin_url,

@@ -72,6 +72,8 @@ pub const GUEST: &[(&str, Scope)] = &[
     ("github_run_jobs", Item("item_id")),
     ("github_step_log", Item("item_id")),
     ("transcript_log", Session("session_id")),
+    ("background_commands", Session("session_id")),
+    ("background_command_output", Session("session_id")),
     // Its `cwd` is the session id (commands/terminals.rs).
     ("session_artifacts", Session("cwd")),
     ("branch_changes", Cwd),

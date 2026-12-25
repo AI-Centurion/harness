@@ -4,7 +4,7 @@
 import { type Position } from "./messages";
 
 // The lists and pages that scroll, except the chat's messages, which each person scrolls for themselves.
-export const SCROLL_AREAS = ".sidebar, .sidebar > .list, .sidebar .archived, .main, .log, .diff, .brief, .metrics, .github-runs-panel, .github-log, .switcher ul, .staged, .folder-options, .settings-window > nav, .settings-window-main, .queue-tickets, .queue-archive-tickets";
+export const SCROLL_AREAS = ".sidebar, .sidebar > .list, .sidebar .archived, .main, .log, .diff, .brief, .metrics, .runs-dropdown-panel, .run-log, .switcher ul, .staged, .folder-options, .settings-window > nav, .settings-window-main, .queue-tickets, .queue-archive-tickets";
 const ANCHORS = `[data-anchor], [data-id], dialog, .app, .pane, #queue, #chat, ${SCROLL_AREAS}`;
 // What only the owner's windows have, so nothing about it goes to invited people.
 export const OWNER_ONLY = ".sidebar, .chat-tabs";

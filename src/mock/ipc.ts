@@ -22,6 +22,7 @@ import { promptSizeAnswers } from "./promptSize";
 import { RELEASE_HISTORY } from "./releases";
 import { timerAnswers } from "./timers";
 import { githubRunAnswers } from "./githubRuns";
+import { backgroundCommandAnswers } from "./backgroundCommands";
 import { workerLocation } from "../util/workerLocation";
 import { fileAnswers } from "./files";
 import { backupAnswers } from "./backup";
@@ -271,6 +272,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...jiraAnswers(s.name === "busy-queue"),
     ...timerAnswers(s.name === "busy-queue"),
     ...githubRunAnswers(s.name === "busy-queue"),
+    ...backgroundCommandAnswers(s.name === "busy-queue"),
     ...accountUsageAnswers(s.name === "busy-queue", NOW),
     ...githubAppAnswers(() => s.projects),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),

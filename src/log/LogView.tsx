@@ -14,6 +14,7 @@ import { type Entry, type LogAgent } from "./types";
 import { GitHubJobTimeLeft } from "./GitHubJobTimeLeft";
 import { TOOL_FAMILY, toolMark, toolName } from "./toolFamily";
 import { GithubRunsMenu } from "../githubRuns/GithubRunsMenu";
+import { BackgroundCommandsMenu } from "../backgroundCommands/BackgroundCommandsMenu";
 import { LogEntry } from "./LogEntry";
 import { Question } from "./Question";
 import { Time } from "./Time";
@@ -383,6 +384,7 @@ export function LogView({
         <div className="log-toggles">
           {actions}
           {itemId !== undefined && <GithubRunsMenu itemId={itemId} />}
+          <BackgroundCommandsMenu sessionId={sessionId} transcript={transcript} />
           <label>
             Timestamps
             <input
