@@ -54,7 +54,7 @@ pub(super) fn mark_force_starting(items: &mut [QueueItem]) {
 
 /// The project of each queued, live item `force_start` is starting now, once per item: the queue lists these under
 /// In progress, while the database still has them waiting.
-pub fn force_starting_projects(c: &Connection) -> Result<Vec<String>, String> {
+pub fn force_starting_projects(c: &rusqlite::Connection) -> Result<Vec<String>, String> {
     let ids: Vec<i64> = FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
     let items = ids.into_iter().filter_map(|id| db::queue_item(c, id).ok());
     Ok(items.filter(|i| i.state == "queued" && i.archived_at.is_none()).map(|i| i.project_id).collect())
