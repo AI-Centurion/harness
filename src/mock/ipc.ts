@@ -160,7 +160,8 @@ function answers(s: Scenario): Record<string, Answer> {
     list_projects: () => s.projects,
     list_remote_sessions: () => s.sessions,
     tmux_sessions: () => s.tmux,
-    list_queue: (a) => s.items.filter((i) => i.project_id === a.project),
+    // Without its conversations, as the back end lists a queue (db::queue_items).
+    list_queue: (a) => s.items.filter((i) => i.project_id === a.project && i.state !== "talking"),
     list_all_queue: () => s.items,
     queue_ahead: (a) => {
       const p = s.projects.find((p) => p.id === a.project);

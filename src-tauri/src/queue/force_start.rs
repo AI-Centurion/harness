@@ -52,6 +52,19 @@ pub(super) fn mark_force_starting(items: &mut [QueueItem]) {
     mark_starting(items, &FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()));
 }
 
+/// `projects` with each one's `queue` count less its queued items `force_start` is starting now: the queue lists these
+/// under In progress, while the database still has them waiting.
+pub fn without_force_starting(c: &rusqlite::Connection, mut projects: Vec<db::Project>) -> Vec<db::Project> {
+    let ids: Vec<i64> = FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
+    let starting = ids.into_iter().filter_map(|id| db::queue_item(c, id).ok()).filter(|i| i.state == "queued" && i.archived_at.is_none());
+    for item in starting {
+        if let Some(p) = projects.iter_mut().find(|p| p.id == item.project_id) {
+            p.queue = p.queue.saturating_sub(1);
+        }
+    }
+    projects
+}
+
 /// Records that item `id`'s worker could not start because of `error`: queued again for another try, or failed after
 /// the last one (`db::fail_work`).
 pub(super) fn fail_start(app: &AppHandle, id: i64, error: &str) -> Result<(), String> {

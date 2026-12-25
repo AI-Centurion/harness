@@ -35,8 +35,8 @@ test("the name carries the waiting, unread and queue counts, the production mark
   expect(unread.getAttribute("title")).toBe("2 things you have not opened");
   const queue = nameButton().querySelector(".queue-count")!;
   expect(queue.textContent).toBe("3");
-  expect(queue.getAttribute("aria-label")).toBe("3 items are in the queue");
-  expect(queue.getAttribute("title")).toBe("3 items are in the queue");
+  expect(queue.getAttribute("aria-label")).toBe("3 items are waiting in the queue");
+  expect(queue.getAttribute("title")).toBe("3 items are waiting in the queue");
   expect(nameButton().querySelector(".fable")!.getAttribute("aria-label")).toBe("Production quality");
   const tag = nameButton().querySelector(".account-tag")!;
   expect(tag.textContent).toBe("W");
@@ -50,7 +50,7 @@ test("one waiting question, one queued item, and more than nine unread things", 
   const unread = nameButton().querySelector(".waiting.unread")!;
   expect(unread.textContent).toBe("9+");
   expect(unread.getAttribute("aria-label")).toBe("10 things you have not opened");
-  expect(nameButton().querySelector(".queue-count")!.getAttribute("aria-label")).toBe("1 item is in the queue");
+  expect(nameButton().querySelector(".queue-count")!.getAttribute("aria-label")).toBe("1 item is waiting in the queue");
 });
 
 test("nine unread things show as 9", () => {
