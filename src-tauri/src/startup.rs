@@ -112,6 +112,10 @@ fn open_database(app: &App, dir: &Path) -> Result<(Connection, Option<RulesTalk>
     // A triager does not outlive the app (see queue.rs), nor does any other helper run.
     let _ = db::fail_all_triage(&conn);
     let _ = db::end_unfinished_system_runs(&conn);
+    // A wait to merge lived in memory and ended with the app; GitHub's auto-merge goes on.
+    if let Err(e) = db::clear_unmerged_merge_requests(&conn, queue::HARNESS_WAIT) {
+        eprintln!("Could not clear the waits to merge the last run left: {e}");
+    }
     if let Err(e) = update::record_version(&conn, &app.package_info().version.to_string()) {
         eprintln!("Could not record the running version: {e}");
     }
