@@ -39,7 +39,7 @@ function topFor(area: HTMLElement, place: ScrollPlace) {
   if (place === "top") return 0;
   if (place === "end") return canScroll(area);
   const row = elementNamed(place.anchor);
-  if (row && area.contains(row)) {
+  if (row && row !== area && area.contains(row)) {
     const box = row.getBoundingClientRect();
     return area.scrollTop + box.top + place.y * box.height - area.getBoundingClientRect().top - 2;
   }

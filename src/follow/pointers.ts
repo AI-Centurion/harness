@@ -42,10 +42,11 @@ onPointers((pointers: Pointer[]) => {
   changed();
 });
 
-// Cursors of people who left or stopped following go, and all of them when the presenting ends.
+// Cursors of people who left or stopped following go, and all of them when the presenting ends or
+// the presenter goes to a page this person may not see.
 subscribeFollow(() => {
-  const { people, presenter } = followSession();
-  const here = isPresenting() || isFollowing() ? people.filter((p) => p.following || p.id === presenter).map((p) => p.id) : [];
+  const { people, presenter, hidden } = followSession();
+  const here = !hidden && (isPresenting() || isFollowing()) ? people.filter((p) => p.following || p.id === presenter).map((p) => p.id) : [];
   if (!here.length) lines = [];
   cursors = new Map([...cursors].filter(([id]) => here.includes(id)));
   changed();

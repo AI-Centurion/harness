@@ -46,8 +46,24 @@ export function nameOf(e: Element): { name: string; element: Element } | null {
   return { name: `${name}.${hash(partName(part))}.${numberAmong(part, partsOf(anchor), partName)}`, element: part };
 }
 
-export function positionAt(x: number, y: number, at = document.elementFromPoint(x, y)): Position | null {
+// How far above and below a point between two rows of a list to look for one of them.
+const ROW_GAPS = [6, -6, 12, -12, 24, -24];
+
+// What is at the point. Between two rows of a list, the one next to it: how far down the list a point is says nothing
+// in a window of another height.
+function namedAt(x: number, y: number, at: Element | null) {
   const named = at && nameOf(at);
+  if (!named?.element.matches(SCROLL_AREAS)) return named;
+  for (const gap of ROW_GAPS) {
+    const near = document.elementFromPoint(x, y + gap);
+    const row = near && named.element.contains(near) ? nameOf(near) : null;
+    if (row && row.element !== named.element) return row;
+  }
+  return named;
+}
+
+export function positionAt(x: number, y: number, at = document.elementFromPoint(x, y)): Position | null {
+  const named = namedAt(x, y, at);
   if (!named) return null;
   const box = named.element.getBoundingClientRect();
   if (!box.width || !box.height) return null;
