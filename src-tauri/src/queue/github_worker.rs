@@ -130,6 +130,13 @@ fn github_rules(app: &AppHandle, project: &db::Project, own: &[String]) -> Resul
     Ok(format!("{rules}\n"))
 }
 
+/// A new run like `run`, whose runner is sent the images in this Mac's attachments folder `attachments` and puts its own
+/// path to each in place of this one (github-runner/images.js).
+pub(super) fn new_run(mut run: RemoteRun, attachments: &Path) -> RemoteRun {
+    run.launch["attachments"] = attachments.to_string_lossy().into();
+    RemoteRun { id: uuid::Uuid::new_v4().to_string(), asked_at: now(), ended: false, ..run }
+}
+
 /// One run at a time saves its secrets and is asked for: GitHub reads a repository's secrets as a run is queued.
 static ASKING: Mutex<()> = Mutex::new(());
 
@@ -143,7 +150,7 @@ fn start_run(app: &AppHandle, project_id: &str, name: &str, run: RemoteRun, firs
     agent::stop(&handle)?;
     // Before the start, so the new run's first lines are read.
     with_db(&db, |c| agent::reset(c, &handle))?;
-    let mut run = RemoteRun { id: uuid::Uuid::new_v4().to_string(), asked_at: now(), ended: false, ..run };
+    let mut run = new_run(run, &crate::attachments::dir(app)?);
     // As on this Mac (accounts::login), where only a Claude login goes through the proxy; a runner signs in to Claude.
     // Its proxy's copies of the first request come back here, a run saved by an earlier version's too.
     run.launch[TRIM_PROMPTS_FIELD] = with_db(&db, harness_core::proxy::enabled)?.into();

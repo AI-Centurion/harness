@@ -1,8 +1,10 @@
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use serde_json::json;
 
+use super::files::CHUNK;
 use super::*;
 use crate::agent::{self, RemoteRun};
 
@@ -88,8 +90,102 @@ fn a_runner_is_sent_the_session_it_resumes_then_the_inbox_past_what_it_has() {
     std::fs::write(folder.join("session.jsonl"), "earlier\nwritten since\n").unwrap();
     std::fs::write(agent_folder.join("inbox.jsonl"), "first\nsecond\n").unwrap();
     files.run.transcript_start = 8;
-    let mut has = Held { inbox: 6, transcript: 0 };
+    let mut has = Held { inbox: 6, ..Default::default() };
     let sent: Vec<(serde_json::Value, Vec<u8>)> = std::iter::from_fn(|| files.unsent(&mut has)).map(|m| (m.header["file"].clone(), m.body)).collect();
     assert_eq!(sent, [(json!("transcript"), b"earlier\n".to_vec()), (json!("inbox"), b"second\n".to_vec())]);
     assert_eq!((has.transcript, has.inbox), (8, 13));
+}
+
+/// Agent `name` on run `id` started with an attachments folder of its own, holding `images` (file name, bytes); and that
+/// folder.
+fn on_run_with_images(name: &str, id: &str, images: &[(&str, &[u8])]) -> (RunFiles, PathBuf) {
+    let (mut files, folder) = on_run(name, id);
+    let attachments = folder.join("attachments");
+    std::fs::create_dir_all(&attachments).unwrap();
+    for (name, bytes) in images {
+        std::fs::write(attachments.join(name), bytes).unwrap();
+    }
+    files.run.launch["attachments"] = attachments.to_string_lossy().into();
+    (files, attachments)
+}
+
+/// Each message `unsent` gives, as (op, file or image name, at, body).
+fn all_unsent(files: &RunFiles, has: &mut Held) -> Vec<(String, String, u64, Vec<u8>)> {
+    let text = |m: &Msg, key: &str| m.header[key].as_str().unwrap_or_default().to_string();
+    std::iter::from_fn(|| files.unsent(has))
+        .map(|m| {
+            let named = if m.header["file"] == "image" || m.header["op"] == "image failed" { text(&m, "name") } else { text(&m, "file") };
+            (text(&m, "op"), named, m.header["at"].as_u64().unwrap_or_default(), m.body)
+        })
+        .collect()
+}
+
+fn inbox_line(text: &str) -> String {
+    json!({ "type": "user", "message": { "role": "user", "content": text } }).to_string() + "\n"
+}
+
+#[test]
+fn the_images_a_tasks_first_message_names_go_before_it() {
+    let (files, attachments) = on_run_with_images("runner-task-images", "run-task-images", &[("a1.png", b"first image"), ("b2.jpg", b"second")]);
+    let folder = attachments.to_string_lossy();
+    let first = inbox_line(&format!("Do this.\nImages that come with it; Read each one:\n- {folder}/a1.png\n- {folder}/b2.jpg\n- {folder}/a1.png\n"));
+    std::fs::write(files.folder.join("inbox.jsonl"), &first).unwrap();
+    let mut has = Held::default();
+    let sent = all_unsent(&files, &mut has);
+    let expected = [
+        ("append", "a1.png", 0, b"first image".to_vec()),
+        ("append", "b2.jpg", 0, b"second".to_vec()),
+        ("append", "inbox", 0, first.clone().into_bytes()),
+    ]
+    .map(|(op, name, at, body)| (op.to_string(), name.to_string(), at, body));
+    assert_eq!(sent, expected);
+    assert_eq!(has.images["a1.png"], 11);
+}
+
+#[test]
+fn an_image_named_in_a_later_message_goes_before_that_message() {
+    let (files, attachments) = on_run_with_images("runner-later-image", "run-later-image", &[("c3.png", b"pasted")]);
+    let inbox = files.folder.join("inbox.jsonl");
+    std::fs::write(&inbox, inbox_line("first")).unwrap();
+    let mut has = Held::default();
+    assert_eq!(all_unsent(&files, &mut has).len(), 1);
+    let later = inbox_line(&format!("Look at this:\n{}/c3.png", attachments.to_string_lossy()));
+    std::fs::OpenOptions::new().append(true).open(&inbox).unwrap().write_all(later.as_bytes()).unwrap();
+    let sent: Vec<_> = all_unsent(&files, &mut has).into_iter().map(|(_, name, at, _)| (name, at)).collect();
+    assert_eq!(sent, [("c3.png".to_string(), 0), ("inbox".to_string(), inbox_line("first").len() as u64)]);
+}
+
+#[test]
+fn a_new_connection_carries_on_partway_through_an_image() {
+    let big = vec![7u8; CHUNK + 10];
+    let (files, attachments) = on_run_with_images("runner-image-resume", "run-image-resume", &[("d4.png", &big)]);
+    let line = inbox_line(&format!("{}/d4.png", attachments.to_string_lossy()));
+    std::fs::write(files.folder.join("inbox.jsonl"), &line).unwrap();
+    // As the runner says in its handshake: part of the image, none of the inbox.
+    let mut has: Held = serde_json::from_value(json!({ "inbox": 0, "transcript": 0, "images": { "d4.png": CHUNK } })).unwrap();
+    let sent: Vec<_> = all_unsent(&files, &mut has).into_iter().map(|(_, name, at, body)| (name, at, body.len())).collect();
+    assert_eq!(sent, [("d4.png".to_string(), CHUNK as u64, 10), ("inbox".to_string(), 0, line.len())]);
+}
+
+#[test]
+fn an_image_that_cannot_be_sent_is_named_with_why_and_the_message_still_goes() {
+    let too_large = vec![0u8; crate::attachments::MAX + 1];
+    let (files, attachments) = on_run_with_images("runner-image-failed", "run-image-failed", &[("big.png", &too_large), ("empty.png", b"")]);
+    let folder = attachments.to_string_lossy();
+    std::fs::write(attachments.parent().unwrap().join("outside.png"), b"not an attachment").unwrap();
+    let line = inbox_line(&format!("{folder}/gone.png {folder}/big.png {folder}/empty.png {folder}/../outside.png {folder}/sub/e5.png"));
+    std::fs::write(files.folder.join("inbox.jsonl"), &line).unwrap();
+    let sent: Vec<_> = all_unsent(&files, &mut Held::default()).into_iter().map(|(op, name, _, body)| (op, name, body.len())).collect();
+    let failed = |name: &str| ("image failed".to_string(), name.to_string(), 0);
+    assert_eq!(sent, [failed("gone.png"), failed("big.png"), failed("empty.png"), ("append".to_string(), "inbox".to_string(), line.len())]);
+}
+
+#[test]
+fn only_a_plain_file_name_counts_as_an_image() {
+    for name in ["a.png", "0b-c_d.jpeg"] {
+        assert!(images::is_plain_name(name), "{name}");
+    }
+    for name in ["", "a", ".png", "a.", "a..png", "a.b.png", "../a.png", "a/b.png", "a b.png"] {
+        assert!(!images::is_plain_name(name), "{name}");
+    }
 }
