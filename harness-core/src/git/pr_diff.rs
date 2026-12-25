@@ -67,7 +67,7 @@ pub(super) fn pull_request_diff_text(cwd: &Path, n: &str) -> Result<String, Stri
 
 /// Whether `err` is GitHub refusing a pull request's diff for its size (over 300 files or 20,000 lines).
 pub fn diff_too_large(err: &str) -> bool {
-    err.contains("HTTP 406") || err.contains("exceeded the maximum")
+    http_status(err) == Some(406) || err.contains("exceeded the maximum")
 }
 
 /// Pull request `n`'s files as GitHub's `pulls/{n}/files` lists them: `{filename, previous_filename, status, additions,

@@ -292,12 +292,14 @@ const TRIES: u32 = 13;
 fn try_for_tree(conn: &Connection, item: &db::QueueItem, take: &dyn Fn() -> Result<git::Take, String>, pause: &dyn Fn(std::time::Duration)) -> Result<std::path::PathBuf, String> {
     let mut reason = String::new();
     for attempt in 1..=TRIES {
-        reason = match take()? {
+        let disk_full;
+        (reason, disk_full) = match take()? {
             git::Take::Got(slot) => return Ok(slot),
-            git::Take::Wait(reason) => reason,
+            git::Take::Wait(reason) => (reason, false),
+            git::Take::DiskFull(reason) => (reason, true),
         };
         db::set_waiting(conn, item.id, Some(&reason))?;
-        if reason.starts_with(git::DISK_TOO_FULL) {
+        if disk_full {
             return Err(format!("No working tree: {reason}. Free some disk space, then try again."));
         }
         if attempt < TRIES {

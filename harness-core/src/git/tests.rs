@@ -99,7 +99,7 @@ const PLAIN: Need = Need { size: 4, grow: false, disk: false, free: None, agent:
 fn take(dir: &Path, root: &Path, checkout: Checkout, held: &dyn Fn(&Path) -> Option<String>) -> PathBuf {
     match take_slot(dir, root, checkout, PLAIN, held, &|_| Ok(())).unwrap() {
         Take::Got(p) => p,
-        Take::Wait(why) => panic!("waits: {why}"),
+        Take::Wait(why) | Take::DiskFull(why) => panic!("waits: {why}"),
     }
 }
 

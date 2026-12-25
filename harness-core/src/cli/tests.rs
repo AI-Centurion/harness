@@ -50,13 +50,25 @@ fn a_tree_got_at_once_ends_the_wait_without_recording_one() {
 
 /// `try_for_tree` with a take that waits for `reasons` in turn, then gets `/h/wt-1`: what it returned, how many times
 /// it called the take, the pauses it made, and the item afterwards.
-fn try_full_pool(reasons: &[&str]) -> (Result<std::path::PathBuf, String>, usize, Vec<std::time::Duration>, db::QueueItem) {
+fn try_full_pool(reasons: &[&str]) -> TriedPool {
+    try_pool(&reasons.iter().map(|r| git::Take::Wait(r.to_string())).collect::<Vec<_>>())
+}
+
+type TriedPool = (Result<std::path::PathBuf, String>, usize, Vec<std::time::Duration>, db::QueueItem);
+
+/// `try_full_pool` with a take that gives each of `takes` in turn.
+fn try_pool(takes: &[git::Take]) -> TriedPool {
     let (conn, item) = waiting_item();
     let tries = std::cell::Cell::new(0);
     let pauses = std::cell::RefCell::new(Vec::new());
     let take = || {
         tries.set(tries.get() + 1);
-        Ok(reasons.get(tries.get() - 1).map_or(git::Take::Got("/h/wt-1".into()), |r| git::Take::Wait(r.to_string())))
+        Ok(match takes.get(tries.get() - 1) {
+            None => git::Take::Got("/h/wt-1".into()),
+            Some(git::Take::Got(slot)) => git::Take::Got(slot.clone()),
+            Some(git::Take::Wait(reason)) => git::Take::Wait(reason.clone()),
+            Some(git::Take::DiskFull(reason)) => git::Take::DiskFull(reason.clone()),
+        })
     };
     let got = try_for_tree(&conn, &item, &take, &|d| pauses.borrow_mut().push(d));
     (got, tries.get(), pauses.into_inner(), db::queue_item(&conn, item.id).unwrap())
@@ -155,7 +167,7 @@ fn a_tree_freed_while_waiting_is_taken_on_the_next_try() {
 
 #[test]
 fn a_full_disk_says_so_after_one_try() {
-    let (got, tries, pauses, after) = try_full_pool(&["the disk is too full: 3.0 GB free, 10 GB needed"]);
+    let (got, tries, pauses, after) = try_pool(&[git::Take::DiskFull("the disk is too full: 3.0 GB free, 10 GB needed".into())]);
     assert_eq!(got, Err("No working tree: the disk is too full: 3.0 GB free, 10 GB needed. Free some disk space, then try again.".into()));
     assert_eq!(tries, 1);
     assert!(pauses.is_empty());

@@ -49,7 +49,8 @@ pub fn post(token: &str, place: &Place, text: &str, images: &[Upload]) -> Result
     if !text.is_empty() {
         fields.push(("initial_comment", text));
     }
-    call("files.completeUploadExternal", Some(token), &fields).map(|_| ())
+    call("files.completeUploadExternal", Some(token), &fields)?;
+    Ok(())
 }
 
 /// Sends one image to Slack, unshared yet; its file id.
