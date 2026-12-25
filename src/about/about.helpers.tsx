@@ -1,7 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { Updates } from "../about";
+import { stubDialogElement } from "../test/dialogElement";
+import { fail, later } from "../test/promises";
 import { invoke, poll } from "../transport";
+
+export { fail, later };
 
 type Handler = (args: any) => unknown;
 
@@ -17,19 +21,7 @@ const answer = async (cmd: string, args?: unknown) => (cmd in handlers ? handler
 
 export const calls = (cmd: string) => [...vi.mocked(invoke).mock.calls, ...vi.mocked(poll).mock.calls].filter(([c]) => c === cmd);
 
-export const fail = (message: string) => () => {
-  throw message;
-};
-
-// A promise the test settles by hand, for what shows while a command is still running.
-export function later<T = unknown>() {
-  let resolve!: (v: T) => void;
-  let reject!: (e: unknown) => void;
-  const promise = new Promise<T>((res, rej) => ((resolve = res), (reject = rej)));
-  return { promise, resolve, reject };
-}
-
-export let hidden = false;
+let hidden = false;
 
 export function setHidden(value: boolean) {
   hidden = value;
@@ -41,14 +33,7 @@ beforeEach(() => {
   Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
   vi.mocked(invoke).mockImplementation(answer as typeof invoke);
   vi.mocked(poll).mockImplementation(answer as typeof poll);
-  // jsdom has no modal dialogs; close fires `close` as a browser does.
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-    this.dispatchEvent(new Event("close"));
-  };
+  stubDialogElement();
 });
 
 afterEach(() => {
