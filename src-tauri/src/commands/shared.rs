@@ -7,12 +7,15 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::access::Caller;
 use crate::db::shared::{self, ChatMessage};
+use crate::follow::FollowSessions;
 use crate::{with_db, Db};
 
 mod whoami;
 mod invites;
 mod devices;
+mod follow;
 pub(crate) use devices::*;
+pub(crate) use follow::*;
 pub(crate) use invites::*;
 pub(crate) use whoami::*;
 
@@ -145,7 +148,7 @@ fn author_for(caller: Option<Caller>, owner: String) -> Caller {
 }
 
 /// The owner's name, for Claude's instructions and for "sent by".
-fn owner_name(owner: String) -> String {
+pub(crate) fn owner_name(owner: String) -> String {
     author_for(None, owner).name
 }
 
@@ -223,9 +226,11 @@ pub(crate) async fn send_chat_to_claude(app: AppHandle, db: State<'_, Db>, id: i
 /// `end_chat`). The owner's only (access.rs: Write). Claude stops first, so an answer it was writing is not posted into
 /// the ended chat.
 #[tauri::command]
-pub(crate) async fn end_chat(app: AppHandle, db: State<'_, Db>, chat: i64) -> Result<(), String> {
+pub(crate) async fn end_chat(app: AppHandle, db: State<'_, Db>, sessions: State<'_, FollowSessions>, chat: i64) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || crate::chat::stop(&app, chat)).await.map_err(|e| e.to_string())??;
-    with_db(&db, |c| shared::end_chat(c, chat))
+    with_db(&db, |c| shared::end_chat(c, chat))?;
+    sessions.end_chat(chat);
+    Ok(())
 }
 
 pub(crate) mod panes;

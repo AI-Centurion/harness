@@ -456,6 +456,10 @@ pub const LABELS: &[(&str, Label)] = &[
     ("open_terminal", Mac),
     ("resize_terminal", Mac),
     ("write_terminal", Mac),
+    // The phone and guests do these another way: a stream of the tunnel (remote/follow.rs).
+    ("join_follow_session", Mac),
+    ("send_to_follow_session", Mac),
+    ("leave_follow_session", Mac),
     // Dictation uses the Mac's microphone.
     ("dictation_finish", Mac),
     ("dictation_start", Mac),

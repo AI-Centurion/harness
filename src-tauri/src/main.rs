@@ -11,6 +11,7 @@ mod context_map;
 mod dev_window;
 mod dictation;
 mod files;
+mod follow;
 mod github_actions;
 mod guest;
 mod jira;
@@ -139,6 +140,9 @@ fn main() {
             commands::shared::cast_vote,
             commands::shared::send_chat_to_claude,
             commands::shared::end_chat,
+            commands::shared::join_follow_session,
+            commands::shared::send_to_follow_session,
+            commands::shared::leave_follow_session,
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::get_plugins,
