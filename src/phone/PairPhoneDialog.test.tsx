@@ -28,27 +28,30 @@ async function pairDialog(over: Record<string, Handler> = {}) {
 }
 
 const LINK = "https://harness-relay.x.workers.dev/m/room/#pair=";
+const buttons = () => screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
 const accessSwitch = () => screen.queryByRole("switch") as HTMLInputElement | null;
 
 test("Pair phone opens as a modal and shows nothing more until the Mac answers", async () => {
   const answer = later<RemoteStatus>();
   await pairDialog({ remote_access: () => answer.promise });
   expect(dialog().open).toBe(true);
-  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Close"]);
+  expect(buttons()).toEqual(["Close", "Help: Phone access"]);
   expect(accessSwitch()).toBeNull();
   expect(screen.queryByRole("status")).toBeNull();
 });
 
-test("with phone access off, Pair phone offers to turn it on", async () => {
+test("with phone access off, Pair phone shows only the switch that turns it on", async () => {
   let on = false;
   await pairDialog({ remote_access: () => status({ on }), set_remote_access: (a: { on: boolean }) => status({ on: (on = a.on) }) });
-  expect(accessSwitch()).toBeNull();
+  expect(accessSwitch()?.checked).toBe(false);
+  screen.getByText("Switch on to pair a phone");
+  expect(screen.queryByText("Pair a new phone")).toBeNull();
   expect(screen.queryByText("Phones getting notifications")).toBeNull();
-  fireEvent.click(button("Turn on phone access"));
+  fireEvent.click(accessSwitch()!);
   await settle();
   expect(calls("set_remote_access")).toEqual([{ on: true }]);
   expect(accessSwitch()?.checked).toBe(true);
-  expect(screen.queryByRole("button", { name: "Turn on phone access" })).toBeNull();
+  screen.getByText("Pair a new phone");
 });
 
 test("with phone access on, Pair phone shows a QR code for a full-access pairing link, and the relay link", async () => {
@@ -57,11 +60,12 @@ test("with phone access on, Pair phone shows a QR code for a full-access pairing
   expect(svg.getAttribute("viewBox")).toMatch(/^0 0 \d+ \d+$/);
   expect(calls("pairing_link")).toEqual([{ access: "full" }]);
   expect(screen.getByText(`${LINK}full`).tagName).toBe("CODE");
-  expect(screen.getByRole("status").textContent).toBe("Connected to the relay at harness-relay.x.workers.dev.");
+  expect(screen.getByRole("status").textContent).toBe("Connected");
+  screen.getByText("harness-relay.x.workers.dev");
   expect(screen.queryByRole("radio")).toBeNull();
-  screen.getByText(/^None\. On the phone, in Harness/);
+  screen.getByText(/^On the phone, in Harness/);
   screen.getByText("Paired devices");
-  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["", "New link", "Close"]);
+  expect(buttons()).toEqual(["Close", "Help: Phone access", "New link", "Copy link"]);
 });
 
 test("New link makes a new full-access pairing link", async () => {
@@ -81,8 +85,8 @@ test("a pairing link that cannot be made shows why, with no QR code", async () =
 
 test("while the relay cannot be reached, Pair phone says why and when it tries again", async () => {
   await pairDialog({ remote_access: () => status({ relay: { state: "connecting", error: "timed out", retryIn: 8 } }) });
-  expect(screen.getByRole("status").textContent).toBe("Cannot reach the relay (timed out). Trying again in 8 s.");
-  expect(screen.getByRole("status").className).toBe("error");
+  expect(screen.getByRole("status").textContent).toBe("Reconnecting");
+  screen.getByText("Cannot reach the relay (timed out). Trying again in 8 s.");
 });
 
 test("paired devices are listed, and Remove takes one off", async () => {
@@ -91,7 +95,7 @@ test("paired devices are listed, and Remove takes one off", async () => {
   fireEvent.click(button("Remove Will's iPhone"));
   await settle();
   expect(calls("remove_device")).toEqual([{ key: "k1" }]);
-  screen.getByText("None yet.");
+  expect(screen.queryByText("Will's iPhone")).toBeNull();
 });
 
 test("the switch turns phone access off", async () => {
@@ -100,7 +104,7 @@ test("the switch turns phone access off", async () => {
   fireEvent.click(accessSwitch()!);
   await settle();
   expect(calls("set_remote_access")).toEqual([{ on: false }]);
-  button("Turn on phone access");
+  expect(accessSwitch()?.checked).toBe(false);
 });
 
 test("phones getting notifications are listed, and Remove takes one off and checks again", async () => {
@@ -110,11 +114,9 @@ test("phones getting notifications are listed, and Remove takes one off and chec
     push_phones: () => phones,
     remove_push_phone: (a: { id: number }) => void (phones = phones.filter((p) => p.id !== a.id)),
   });
-  const items = screen.getAllByRole("listitem").filter((li) => li.classList.contains("settings-row"));
-  expect(items.map((li) => li.querySelector("span")!.textContent)).toEqual([
-    `iPhone (Safari), added ${new Date("2026-12-01T12:00:00Z").toLocaleDateString()}`,
-    `Android (Chrome), added ${new Date("2026-12-01T12:00:00Z").toLocaleDateString()}`,
-  ]);
+  const added = `Added ${new Date("2026-12-01T12:00:00Z").toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  const rows = [...screen.getByRole("region", { name: "Phones getting notifications" }).children];
+  expect(rows.map((row) => row.querySelector(".settings-line-name")!.textContent)).toEqual([`iPhone (Safari)${added}`, `Android (Chrome)${added}`]);
   const checks = calls("remote_access").length;
   fireEvent.click(button("Remove iPhone (Safari)"));
   await settle();
@@ -141,12 +143,12 @@ test("a failed call shows its error until the next good answer, and a failed pho
   phonesFail = true;
   fireEvent.click(accessSwitch()!);
   await settle();
-  expect(document.querySelector(".pair > .error")?.textContent).toBe("Could not save");
+  expect(screen.getByRole("alert").textContent).toBe("Could not save");
   button("Remove iPhone (Safari)");
   failing = false;
   fireEvent.click(accessSwitch()!);
   await settle();
-  expect(document.querySelector(".pair > .error")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("Pair phone checks again every 5 seconds, and on close stops and gives focus back", async () => {

@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { invoke } from "../transport";
-import { useDevices } from "../sharing";
-import { DeviceList } from "../dialogs/DeviceList";
+import { day, useDevices } from "../sharing";
+import { ACCESS_TEXT } from "../dialogs/DeviceList";
+import { SettingsRows } from "../settings/window/SettingsCard";
+import { SettingsRow } from "../settings/window/SettingsRow";
 
 // The browsers paired with this Mac, each with Remove.
 export function PairedDevices() {
@@ -15,16 +17,16 @@ export function PairedDevices() {
       .finally(() => (setBusy(false), reload()));
   };
   return (
-    <>
-      <h3>Paired devices</h3>
-      {devices.length ? (
-        <ul className="list">
-          <DeviceList devices={devices} busy={busy} onRemove={remove} />
-        </ul>
-      ) : (
-        <p className="muted">None yet.</p>
-      )}
+    <SettingsRows title="Paired devices">
+      {devices.map((d) => (
+        <SettingsRow key={d.key} icon="phone" name={d.name} note={`Added ${day(d.added_at)} · ${ACCESS_TEXT[d.access]}`}>
+          <button type="button" className="close" disabled={busy} aria-label={`Remove ${d.name}`} onClick={() => remove(d.key)}>
+            Remove
+          </button>
+        </SettingsRow>
+      ))}
+      {!devices.length && <SettingsRow icon="phone" name={<span className="muted">None yet</span>} />}
       {error && <p className="error">{error}</p>}
-    </>
+    </SettingsRows>
   );
 }

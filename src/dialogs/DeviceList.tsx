@@ -1,6 +1,6 @@
 import { type Device, day } from "../sharing";
 
-const ACCESS: Record<Device["access"], string> = { full: "full access", read: "read access", asking: "waiting for your answer", refused: "refused" };
+export const ACCESS_TEXT: Record<Device["access"], string> = { full: "full access", read: "read access", asking: "waiting for your answer", refused: "refused" };
 
 // The owner's devices, each with Remove: a removed device needs a new pairing link to get in again.
 export function DeviceList({ devices, busy, onRemove }: { devices: Device[]; busy: boolean; onRemove: (key: string) => void }) {
@@ -9,7 +9,7 @@ export function DeviceList({ devices, busy, onRemove }: { devices: Device[]; bus
       <span>
         <span>{d.name}</span>
         <span className="muted">
-          added {day(d.added_at)} · {ACCESS[d.access]}
+          added {day(d.added_at)} · {ACCESS_TEXT[d.access]}
         </span>
       </span>
       <button type="button" className="close" disabled={busy} aria-label={`Remove ${d.name}`} onClick={() => onRemove(d.key)}>
