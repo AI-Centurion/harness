@@ -7,6 +7,8 @@ import { PrStatusLine } from "./PrStatusLine";
 type PrRowProps = {
   p: FolderPr;
   depth: number;
+  // Classes of the Work group's row that fit it into the blue block of the expanded pull request above it.
+  blockClass?: string;
   relevant: boolean;
   current: boolean;
   status: PrStatus | null;
@@ -21,10 +23,10 @@ type PrRowProps = {
   children: ReactNode;
 };
 
-export function PrRow({ p, depth, relevant, current, status, ready, onOpen, onOpenAgent, remove, agentIcons, children }: PrRowProps) {
+export function PrRow({ p, depth, blockClass, relevant, current, status, ready, onOpen, onOpenAgent, remove, agentIcons, children }: PrRowProps) {
   const style = depth ? ({ "--depth": depth } as CSSProperties) : undefined;
   return (
-    <li data-anchor={`pull-request:${p.number}`} className={remove ? "removable" : undefined} title={p.title}>
+    <li data-anchor={`pull-request:${p.number}`} className={remove ? `removable ${blockClass ?? ""}`.trim() : undefined} title={p.title}>
       <button
         className={relevant ? "item pr relevant" : "item pr"}
         style={style}
