@@ -343,21 +343,6 @@ const SidebarIcon = () => (
   </Icon>
 );
 
-const ListIcon = () => (
-  <Icon>
-    <path d="M2 3h8M2 6h8M2 9h8" />
-  </Icon>
-);
-
-const GridIcon = () => (
-  <Icon>
-    <rect x="1.5" y="1.5" width="3.5" height="3.5" rx="0.5" />
-    <rect x="7" y="1.5" width="3.5" height="3.5" rx="0.5" />
-    <rect x="1.5" y="7" width="3.5" height="3.5" rx="0.5" />
-    <rect x="7" y="7" width="3.5" height="3.5" rx="0.5" />
-  </Icon>
-);
-
 const BranchIcon = () => (
   <Icon>
     <circle cx="3" cy="2.5" r="1.2" />
@@ -367,4 +352,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, GridIcon, Icon, ImageIcon, JiraIcon, LightbulbIcon, ListIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon };
