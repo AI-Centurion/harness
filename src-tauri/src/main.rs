@@ -193,6 +193,7 @@ fn main() {
             commands::slack::set_slack_projects,
             commands::settings::list_paused_claude_accounts,
             commands::settings::set_claude_account_paused,
+            commands::settings::select_claude_account,
             commands::settings::list_claude_account_thresholds,
             commands::settings::set_claude_account_threshold,
             commands::settings::add_claude_account,

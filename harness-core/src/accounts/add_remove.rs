@@ -53,6 +53,7 @@ pub fn remove(c: &Connection, name: &str) -> Result<(), String> {
         set_paused(c, name, false)?;
     }
     save_threshold(c, name, None)?;
+    clear_selection(c, name)?;
     set_kind(c, name, None)?;
     let list: Vec<String> = names(c)?.into_iter().filter(|n| n != name).collect();
     save_names(c, &list)

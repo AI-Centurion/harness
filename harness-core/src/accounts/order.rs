@@ -17,13 +17,17 @@ pub fn claude_order(c: &Connection) -> Result<Vec<String>, String> {
 }
 
 /// The account a project's session starts on for its saved choice (`None` or "" for the main login): for Automatic,
-/// the first in `order` below its switch threshold, or when none is, the one whose usage comes back first.
+/// the account selected in the sidebar while it is below its switch threshold (see `live_selection`), else the first
+/// in `order` below its threshold, or when none is, the one whose usage comes back first.
 pub fn pick(c: &Connection, choice: Option<&str>) -> Result<String, String> {
     Ok(match choice.filter(|a| !a.is_empty()) {
         None => MAIN.into(),
         Some(AUTO) => {
             let now = crate::usage::now();
             let thresholds = thresholds(c)?;
+            if let Some(selected) = live_selection(c, now, &thresholds)? {
+                return Ok(selected);
+            }
             let until = order(c)?
                 .into_iter()
                 .map(|a| Ok((crate::usage::limited_until(c, &a, now, thresholds.of(&a))?, a)))

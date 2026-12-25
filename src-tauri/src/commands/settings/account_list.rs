@@ -21,6 +21,14 @@ pub(crate) fn set_claude_account_paused(db: State<Db>, name: String, paused: boo
     with_db(&db, |c| accounts::set_paused(c, &name, paused))
 }
 
+/// Selects a saved account or the main login for Automatic's new sessions until it reaches its switch threshold; refuses
+/// an unknown, paused or at-threshold one. Running sessions stay on their account. Desktop window only: labelled Mac in
+/// access.rs.
+#[tauri::command(async)]
+pub(crate) fn select_claude_account(db: State<Db>, name: String) -> Result<(), String> {
+    with_db(&db, |c| accounts::select(c, &name))
+}
+
 /// Every Claude account's switch threshold, the main login's included, by name: the percent of a usage window at which
 /// Automatic moves a project on to the next account.
 #[tauri::command(async)]
