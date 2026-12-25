@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { autoScrollBehavior } from "../util/motion";
 
 // Scrolls the queue's list to row `id` each time `id` changes, not on each queue poll, so it keeps the user's own scrolling:
 // centred (`block` "center": the phone's drawer, so a link to T103 from the chat lands on its tile), or only when the row
@@ -17,7 +18,7 @@ export function useScrollToOpen(
   }, [id]);
   useEffect(() => {
     if (pending.current === null || archive) return;
-    listEl.current?.querySelector(`.queue-item[data-id="${pending.current}"]`)?.scrollIntoView({ block });
+    listEl.current?.querySelector(`.queue-item[data-id="${pending.current}"]`)?.scrollIntoView({ block, behavior: autoScrollBehavior() });
     pending.current = null;
   }, [id, archive]);
 }

@@ -70,7 +70,7 @@ test("a link to an archived item opens it and scrolls its row into view", async 
     await settle();
     expect(p.onOpenArchived).toHaveBeenCalledWith({ item: kid2, group: 1 });
     expect(p.onTargetShown).toHaveBeenCalled();
-    expect(scroll).toHaveBeenCalledWith({ block: "center" });
+    expect(scroll).toHaveBeenCalledWith({ block: "center", behavior: "smooth" });
     expect(scroll.mock.contexts[0]).toBe(archiveRow(42));
   } finally {
     delete (Element.prototype as Partial<Element>).scrollIntoView;

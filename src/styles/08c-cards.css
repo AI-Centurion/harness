@@ -93,6 +93,12 @@
 
 .queue-item.open {
   outline: 1px solid var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 14%, var(--ticket-bg));
+}
+
+/* A selected ticket keeps a (stronger) tint under the pointer. */
+.queue-item.open:hover {
+  background-color: color-mix(in srgb, var(--accent) 20%, var(--ticket-bg));
 }
 
 /* The whole card opens the item, so the whole card lights up; after `.fable` so it wins there too. */

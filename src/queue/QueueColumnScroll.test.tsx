@@ -8,6 +8,7 @@ test("scrolls to the bottom once the item the user added arrives", () => {
   const { tickets, rerender } = show({ items: [a] });
   let top = 0;
   Object.defineProperty(tickets, "scrollTop", { get: () => top, set: (v) => { top = v; }, configurable: true });
+  tickets.scrollTo = ((o: ScrollToOptions) => void (top = o.top ?? 0)) as typeof tickets.scrollTo;
   Object.defineProperty(tickets, "scrollHeight", { value: 500, configurable: true });
   // A new item that the user did not add does not scroll.
   const b = item();
@@ -36,14 +37,14 @@ test("the open ticket is selected, and scrolled to only when it changes, and onl
   const { rerender } = show({ items: [a, b] });
   rerender({ items: [a, b], open: b.id });
   expect(li(b.id).classList).toContain("open");
-  expect(scrolled).toEqual([[b.id, { block: "nearest" }]]);
+  expect(scrolled).toEqual([[b.id, { block: "nearest", behavior: "smooth" }]]);
   // A queue poll does not scroll again.
   rerender({ items: [a, b, item()], open: b.id });
   expect(scrolled).toHaveLength(1);
   rerender({ items: [a, b], open: a.id });
   expect(li(a.id).classList).toContain("open");
   expect(li(b.id).classList).not.toContain("open");
-  expect(scrolled[1]).toEqual([a.id, { block: "nearest" }]);
+  expect(scrolled[1]).toEqual([a.id, { block: "nearest", behavior: "smooth" }]);
 });
 
 test("on the phone, the open ticket is centred", () => {
@@ -51,7 +52,7 @@ test("on the phone, the open ticket is centred", () => {
   const scrolled: ScrollIntoViewOptions[] = [];
   Element.prototype.scrollIntoView = (o) => void scrolled.push(o as ScrollIntoViewOptions);
   show({ items: [a], phone: true }).rerender({ items: [a], phone: true, open: a.id });
-  expect(scrolled).toEqual([{ block: "center" }]);
+  expect(scrolled).toEqual([{ block: "center", behavior: "smooth" }]);
 });
 
 test("an open Archive, which folds the list away, closes before the open ticket is scrolled to", () => {
