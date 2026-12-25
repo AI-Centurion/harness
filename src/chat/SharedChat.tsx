@@ -31,6 +31,7 @@ import { useSlackTabs } from "../slack/SlackTabs";
 import { SlackView } from "../slack/SlackView";
 import { SlackClaude } from "../slack/SlackClaude";
 import { useSlackClaudePane } from "../slack/useSlackClaudePane";
+import { FollowControls, FollowMeButton } from "../follow/FollowControls";
 
 // `drawer`: a drawer from the right, not under the queue. `projects`: the projects this window knows, to name a chat's
 // context and pick a new one. `selected`: the project shown, the context a new chat starts with. `onProject` opens a
@@ -154,6 +155,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
             </button>
           )}
         </h2>
+        {open && current && <FollowMeButton />}
         {open && owner && shared.chatsOn && (
           <button className="chat-new" onClick={(e) => (e.stopPropagation(), setChoosing("new"))}>
             <PlusIcon /> New chat
@@ -162,6 +164,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
       </header>
       <Fold open={open} id="chat-body">
         <ChatTabs tabs={[...slackTabs.tabs, ...chatTabs]} />
+        {current && <FollowControls />}
         {error && (
           <p className="chat-error" role="alert">
             {error}
@@ -195,7 +198,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           <SlackClaude thread={slack} messages={shared.slack.messages} busy={busy} onBringIn={() => run(() => shared.slack.bringIn(slack.id))} onUpdate={() => run(() => shared.slack.update(slack.id))} onSent={shared.slack.refresh} />
         )}
         {current && (
-          <form className="chat-send" onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={pictures.onDrop}>
+          <form className="chat-send" data-follow-allowed onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={pictures.onDrop}>
             <ImageField state={pictures} disabled={busy} />
             <AddImageButton state={pictures} disabled={busy} />
             <MicButton dictation={dictation} disabled={busy} />

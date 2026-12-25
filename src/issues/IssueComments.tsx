@@ -1,11 +1,11 @@
-import { useState } from "react";
 import { openLink } from "../util/links";
 import { useDescription } from "../diff/useDescription";
 import { type IssueComment } from "./issues";
+import { useFollowedState } from "../follow/screenStates";
 
 // One comment: a single line cut off with an ellipsis until opened, then its formatted text.
 function CommentRow({ comment, cwd }: { comment: IssueComment; cwd: string }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useFollowedState(`issue-comment:${comment.url}`, false);
   const body = useDescription(comment.body, cwd);
   return (
     <li className="issue-comment" data-open={open}>

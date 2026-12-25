@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { isFollowing } from "../follow/session";
 
 // The scroll position of `el`, kept in localStorage under `key` so a reload puts it back: set once per key, on the first
 // render where `ready` (its content has loaded). With `follow` (a list that keeps its end in view while `follow` is
@@ -18,7 +19,7 @@ export function useSavedScroll(el: RefObject<HTMLElement | null>, key: string, r
     if (!e) return;
     const save = () => {
       // Not before the restore: content loading or swapped for another key's would save a clamped position over it.
-      if (restored.current !== key) return;
+      if (restored.current !== key || isFollowing()) return;
       try {
         if (follow && e.scrollHeight - e.scrollTop - e.clientHeight < 8) localStorage.removeItem(key);
         else localStorage.setItem(key, String(e.scrollTop));

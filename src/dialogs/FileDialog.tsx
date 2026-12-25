@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { baseName, type Project } from "../util";
 import { type DirEntry, useDir } from "../files";
+import { showDialog } from "../follow/showDialog";
 
 type Loaded = DirEntry[] | string | null;
 
@@ -99,7 +100,7 @@ function useModal(dialog: RefObject<HTMLDialogElement | null>) {
   const [before] = useState(() => document.activeElement as HTMLElement);
 
   useEffect(() => {
-    dialog.current!.showModal();
+    showDialog(dialog.current);
     dialog.current!.focus();
     return () => void (before.isConnected && before.focus());
   }, [before]);

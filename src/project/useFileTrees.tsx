@@ -1,11 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { baseName, type View } from "../util";
 import { FileTree, toggled } from "../files";
 import { type FileTrees } from "./types";
+import { useFollowedSet } from "../follow/screenStates";
 
 // Working tree and context rows whose file tree is shown, by path: a row's label toggles its tree.
 export function useFileTrees(project: string, rowKey: string, view: View | null, onView: (v: View) => void): FileTrees {
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useFollowedSet(`file-trees:${project}:${rowKey}`, [], { ownerOnly: true });
   const current = view?.session === rowKey && view.tree ? view.file : undefined;
   const expandLabel = (path: string, name: ReactNode) => {
     const on = expanded.has(path);
@@ -18,7 +19,7 @@ export function useFileTrees(project: string, rowKey: string, view: View | null,
         title={label}
         onClick={(e) => {
           e.stopPropagation();
-          setExpanded(toggled(expanded, path));
+          setExpanded((s) => toggled(s, path));
         }}
       >
         {name}

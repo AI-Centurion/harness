@@ -9,7 +9,7 @@ type DiffFileSectionProps = { f: DiffFile; source: FileSource; open: boolean; do
 export function DiffFileSection({ f, source, open, document, onToggle, onDocument }: DiffFileSectionProps) {
   const switchable = canShowAsDocument(f);
   return (
-    <section className="diff-file">
+    <section className="diff-file" data-anchor={f.path}>
       <h3>
         <button aria-expanded={open} onClick={onToggle}>
           <span aria-hidden="true">{open ? "▾" : "▸"}</span>

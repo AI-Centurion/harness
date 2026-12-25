@@ -41,7 +41,7 @@ export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRename
 
   if (renaming)
     return (
-      <li className="agent-row" style={{ viewTransitionName: agentMoveName(w) }}>
+      <li data-anchor={`agent:${w.id}`} className="agent-row" style={{ viewTransitionName: agentMoveName(w) }}>
         <NameField
           id={`rename-worker-${w.id}`}
           label="Conversation name"
@@ -57,7 +57,7 @@ export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRename
       </li>
     );
   return (
-    <li className="agent-row">
+    <li data-anchor={`agent:${w.id}`} className="agent-row">
       <AgentLine
         name={w.state === "talking" ? (branch ?? w.label) : w.label}
         title={w.label}

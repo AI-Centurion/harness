@@ -7,6 +7,7 @@ import { useShowPane } from "./chat";
 import { FileGitHubButton } from "./FileGitHubButton";
 import { FileImage } from "./FileImage";
 import { isImage } from "./diff/files";
+import { useFollowedSet } from "./follow/screenStates";
 
 export type DirEntry = { name: string; path: string; dir: boolean };
 
@@ -50,7 +51,7 @@ export function FileTree({
   onOpen: (path: string, name: string) => void;
 }) {
   const entries = useDir(project, dir);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useFollowedSet(`folder:${dir}`, [], { ownerOnly: true });
   if (!Array.isArray(entries) || !entries.length)
     return <TreeNote depth={depth} text={entries === null ? "Loading…" : typeof entries === "string" ? entries : "Nothing to show in this folder."} />;
   return (
@@ -64,7 +65,7 @@ export function FileTree({
           open={expanded.has(e.path)}
           current={current === e.path}
           depth={depth}
-          onClick={() => (e.dir ? setExpanded(toggled(expanded, e.path)) : onOpen(e.path, e.name))}
+          onClick={() => (e.dir ? setExpanded((s) => toggled(s, e.path)) : onOpen(e.path, e.name))}
         >
           <FileTree project={project} dir={e.path} depth={depth + 1} current={current} onOpen={onOpen} />
         </TreeRow>
@@ -130,8 +131,8 @@ export function buildPathTree(files: ChangedFile[]): PathNode[] {
 }
 
 // Folders of changed files, open until clicked, in the rows FileTree draws.
-function ChangedFileTree({ nodes, depth, current, onOpen }: { nodes: PathNode[]; depth: number; current?: string; onOpen: (f: ChangedFile) => void }) {
-  const [shut, setShut] = useState<Set<string>>(() => new Set());
+function ChangedFileTree({ branch, nodes, depth, current, onOpen }: { branch: string; nodes: PathNode[]; depth: number; current?: string; onOpen: (f: ChangedFile) => void }) {
+  const [shut, setShut] = useFollowedSet(`changed-files:${branch}:${nodes[0]?.path}`, [], { ownerOnly: true });
   return (
     <ul className="file-tree">
       {nodes.map((n) => (
@@ -143,9 +144,9 @@ function ChangedFileTree({ nodes, depth, current, onOpen }: { nodes: PathNode[];
           open={!shut.has(n.path)}
           current={current === n.path}
           depth={depth}
-          onClick={() => (n.file ? onOpen(n.file) : setShut(toggled(shut, n.path)))}
+          onClick={() => (n.file ? onOpen(n.file) : setShut((s) => toggled(s, n.path)))}
         >
-          <ChangedFileTree nodes={n.children} depth={depth + 1} current={current} onOpen={onOpen} />
+          <ChangedFileTree branch={branch} nodes={n.children} depth={depth + 1} current={current} onOpen={onOpen} />
         </TreeRow>
       ))}
     </ul>
@@ -166,7 +167,7 @@ export function BranchFileTree({ cwd, branch, current, onOpen }: { cwd: string; 
   }, [cwd, branch]);
   const nodes = useMemo(() => (Array.isArray(files) ? buildPathTree(files) : []), [files]);
   if (!nodes.length) return <TreeNote depth={1} text={files === null ? "Loading…" : typeof files === "string" ? files : "This branch changes no files."} />;
-  return <ChangedFileTree nodes={nodes} depth={1} current={current} onOpen={onOpen} />;
+  return <ChangedFileTree branch={branch} nodes={nodes} depth={1} current={current} onOpen={onOpen} />;
 }
 
 // The artifact webview's calls, one at a time, so a hide never lands after the show that followed it.

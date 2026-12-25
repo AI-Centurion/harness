@@ -4,6 +4,7 @@ import { useModal } from "../../about/useModal";
 import { CloseButton } from "./CloseButton";
 import { SettingsIcon } from "./SettingsIcon";
 import { panelId, type SettingsPage, SettingsPageList, tabId } from "./SettingsPageList";
+import { useFollowedState } from "../../follow/screenStates";
 
 // The window of the app's settings and of a project's: its pages listed on the left and the open one on the right. A
 // phone shows the list first, then a page with a button back to it. Every page stays mounted, so an open edit keeps
@@ -24,9 +25,11 @@ export function SettingsWindow(props: {
   const back = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(pages[0].name);
+  const [picked, setOpen] = useFollowedState(`settings-page:${project ?? ""}`, pages[0].name);
+  // A presenter's window may have a page this one does not.
+  const open = pages.some((p) => p.name === picked) ? picked : pages[0].name;
   // On the phone: whether a page covers the list.
-  const [pageShown, setPageShown] = useState(false);
+  const [pageShown, setPageShown] = useFollowedState("settings-page-shown", false);
 
   function openPage(name: string) {
     setOpen(name);

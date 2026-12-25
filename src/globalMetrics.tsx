@@ -1,8 +1,8 @@
-import { useState } from "react";
 import type { Project } from "./util";
 import { useShowPane } from "./chat";
 import { DayLines, Timeline } from "./dayCharts";
 import { useGlobalMetrics } from "./useGlobalMetrics";
+import { useFollowedState } from "./follow/screenStates";
 
 // One UTC day of work (harness_core::global_metrics::GlobalDay): pull requests merged and the lines they changed,
 // items finished, and how many conversations' first prompts the proxy relayed and their average size in bytes before
@@ -24,7 +24,7 @@ const promptLines = [
 
 // Work per day across every project, or one picked in the dropdown, over all of its history.
 export function GlobalMetricsPane({ projects, onClose }: { projects: Project[]; onClose: () => void }) {
-  const [project, setProject] = useState("");
+  const [project, setProject] = useFollowedState("metrics-project", "");
   const { m, error } = useGlobalMetrics(project);
   const name = projects.find((p) => p.id === project)?.name ?? "All projects";
   useShowPane({ kind: "global-metrics", key: project || "all", name, pane: null });

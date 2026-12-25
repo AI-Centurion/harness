@@ -5,8 +5,8 @@ import { DiffFileSection } from "./DiffFileSection";
 
 // `documents`: the Markdown files switched to show as documents; switching one opens it. `open`: the files start open.
 export function DiffFiles({ files, source, open = false }: { files: DiffFile[]; source: FileSource; open?: boolean }) {
-  const opened = usePathSet(open ? files.map((f) => f.path) : []);
-  const documents = usePathSet();
+  const opened = usePathSet("open-files", open ? files.map((f) => f.path) : []);
+  const documents = usePathSet("files-as-documents");
   return (
     <>
       {files.length === 0 && <p className="muted diff-note">This pull request changes no files.</p>}

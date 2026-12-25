@@ -24,7 +24,7 @@ type PrRowProps = {
 export function PrRow({ p, depth, relevant, current, status, ready, onOpen, onOpenAgent, remove, agentIcons, children }: PrRowProps) {
   const style = depth ? ({ "--depth": depth } as CSSProperties) : undefined;
   return (
-    <li className={remove ? "removable" : undefined} title={p.title}>
+    <li data-anchor={`pull-request:${p.number}`} className={remove ? "removable" : undefined} title={p.title}>
       <button
         className={relevant ? "item pr relevant" : "item pr"}
         style={style}

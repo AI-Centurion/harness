@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { isFollowing } from "../follow/session";
 
 // Keys that scroll a focused log.
 const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
@@ -23,7 +24,8 @@ export function useUserScroll() {
   }, []);
   const input = () => void (lastInput.current = Date.now());
   return {
-    byUser: () => dragging.current || Date.now() - lastInput.current < USER_SCROLL_MS,
+    // Following, the presenter does.
+      byUser: () => isFollowing() || dragging.current || Date.now() - lastInput.current < USER_SCROLL_MS,
     handlers: {
       onWheel: input,
       onTouchMove: input,

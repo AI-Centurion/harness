@@ -5,6 +5,7 @@ import { type ArchivedItem, itemTitle, plural, type Project, type ToolCount } fr
 import { Markdown } from "./markdown";
 import { useShowPane } from "./chat";
 import { WorkerLocationButtons } from "./queue/WorkerLocationButtons";
+import { useFollowedState } from "./follow/screenStates";
 
 // When an ISO time was, as a short local date and time.
 const at = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
@@ -127,10 +128,10 @@ const tokenParts = [
 
 // A project's archived items as charts, narrowed by filters; each slice or bar lists the archived items behind it.
 function MetricsPane({ project, onClose }: { project: Project; onClose: () => void }) {
-  const [filters, setFilters] = useState({ from: "", to: "", mode: "", model: "", kind: "" });
+  const [filters, setFilters] = useFollowedState(`metrics-filters:${project.id}`, { from: "", to: "", mode: "", model: "", kind: "" });
   const [m, setM] = useState<Metrics | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [figure, setFigure] = useState<string | null>(null);
+  const [figure, setFigure] = useFollowedState<{ key: string; label: string } | null>(`metrics-figure:${project.id}`, null);
   const [list, setList] = useState<ArchivedItem[] | null>(null);
   const args = { project: project.id, filters: Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, v || null])) };
   useShowPane({ kind: "metrics", key: project.id, name: project.name, pane: null });
@@ -144,15 +145,17 @@ function MetricsPane({ project, onClose }: { project: Project; onClose: () => vo
     return () => void (live = false);
   }, [project.id, filters]);
 
-  async function open(key: string, label: string) {
-    setFigure(label);
+  const open = (key: string, label: string) => setFigure({ key, label });
+  useEffect(() => {
     setList(null);
-    try {
-      setList(await invoke<ArchivedItem[]>("metric_items", { ...args, figure: key }));
-    } catch (e) {
-      setError(String(e));
-    }
-  }
+    if (!figure) return;
+    let live = true;
+    invoke<ArchivedItem[]>("metric_items", { ...args, figure: figure.key }).then(
+      (items) => live && setList(items),
+      (e) => live && setError(String(e)),
+    );
+    return () => void (live = false);
+  }, [figure]);
 
   const set = (k: keyof typeof filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value });
   const per = (n: number) => (m?.items ? n / m.items : 0);
@@ -199,7 +202,7 @@ function MetricsPane({ project, onClose }: { project: Project; onClose: () => vo
             <button type="button" onClick={() => setFigure(null)}>
               ← Back
             </button>{" "}
-            {figure}
+            {figure.label}
             {list && `: ${plural(list.length, "item", "items")}`}
           </p>
           {list?.length === 0 && <p className="muted">No archived items.</p>}

@@ -1,12 +1,12 @@
-import { useState } from "react";
 import { openLink, plural } from "../util";
 import { PullIcon } from "../icons";
 import { type Commit } from "./types";
+import { useFollowedState } from "../follow/screenStates";
 
 // "N commits ▾", opening in place a list of the pull request's commits, oldest first; a merge of the base branch reads
 // "merged from <base>".
 export function CommitList({ commits, onOpenPr }: { commits: Commit[]; onOpenPr: (number: number) => void }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useFollowedState("commits", false);
   return (
     <span className="pr-commits">
       <button className="pr-commits-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>

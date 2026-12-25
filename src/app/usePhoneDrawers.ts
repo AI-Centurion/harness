@@ -1,6 +1,8 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 import { phoneLayout, SIDEBAR_BREAKS, type View } from "../util";
 import type { Open } from "./useQueueState";
+import { useFollowedValue } from "../follow/screenStates";
+import { isFollowing, useIsFollowing } from "../follow/session";
 
 // Up to this width (see styles.css) the queue is a drawer from the right, opened from the main area's top bar.
 export const queueLayout = matchMedia("(max-width: 1100px)");
@@ -59,7 +61,7 @@ export function usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedI
       const s = e.state;
       if (undoing.current) return void (undoing.current = false);
       // Back with a dialog or a menu open closes it as Escape would and steps forward again, so the page behind stays.
-      const shut = document.querySelector("dialog[open]") ?? document.querySelector('[role="menu"]');
+      const shut = document.querySelector("dialog[open]:not([data-followed])") ?? document.querySelector('[role="menu"]');
       if (shut && typeof s?.i === "number" && s.i !== entry.current) {
         undoing.current = true;
         history.go(entry.current - s.i);
@@ -82,7 +84,8 @@ export function usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedI
       }
       setNavOpen(!!s?.nav);
       // A page whose project or session has gone shows what a stale saved selection shows: the "Select…" placeholder.
-      if (s?.page) (setSelectedId(s.page.project), setView(s.page.view));
+      // While following, the page is the presenter's.
+      if (s?.page && !isFollowing()) (setSelectedId(s.page.project), setView(s.page.view));
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
@@ -90,6 +93,8 @@ export function usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedI
   useEffect(() => {
     // While the drawer is open its entry is on top; the change is recorded when the drawer closes (see above).
     if (!phoneLayout.matches || navNow.current || !history.state || samePage(history.state.page, page)) return;
+    // The pages a presenter goes through are not steps for this person's Back.
+    if (isFollowing()) return history.replaceState({ ...history.state, page }, "");
     recordPage();
   }, [selectedId, view]);
   useEffect(() => {
@@ -127,5 +132,12 @@ export function usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedI
     window.addEventListener("keydown", escape, true);
     return () => (queueLayout.removeEventListener("change", grown), window.removeEventListener("keydown", escape, true));
   }, [queueOpen]);
-  return { navOpen, contextId, sidebarRef, navButtonRef, navNow, queueOpen, queueAdded, setQueueAdded, sidebarWidth, setSidebarWidth, queueWidth, setQueueWidth, openNav, closeNav, openQueue, closeQueue };
+  // A follower's drawers are open as the presenter's are, on windows narrow enough to have them.
+  const navShown = useFollowedValue("sidebar-drawer", navOpen, { ownerOnly: true }) && (navOpen || phoneLayout.matches);
+  const queueShown = useFollowedValue("queue-drawer", queueOpen) && (queueOpen || queueLayout.matches);
+  const following = useIsFollowing();
+  useEffect(() => {
+    if (following && (navOpen || queueOpen)) history.back();
+  }, [following, navOpen, queueOpen]);
+  return { navOpen: navShown, contextId, sidebarRef, navButtonRef, navNow, queueOpen: queueShown, queueAdded, setQueueAdded, sidebarWidth, setSidebarWidth, queueWidth, setQueueWidth, openNav, closeNav, openQueue, closeQueue };
 }

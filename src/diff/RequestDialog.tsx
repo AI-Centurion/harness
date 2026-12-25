@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DictatedTextarea } from "../dictation";
 import { useDraft } from "../util";
+import { showDialog } from "../follow/showDialog";
 
 // Asks what should change and hands it to `onSend`; `note` says where it goes.
 export function RequestDialog({
@@ -28,7 +29,7 @@ export function RequestDialog({
   const instruction = text.trim();
 
   // showModal focuses the textarea, the first control.
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => showDialog(dialog.current), []);
 
   async function send() {
     if (!instruction || sending) return;

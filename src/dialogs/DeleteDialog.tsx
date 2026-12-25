@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type Project } from "../util";
+import { showDialog } from "../follow/showDialog";
 
 // Confirms deleting a project. Cancel comes first, so it has the focus and Enter on opening does not delete.
 export function DeleteDialog({ project, onDelete, onClose }: { project: Project; onDelete: () => Promise<string | null>; onClose: () => void }) {
@@ -8,7 +9,7 @@ export function DeleteDialog({ project, onDelete, onClose }: { project: Project;
   const [error, setError] = useState<string | null>(null);
   const folders = project.project_contexts.map((f) => f.path);
 
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => showDialog(dialog.current), []);
 
   // On success the parent closes the dialog by unmounting it.
   async function remove() {

@@ -4,6 +4,7 @@ import { MODELS, useDraft } from "../util";
 import { AddImageButton, ImageField, useImages } from "../images";
 import { newShortcut } from "../app/newShortcut";
 import { TALK_HINT } from "./labels";
+import { showDialog } from "../follow/showDialog";
 
 // Adds an item at the bottom of a project's queue, where a triager then writes its brief; with talk, starts a
 // chat instead.
@@ -19,7 +20,7 @@ export function NewItemDialog({ project, name, talk, subject, draft, error, onAd
   const [model, setModel] = useState("opus");
   const pictures = useImages(box, project, key);
   const canAdd = (!!text.trim() || pictures.ready) && !pictures.uploading && !sending;
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => showDialog(dialog.current), []);
 
   async function add() {
     if (!canAdd) return;

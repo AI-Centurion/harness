@@ -26,6 +26,8 @@ import { IssuePane } from "../../issues/IssuePane";
 import { JiraPane } from "../../jira/JiraPane";
 import { TimerPane } from "../../timers/TimerPane";
 import { QueueOpenButton } from "./QueueOpenButton";
+import { HiddenPage } from "../../follow/HiddenPage";
+import { useFollowSession } from "../../follow/session";
 
 type D = ReturnType<typeof usePhoneDrawers>;
 type Q = ReturnType<typeof useQueueState>;
@@ -111,6 +113,8 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
     if (b) setSelectedId(b.project);
     setView(b ? b.view : { session: view!.session });
   }
+
+  const presenterHidden = useFollowSession((s) => s.hidden);
 
   function paneContent() {
     // A working item shows its worker's page instead of its brief; an open brief switches when the worker starts.
@@ -366,6 +370,8 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
         )}
         {setup && !setup.done ? (
           <Setup check={setup.check} onDone={endSetup} />
+        ) : presenterHidden ? (
+          <HiddenPage />
         ) : selected && !setup ? (
           paneContent()
         ) : (

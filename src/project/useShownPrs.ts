@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { type PrVisibility, type View, type Worker } from "../util";
 import { type FolderPr } from "./folderPr";
 import { type FolderRepo } from "./types";
 import { usePrGrouping } from "./usePrGrouping";
 import { arrangePrs, makeOpenPrTest } from "./arrangePrs";
 import { type SharedRowProps } from "./ProjectSessions";
+import { useFollowedState } from "../follow/screenStates";
 
 type ShownPrsInput = {
   project: string;
@@ -24,7 +25,7 @@ type ShownPrsInput = {
 // The pull requests the Pull requests group lists, with its Show all and grouping choices. The panel reads it too,
 // so a collapsed Agents group can put each agent under its pull request's row.
 export function useShownPrs({ project, cwds, open, rowKey, view, workers, prVisibility, prHere, repoList, relevant, label, ...props }: ShownPrsInput) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useFollowedState(`all-pull-requests:${project}:${rowKey}`, false, { ownerOnly: true });
   const [grouping, setGrouping] = usePrGrouping(project);
   // Leaving the session (another session, another project, or folding this one) folds the list back.
   useEffect(() => {

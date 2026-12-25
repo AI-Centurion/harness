@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { type Project } from "../util";
+import { showDialog } from "../follow/showDialog";
 
 export function ArchiveDialog({ project, onArchive, onClose }: { project: Project; onArchive: () => Promise<string | null>; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [archiving, setArchiving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => showDialog(dialog.current), []);
 
   // On success the parent closes the dialog by unmounting it.
   async function archive() {

@@ -8,6 +8,7 @@ import type { QueueItem } from "../util";
 import type { LogPage } from "../logPage";
 import { HARNESS, type Scenario } from "./scenarios";
 import { sharedAnswers } from "./shared";
+import { followAnswers } from "./follow";
 import { globalMetrics } from "./globalMetrics";
 import { qualityAnswers } from "./codeQuality";
 import { PERSONAS } from "./personas";
@@ -267,6 +268,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...githubAppAnswers(() => s.projects),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
+    ...followAnswers(s),
   };
 }
 

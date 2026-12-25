@@ -4,6 +4,7 @@ import { type ArchivedItem, type ArchiveTarget } from "../util";
 import type { OpenArchived } from "../metrics";
 import { ArchivedRow } from "./ArchivedRow";
 import { type RowContext } from "./rowContext";
+import { useFollowedState } from "../follow/screenStates";
 
 // Archived items by group, in the order of each group's newest item; the group's first item leads it. The archive
 // loads a page at a time, so a group can be split across two pages; the groups are rebuilt from every row loaded so
@@ -27,7 +28,7 @@ export function QueueArchive({ project, target, deleted, onTargetShown, openId, 
   const [items, setItems] = useState<ArchivedItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useFollowedState(`archive-search:${project}`, "");
   const [search, setSearch] = useState("");
   const list = useRef<HTMLOListElement>(null);
   const end = useRef<HTMLLIElement>(null);

@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { Icon } from "../icons";
 import { useDismiss } from "./useDismiss";
 import { type FactContext, FACTS } from "./facts";
+import { useFollowedState } from "../follow/screenStates";
 
 const InfoIcon = () => (
   <Icon>
@@ -21,7 +22,7 @@ const PinIcon = () => (
 // "Info", opening every fact on its own line with a pin button; a pinned fact also shows on the page. Escape or a click
 // outside closes it.
 export function InfoDropdown({ facts, unpinned, onPin }: { facts: FactContext; unpinned: string[]; onPin: (id: string, pinned: boolean) => void }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useFollowedState("pull-request-info", false);
   const box = useRef<HTMLSpanElement>(null);
   useDismiss(open, () => setOpen(false), box);
   return (
