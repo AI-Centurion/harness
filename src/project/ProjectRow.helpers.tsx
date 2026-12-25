@@ -2,18 +2,14 @@ import { act, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, vi } from "vitest";
 import { FoldingProjectRow } from "./FoldingProjectRow.helpers";
+import { defaultProjectAnswers, sampleProject } from "../test/projectFixtures";
 import { phoneLayout, prCache, type Project, type Session } from "../util";
 
 type Handler = (args: any) => unknown;
 
 export function backend(handlers: Record<string, Handler> = {}) {
   const all: Record<string, Handler> = {
-    git_repo: () => ({ worktrees: [], branches: [] }),
-    pull_requests: () => [],
-    markdown_files: () => [],
-    commented_pull_requests: () => [],
-    pr_verdicts: () => [],
-    clean_up_merged: () => null,
+    ...defaultProjectAnswers,
     ...handlers,
   };
   vi.mocked(invoke).mockImplementation((async (cmd: string, args?: unknown) => all[cmd]?.(args)) as typeof invoke);
@@ -39,30 +35,7 @@ afterEach(() => {
 // phoneLayout is the app's own MediaQueryList, read at each click; its `matches` is a getter, so it is shadowed.
 export const phone = (on: boolean) => Object.defineProperty(phoneLayout, "matches", { value: on, configurable: true });
 
-export const project = (over: Partial<Project> = {}): Project => ({
-  id,
-  name: "Proj",
-  archived: false,
-  hidden: false,
-  created_at: "",
-  updated_at: "",
-  session_ids: [],
-  project_contexts: [],
-  files: [],
-  account: null,
-  account_kind: "claude",
-  automatic: false,
-  paused: false,
-  below_line: false,
-  production: false,
-  dependabot_prs: false,
-  dependabot_overrides: {},
-  pr_visibility: {},
-  usage: null,
-  queue: 0,
-  servers: [],
-  ...over,
-});
+export const project = (over: Partial<Project> = {}): Project => sampleProject(id, over);
 
 export const session = (over: Partial<Session> = {}): Session => ({
   pid: 1,

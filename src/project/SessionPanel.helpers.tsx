@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { beforeEach, vi } from "vitest";
 import { readOpen, useQueueState } from "../app/useQueueState";
 import { makeItem } from "../mock/fixtures";
+import { calls } from "../test/invokeCalls";
+import { defaultProjectAnswers, sampleProject } from "../test/projectFixtures";
 import { FoldingProjectRow } from "./FoldingProjectRow.helpers";
 import { prCache, type Project, type PullRequest, type QueueItem, type Row, type Session, type View, type Worker } from "../util";
 
@@ -12,12 +14,7 @@ type Handler = (args: any) => unknown;
 // Each command answers from `handlers`; a handler that throws rejects. Unlisted commands resolve to undefined.
 export function backend(handlers: Record<string, Handler> = {}) {
   const all: Record<string, Handler> = {
-    git_repo: () => ({ worktrees: [], branches: [] }),
-    pull_requests: () => [],
-    markdown_files: () => [],
-    commented_pull_requests: () => [],
-    pr_verdicts: () => [],
-    clean_up_merged: () => null,
+    ...defaultProjectAnswers,
     list_queue: () => [],
     list_all_queue: () => [],
     queue_ahead: () => null,
@@ -30,10 +27,10 @@ export function backend(handlers: Record<string, Handler> = {}) {
   vi.mocked(invoke).mockImplementation((async (cmd: string, args?: unknown) => all[cmd]?.(args)) as typeof invoke);
 }
 
-export const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
+export { calls };
 
 // Module state (collapsed groups, the told maps) is keyed by project and folder, so each test gets its own.
-export let n = 0;
+let n = 0;
 
 export let id = "";
 
@@ -81,30 +78,7 @@ export const worker = (wid: number, over: Partial<Worker> = {}): Worker =>
     ...over,
   }) as Worker;
 
-export const project = (over: Partial<Project> = {}): Project => ({
-  id,
-  name: "Proj",
-  archived: false,
-  hidden: false,
-  created_at: "",
-  updated_at: "",
-  session_ids: [],
-  project_contexts: [],
-  files: [],
-  account: null,
-  account_kind: "claude",
-  automatic: false,
-  paused: false,
-  below_line: false,
-  production: false,
-  dependabot_prs: false,
-  dependabot_overrides: {},
-  pr_visibility: {},
-  usage: null,
-  queue: 0,
-  servers: [],
-  ...over,
-});
+const project = (over: Partial<Project> = {}): Project => sampleProject(id, over);
 
 type Opts = {
   // Leave out onRenameWorker, as a sidebar that cannot rename does.

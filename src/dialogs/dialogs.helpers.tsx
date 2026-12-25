@@ -2,7 +2,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, vi } from "vitest";
 import { AddContextsDialog, type ContextProgress, type ContextTab, type ContextToAdd } from "../dialogs";
+import { stubDialogElement } from "../test/dialogElement";
+import { calls } from "../test/invokeCalls";
+import { fail, later } from "../test/promises";
 import type { Project } from "../util";
+
+export { calls, fail, later };
 
 type Handler = (args: any) => unknown;
 
@@ -12,20 +17,6 @@ let handlers: Record<string, Handler> = {};
 export function backend(over: Record<string, Handler> = {}) {
   handlers = over;
   vi.mocked(invoke).mockImplementation((async (cmd: string, args?: unknown) => handlers[cmd]?.(args)) as typeof invoke);
-}
-
-export const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
-
-export const fail = (message: string) => () => {
-  throw message;
-};
-
-// A promise the test settles by hand, for what shows while a command is still running.
-export function later<T = unknown>() {
-  let resolve!: (v: T) => void;
-  let reject!: (e: unknown) => void;
-  const promise = new Promise<T>((res, rej) => ((resolve = res), (reject = rej)));
-  return { promise, resolve, reject };
 }
 
 export const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -46,14 +37,7 @@ export function keyKept(el: Element, key: string) {
 
 beforeEach(() => {
   backend();
-  // jsdom has no modal dialogs; close fires `close` as a browser does.
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-    this.dispatchEvent(new Event("close"));
-  };
+  stubDialogElement();
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -67,7 +51,7 @@ export const folder = (name: string) => ({ name, path: `${LOCATION}/${name}` });
 
 const FOLDERS = [folder("widgets"), folder("gadgets"), folder("wonders"), folder("harness")];
 
-export const context = (path: string) => ({ path, tmux: null }) as unknown as Project["project_contexts"][number];
+const context = (path: string) => ({ path, tmux: null }) as unknown as Project["project_contexts"][number];
 
 type OnAdd = (items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>;
 
