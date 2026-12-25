@@ -14,7 +14,7 @@ pub(super) fn merge_when_ready(app: &AppHandle, folder: &str, item: i64, number:
     if pr["mergeable"] == "CONFLICTING" {
         let seen = (s("headRefOid").to_string(), finished);
         if CONFLICTS_SEEN.lock().unwrap_or_else(|e| e.into_inner()).get(&item) != Some(&seen) {
-            add_finishing(app, folder, "conflict", number, s("title"), s("headRefName"), "", false)?;
+            add_finishing(app, conflict_of(folder, number, pr))?;
             CONFLICTS_SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(item, seen);
         }
     } else if finished && pr["isDraft"] != true && matches!(pr_checks(pr)["state"].as_str(), Some("passed" | "none")) {
@@ -37,8 +37,8 @@ pub(super) fn merge_ready_pr(app: &AppHandle, folder: &str, number: i64, head: &
         eprintln!("queue: pull request #{number} merged: {note}");
     }
     for c in merged["conflicts"].as_array().into_iter().flatten() {
-        let (Some(n), s) = (c["number"].as_i64(), |k: &str| c[k].as_str().unwrap_or_default()) else { continue };
-        if let Err(e) = add_finishing(app, folder, "conflict", n, s("title"), s("headRefName"), "", false) {
+        let Some(n) = c["number"].as_i64() else { continue };
+        if let Err(e) = add_finishing(app, conflict_of(folder, n, c)) {
             eprintln!("queue: pull request #{n}: could not queue its conflict: {e}");
         }
     }
