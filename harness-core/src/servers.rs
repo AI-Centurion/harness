@@ -2,7 +2,8 @@
 //! runs in and starts the command on the copy, apart from the agent: a server never holds a working tree of the pools.
 //! A user-facing server is for the user to look at: the project's row lists it, where Delete stops it and deletes its
 //! copy (`stop`), and it keeps running when its agent ends. Any other is the agent's own, for its tests and builds:
-//! hidden, and stopped when its agent ends. A user-facing server is stopped once its queue item is archived. The app's
+//! hidden, and stopped when its agent ends. A user-facing server is stopped once its queue item is archived, or when
+//! the user ends its agent, which makes it the agent's own (`db::make_servers_agents_own`). The app's
 //! queue watcher does both (`stop_ended_servers`), and ends the processes and deletes the folders no server owns
 //! (`sweep_folders`). `harness server stop <name>` stops either kind of server of the agent's project the same way.
 

@@ -19,8 +19,8 @@ pub struct Server {
     /// was started from a folder in no git working tree, or before branches were recorded.
     pub branch: Option<String>,
     pub started_at: String,
-    /// For the user to look at: listed on the project's row and kept until the user deletes it. Otherwise the agent's
-    /// own, hidden and stopped when its agent ends.
+    /// For the user to look at: listed on the project's row and kept until the user deletes it, its item is archived
+    /// or the user ends its agent. Otherwise the agent's own, hidden and stopped when its agent ends.
     pub user_facing: bool,
     /// The queue item whose agent started it; None for a server started before Harness recorded it.
     pub item_id: Option<i64>,
@@ -87,6 +87,12 @@ pub fn agent_servers(conn: &Connection) -> Result<Vec<Server>, String> {
 /// Every server for the user to look at whose queue item is archived, merged or not: done with, so stopped.
 pub fn servers_of_archived_items(conn: &Connection) -> Result<Vec<Server>, String> {
     servers_where(conn, "user_facing = 1 AND item_id IN (SELECT id FROM queue_items WHERE archived_at IS NOT NULL)")
+}
+
+/// Makes every server of queue item `item` the agent's own, so the queue watcher stops them and deletes their folders
+/// as soon as the agent is gone: the user ended the agent, user-facing servers included.
+pub fn make_servers_agents_own(conn: &Connection, item: i64) -> Result<(), String> {
+    conn.execute("UPDATE servers SET user_facing = 0 WHERE item_id = ?1", [item]).map(drop).map_err(err)
 }
 
 fn servers_where(conn: &Connection, filter: &str) -> Result<Vec<Server>, String> {

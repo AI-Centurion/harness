@@ -65,25 +65,61 @@ fn a_folder_outside_the_servers_root_keeps_its_row_and_the_other_servers_still_s
     std::fs::remove_dir_all(&home).unwrap();
 }
 
-#[test]
-fn a_user_facing_server_outlives_its_agent_and_stops_once_its_item_is_archived() {
-    let home = scratch("archived-stop");
+/// A database holding project `p`'s items `done` and `open`, with `done`'s user-facing server `preview` and own server
+/// `tests` in real folders under `home`, and `open`'s user-facing server `kept` in a real folder too. Gives the
+/// database, `done`'s id, and the three folders.
+fn db_with_an_items_servers(home: &Path) -> (Db, i64, [PathBuf; 3]) {
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
     let item = |text| db::add_queue_item(&conn, &p.id, text, &[], "", false).unwrap();
     let (done, open) = (item("done"), item("open"));
-    let folder = servers_root(&home).join("p/preview");
-    std::fs::create_dir_all(folder.join("tree")).unwrap();
-    add(&conn, &p.id, "preview", done.id, true, &folder);
-    let kept = add(&conn, &p.id, "kept", open.id, true, Path::new("/f"));
-    let db: Db = Mutex::new(conn);
+    let folders = ["preview", "tests", "kept"].map(|name| servers_root(home).join("p").join(name));
+    for f in &folders {
+        std::fs::create_dir_all(f.join("tree")).unwrap();
+    }
+    add(&conn, &p.id, "preview", done.id, true, &folders[0]);
+    add(&conn, &p.id, "tests", done.id, false, &folders[1]);
+    add(&conn, &p.id, "kept", open.id, true, &folders[2]);
+    (Mutex::new(conn), done.id, folders)
+}
 
-    stop_ended_servers(&db, || panic!("home asked for"), |_| false).unwrap();
-    assert!(folder.exists());
-    with_db(&db, |c| db::archive_queue_item(c, done.id, false)).unwrap();
+fn server_names(db: &Db) -> Vec<String> {
+    db::all_servers(&db.lock().unwrap()).unwrap().into_iter().map(|s| s.name).collect()
+}
+
+#[test]
+fn a_user_facing_server_outlives_its_agent_and_stops_once_its_item_is_archived() {
+    let home = scratch("archived-stop");
+    let (db, done, [preview, tests, kept]) = db_with_an_items_servers(&home);
+
+    // The agent finished by itself: only its own server stops.
     stop_ended_servers(&db, || Ok(home.clone()), |_| false).unwrap();
-    assert!(!folder.exists());
-    assert_eq!(server_ids(&db), [kept]);
+    assert!(preview.exists() && kept.exists());
+    assert!(!tests.exists());
+    assert_eq!(server_names(&db), ["preview", "kept"]);
+
+    with_db(&db, |c| db::archive_queue_item(c, done, false)).unwrap();
+    stop_ended_servers(&db, || Ok(home.clone()), |_| false).unwrap();
+    assert!(!preview.exists());
+    assert!(kept.exists());
+    assert_eq!(server_names(&db), ["kept"]);
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn every_server_of_an_agent_the_user_ended_stops_and_loses_its_folder() {
+    let home = scratch("user-ended-stop");
+    let (db, done, [preview, tests, kept]) = db_with_an_items_servers(&home);
+    with_db(&db, |c| db::make_servers_agents_own(c, done)).unwrap();
+
+    // While the agent is still closing, nothing of it stops.
+    stop_ended_servers(&db, || panic!("home asked for"), |item| item == done).unwrap();
+    assert_eq!(server_names(&db), ["preview", "tests", "kept"]);
+
+    stop_ended_servers(&db, || Ok(home.clone()), |_| false).unwrap();
+    assert!(!preview.exists() && !tests.exists());
+    assert!(kept.exists());
+    assert_eq!(server_names(&db), ["kept"]);
     std::fs::remove_dir_all(&home).unwrap();
 }
 

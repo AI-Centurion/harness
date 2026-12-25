@@ -38,3 +38,34 @@ fn servers_are_split_into_the_users_and_the_agents_own() {
     assert_eq!(agent_servers(&conn).unwrap(), [own.clone()]);
     assert_eq!(all_servers(&conn).unwrap(), [shown, own]);
 }
+
+#[test]
+fn making_an_items_servers_the_agents_own_leaves_other_items_servers() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let mut new = NewServer { project: &p.id, item: 3, name: "preview", url: "http://localhost", user_facing: true, pid: 1, folder: "/f", branch: None };
+    let preview = super::add_server(&conn, &new).unwrap();
+    (new.name, new.user_facing) = ("tests", false);
+    let tests = super::add_server(&conn, &new).unwrap();
+    (new.name, new.item, new.user_facing) = ("other", 4, true);
+    let other = super::add_server(&conn, &new).unwrap();
+    make_servers_agents_own(&conn, 3).unwrap();
+    assert_eq!(user_facing_servers(&conn).unwrap(), [other]);
+    assert_eq!(agent_servers(&conn).unwrap(), [Server { user_facing: false, ..preview }, tests]);
+}
+
+#[test]
+fn ending_a_worker_in_working_or_checks_closes_it_and_makes_its_servers_the_agents_own() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    for (state, left_in) in [("working", "stopped"), ("checks", "checks")] {
+        let id = add_untriaged_item(&conn, &p.id, state).unwrap();
+        conn.execute("UPDATE queue_items SET state = ?2, worker_pane = '%9' WHERE id = ?1", params![id, state]).unwrap();
+        let new = NewServer { project: &p.id, item: id, name: state, url: "http://localhost", user_facing: true, pid: 1, folder: "/f", branch: None };
+        super::add_server(&conn, &new).unwrap();
+        end_worker(&conn, id).unwrap();
+        let item = queue_item(&conn, id).unwrap();
+        assert_eq!((item.state.as_str(), item.worker_pane), (left_in, None), "{state}");
+        assert!(server_named(&conn, &p.id, state).unwrap().is_some_and(|s| !s.user_facing), "{state}");
+    }
+}

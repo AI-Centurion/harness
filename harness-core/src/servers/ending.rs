@@ -1,5 +1,6 @@
 //! Stopping servers whose work has ended: an agent's own server (`harness server` without `--user-facing`) once its
-//! agent ends, and a user-facing one once its queue item is archived, merged or not.
+//! agent ends, and a user-facing one once its queue item is archived, merged or not. When the user ends an agent, its
+//! user-facing servers become its own (`db::make_servers_agents_own`), so they stop with it.
 
 use std::path::PathBuf;
 
