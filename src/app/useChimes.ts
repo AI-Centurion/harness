@@ -84,8 +84,8 @@ export function useChimes(red: string[], blocked: string[]) {
 }
 
 // Knocks once when a chat key appears, at most every 10 seconds.
-export function useKnock(chat: string[]) {
-  useNewKeys([chat], ([isNew]) => {
+export function useKnock(chatKeys: string[]) {
+  useNewKeys([chatKeys], ([isNew]) => {
     if (isNew) knocks.ask(1);
   });
 }
