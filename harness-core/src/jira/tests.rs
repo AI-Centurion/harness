@@ -6,8 +6,9 @@ mod issues;
 mod sign_in;
 mod transitions;
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use super::*;
 
@@ -21,10 +22,23 @@ fn fake_curl(answers: &[(u16, &str)]) -> PathBuf {
     let script = dir.join("curl");
     let log = dir.join("requests");
     let d = dir.display();
-    std::fs::write(&script, format!("#!/bin/sh\ncat >> '{d}/requests'\nn=$(cat '{d}/count' 2>/dev/null || echo 0)\necho $((n+1)) > '{d}/count'\necho \"$@\" >> '{d}/arguments'\nexec cat '{d}/answer-'$n\n")).unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_program(&script, &format!("#!/bin/sh\ncat >> '{d}/requests'\nn=$(cat '{d}/count' 2>/dev/null || echo 0)\necho $((n+1)) > '{d}/count'\necho \"$@\" >> '{d}/arguments'\nexec cat '{d}/answer-'$n\n"));
     request::FAKE_CURL.with(|f| *f.borrow_mut() = Some(script.display().to_string()));
     log
+}
+
+/// Writes `text` to `program` and makes it runnable, all in a child process. If this process had the file open for
+/// writing, a child another test thread forks meanwhile would hold it open too, and Linux refuses to run a file open for
+/// writing ("Text file busy").
+fn write_program(program: &Path, text: &str) {
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(program)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writer.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+    assert!(writer.wait().unwrap().success());
 }
 
 fn login() -> Login {
