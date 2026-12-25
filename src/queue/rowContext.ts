@@ -36,7 +36,10 @@ export type RowContext = {
   busy: QueueBusy;
   onOpen: (id: number, brief?: boolean) => void;
   onDelete: (item: QueueItem) => void;
+  // Opens the dialog that asks whether to close the pull request too.
   onArchive: (item: QueueItem) => void;
+  // Archives at once, leaving the pull request as it is.
+  onArchiveNow: (item: QueueItem) => void;
   onPr: (number: number, cwd: string) => void;
   onIssue: (item: QueueItem, tracker: IssueTracker) => void;
 };
