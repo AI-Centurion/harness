@@ -12,6 +12,7 @@ pub mod check;
 pub mod cli;
 pub mod code;
 pub mod command_runs;
+pub mod curl;
 pub mod commands_for_github;
 pub mod db;
 pub mod folder_sizes;

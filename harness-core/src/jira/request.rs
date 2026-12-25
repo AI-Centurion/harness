@@ -1,13 +1,11 @@
 //! Requests to Jira through /usr/bin/curl. The request, token included, goes to curl as a config file on its standard
 //! input, so the token is never on a command line. Redirects are not followed, so it goes to no other address.
 
-use std::io::Write;
-use std::process::{Command, Stdio};
-
 use ct_codecs::{Base64, Encoder};
 use serde_json::Value;
 
 use super::Login;
+use crate::curl::{quote, run_program};
 
 #[cfg(test)]
 thread_local! {
@@ -77,33 +75,10 @@ fn authorization(login: &Login) -> String {
     )
 }
 
-/// A value in curl's config syntax: in double quotes, with backslashes, quotes and line breaks escaped.
-fn quote(s: &str) -> String {
-    format!(
-        "\"{}\"",
-        s.replace('\\', "\\\\")
-            .replace('"', "\\\"")
-            .replace('\n', "\\n")
-            .replace('\r', "\\r")
-    )
-}
-
 /// Runs curl with `config` on its standard input, and reads the status it writes after the answer.
 fn send(config: &str) -> Result<Value, Failure> {
     let config = format!("{config}header = \"Accept: application/json\"\nproto = \"=https\"\nmax-time = 20\nsilent\nwrite-out = \"\\n%{{http_code}}\"\n");
-    let mut child = Command::new(curl_program())
-        .args(["--config", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| Failure::Other(format!("Could not run curl: {e}")))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(config.as_bytes());
-    }
-    let out = child
-        .wait_with_output()
-        .map_err(|e| Failure::Other(e.to_string()))?;
+    let out = run_program(&curl_program(), &config).map_err(Failure::Other)?;
     if !out.status.success() {
         return Err(Failure::Other("Could not reach Jira.".into()));
     }

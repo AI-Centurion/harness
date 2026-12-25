@@ -1,11 +1,9 @@
 //! The GitHub App a run's access comes from. Its private key stays in this Mac's Keychain; each run is sent only an
 //! installation token for its own repository, which GitHub ends after an hour.
 
-use std::io::Write;
-use std::process::{Command, Stdio};
-
 use ct_codecs::{Base64, Decoder, Encoder};
 use harness_core::accounts;
+use harness_core::curl::quote;
 use openssl::hash::MessageDigest;
 use openssl::pkey::PKey;
 use openssl::sign::Signer;
@@ -71,7 +69,6 @@ pub(super) fn sign_in_token(app_id: &str, der: &[u8], now: u64) -> Result<String
 /// GitHub's answer to a GET of `path`, or a POST of `body` to it. curl takes it all on stdin, so no sign-in or
 /// one-time code is on a command line.
 pub(super) fn github(sign_in: Option<&str>, path: &str, body: Option<&str>) -> Result<Value, String> {
-    let quote = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
     let mut config = format!(
         "url = {}\nproto = \"=https\"\nmax-time = 20\nsilent\nheader = \"Accept: application/vnd.github+json\"\nheader = \"User-Agent: Harness\"\n",
         quote(&format!("https://api.github.com{path}")),
@@ -82,16 +79,7 @@ pub(super) fn github(sign_in: Option<&str>, path: &str, body: Option<&str>) -> R
     if let Some(body) = body {
         config += &format!("data = {}\n", quote(body));
     }
-    let failed = |e: std::io::Error| format!("Could not run curl: {e}");
-    let mut child = Command::new("/usr/bin/curl")
-        .args(["--config", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(failed)?;
-    child.stdin.take().map(|mut s| s.write_all(config.as_bytes())).transpose().map_err(failed)?;
-    let out = child.wait_with_output().map_err(failed)?;
+    let out = harness_core::curl::run(&config)?;
     let answer: Value = serde_json::from_slice(&out.stdout).map_err(|_| "GitHub could not be reached.")?;
     match answer["message"].as_str() {
         Some(message) => Err(format!("GitHub refused the GitHub App: {message}")),
