@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useReducer } from "react";
 import { invoke } from "../transport";
 import { openLink, QUEUE_LINK, usePoll } from "../util";
 import { type PullRequestDiff } from "./types";
@@ -24,12 +24,13 @@ export type QualityStatus = { production: boolean; live: number | null; steps: S
 // every step is off while a code-quality item is live. Hidden for a pull request whose ticket was added in Production,
 // which gets its code-quality item by itself. "Open #n" opens the live item.
 export function CodeQualityMenu({ pr, flow, quality, buttons }: Omit<MergeControlsProps, "request">) {
-  const [reload, setReload] = useState(0);
+  // A new object on each press, so usePoll reads the status again.
+  const [reload, reloadStatus] = useReducer(() => ({}), {});
   const [status] = usePoll<QualityStatus>("code_quality_status", flow.cwd, true, 30000, flow.number, undefined, reload);
   const loaded = typeof status === "object" ? status : null;
   const live = quality ?? loaded?.live ?? null;
   const press = (step: string) => {
-    startStep(flow, pr, step, buttons.setQualitySent).finally(() => setReload((n) => n + 1));
+    startStep(flow, pr, step, buttons.setQualitySent).finally(reloadStatus);
   };
   return (
     <>
@@ -45,7 +46,7 @@ export function CodeQualityMenu({ pr, flow, quality, buttons }: Omit<MergeContro
             loaded.steps.map((s) => (
               <li key={s.step} role="none">
                 <button role="menuitem" disabled={!s.enabled} onClick={() => (close(), press(s.step))}>
-                  {LABELS[s.step] ?? s.step}
+                  {LABELS[s.step] || s.step}
                   {s.ticked && (
                     <span className="quality-tick" aria-label="pressed before">
                       ✓

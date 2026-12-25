@@ -39,7 +39,7 @@ export function InfoDropdown({ facts, unpinned, onPin }: { facts: FactContext; u
                 <button className={pinned ? "pin pinned" : "pin"} aria-pressed={pinned} aria-label={`Pin ${f.label}`} title={pinned ? "Pinned: shown on the page" : "Not pinned: shown only here"} onClick={() => onPin(f.id, !pinned)}>
                   <PinIcon />
                 </button>
-                <div className="pr-info-fact">{f.show(facts) ?? <span className="muted">{f.label}: none</span>}</div>
+                <div className="pr-info-fact">{f.show(facts) || <span className="muted">{f.label}: none</span>}</div>
               </li>
             );
           })}

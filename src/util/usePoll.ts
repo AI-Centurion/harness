@@ -5,7 +5,7 @@ import { invoke, shown, UNREACHABLE } from "../transport";
 // and answer in order. Holds null until the first answer, then the result or the error message;
 // keeps the last answer while closed, so the panel slides shut and reopens with it.
 // Also returns how many calls have started and whether one is in flight, for a heading.
-export function usePoll<T>(cmd: string, cwd: string, open: boolean, ms: number, number?: number, path?: string, reload = 0, id?: string) {
+export function usePoll<T>(cmd: string, cwd: string, open: boolean, ms: number, number?: number, path?: string, reload: unknown = 0, id?: string) {
   const [result, setResult] = useState<T | string | null>(null);
   const [fetches, setFetches] = useState(0);
   const [busy, setBusy] = useState(false);
