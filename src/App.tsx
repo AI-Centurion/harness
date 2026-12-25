@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { invoke, isRemote, shown } from "./transport";
-import { collapsedError, focusMessageBox, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, readView, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, subscribeCollapsed, usePhone, useRefocus, unreadKey, type View, workPersonas } from "./util";
+import { collapsedError, focusMessageBox, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, readView, type Row, type Session, SIDEBAR_BREAKS, subscribeCollapsed, usePhone, useRefocus, unreadKey, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
 import { type ContextProgress, type ContextTab, type ContextToAdd, DevicePrompt } from "./dialogs";
@@ -24,6 +24,7 @@ import { blockDefaultContextMenu } from "./contextMenu";
 import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { Sidebar } from "./app/Sidebar";
 import { useShortcuts } from "./app/useShortcuts";
+import { useSetupCheck } from "./app/useSetupCheck";
 import { issueReport } from "./app/issueReport";
 import { MainPane } from "./app/MainPane";
 import { reloadJiraLists } from "./jira/jira";
@@ -81,41 +82,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(wasOpen.settings);
   // 0 while the find bar is closed; otherwise counts Cmd/Ctrl+F presses.
   const [findFocus, setFindFocus] = useState(0);
-  // First-start setup, Mac window only: the last check while something Harness needs is missing, and `done` once all
-  // of it is found and the page's last step is over. Null when nothing was missing at start. Until it is done, the rest of the window is disabled.
-  const [setup, setSetup] = useState<{ check: SetupCheck; done: boolean } | null>(null);
-  const setupLocked = !!setup && !setup.done;
-  // Settings put back by a reload close while setup holds the window, as Cmd+, does not open them then.
-  useEffect(() => void (setupLocked && setSettingsOpen(false)), [setupLocked]);
-  useEffect(() => {
-    if (isRemote) return;
-    let stopped = false;
-    let shown = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // Each check after the last answered, every 2 seconds, while the setup page is up.
-    const load = () =>
-      invoke<SetupCheck>("setup_check").then(
-        (check) => {
-          if (stopped) return;
-          const allFound = check.items.every((i) => i.found);
-          if (allFound && !shown) return; // all found at start: no setup page, as before setup existed
-          shown = true;
-          setSetup({ check, done: false });
-          if (allFound) return; // the page's last step ends it (endSetup)
-          timer = setTimeout(load, 2000);
-        },
-        () => !stopped && (timer = setTimeout(load, 2000)),
-      );
-    load();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, []);
-  const endSetup = () => {
-    setSetup((s) => s && { ...s, done: true });
-    invoke("end_setup").catch(() => {});
-  };
+  const { setup, setupLocked, endSetup } = useSetupCheck({ selectedId, setSettingsOpen });
   const [pairOpen, setPairOpen] = useState(wasOpen.pair);
   const [personas, setPersonas] = useState<Persona[] | null>(null);
   // Settings' Show system project: whether the hidden System project is listed with the others.
@@ -361,8 +328,6 @@ export default function App() {
     if (talk) openTalk();
     else openNewItem();
   };
-  // The setup-finished message stays until a project is picked or created.
-  useEffect(() => setSetup((s) => (s?.done ? null : s)), [selectedId]);
   const dialogProject = active.find((p) => p.id === dialog?.id);
   // The project's own row first, then the sessions an older version started per folder while they run, then
   // hand-linked running sessions. A row's tmux session matches the Claude session in it. A
