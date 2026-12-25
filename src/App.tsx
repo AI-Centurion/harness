@@ -25,6 +25,7 @@ import { Sidebar } from "./app/Sidebar";
 import { useShortcuts } from "./app/useShortcuts";
 import { useSetupCheck } from "./app/useSetupCheck";
 import { useSavedView } from "./app/useSavedView";
+import { usePageHistory } from "./app/usePageHistory";
 import { useProjectCommands } from "./app/useProjectCommands";
 import { issueReport } from "./app/issueReport";
 import { MainPane } from "./app/MainPane";
@@ -93,10 +94,10 @@ export default function App() {
   // An invited guest has no sidebar and reads only the open chat's projects, every project the server gives for an All
   // chat (useChatSwitch).
   const guest = me.access === "guest";
-  const drawers = usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedId, setView });
-  const { navOpen, contextId, sidebarRef, navNow, queueOpen, queueAdded, setQueueAdded, sidebarWidth, setSidebarWidth, queueWidth, setQueueWidth, closeNav, openQueue, closeQueue } = drawers;
+  const drawers = usePhoneDrawers({ saved, wasOpen, selectedId });
+  const { navOpen, contextId, sidebarRef, navNow, queueOpen, queueAdded, setQueueAdded, sidebarWidth, setSidebarWidth, queueWidth, setQueueWidth, closeNav, openQueue, closeQueue, goBack, goForward } = drawers;
 
-  const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, queueFull, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, closeArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, agentCounts, queueCall: callQueue, queueBusy, endWorker, renameWorker } = useQueueState({ wasOpen, savedBrief: saved.brief, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
+  const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, queueFull, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, closeArchived, briefNext, archivedNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, agentCounts, queueCall: callQueue, queueBusy, endWorker, renameWorker } = useQueueState({ wasOpen, savedBrief: saved.brief, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
   // Opens a queue item in the middle pane. An open PR, file or artifact view is dropped, so the sidebar stops
   // highlighting it; briefNext keeps the view change from closing the item again.
   const openBrief = (id: number, brief = false) => {
@@ -115,10 +116,15 @@ export default function App() {
     openNewItem: (talk) => openNewItemRef.current(talk),
     openFind: () => setFindFocus((n) => n + 1),
     openSwitcher: () => setSwitcherOpen(true),
+    goBack,
+    goForward,
   });
   useEffect(() => blockDefaultContextMenu(), []);
 
-  const { viewLoading, restoreView } = useSavedView({ saved, selectedId, view, briefId, setView });
+  // A saved view filled in on its own completes the page shown, so it amends that page's history entry.
+  const fillView: typeof setView = (v) => (drawers.pageHistory.amendPage(), setView(v));
+  const { viewLoading, restoreView } = useSavedView({ saved, selectedId, view, briefId, setView: fillView });
+  usePageHistory({ pageHistory: drawers.pageHistory, page: { project: selectedId, view, brief: briefId, showBrief, archived: archivedItem }, briefNext, archivedNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, openArchived, closeArchived });
 
   useEffect(() => {
     invoke<Settings>("get_settings").then((s) => {
@@ -140,6 +146,13 @@ export default function App() {
   const queueCall: typeof callQueue = async (cmd, args) => {
     const ok = await callQueue(cmd, args);
     if (ok && cmd === "set_queue_paused") void load();
+    return ok;
+  };
+
+  // Archives an item, leaving its brief if it is the one open; false when the archive failed.
+  const archiveItemNow = async (item: { id: number }, closePr: boolean) => {
+    const ok = await queueCall("archive_item", { id: item.id, closePr });
+    if (ok && briefId === item.id) setBriefId(null);
     return ok;
   };
 
@@ -398,7 +411,7 @@ export default function App() {
         queue={{ openNewItem, openTalk, metricsShown, beforeMetrics, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem }}
         {...{ waitingTotal, drawers, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects: visible, projectRows, setupCheck, projectCommands, adds, paneTerminal, setPaneTerminal, showPane, agentPage, personas, startConversation }}
       />
-      {queueShown && <QueuePane ticket={ticket} openLink={paneTicketLink({ openWorker, ticket, briefId, briefItem, archivedItem, metricsShown, view })} {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, setSelectedId, setView, openBrief, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
+      {queueShown && <QueuePane ticket={ticket} openLink={paneTicketLink({ openWorker, ticket, briefId, briefItem, archivedItem, metricsShown, view })} {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, archiveItemNow, setSelectedId, setView, openBrief, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
       {!chatEmbedded && shared.on && <ChatDrawer shared={shared} projects={chatProjects} selected={selectedId} onProject={openChatProject} />}
       {context && newItemOpen && (
         <NewItemDialog
@@ -437,11 +450,7 @@ export default function App() {
         <ArchiveItemDialog
           item={archiveItem}
           error={queueError}
-          onArchive={async (closePr) => {
-            const ok = await queueCall("archive_item", { id: archiveItem.id, closePr });
-            if (ok && briefId === archiveItem.id) setBriefId(null);
-            return ok;
-          }}
+          onArchive={(closePr) => archiveItemNow(archiveItem, closePr)}
           onClose={() => setArchiveItem(null)}
         />
       )}
