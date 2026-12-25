@@ -40,7 +40,9 @@ pub fn trim_go_cache() {
 pub(super) fn forget_removed_slots(db: &Db) {
     let items = with_db(db, db::all_queue_items).unwrap_or_default();
     for id in removed_slot_holders(&items) {
-        let _ = with_db(db, |c| db::set_worktree(c, id, None));
+        if let Err(e) = with_db(db, |c| db::set_worktree(c, id, None)) {
+            eprintln!("queue: item {id}: could not clear its working tree, which is gone: {e}");
+        }
     }
 }
 

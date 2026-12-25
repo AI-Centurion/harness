@@ -24,3 +24,20 @@ fn moves_on_only_when_the_model_cannot_be_used() {
     assert!(!model_unavailable("The triager failed: it returned no brief"));
     assert!(!model_unavailable("The triager stopped: it gave no answer"));
 }
+
+#[test]
+fn a_triagers_failure_is_saved_again_until_it_works_or_the_tries_run_out() {
+    let run = |works_at: u32| {
+        let (tries, pauses) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+        let save = || {
+            tries.set(tries.get() + 1);
+            if tries.get() == works_at { Ok(()) } else { Err(format!("try {}", tries.get())) }
+        };
+        let saved = crate::queue::triage::save_failure(save, |_| pauses.set(pauses.get() + 1));
+        (saved, tries.get(), pauses.get())
+    };
+    assert_eq!(run(1), (Ok(()), 1, 0));
+    assert_eq!(run(3), (Ok(()), 3, 2));
+    assert_eq!(run(10), (Ok(()), 10, 9));
+    assert_eq!(run(99), (Err("try 10".into()), 10, 9));
+}

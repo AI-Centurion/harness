@@ -74,3 +74,32 @@ fn each_chat_has_its_own_agent() {
     assert_eq!(name(4), "harness-chat-4");
     assert_eq!(handle(4), "json:harness-chat-4");
 }
+
+#[test]
+fn answers_that_could_not_be_saved_are_all_posted_once_by_the_next_try() {
+    let conn = crate::db::open(":memory:").unwrap();
+    let chat = shared::new_chat(&conn, "Plans", false, &[]).unwrap().id;
+    conn.execute_batch("CREATE TRIGGER refuse BEFORE INSERT ON chat_messages WHEN NEW.text = 'two' BEGIN SELECT RAISE(ABORT, 'disk full'); END").unwrap();
+    let db: Db = Mutex::new(conn);
+    let folder = std::env::temp_dir().join(format!("harness-chat-answers-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let outbox = folder.join("outbox");
+    let lines = "{\"type\":\"result\",\"result\":\"one\"}\n{\"type\":\"result\",\"result\":\"two\"}\n";
+    std::fs::write(&outbox, lines).unwrap();
+    let posted = || -> Vec<String> {
+        let c = db.lock().unwrap();
+        let mut rows = c.prepare("SELECT text FROM chat_messages ORDER BY id").unwrap();
+        let texts = rows.query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+        texts
+    };
+    let mut offset = 0;
+
+    assert!(post_new(&db, chat, &outbox, &mut offset).unwrap_err().contains("disk full"));
+    assert_eq!((offset, posted()), (0, vec![]));
+
+    db.lock().unwrap().execute_batch("DROP TRIGGER refuse").unwrap();
+    post_new(&db, chat, &outbox, &mut offset).unwrap();
+    post_new(&db, chat, &outbox, &mut offset).unwrap();
+    assert_eq!((offset, posted()), (lines.len() as u64, vec!["one".to_string(), "two".to_string()]));
+    std::fs::remove_dir_all(&folder).unwrap();
+}

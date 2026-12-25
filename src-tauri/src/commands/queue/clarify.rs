@@ -23,7 +23,9 @@ pub(crate) fn start_clarify_talk(app: &AppHandle, id: i64) {
         if let Err(e) = clarify_talk(&app, id, true) {
             eprintln!("queue: item {id}: {e}");
             let note = format!("The conversation about its questions could not start: {e}\n\nOpen the item to try again.");
-            let _ = with_db(&app.state::<Db>(), |c| db::add_queue_note(c, id, &note));
+            if let Err(e) = with_db(&app.state::<Db>(), |c| db::add_queue_note(c, id, &note)) {
+                eprintln!("queue: item {id}: could not note that its conversation did not start: {e}");
+            }
         }
     });
 }

@@ -135,10 +135,13 @@ fn send_pointers_soon(app: AppHandle, chat: i64) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(POINTER_INTERVAL).await;
         let sessions = app.state::<FollowSessions>();
-        let _ = with_db(&app.state::<Db>(), |c| {
+        let sent = with_db(&app.state::<Db>(), |c| {
             sessions.change_room(chat, |room| room.send_pointers(c));
             Ok(())
         });
+        if let Err(e) = sent {
+            eprintln!("Could not send the cursors of chat {chat}: {e}");
+        }
     });
 }
 

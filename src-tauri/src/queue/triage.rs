@@ -2,6 +2,22 @@
 
 use super::*;
 
+/// How many times `save_failure` tries, and how long it waits in between.
+const SAVE_TRIES: u32 = 10;
+const SAVE_AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Calls `save`, which records that a triager failed, until it works or `SAVE_TRIES` are used up, calling `pause` between
+/// tries: an item whose failure is not saved stays Triaging, where the user cannot start it again. The last error.
+pub(super) fn save_failure(save: impl Fn() -> Result<(), String>, pause: impl Fn(std::time::Duration)) -> Result<(), String> {
+    for _ in 1..SAVE_TRIES {
+        if save().is_ok() {
+            return Ok(());
+        }
+        pause(SAVE_AGAIN_AFTER);
+    }
+    save()
+}
+
 /// Starts a triager for the item, which must already be Triaging under `triager_session_id`, on its own thread, and
 /// records the run in the System project.
 pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), String> {
@@ -132,7 +148,10 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
         save_usage(&app, id, "triager", &transcript);
         crate::system_runs::end(&app, run, result.as_ref().err().map(String::as_str));
         if let Err(e) = result {
-            let _ = with_db(&app.state::<Db>(), |c| db::fail_triage(c, id, &triager_session_id, &e));
+            let save = || with_db(&app.state::<Db>(), |c| db::fail_triage(c, id, &triager_session_id, &e));
+            if let Err(e) = save_failure(save, std::thread::sleep) {
+                eprintln!("queue: item {id} shows as triaging until Harness restarts, as its triager's failure could not be saved: {e}");
+            }
         }
         nudge();
     });

@@ -153,7 +153,9 @@ fn check_pull_requests(app: &AppHandle, seen: &mut HashMap<String, HashMap<u64, 
             Err(e) if e.contains("hourly limit") => break,
             Err(_) => {}
             Ok(mut prs) => {
-                let _ = crate::queue::mark_agent_projects_in(&app.state::<Db>(), folder, &mut prs);
+                if let Err(e) = crate::queue::mark_agent_projects_in(&app.state::<Db>(), folder, &mut prs) {
+                    eprintln!("Could not tell which agents opened the pull requests of {repo}: {e}");
+                }
                 let first = !seen.contains_key(repo);
                 let known = seen.entry(repo.clone()).or_default();
                 let trees = git::repo(Path::new(folder)).map(|r| r.worktrees).unwrap_or_default();
