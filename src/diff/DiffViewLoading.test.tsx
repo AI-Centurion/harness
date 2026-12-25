@@ -52,17 +52,18 @@ test("keeps the last good view with the error above it when a refresh fails", as
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("#5 Add things");
 });
 
-test("shows a spinner before the title only until the first fetch answers, not on later reloads", async () => {
+test("shimmers the title only until the first fetch answers, not on later reloads", async () => {
   let answer: (v: unknown) => void = () => {};
   backend({ pull_request_diff: () => new Promise((r) => (answer = r)), saved_pull_request_diff: () => prd({ title: "Saved title" }), ready_pull_request: () => null });
   view();
   await screen.findByText(/Saved title/);
-  expect(screen.getByRole("status", { name: "Loading pull request" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 2 }).getAttribute("aria-busy")).toBe("true");
+  expect(screen.queryByRole("status", { name: "Loading pull request" })).toBeNull();
   answer(prd({ isDraft: true }));
   await screen.findByText(/Add things/);
-  expect(screen.queryByRole("status", { name: "Loading pull request" })).toBeNull();
+  expect(screen.getByRole("heading", { level: 2 }).getAttribute("aria-busy")).toBeNull();
   handlers.pull_request_diff = () => new Promise(() => {});
   fireEvent.click(button("Ready for review"));
   await waitFor(() => expect(calls("ready_pull_request")).toHaveLength(1));
-  expect(screen.queryByRole("status", { name: "Loading pull request" })).toBeNull();
+  expect(screen.getByRole("heading", { level: 2 }).getAttribute("aria-busy")).toBeNull();
 });
