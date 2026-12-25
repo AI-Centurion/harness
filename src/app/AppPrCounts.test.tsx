@@ -76,12 +76,23 @@ test("a pull request in a folder several projects share counts only where a queu
   serve({
     projects: [project("p1", "Alpha"), project("p2", "Beta", shared), project("p3", "Gamma", shared)],
     swept: { "/shared": [pr(1, { headRefName: "ticket" }), pr(2)] },
-    queue: [item(5, "p3", { branch: "ticket" })],
+    queue: [item(5, "p3", { branch: "ticket", agent_working: false })],
   });
   select("p1");
   render(<App />);
   await settle("Gamma", () => expect(countOf("Gamma")?.text).toBe("2"));
   expect(countOf("Beta")?.text).toBe("1");
+});
+
+test("a ready pull request does not count while an agent on it is mid-turn", async () => {
+  serve({
+    projects: [project("p1", "Alpha"), project("p2", "Beta")],
+    swept: { "/p2": [pr(1, { headRefName: "busy" }), pr(2, { headRefName: "idle" })] },
+    queue: [item(5, "p2", { branch: "busy", state: "talking" }), item(6, "p2", { branch: "idle", agent_working: false })],
+  });
+  select("p1");
+  render(<App />);
+  await settle("Beta", () => expect(countOf("Beta")?.label).toBe("1 thing waiting for you: 1 pull request ready to merge"));
 });
 
 test("a pull request on a branch with a working tree in the folder counts", async () => {

@@ -2,6 +2,8 @@ import { type OpenTicketRow, type PrVisibility, type View, type Worker, workOn }
 import { type FolderPr } from "./folderPr";
 import { groupPrs, type PrGrouping } from "./groupPrs";
 import { filterPrs } from "./prFilters";
+import { hasWorkingAgent } from "./agentPrs";
+import { type FolderRepo } from "./types";
 
 // Whether a pull request is the open one: the open ticket's while a ticket is open (`openTicketRow`), which covers the
 // view, else the one open in the view when the view is this row's.
@@ -25,16 +27,18 @@ type PrArrangement = {
   grouping: PrGrouping;
   cwds: string[];
   workers: Worker[];
+  repoList: FolderRepo[];
   label: (cwd: string) => string;
 };
 
 // The pull requests the list shows, grouped and nested, with the group's count and dot.
-export function arrangePrs({ prs, mode, loaded, relevant, isOpen, all, grouping, cwds, workers, label }: PrArrangement) {
+export function arrangePrs({ prs, mode, loaded, relevant, isOpen, all, grouping, cwds, workers, repoList, label }: PrArrangement) {
   // Expanded, every pull request is listed already: keeping the open one too would move it up among the relevant ones.
   const shownPrs = filterPrs(prs, mode, loaded, all ? relevant : (p) => relevant(p) || isOpen(p), all);
   // The open pull request stays listed, but does not take the button away when it is one Show fewer would hide.
   const hasOthers = !!prs && loaded && prs.some((p) => mode(p.cwd) === "relevant" && !relevant(p));
-  const ready = (p: FolderPr) => relevant(p) && !!p.readyToMerge;
+  // Ready to merge, while no agent on it is mid-turn.
+  const ready = (p: FolderPr) => relevant(p) && !!p.readyToMerge && !hasWorkingAgent(p, workers, repoList);
   const nested = shownPrs && groupPrs(shownPrs, grouping, cwds, label);
   return {
     visible: nested,
