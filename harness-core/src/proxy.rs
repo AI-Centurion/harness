@@ -149,14 +149,18 @@ fn serve_as(exe: Option<PathBuf>, port: u16, wait: Duration) -> i32 {
 /// `serve_cli` on a GitHub runner, as the binary `exe` on `port`, keeping the copies in `captures`.
 fn serve_on_runner(exe: Option<PathBuf>, port: u16, captures: PathBuf, wait: Duration) -> i32 {
     let Some(build) = exe.and_then(|exe| build_of(&exe)) else { return 1 };
-    let proxy = Proxy {
+    serve_on(runner_proxy(build, captures), port, wait)
+}
+
+/// A GitHub runner's proxy, which always trims and records no sizes, as there is no app database.
+fn runner_proxy(build: String, captures: PathBuf) -> Proxy {
+    Proxy {
         build,
         upstream: Upstream::anthropic(),
         trims: Box::new(|| true),
         prompt_size: Box::new(|_, _| {}),
         save_prompt: Box::new(move |session, body_in, body_out| save_capture(&captures, session, body_in, body_out)),
-    };
-    serve_on(proxy, port, wait)
+    }
 }
 
 /// Serves `proxy` on `port` until asked to stop; 1 when the port does not come free within `wait`.

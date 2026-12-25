@@ -62,5 +62,24 @@ fn without_copies_the_reason_names_github_for_an_agent_that_ran_there() {
     assert!(no_copies_reason(true, None).starts_with("The proxy saved no copy of this session's first request"));
     assert!(no_copies_reason(true, Some(None)).contains("GitHub runner before Harness trimmed prompts there"));
     assert!(no_copies_reason(true, Some(Some(false))).contains("Trim prompts off"));
+    assert!(no_copies_reason(true, Some(Some(true))).contains("could not start the proxy"));
     assert!(no_copies_reason(false, Some(Some(true))).contains("has not started a session"));
+}
+
+#[test]
+fn an_agents_trim_setting_comes_from_its_run_or_is_unknown_once_that_is_gone() {
+    let on_github = "Do it.\nWorker location: GitHub";
+    assert_eq!(github_trim_setting(Some(&json!({ "trimPrompts": true })), on_github), Some(Some(true)));
+    assert_eq!(github_trim_setting(Some(&json!({ "trimPrompts": false })), on_github), Some(Some(false)));
+    assert_eq!(github_trim_setting(Some(&json!({})), on_github), Some(None));
+    assert_eq!(github_trim_setting(None, on_github), Some(None));
+    assert_eq!(github_trim_setting(None, "Do it."), None);
+}
+
+#[test]
+fn a_run_of_changed_lines_pairs_up_until_one_side_runs_out() {
+    let kinds = |old: &str, new: &str| diff_rows(old, new, &[]).into_iter().map(|r| r.kind).collect::<Vec<_>>();
+    assert_eq!(kinds("a\nb\nz\n", "x\nz\n"), [RowKind::Changed, RowKind::Cut, RowKind::Same]);
+    assert_eq!(kinds("a\nz\n", "x\ny\nz\n"), [RowKind::Changed, RowKind::Added, RowKind::Same]);
+    assert_eq!(kinds("a\nz\n", "a\nnew\nz\n"), [RowKind::Same, RowKind::Added, RowKind::Same]);
 }

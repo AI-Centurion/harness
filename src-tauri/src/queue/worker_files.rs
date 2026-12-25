@@ -46,11 +46,7 @@ pub fn raw_prompt(app: &AppHandle, id: i64) -> Result<RawPrompt, String> {
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This project no longer exists.")?;
     let folder = main_folder(app, project)?;
     let run = item.worker_pane.as_deref().and_then(crate::agent::remote_run);
-    let github = match &run {
-        Some(run) => Some(run.launch.get(TRIM_PROMPTS_FIELD).and_then(serde_json::Value::as_bool)),
-        None => runs_on_github(&item.text).then_some(None),
-    };
-    let reason = no_copies_reason(session.is_some(), github);
+    let reason = no_copies_reason(session.is_some(), github_trim_setting(run.as_ref().map(|r| &r.launch), &item.text));
     Ok(RawPrompt::NoCopies { reason, text: prompt_sections(&home(app)?, &data, id, item_persona(&item), &folder, session) })
 }
 
@@ -58,8 +54,17 @@ pub fn raw_prompt(app: &AppHandle, id: i64) -> Result<RawPrompt, String> {
 /// them has none.
 pub const TRIM_PROMPTS_FIELD: &str = "trimPrompts";
 
-/// Why an agent has no copies of its first request. `started` says whether it has a session; `github` is None for an
-/// agent on this Mac, else its launch's `TRIM_PROMPTS_FIELD`.
+/// None for an agent on this Mac, else the `TRIM_PROMPTS_FIELD` its runner was given: that of `launch`, its run's, or
+/// None when the run is gone and only the item's `text` says it ran on GitHub.
+pub(super) fn github_trim_setting(launch: Option<&Value>, text: &str) -> Option<Option<bool>> {
+    match launch {
+        Some(launch) => Some(launch[TRIM_PROMPTS_FIELD].as_bool()),
+        None => runs_on_github(text).then_some(None),
+    }
+}
+
+/// Why an agent has no copies of its first request. `started` says whether it has a session; `github` is its
+/// `github_trim_setting`.
 pub(super) fn no_copies_reason(started: bool, github: Option<Option<bool>>) -> String {
     let reason = match github {
         _ if !started => "This agent has not started a session yet, so it has sent no first request.",

@@ -1,14 +1,13 @@
 // Runs one task's claude on a GitHub runner for the Harness on a Mac: connects to it through the relay, gets what to
 // start, and carries claude's messages both ways until the Mac says to stop. Prints nothing claude says.
-import { appendFileSync, readFileSync, unlinkSync } from "node:fs";
+import { readFileSync, unlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { startClaude, transcriptPath } from "./claude.js";
+import { startClaudeThroughProxy, transcriptPath } from "./claude.js";
 import { runFiles, readFrom, sizeOf } from "./files.js";
 import { checkOut, saveToken, setUpGit } from "./github.js";
 import { wholeLines } from "./images.js";
 import { keyPair } from "./key.js";
-import { startProxy } from "./proxy.js";
 import { openTunnel, Refused } from "./tunnel.js";
 
 const LOOK_EVERY = 300;
@@ -49,21 +48,14 @@ function receive({ header, body }) {
   if (header.op === "image failed") files.imageFailed(header);
 }
 
-// Starts claude once all it needs has arrived, the session file to resume in full: through the prompt-trimming proxy
-// when the Mac's Trim prompts setting is on, else, or when the proxy cannot start, straight to the API.
+// Starts claude once all it needs has arrived, the session file to resume in full.
 async function startWhenReady() {
   if (starting || !launch || !hasToken || sizeOf(files.paths.transcript) < (launch.transcriptStart ?? 0)) return;
   starting = true;
   checkOut(launch.branch);
   setUpGit(homedir(), launch.author);
-  // HARNESS_PROXY_BINARY is the release's harness-command, which claude-worker-shared.yml fetches; claude gets the
-  // stand-in in bin/ instead.
-  const { HARNESS_PROXY_BINARY, ...env } = process.env;
-  const { url, why } = await startProxy(launch, HARNESS_PROXY_BINARY, files.paths.captures);
-  // In the errors the Mac keeps, not printed: the Actions log of a public repository can be read by anyone.
-  if (why && launch.trimPrompts) appendFileSync(files.paths.errors, `Harness: claude runs without the prompt-trimming proxy. ${why}\n`);
-  const PATH = `${join(import.meta.dirname, "bin")}:${env.PATH}`;
-  claude = startClaude(launch, files.paths, { ...env, PATH, WORKER_REPORT_FILE: files.paths.report }, url);
+  const PATH = `${join(import.meta.dirname, "bin")}:${process.env.PATH}`;
+  claude = await startClaudeThroughProxy(launch, files.paths, { ...process.env, PATH, WORKER_REPORT_FILE: files.paths.report });
   giveLines = wholeLines(files.withRunnerPaths, (bytes) => claude.stdin.write(bytes));
 }
 

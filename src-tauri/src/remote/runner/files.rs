@@ -18,7 +18,7 @@ use crate::agent::{self, RemoteRun};
 pub(super) const CHUNK: usize = 60_000;
 
 /// The largest copy of a first request this Mac saves, as it came in or as it was sent on.
-const MOST_PROMPT_COPY: usize = 4 * 1024 * 1024;
+pub(super) const MOST_PROMPT_COPY: usize = 4 * 1024 * 1024;
 
 /// How much of the files sent to the runner it has.
 #[derive(Default, serde::Deserialize)]

@@ -46,8 +46,8 @@ fn worker_sections_match_what_a_worker_is_started_with() {
 }
 
 #[test]
-fn a_workers_rules_file_holds_the_settings_and_project_rules_then_the_worker_sections() {
-    let rules = worker_rules_text("  settings\n".into(), String::new(), "agent-name", None);
-    let sections: Vec<String> = worker_sections("agent-name", None).iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-    assert_eq!(rules, format!("settings\n\n{}\n", sections.join("\n\n")));
+fn a_rules_file_holds_its_parts_in_order_without_the_empty_ones() {
+    let part = |name: &str, text: &str| SourceText { name: name.into(), text: text.into() };
+    let parts = [part("Rules from Settings", "  settings\n"), part("Project instructions", ""), part("Production rules", "\nproduction\n"), part("Worker instructions", "own")];
+    assert_eq!(rules_text(&parts), "settings\n\nproduction\n\nown\n");
 }

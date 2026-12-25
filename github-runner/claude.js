@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { startProxy } from "./proxy.js";
 
 const FLAGS = "-p --verbose --input-format stream-json --output-format stream-json --permission-prompt-tool stdio";
 // What Claude's sandbox lets its commands reach: GitHub, and the package registries the checks install from.
@@ -37,7 +38,18 @@ export function claudeArguments({ session, resume, model, persona, agents, plugi
 // and with `proxy`, the prompt-trimming proxy's URL (proxy.js), its requests sent there.
 export const claudeEnvironment = ({ environment }, env, proxy) => ({ ...env, ...environment, ...(proxy && { ANTHROPIC_BASE_URL: proxy }) });
 
-export function startClaude(launch, paths, env, proxy) {
+// Starts claude through the prompt-trimming proxy when the Mac's Trim prompts setting is on, else, or when the proxy
+// cannot start, straight to the API. HARNESS_PROXY_BINARY is the release's harness-command, which
+// claude-worker-shared.yml fetches; claude gets the stand-in in bin/ instead. `forTests` goes to startProxy.
+export async function startClaudeThroughProxy(launch, paths, { HARNESS_PROXY_BINARY, ...env }, forTests) {
+  const { url, why } = await startProxy(launch, HARNESS_PROXY_BINARY, paths.captures, forTests);
+  const claude = startClaude(launch, paths, env, url);
+  // In the errors the Mac keeps, not printed: the Actions log of a public repository can be read by anyone.
+  if (why && launch.trimPrompts) appendFileSync(paths.errors, `Harness: claude runs without the prompt-trimming proxy. ${why}\n`);
+  return claude;
+}
+
+function startClaude(launch, paths, env, proxy) {
   const folder = dirname(paths.report);
   const rulesFile = join(folder, "rules.md");
   mkdirSync(folder, { recursive: true });

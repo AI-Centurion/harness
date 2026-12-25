@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -43,6 +43,21 @@ describe("the run's files", () => {
     expect(files.sendNew(held, (header, body) => sent.push([header.file, header.at, body.length]))).toBe(true);
     expect(sent).toEqual([["outbox", 0, CHUNK], ["outbox", CHUNK, 5], ["errors", 4, 3]]);
     expect(files.heldAll(held)).toBe(true);
+  });
+
+  it("sends both copies of the first request in one body, once they are there and small enough for the Mac", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"));
+    const save = (copy, bytes) => writeFileSync(join(files.paths.captures, `s1.${copy}.json`), bytes);
+    mkdirSync(files.paths.captures);
+    expect(files.promptCopies("s1")).toBeNull();
+    save("in", "before");
+    expect(files.promptCopies("s1")).toBeNull();
+    save("out", "after");
+    expect(files.promptCopies("s1")).toEqual({ header: { op: "prompt", session: "s1", before: 6 }, body: Buffer.from("beforeafter") });
+    expect(files.promptCopies("s2")).toBeNull();
+    save("in", "x".repeat(4 * 1024 * 1024 + 1));
+    expect(files.promptCopies("s1")).toBeNull();
   });
 });
 

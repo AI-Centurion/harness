@@ -263,3 +263,11 @@ test("answers an agent's prompt size with the production rules of a project set 
   expect(await names("harness")).toContain("Production rules");
   expect(await names("api")).not.toContain("Production rules");
 });
+
+test("answers an agent's raw prompt with both copies, or why there are none for a DeepSeek account or no session", async () => {
+  const itemId = (project: string, session: boolean) => busy.items.find((i) => i.project_id === project && !!i.worker_session_id === session)?.id;
+  expect(busy.projects.find((p) => p.account_kind === "deepseek")?.id).toBe("api");
+  expect(await send("raw_prompt", { itemId: itemId("harness", true) })).toMatchObject({ kind: "copies" });
+  expect(await send("raw_prompt", { itemId: itemId("harness", false) })).toMatchObject({ kind: "noCopies" });
+  expect(await send("raw_prompt", { itemId: itemId("api", true) })).toMatchObject({ kind: "noCopies" });
+});

@@ -25,11 +25,16 @@ pub(super) fn worker_prompt(item: &QueueItem, branch: &str, resumed: bool, brief
         brief.trim(),
         item.text.trim()
     ));
-    if !item.images.is_empty() {
-        prompt.push_str("\nImages that come with it; Read each one:\n");
-        item.images.iter().for_each(|i| prompt.push_str(&format!("- {i}\n")));
+    prompt + &image_list(&item.images)
+}
+
+/// The end of a first message that comes with `images`: a line per image, after a blank one; empty without images.
+pub(super) fn image_list(images: &[String]) -> String {
+    if images.is_empty() {
+        return String::new();
     }
-    prompt
+    let lines: String = images.iter().map(|i| format!("- {i}\n")).collect();
+    format!("\nImages that come with it; Read each one:\n{lines}")
 }
 
 /// What follows `claude`'s own arguments in a worker's command: `--add-dir` with `worktree` and the other trees of `prs`.
@@ -46,14 +51,6 @@ pub(super) fn command_tail(worktree: &str, prs: &[db::MergedPr]) -> String {
 /// secrets rules, the queue link rule, the worker's own rules, the tick and cleanup rules, and agent `name`'s name.
 pub(super) fn worker_sections(name: &str, model: Option<&str>) -> Vec<String> {
     vec![tmux::secrets_rules(), queue_link_rules(), WORKER_RULES.to_string(), worker_tick_rules(), worker_cleanup_rules(model), crate::names::rule(name)]
-}
-
-/// A local worker's rules file: the rules from Settings, the project's (`worker_rules`), then `worker_sections`, each
-/// trimmed and the empty ones left out.
-pub(super) fn worker_rules_text(settings_rules: String, project_rules: String, name: &str, model: Option<&str>) -> String {
-    let sections = [settings_rules, project_rules].into_iter().chain(worker_sections(name, model));
-    let rules = sections.map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).collect::<Vec<_>>().join("\n\n");
-    format!("{rules}\n")
 }
 
 /// The rule a worker on Fable gets after its own: how to add items to the queue when its item asks for that

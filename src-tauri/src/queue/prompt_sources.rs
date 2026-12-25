@@ -22,11 +22,11 @@ fn sources_path(data: &Path, id: i64) -> PathBuf {
 }
 
 /// What an agent's rules file holds, part by part: the rules from Settings, the project's instructions, the
-/// Production rules when the project has them, then the agent's own `sections`, together as `own_name`.
+/// Production rules when it is set to production quality, then the agent's own `sections`, together as `own_name`.
 pub(super) fn rules_parts(app: &AppHandle, project: &db::Project, own_name: &str, sections: &[String]) -> Result<Vec<SourceText>, String> {
     let settings_rules = with_db(&app.state::<Db>(), crate::commands::settings::read_settings)?.rules;
     let production = if project.production { tmux::PRODUCTION_RULES.to_string() } else { String::new() };
-    let own = sections.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n");
+    let own = joined(sections.iter().map(String::as_str));
     Ok([
         ("Rules from Settings", settings_rules),
         ("Project instructions", crate::commands::terminals::project_instructions(app, project)?),
@@ -36,6 +36,16 @@ pub(super) fn rules_parts(app: &AppHandle, project: &db::Project, own_name: &str
     .into_iter()
     .map(|(name, text)| SourceText { name: name.into(), text })
     .collect())
+}
+
+/// An agent's rules file: its `parts` (`rules_parts`) in order.
+pub(super) fn rules_text(parts: &[SourceText]) -> String {
+    format!("{}\n", joined(parts.iter().map(|p| p.text.as_str())))
+}
+
+/// `texts`, each trimmed and the empty ones left out, with a blank line between two.
+fn joined<'a>(texts: impl Iterator<Item = &'a str>) -> String {
+    texts.map(str::trim).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n")
 }
 
 /// Item `id`'s agent as it starts: what it is started with in `folder`, where `claude` runs.
@@ -70,7 +80,7 @@ pub(super) fn save_sources(app: &AppHandle, start: AgentStart) -> Result<(), Str
 const FIRST_MESSAGE: &str = "First message";
 
 /// The prompt of persona `persona` in the agents file Claude Code is given, under its name.
-fn persona_source(data: &Path, persona: Option<&str>) -> Option<SourceText> {
+pub(super) fn persona_source(data: &Path, persona: Option<&str>) -> Option<SourceText> {
     let persona = persona.filter(|p| !p.is_empty())?;
     let agents = std::fs::read_to_string(data.join(crate::commands::settings::AGENTS_FILE)).ok()?;
     let text = serde_json::from_str::<serde_json::Value>(&agents).ok()?[persona]["prompt"].as_str()?.to_string();
