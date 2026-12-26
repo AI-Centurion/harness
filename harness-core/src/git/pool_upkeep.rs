@@ -114,7 +114,14 @@ pub fn process_folders() -> Result<Vec<PathBuf>, String> {
     run("lsof", Path::new("/"), &["-a", "-d", "cwd", "-Fn"]).map(|o| o.lines().filter_map(|l| l.strip_prefix('n')).map(PathBuf::from).collect())
 }
 
-/// Whether any of `folders` (as `process_folders` gives them) is `path` or inside it.
+/// Every file a process of this user has open, the programs they run and their current folders included, from one `lsof`.
+pub fn open_files() -> Result<Vec<PathBuf>, String> {
+    // SAFETY: getuid only reads the process's user.
+    let user = unsafe { libc::getuid() }.to_string();
+    run("lsof", Path::new("/"), &["-w", "-n", "-P", "-u", &user, "-Fn"]).map(|o| o.lines().filter_map(|l| l.strip_prefix("n/")).map(|p| Path::new("/").join(p)).collect())
+}
+
+/// Whether any of `folders` (as `process_folders` or `open_files` gives them) is `path` or inside it.
 pub fn runs_in(folders: &[PathBuf], path: &Path) -> bool {
     let path = real(path);
     folders.iter().any(|f| f.starts_with(&path))

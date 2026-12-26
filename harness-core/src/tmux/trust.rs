@@ -18,7 +18,7 @@ pub fn trust_worktrees(home: &Path) -> Result<(), String> {
         Err(e) => return Err(e.to_string()),
     };
     let mut changed = false;
-    for root in [crate::git::pool(home), crate::git::caches_root(home)] {
+    for root in [crate::git::pool(home), crate::git::caches_root(home), crate::temporary_folders::root(home)] {
         changed |= trust(&mut config, &made_canonical(&root)?);
     }
     if !changed {

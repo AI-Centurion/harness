@@ -146,10 +146,8 @@ fn start_background_work(app: &mut App) {
     let folders = all_folders(&app.state::<Db>());
     let sweeper = app.handle().clone();
     std::thread::spawn(move || {
-        queue::wire_kache(&sweeper);
-        queue::sweep_pools(&sweeper);
         git::sweep(&folders).iter().for_each(|l| eprintln!("{l}"));
-        queue::trim_go_cache();
+        queue::tidy_disk(&sweeper);
     });
     app.manage(Terminals::default());
     app.manage(follow::FollowSessions::default());
