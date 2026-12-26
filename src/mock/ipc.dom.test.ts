@@ -1,7 +1,13 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { ATTACHMENTS, mockBackEnd, OFFLINE_ERROR, PICKED_FOLDER, REPO_SUGGESTIONS, TERMINAL_OUTPUT, TERMINAL_TICK_MS } from "./ipc";
 import { scenarioFrom } from "./scenarios";
+import { RELEASE_HISTORY } from "./releases";
+import { globalMetrics } from "./globalMetrics";
+import { archivedItems } from "./archive";
+import { makeItem, makeProject } from "./fixtures";
+import { ITEM_WITH_RUNS } from "./githubRuns";
 import type { LogPage } from "../logPage";
+import type { AccountKind } from "../util/types";
 import type { QueueItem } from "../util/queueTypes";
 
 const busy = scenarioFrom("?scenario=busy-queue");
@@ -254,9 +260,101 @@ test("adds a folder to a project's context once, and refuses a project that is n
   await expect(add("add_project_context", { id: "nope", path: "/x" })).rejects.toBe("no project nope");
 });
 
-test("answers a new worker's prompt size with the production rules of a project set to Production", async () => {
-  const names = async (id: string) => ((await send("prompt_size", { id })) as { name: string }[]).map((s) => s.name);
+test("answers an agent's prompt size with the production rules of a project set to Production", async () => {
+  const names = async (project: string) => {
+    const itemId = busy.items.find((i) => i.project_id === project)?.id;
+    return ((await send("prompt_size", { itemId })) as { sources: { name: string }[] }).sources.map((s) => s.name);
+  };
   expect(busy.projects.find((p) => p.id === "harness")?.production).toBe(true);
   expect(await names("harness")).toContain("Production rules");
   expect(await names("api")).not.toContain("Production rules");
+});
+
+test("answers an agent's raw prompt with both copies, or why there are none for a DeepSeek account or no session", async () => {
+  const itemId = (project: string, session: boolean) => busy.items.find((i) => i.project_id === project && !!i.worker_session_id === session)?.id;
+  expect(busy.projects.find((p) => p.account_kind === "deepseek")?.id).toBe("api");
+  expect(await send("raw_prompt", { itemId: itemId("harness", true) })).toMatchObject({ kind: "copies" });
+  expect(await send("raw_prompt", { itemId: itemId("harness", false) })).toMatchObject({ kind: "noCopies" });
+  expect(await send("raw_prompt", { itemId: itemId("api", true) })).toMatchObject({ kind: "noCopies" });
+});
+
+test("keeps the work view and theme it is given in the settings it answers", async () => {
+  const before = (await send("get_settings")) as { work_view: boolean; theme: string };
+  const [view, theme] = [before.work_view, before.theme];
+  await send("set_work_view", { on: !view });
+  await send("set_theme", { theme: "mock-theme" });
+  expect(await send("get_settings")).toMatchObject({ work_view: !view, theme: "mock-theme" });
+  await send("set_work_view", { on: view });
+  await send("set_theme", { theme });
+});
+
+test("answers the release history, the tickets closed today and the metrics from the scenario", async () => {
+  expect(await send("release_history")).toBe(RELEASE_HISTORY);
+  expect(await send("tickets_closed_today")).toBe(busy.closedPerHour);
+  expect(await send("global_metrics", { project: "harness" })).toEqual(globalMetrics(busy, "harness"));
+});
+
+test("streams the canned terminal output to the setup token's terminal too", async () => {
+  vi.useFakeTimers();
+  const onmessage = vi.fn();
+  await send("open_claude_setup_token", { onOutput: { onmessage } });
+  vi.advanceTimersByTime(TERMINAL_TICK_MS);
+  expect(onmessage).toHaveBeenCalledTimes(1);
+});
+
+test("nests an item under another and takes it out again", async () => {
+  const s = scenarioFrom("?scenario=busy-queue");
+  const back = mockBackEnd(s);
+  const [lead, item] = s.items;
+  await back("nest_item", { id: item.id, lead: lead.id });
+  expect(s.items.find((i) => i.id === item.id)?.lead_id).toBe(lead.id);
+  expect(s.items.find((i) => i.id === lead.id)?.lead_id).toBe(lead.lead_id);
+  await back("unnest_item", { id: item.id });
+  expect(s.items.find((i) => i.id === item.id)?.lead_id).toBeNull();
+});
+
+test("lists no archived items for a scenario with no items, and adds a reported issue to its items", async () => {
+  const s = scenarioFrom("?scenario=empty");
+  const back = mockBackEnd(s);
+  expect(await back("list_archived_queue", { project: "harness" })).toEqual([]);
+  const item = (await back("start_issue_report")) as QueueItem;
+  expect(s.items).toEqual([item]);
+});
+
+test("gives the busy queue the Slack threads, issues, Jira, timers, runs, commands and usage, and an empty one none", async () => {
+  const empty = mockBackEnd(scenarioFrom("?scenario=empty"));
+  const calls: [string, Record<string, unknown>][] = [
+    ["slack_threads", {}],
+    ["folder_repos", { paths: [HARNESS] }],
+    ["jira_account", {}],
+    ["list_timers", {}],
+    ["item_github_runs", { itemId: ITEM_WITH_RUNS }],
+    ["background_commands", { transcript: "sid-dark-mode-toggle" }],
+    ["account_usage", {}],
+  ];
+  for (const [cmd, args] of calls) {
+    const [busyAnswer, emptyAnswer] = [await send(cmd, args), await empty(cmd, args)];
+    expect(busyAnswer, cmd).not.toEqual(emptyAnswer);
+    expect(emptyAnswer === null || (Array.isArray(emptyAnswer) && emptyAnswer.every((a) => a === null)) || (Array.isArray(emptyAnswer) && emptyAnswer.length === 0), cmd).toBe(true);
+  }
+});
+
+test("a project it does not know is not paused, and an item's account kind is its project's, even when empty", async () => {
+  const s = scenarioFrom("?scenario=empty");
+  s.projects = [makeProject("p", "P", { account_kind: "" as AccountKind })];
+  s.items = [makeItem({ id: 1, project_id: "p", worker_pane: "%1" })];
+  const back = mockBackEnd(s);
+  expect(await back("queue_paused", { project: "nowhere" })).toBe(false);
+  expect(await back("agent_account_kind", { pane: "%1" })).toBe("");
+});
+
+test("answers the raw prompt of an item it does not know with why there are no copies", async () => {
+  expect(await send("raw_prompt", { itemId: 9999 })).toMatchObject({ kind: "noCopies", reason: expect.stringContaining("The proxy saved no copy") });
+});
+
+test("lists the archived items once the scenario has one item", async () => {
+  const s = scenarioFrom("?scenario=empty");
+  s.items = [makeItem({ id: 1 })];
+  expect(await mockBackEnd(s)("list_archived_queue", {})).toEqual(archivedItems({}));
+  expect(archivedItems({})).not.toEqual([]);
 });

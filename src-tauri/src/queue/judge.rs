@@ -99,15 +99,16 @@ pub(super) fn judge(app: &AppHandle, project: &db::Project, folder: &str, number
         Err(no) => return Ok((false, no.into())),
     };
     let title = format!("#{number} in {}", cwd.file_name().and_then(|n| n.to_str()).unwrap_or(folder));
-    crate::system_runs::recorded(app, personas::JUDGE, &title, |session| ask(app, project, cwd, &message, session))
+    crate::system_runs::recorded(app, personas::JUDGE, &title, |session| ask_for_verdict(app, project, personas::JUDGE, cwd, &message, session))
 }
 
-/// Has the judge answer `message` about a pull request in `cwd`, as Claude Code session `session`.
-fn ask(app: &AppHandle, project: &db::Project, cwd: &Path, message: &str, session: &str) -> Result<(bool, String), String> {
+/// Has Harness's agent `role` (one of personas::ROLES) answer `message` in `cwd` with yes or no and why, as Claude Code
+/// session `session`, on an account of `project`.
+pub(super) fn ask_for_verdict(app: &AppHandle, project: &db::Project, role: &str, cwd: &Path, message: &str, session: &str) -> Result<(bool, String), String> {
     let db = app.state::<Db>();
     let account = with_db(&db, |c| accounts::pick(c, project.choice()))?;
     let login = accounts::login(&db, &account)?;
-    let me = with_db(&db, |c| personas::role(c, personas::JUDGE))?;
+    let me = with_db(&db, |c| personas::role(c, role))?;
     let home_dir = home(app)?;
     let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, &me.name))?.to_string();
     let model = if me.model.is_empty() { "fable" } else { me.model.as_str() };

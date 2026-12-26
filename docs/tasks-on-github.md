@@ -116,6 +116,10 @@ For an App that already exists, or to create one yourself:
 - No secrets besides the Claude token, and none of the Mac's apps or files. A task that needs them stops and asks.
 - Nothing Claude says goes into the Actions log, which anyone can read on a public repository, nor do network
   addresses, keys or the contents of a server's pages. Keep servers with customer data in a private repository.
+- With Trim prompts on, the Linux `harness-command` from Harness's latest release, checked against the attestation
+  its release build made. It runs the prompt-trimming proxy in front of Claude, as on the Mac, and the copies of the
+  first request before and after trimming go back to the Mac through the encrypted connection, never into the log or
+  an artifact. If the runner cannot fetch or start it, Claude goes straight to the API and the agent's errors say why.
 
 ## Limits
 - Harness holds one App, and an App made with **Set up GitHub** is private: it installs only on the account that owns it.

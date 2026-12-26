@@ -22,7 +22,7 @@ mod capture;
 mod first_prompt;
 mod http;
 mod trim;
-pub use capture::{capture_paths, PROMPT_CAPTURES};
+pub use capture::{capture_paths, save_capture, PROMPT_CAPTURES};
 pub use first_prompt::is_first_prompt_body;
 pub use trim::trim;
 use app_db::*;
@@ -116,9 +116,19 @@ fn local_request(port: u16, method: &str, path: &str) -> Option<String> {
     Some(reply.strip_prefix("HTTP/1.1 200 OK\r\n").and_then(|r| r.split_once("\r\n\r\n")).map_or("", |(_, body)| body).to_string())
 }
 
-/// `harness-command proxy`: serves on `port` until asked to stop, then lets the requests it is relaying finish.
-pub fn serve_cli() -> i32 {
-    serve_as(std::env::current_exe().ok(), port(), Duration::from_secs(5))
+/// `harness-command proxy`: serves on `port` until asked to stop, then lets the requests it is relaying finish. With
+/// `--port <port> --captures <folder>`, as on a GitHub runner, which has no app database: serves on that port, always
+/// trims, and keeps the copies of each session's first request in that folder. 2 for any other arguments.
+pub fn serve_cli(args: &[String]) -> i32 {
+    let exe = std::env::current_exe().ok();
+    match args {
+        [] => serve_as(exe, port(), Duration::from_secs(5)),
+        [p, port, c, captures] if p == "--port" && c == "--captures" => match port.parse() {
+            Ok(port) => serve_on_runner(exe, port, PathBuf::from(captures), Duration::from_secs(5)),
+            Err(_) => 2,
+        },
+        _ => 2,
+    }
 }
 
 /// `serve_cli` as the binary `exe` on `port`, waiting up to `wait` for the port to come free.
@@ -133,6 +143,28 @@ fn serve_as(exe: Option<PathBuf>, port: u16, wait: Duration) -> i32 {
         prompt_size: Box::new(move |bytes_in, bytes_out| record_size(&sizes, bytes_in, bytes_out)),
         save_prompt: Box::new(move |session, body_in, body_out| save_capture(&captures, session, body_in, body_out)),
     };
+    serve_on(proxy, port, wait)
+}
+
+/// `serve_cli` on a GitHub runner, as the binary `exe` on `port`, keeping the copies in `captures`.
+fn serve_on_runner(exe: Option<PathBuf>, port: u16, captures: PathBuf, wait: Duration) -> i32 {
+    let Some(build) = exe.and_then(|exe| build_of(&exe)) else { return 1 };
+    serve_on(runner_proxy(build, captures), port, wait)
+}
+
+/// A GitHub runner's proxy, which always trims and records no sizes, as there is no app database.
+fn runner_proxy(build: String, captures: PathBuf) -> Proxy {
+    Proxy {
+        build,
+        upstream: Upstream::anthropic(),
+        trims: Box::new(|| true),
+        prompt_size: Box::new(|_, _| {}),
+        save_prompt: Box::new(move |session, body_in, body_out| save_capture(&captures, session, body_in, body_out)),
+    }
+}
+
+/// Serves `proxy` on `port` until asked to stop; 1 when the port does not come free within `wait`.
+fn serve_on(proxy: Proxy, port: u16, wait: Duration) -> i32 {
     match bind(port, wait) {
         Some(listener) => {
             serve(listener, Arc::new(proxy));

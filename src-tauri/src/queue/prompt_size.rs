@@ -1,56 +1,41 @@
-//! The size of what a new queue worker of a project is started with, for the project bar's donut: names, bytes and
-//! line counts only, never the text.
+//! The size of what a queue worker or conversation started with, for the Raw prompt tab's donut: names, characters
+//! and line counts only, never the text. Claude Code's own text is not counted.
 
 use super::*;
 
-/// One file or piece of text a new worker starts with.
+/// One file or piece of text an agent starts with.
 #[derive(serde::Serialize, Debug, PartialEq)]
 pub struct PromptSource {
     /// The file's path, or what the text is, such as "Production rules".
     pub name: String,
-    pub bytes: usize,
+    pub characters: usize,
     pub lines: usize,
 }
 
-/// The persona counted as a new worker's: the default coder. The triager may pick another for an item.
-const WORKER_PERSONA: &str = "coder";
-
-/// The agent name the worker's sections are counted with: each worker's name differs, by a few bytes.
-const SAMPLE_AGENT_NAME: &str = "agent-name";
-
-/// What a new queue worker of project `project_id` starts with, largest first: the text Harness adds and the
-/// instruction files Claude Code reads in each of the project's folders, each counted once.
-pub fn prompt_size(app: &AppHandle, project_id: &str) -> Result<Vec<PromptSource>, String> {
-    let db = app.state::<Db>();
-    let projects = with_db(&db, |c| db::list_projects(c, true))?;
-    let project = projects.iter().find(|p| p.id == project_id).ok_or("This project no longer exists.")?;
-    let settings_rules = with_db(&db, crate::commands::settings::read_settings)?.rules;
-    let persona = with_db(&db, personas::load)?.personas.into_iter().find(|p| p.name == WORKER_PERSONA).map(|p| p.body).unwrap_or_default();
-    let texts = [
-        ("Rules from Settings".to_string(), settings_rules),
-        ("Project instructions".to_string(), crate::commands::terminals::project_instructions(app, project)?),
-        ("Production rules".to_string(), if project.production { tmux::PRODUCTION_RULES.to_string() } else { String::new() }),
-        (format!("Worker persona: {WORKER_PERSONA}"), persona),
-        ("Worker instructions".to_string(), worker_sections(SAMPLE_AGENT_NAME, None).iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")),
-    ];
-    let mut folders: Vec<String> = project.project_contexts.iter().map(|f| f.path.clone()).collect();
-    if folders.is_empty() {
-        folders.push(main_folder(app, project)?);
-    }
-    Ok(sources(&texts, &file_sources(&home(app)?, &folders)))
+/// What an agent started with, source by source.
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct PromptSize {
+    pub sources: Vec<PromptSource>,
+    /// Whether the texts were saved as the agent started; false when counted from the files as they are now.
+    pub saved: bool,
 }
 
-/// `texts` and `files` as one list without the empty ones, largest first. Each text is counted trimmed, as a worker's
-/// rules file holds it.
-pub(super) fn sources(texts: &[(String, String)], files: &[(String, String)]) -> Vec<PromptSource> {
-    let texts = texts.iter().map(|(name, text)| (name, text.trim()));
-    let files = files.iter().map(|(name, text)| (name, text.as_str()));
+/// What item `id`'s agent started with, largest first (`agent_sources`).
+pub fn prompt_size(app: &AppHandle, id: i64) -> Result<PromptSize, String> {
+    let item = with_db(&app.state::<Db>(), |c| db::queue_item(c, id))?;
+    let AgentSources { texts, saved } = agent_sources(app, &item)?;
+    Ok(PromptSize { sources: sources(&texts), saved })
+}
+
+/// `texts` without the empty ones, largest first, each counted trimmed, as a rules file holds it.
+pub(super) fn sources(texts: &[SourceText]) -> Vec<PromptSource> {
     let mut out: Vec<PromptSource> = texts
-        .chain(files)
-        .filter(|(_, text)| !text.trim().is_empty())
-        .map(|(name, text)| PromptSource { name: name.clone(), bytes: text.len(), lines: text.lines().count() })
+        .iter()
+        .map(|t| (&t.name, t.text.trim()))
+        .filter(|(_, text)| !text.is_empty())
+        .map(|(name, text)| PromptSource { name: name.clone(), characters: text.chars().count(), lines: text.lines().count() })
         .collect();
-    out.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
+    out.sort_by(|a, b| b.characters.cmp(&a.characters).then_with(|| a.name.cmp(&b.name)));
     out
 }
 

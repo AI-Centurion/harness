@@ -23,3 +23,11 @@ fn conversation_rules_give_the_message_command_with_the_conversations_number() {
     assert!(rules.contains("<key>StartCalendarInterval</key>"), "{rules}");
     assert!(!rules.contains("{{"), "{rules}");
 }
+
+#[test]
+fn a_conversation_starts_with_the_users_text_then_its_images() {
+    let talk = QueueItem { text: " hello \n".into(), ..item(1, "p", "talking") };
+    assert_eq!(conversation_prompt(&talk), "hello");
+    let with_images = QueueItem { images: vec!["/a.png".into(), "/b.png".into()], ..talk };
+    assert_eq!(conversation_prompt(&with_images), "hello\n\nImages that come with it; Read each one:\n- /a.png\n- /b.png\n");
+}

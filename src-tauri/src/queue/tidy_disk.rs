@@ -10,6 +10,8 @@ pub fn tidy_disk(app: &AppHandle) {
     sweep_pools(app);
     clean_temporary_folders(app);
     trim_caches(app);
+    // Last: it waits for Claude's answers.
+    review_idle_leftovers(app);
 }
 
 /// Points cargo at kache for builds in Harness's folder when kache is installed (kache.rs `wire`), with the app's PATH.

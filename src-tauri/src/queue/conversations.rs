@@ -55,14 +55,10 @@ pub(super) fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     let login = accounts::login(&db, &account)?;
     let name = name_agent(&db, id)?;
 
-    let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
-    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), conversation_rules(id, tmux::MODELS[m] == "fable", app.try_state::<crate::tools::Tools>().is_some(), &project.id).trim(), crate::names::rule(&name).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
-    let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The conversation has no rules.")?;
-    let mut prompt = item.text.trim().to_string();
-    if !item.images.is_empty() {
-        prompt.push_str("\n\nImages that come with it; Read each one:\n");
-        item.images.iter().for_each(|i| prompt.push_str(&format!("- {i}\n")));
-    }
+    let own = [tmux::secrets_rules(), queue_link_rules(), conversation_rules(id, tmux::MODELS[m] == "fable", app.try_state::<crate::tools::Tools>().is_some(), &project.id), crate::names::rule(&name)];
+    let parts = rules_parts(app, project, "Conversation instructions", &own)?;
+    let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &rules_text(&parts))?.ok_or("The conversation has no rules.")?;
+    let prompt = conversation_prompt(&item);
 
     let session_id = uuid::Uuid::new_v4().to_string();
     let mut command = claude_command(app, &session_id, &rules, item.persona.as_deref(), Some(tmux::MODELS[m]), true)?;
@@ -71,6 +67,7 @@ pub(super) fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     }
 
     save_launch(&data, id, &command)?;
+    save_sources(app, AgentStart { id, rules: parts, persona: item_persona(&item), folder: &folder, on_github: false, first_message: &prompt })?;
     let pane = start_session(app, &format!("queue-talk-{id}-{}", tmux::MODELS[m]), &folder, &login, &command, &prompt)?;
     let old = item.worker_pane;
     if !with_db(&db, |c| db::set_talking(c, id, &pane, &session_id, tmux::MODELS[m]))? {
@@ -88,6 +85,12 @@ pub(super) fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     let app = app.clone();
     std::thread::spawn(move || watch_start(&app, id, &pane, m));
     Ok(())
+}
+
+/// Conversation `item`'s first message: the user's text, then its images.
+pub(super) fn conversation_prompt(item: &QueueItem) -> String {
+    let text = item.text.trim();
+    if item.images.is_empty() { text.into() } else { format!("{text}\n{}", image_list(&item.images)) }
 }
 
 /// How long a conversation's start is watched for a model it cannot use.
