@@ -26,7 +26,14 @@ pub struct Server {
     pub item_id: Option<i64>,
     /// The Postgres database made for it, dropped when it is stopped (servers/preview_database.rs); None when it has none.
     pub database: Option<String>,
-    /// Its process still runs; set when the projects are listed for the page (servers.rs `is_running`).
+    /// The GitHub run it is on (`RemoteRun::id`); None for a server on this Mac. On a runner it has no process or
+    /// folder here: `pid` is 0 and `folder` is empty.
+    pub run_id: Option<String>,
+    /// Its address on the runner, `http://localhost:<port>`.
+    pub runner_address: Option<String>,
+    /// The name before `.localhost` a server on a runner opens at on this Mac.
+    pub host_name: Option<String>,
+    /// It still runs; set when the projects are listed for the page (servers.rs `listed`).
     pub running: bool,
 }
 
@@ -45,7 +52,7 @@ pub struct NewServer<'a> {
     pub database: Option<&'a str>,
 }
 
-const SERVER_COLUMNS: &str = "id, project_id, name, url, pid, folder, started_at, user_facing, item_id, branch, database";
+const SERVER_COLUMNS: &str = "id, project_id, name, url, pid, folder, started_at, user_facing, item_id, branch, database, run_id, runner_address, host_name, runs_on_runner";
 
 fn to_server(r: &Row) -> rusqlite::Result<Server> {
     Ok(Server {
@@ -60,7 +67,10 @@ fn to_server(r: &Row) -> rusqlite::Result<Server> {
         item_id: r.get(8)?,
         branch: r.get(9)?,
         database: r.get(10)?,
-        running: false,
+        run_id: r.get(11)?,
+        runner_address: r.get(12)?,
+        host_name: r.get(13)?,
+        running: r.get(14)?,
     })
 }
 
@@ -100,7 +110,7 @@ pub fn make_servers_agents_own(conn: &Connection, item: i64) -> Result<(), Strin
     conn.execute("UPDATE servers SET user_facing = 0 WHERE item_id = ?1", [item]).map(drop).map_err(err)
 }
 
-fn servers_where(conn: &Connection, filter: &str) -> Result<Vec<Server>, String> {
+pub(super) fn servers_where(conn: &Connection, filter: &str) -> Result<Vec<Server>, String> {
     let mut stmt = conn.prepare(&format!("SELECT {SERVER_COLUMNS} FROM servers WHERE {filter} ORDER BY project_id, id")).map_err(err)?;
     let rows = stmt.query_map([], to_server).map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
