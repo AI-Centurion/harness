@@ -381,23 +381,25 @@ export function LogView({
         <div className="log-toggles">
           {itemId !== undefined && <GithubRunsMenu itemId={itemId} />}
           <BackgroundCommandsMenu sessionId={sessionId} transcript={transcript} />
-          <label>
-            Timestamps
-            <input
-              type="checkbox"
-              role="switch"
-              className="switch"
-              checked={times}
-              onChange={(e) => {
-                setTimes(e.target.checked);
-                localStorage.setItem(TIMESTAMPS_KEY, JSON.stringify(e.target.checked));
-              }}
-            />
-          </label>
-          <label>
-            Trail
-            <input type="checkbox" role="switch" className="switch" checked={trail} onChange={(e) => setTrail(e.target.checked)} />
-          </label>
+          <div className="log-switches">
+            <label>
+              Timestamps
+              <input
+                type="checkbox"
+                role="switch"
+                className="switch"
+                checked={times}
+                onChange={(e) => {
+                  setTimes(e.target.checked);
+                  localStorage.setItem(TIMESTAMPS_KEY, JSON.stringify(e.target.checked));
+                }}
+              />
+            </label>
+            <label>
+              Trail
+              <input type="checkbox" role="switch" className="switch" checked={trail} onChange={(e) => setTrail(e.target.checked)} />
+            </label>
+          </div>
         </div>
       )}
       {shown === "raw" && hasRawPrompt && itemId !== undefined && <RawPrompt itemId={itemId} />}
