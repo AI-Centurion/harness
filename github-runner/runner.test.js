@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -115,6 +115,34 @@ describe("claude on the runner", () => {
     const env = claudeEnvironment(launch, { PATH: "/bin", CLAUDE_CODE_AUTO_COMPACT_WINDOW: "1" });
     expect(env).toEqual({ PATH: "/bin", CLAUDE_CODE_AUTO_COMPACT_WINDOW: "250000" });
     expect(claudeEnvironment({}, { PATH: "/bin" })).toEqual({ PATH: "/bin" });
+  });
+});
+
+describe("harness-command run-on-github on the runner", () => {
+  const runOnGithub = (...args) => {
+    const { status, stdout, stderr } = spawnSync("sh", [join(import.meta.dirname, "bin", "harness-command"), "run-on-github", ...args], { encoding: "utf8" });
+    return { status, stdout, stderr };
+  };
+  const NOT_STARTED = "No workflow was started: you are on a GitHub runner already. Run these commands yourself, on this runner:\n";
+
+  it("lists each command as given for claude to run itself, and runs none", () => {
+    const marker = join(folder(), "ran");
+    const answer = runOnGithub("npm run e2e:update", `touch ${marker}`, "echo '%s\\n' $(id)");
+    expect(answer).toEqual({ status: 0, stdout: `${NOT_STARTED}  npm run e2e:update\n  touch ${marker}\n  echo '%s\\n' $(id)\n`, stderr: "" });
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it("does not list the pull request's number as a command", () => {
+    const answer = runOnGithub("--pull-request", "41", "/harness:deklonk changed functions");
+    expect(answer).toEqual({ status: 0, stdout: `${NOT_STARTED}  /harness:deklonk changed functions\n`, stderr: "" });
+  });
+
+  it("fails with its usage when given no command", () => {
+    for (const args of [[], ["--pull-request"], ["--pull-request", "41"]]) {
+      const { status, stdout, stderr } = runOnGithub(...args);
+      expect({ status, stdout }, args.join(" ")).toEqual({ status: 1, stdout: "" });
+      expect(stderr).toContain("Usage: harness-command run-on-github");
+    }
   });
 });
 

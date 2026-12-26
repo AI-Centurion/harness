@@ -13,7 +13,7 @@ export const transcriptPath = (folder, session) => join(homedir(), ".claude/proj
 
 const pluginFolder = (rulesFile) => join(dirname(rulesFile), "plugin");
 
-// Writes Harness's own plugin, sent for a code-quality item: `files` holds each file's path and text.
+// Writes Harness's own plugin: `files` holds each file's path and text.
 function writePlugin(folder, files) {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });

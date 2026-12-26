@@ -54,11 +54,12 @@ answers questions there.
 Follow the steps the brief names, with these changes:
 
 - **Tools:** all are installed; skip step 0. `gh` is signed in.
-- **Branch:** work on the new branch the brief has you make; skip step 2.
+- **Branch:** work on the new branch when the brief has you make one, else on your item's
+  own; skip step 2.
 - **Mutate:** run every `mutator` command on this machine, never through `mutate.yml`,
   which your GitHub login may not start, with `--max-workers 2`.
 - **Committing:** commit and push each time a gate passes, as the runner can be replaced.
-- **Pull request:** open it as the brief says.
+- **Pull request:** open one when the brief says so, else use your item's own.
 
 **Without them**, the workflow `.github/workflows/deklonk.yml` started this run. Follow
 the steps below with these changes:
