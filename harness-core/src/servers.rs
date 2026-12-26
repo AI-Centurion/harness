@@ -48,12 +48,12 @@ pub fn servers_root(home: &Path) -> PathBuf {
 /// Starts server `launch` of project `project`, for the agent of queue item `item`, from a copy of the git working tree
 /// `cwd` is in (all of `cwd` outside one), in the same folder of the copy as `cwd`, and records it. A server of the
 /// project already running under the name is stopped and deleted first, but its database stays for the new one unless
-/// `launch` names another. A launch that is to be waited for fails when its
-/// address still answers after that, as the wait could not tell the new server from the program that answers.
+/// `launch` names another. A launch that is to be waited for fails when its address still answers after that, as the
+/// wait could not tell the new server from the program that answers.
 pub fn start(conn: &Connection, home: &Path, project: &str, item: i64, launch: &Launch, cwd: &Path) -> Result<Started, String> {
     let old = db::server_named(conn, project, launch.name)?;
     let opens_browser = browser::should_open(launch.user_facing, old.as_ref().is_some_and(|o| is_running(o.pid)));
-    let database = preview_database::for_start(conn, launch, old.as_ref())?;
+    let database = preview_database::database_of_new_server(conn, launch, old.as_ref())?;
     if let Some(mut old) = old {
         old.database = old.database.filter(|d| Some(d) != database.as_ref());
         stop(conn, home, &old)?;
@@ -224,8 +224,8 @@ pub fn stop(conn: &Connection, home: &Path, server: &db::Server) -> Result<(), S
     db::delete_server(conn, server.id)
 }
 
-/// Stops `server` (`end_group`), deletes its folder and drops its database, leaving its row: what `stop` does without the database, for a
-/// caller that should not hold it the seconds a server may take to end.
+/// Stops `server` (`end_group`), deletes its folder and drops its database, leaving its row: what `stop` does
+/// without Harness's own database, for a caller that should not hold it the seconds a server may take to end.
 pub fn end(home: &Path, server: &db::Server) -> Result<(), String> {
     end_group(server.pid);
     remove_folder(home, Path::new(&server.folder))?;

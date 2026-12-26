@@ -18,7 +18,8 @@ const LEFT_MARKER: &str = "slot-left";
 
 /// Removes the build caches of pool `root`'s slots that are for a repository the slot was seen to have left at least
 /// `keep` ago, and empties those over `limit` bytes that a slot works with. One a program has a file open in, as a
-/// running build or a binary built there, stays for the next time. Returns a line for each, saying what it did or why it failed.
+/// running build or a binary built there, stays for the next time. Returns a line for each, saying what it did or why
+/// it failed.
 pub fn trim_caches(root: &Path, keep: Duration, limit: u64) -> Vec<String> {
     let slots = slot_caches(root).filter(|c| slot_parts(c).is_some_and(|(kind, _)| kind == "wt"));
     let caches: Vec<PathBuf> = slots.flat_map(|c| subfolders(&c).filter(|r| r.is_dir()).collect::<Vec<_>>()).collect();
@@ -28,7 +29,7 @@ pub fn trim_caches(root: &Path, keep: Duration, limit: u64) -> Vec<String> {
 /// Does `trim_caches` for the one repository's cache `cache`, as `caches/wt-1/Users-will-workspace-harness`.
 fn trim(root: &Path, cache: &Path, keep: Duration, limit: u64) -> Option<String> {
     let held = is_held(root, cache)?;
-    let why = if held { too_big(cache, limit) } else { left_for(cache, keep) }?;
+    let why = if held { too_big(cache, limit) } else { left_long_ago(cache, keep) }?;
     let removed = set_aside(root, cache, held).and_then(|aside| match aside {
         Some(aside) => std::fs::remove_dir_all(aside).map(|()| true).map_err(|e| e.to_string()),
         None => Ok(false),
@@ -58,7 +59,7 @@ fn too_big(cache: &Path, limit: u64) -> Option<String> {
 
 /// Why the cache `cache`, which its slot does not work with, is to go, or None until `keep` after the first time this
 /// was asked (`LEFT_MARKER`).
-fn left_for(cache: &Path, keep: Duration) -> Option<String> {
+fn left_long_ago(cache: &Path, keep: Duration) -> Option<String> {
     let marker = cache.join(LEFT_MARKER);
     let Ok(left) = std::fs::metadata(&marker).and_then(|m| m.modified()) else {
         let _ = std::fs::write(&marker, "");

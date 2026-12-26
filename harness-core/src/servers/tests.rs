@@ -254,6 +254,20 @@ fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replace
 }
 
 #[test]
+fn a_restarted_server_keeps_the_database_it_was_started_with() {
+    let home = scratch("database");
+    let conn = db::open(Path::new(":memory:")).unwrap();
+    let project = db::create_project(&conn, "p").unwrap().id;
+    let first = Launch { database: Some("preview_restart_test"), ..launch("site", "http://localhost:1", "exec sleep 30") };
+    repo(&home.join("tree"));
+    start(&conn, &home, &project, 1, &first, &home.join("tree")).unwrap();
+    let again = start(&conn, &home, &project, 1, &launch("site", "http://localhost:1", "exec sleep 30"), &home.join("tree")).unwrap().server;
+    assert_eq!(again.database.as_deref(), Some("preview_restart_test"));
+    assert!(started_reply(&Started { server: again.clone(), opens_browser: false }).contains("The database preview_restart_test is dropped with it."));
+    end(&home, &db::Server { database: None, ..again }).unwrap();
+}
+
+#[test]
 fn a_server_that_ended_is_listed_as_stopped_and_deleting_it_removes_its_folder() {
     let home = scratch("ended");
     let conn = db::open(":memory:").unwrap();

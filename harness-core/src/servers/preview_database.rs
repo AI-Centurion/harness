@@ -27,7 +27,7 @@ pub(super) fn check_name(name: &str) -> Result<(), String> {
 
 /// The database of the server `launch` starts: the one it names, else that of `old`, the server it replaces. Err when
 /// another server has it, as it would go with whichever stops first.
-pub(super) fn for_start(conn: &Connection, launch: &Launch, old: Option<&db::Server>) -> Result<Option<String>, String> {
+pub(super) fn database_of_new_server(conn: &Connection, launch: &Launch, old: Option<&db::Server>) -> Result<Option<String>, String> {
     let Some(name) = launch.database else { return Ok(old.and_then(|o| o.database.clone())) };
     let others = db::all_servers(conn)?;
     match others.iter().find(|s| s.database.as_deref() == Some(name) && Some(s.id) != old.map(|o| o.id)) {

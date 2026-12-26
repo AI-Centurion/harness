@@ -1,5 +1,6 @@
 //! `harness server [--user-facing] [--wait] [--database <name>] <name> <url> "<command>"` and
-//! `harness server stop <name>`: reads the arguments, finds the agent that ran it, and starts the server (`start`) or stops one of its project's (`stop`).
+//! `harness server stop <name>`: reads the arguments, finds the agent that ran it, and starts the server (`start`) or
+//! stops one of its project's (`stop`).
 
 use std::path::{Path, PathBuf};
 
@@ -31,8 +32,8 @@ pub struct Launch<'a> {
     pub database: Option<&'a str>,
 }
 
-/// `harness server [--user-facing] [--wait] [--database <name>] <name> <url> "<command>"`, run by a queue worker or a conversation: starts the
-/// server (`start`) for the caller's project and item, and says where it runs, its process id, and how long it lasts.
+/// `harness server [--user-facing] [--wait] [--database <name>] <name> <url> "<command>"`, run by a queue worker or
+/// a conversation: starts the server (`start`) for the caller's project and item, and says where it runs, its process id, and how long it lasts.
 pub fn server_cli(args: &[String]) -> Result<String, String> {
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
     // Starting takes three arguments, so a server named `stop` can still be started.
@@ -65,8 +66,8 @@ pub(super) fn start_for_caller(launch: &Launch, home: &str, pane: Option<String>
 }
 
 /// Stops the server called `name` of the project of the agent in tmux pane `pane`, user-facing or not, and deletes its
-/// copy, its database and its row (`stop`), with the app's database under home folder `home`. Names the project's servers when
-/// there is none called `name`.
+/// copy, its database and its row (`stop`), with the app's database under home folder `home`. Names the project's
+/// servers when there is none called `name`.
 pub(super) fn stop_for_caller(name: &str, home: &str, pane: Option<String>) -> Result<String, String> {
     let conn = crate::cli::app_db_in(home)?;
     let (project, _) = caller(&conn, pane)?;
@@ -84,16 +85,21 @@ pub(super) fn stop_for_caller(name: &str, home: &str, pane: Option<String>) -> R
 /// command in that order.
 pub(super) fn parse(args: &[String]) -> Result<Launch<'_>, String> {
     let mut rest: Vec<&str> = args.iter().map(String::as_str).collect();
-    let database = match rest.iter().position(|a| *a == DATABASE) {
-        Some(at) if at + 1 < rest.len() => rest.drain(at..at + 2).nth(1),
-        Some(_) => return Err(crate::usage("server")),
-        None => None,
-    };
+    let database = take_database(&mut rest)?;
     let has = |flag: &str| rest.contains(&flag);
     let (user_facing, wait) = (has(USER_FACING), has(WAIT));
     rest.retain(|a| ![USER_FACING, WAIT].contains(a));
     let [name, url, command] = rest[..] else { return Err(crate::usage("server")) };
     Ok(Launch { name, url, command, user_facing, wait, database })
+}
+
+/// Removes `--database` and the name after it from `args`, and gives the name; None when the flag is not there.
+fn take_database<'a>(args: &mut Vec<&'a str>) -> Result<Option<&'a str>, String> {
+    match args.iter().position(|a| *a == DATABASE) {
+        Some(at) if at + 1 < args.len() => Ok(args.drain(at..at + 2).nth(1)),
+        Some(_) => Err(crate::usage("server")),
+        None => Ok(None),
+    }
 }
 
 /// What `harness server` tells the agent once the server started.

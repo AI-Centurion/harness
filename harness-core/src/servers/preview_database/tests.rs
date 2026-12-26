@@ -30,16 +30,16 @@ fn only_a_plain_name_with_the_prefix_is_taken() {
 fn a_restarted_server_keeps_its_database_unless_another_is_named() {
     let (conn, rows) = servers(&[("site", Some("preview_a"))]);
     let old = Some(&rows[0]);
-    assert_eq!(for_start(&conn, &launch(None), old), Ok(Some("preview_a".into())));
-    assert_eq!(for_start(&conn, &launch(Some("preview_a")), old), Ok(Some("preview_a".into())));
-    assert_eq!(for_start(&conn, &launch(Some("preview_b")), old), Ok(Some("preview_b".into())));
-    assert_eq!(for_start(&conn, &launch(None), None), Ok(None));
+    assert_eq!(database_of_new_server(&conn, &launch(None), old), Ok(Some("preview_a".into())));
+    assert_eq!(database_of_new_server(&conn, &launch(Some("preview_a")), old), Ok(Some("preview_a".into())));
+    assert_eq!(database_of_new_server(&conn, &launch(Some("preview_b")), old), Ok(Some("preview_b".into())));
+    assert_eq!(database_of_new_server(&conn, &launch(None), None), Ok(None));
 }
 
 #[test]
 fn a_database_of_another_server_is_refused() {
     let (conn, _) = servers(&[("worker", Some("preview_a"))]);
-    let e = for_start(&conn, &launch(Some("preview_a")), None).unwrap_err();
+    let e = database_of_new_server(&conn, &launch(Some("preview_a")), None).unwrap_err();
     assert!(e.contains("belongs to the server worker"), "{e}");
 }
 
