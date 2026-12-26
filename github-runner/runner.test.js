@@ -159,6 +159,8 @@ describe("harness-command on the runner", () => {
       "Saved /a.png\nPage: (no title)\nThe server answered with status 404, so this may be an error page.\nConsole errors (1):\n- x",
     );
     expect(() => describePage({ failed: "load", error: "refused" }, "/a.png")).toThrow('The screenshot failed at step "load": refused');
+    expect(describePage({ status: 400, title: "Bad", consoleErrors: [] }, "/a.png")).toContain("status 400, so this may be an error page.");
+    expect(describePage({ status: 399, title: "Moved", consoleErrors: [] }, "/a.png")).not.toContain("error page");
   });
 
   it("hands screenshot and publish-images to their programs, and refuses the rest", () => {
