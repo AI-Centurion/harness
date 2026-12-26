@@ -111,11 +111,16 @@ pub(super) fn tell_or_requeue(app: &AppHandle, item: &QueueItem, live: &std::col
         tmux::send_auto(pane, &[], &format!("{message} Do not write the report again."))?;
         return Ok(Told::Worker);
     }
-    if with_db(&db, db::all_queue_items)?.iter().any(|b| b.state == "queued" && same_branch(b, item) || works_on_branch_of(b, item)) {
+    if another_has_the_branch(&with_db(&db, db::all_queue_items)?, item) {
         return Ok(Told::Nobody);
     }
     record_usage(app, item);
     with_db(&db, |c| db::requeue_checks(c, item.id, head, message))?;
     nudge();
     Ok(Told::NextWorker)
+}
+
+/// Whether another of `items` is queued for the branch of `item`, or its worker is on it.
+pub(super) fn another_has_the_branch(items: &[QueueItem], item: &QueueItem) -> bool {
+    items.iter().any(|other| other.state == "queued" && same_branch(other, item) || works_on_branch_of(other, item))
 }
