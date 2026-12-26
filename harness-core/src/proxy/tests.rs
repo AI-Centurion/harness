@@ -489,9 +489,14 @@ fn the_proxy_command_serves_a_runner_on_the_port_it_names_and_refuses_other_argu
     assert_eq!(ensure_with(port, &build, Duration::from_secs(5), || Some(())), Some(format!("http://127.0.0.1:{port}")));
     local_request(port, "POST", QUIT_PATH);
     assert_eq!(served.join().unwrap(), 0);
-    for wrong in [&["--port", "1"][..], &["--port", "x", "--captures", "/tmp"], &["--captures", "/tmp", "--port", "1"]] {
+    for wrong in [&["--port", "1"][..], &["--port", "x", "--captures", "/tmp"], &["--captures", "/tmp", "--port", "1"], &["--port", "1", "--capture", "/tmp"], &["--prt", "1", "--captures", "/tmp"]] {
         assert_eq!(serve_cli(&wrong.iter().map(|a| a.to_string()).collect::<Vec<_>>()), 2, "{wrong:?}");
     }
+}
+
+#[test]
+fn a_runners_proxy_command_fails_without_its_binary() {
+    assert_eq!(serve_on_runner(None, closed_port(), std::env::temp_dir(), Duration::ZERO), 1);
 }
 
 #[test]
