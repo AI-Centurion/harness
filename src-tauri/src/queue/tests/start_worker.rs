@@ -106,7 +106,7 @@ fn worker_prompt_adds_the_resume_note_the_open_pull_request_the_failure_and_the_
     let head = "🐴 Item number: 7\n";
     let resume = "\nAn earlier worker on this item left the working tree; continue its work there.\n";
     let pr = "\nThis item works on open pull request #12. Commit on top of `origin/fix-x` and push with `git push origin HEAD:fix-x`. Make no other branch and open no new pull request; report `done` with #12.\n";
-    let failed = "\nThis item's pull request is open, and its checks failed after the last worker stopped. lint failed\nOnce pushed, report `done` with the number again.\n";
+    let failed = "\nThis item's pull request is open, and needs this since the last worker stopped. lint failed\nThen report `done` with the number again.\n";
     let brief = "\nThe brief:\n\nDescription: \n\nbrief\n\nThe item as the user wrote it:\n\n\n";
     let images = "\nImages that come with it; Read each one:\n- /a.png\n- /b.png\n";
     assert_eq!(prompt, format!("{head}{resume}{pr}{failed}{brief}{images}"));

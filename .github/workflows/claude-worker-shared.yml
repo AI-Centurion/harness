@@ -39,10 +39,18 @@ jobs:
           program="$RUNNER_TEMP/runner-program"
           git init -q "$program"
           git -C "$program" fetch -q --depth 1 --filter=blob:none https://github.com/AI-Centurion/harness main
-          git -C "$program" checkout -q FETCH_HEAD -- github-runner relay/loader package.json
+          git -C "$program" checkout -q FETCH_HEAD -- github-runner relay/loader package.json \
+            harness-core/src/screenshot harness-core/src/publish_images
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+      # For `harness-command screenshot` (github-runner/screenshot.js), which drives the runner's own Chrome. Here, as
+      # Claude's sandbox lets its commands write no npm cache.
+      - name: Install Playwright for screenshots
+        run: |
+          program="$RUNNER_TEMP/runner-program"
+          npm install --no-audit --no-fund --ignore-scripts --prefix "$program/playwright" \
+            "playwright-core@$(cat "$program/harness-core/src/screenshot/playwright-version.txt")"
       # What the repository's checks need, so the worker can run them here. Before the sandbox tools: Harness's own setup
       # caches the packages it installs, and would leave out those already there.
       - name: Run the repository's own setup

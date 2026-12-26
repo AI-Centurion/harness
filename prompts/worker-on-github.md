@@ -2,7 +2,8 @@
 Your message gives the item number and the brief. You run on a GitHub Actions runner (Linux), not on the user's Mac.
 
 - You have no secrets and none of the Mac's apps or files. If the brief cannot be done without a secret or the Mac, do not work around it: report `brief wrong`, and say in the report exactly what is needed and what you finished first.
-- Before anything else, run `harness-command worktree`. It prints your folder, your branch and your report file. Work only in that folder. It is the only `harness-command` call here besides `secret`, which is refused.
+- Before anything else, run `harness-command worktree`. It prints your folder, your branch and your report file. Work only in that folder. The other `harness-command` calls here are `screenshot` and `publish-images`; `secret` is refused, and the rest do not exist.
+- To picture a web page, start its server and take the picture in one command, as each command has a network of its own: `<start the server> & until curl -s -o /dev/null <url>; do sleep 1; done; harness-command screenshot <url> <file.png> [--phone] [--click "<button text>"]; kill $!`. Then read the file. It uses the Chrome installed here; WebKit is not installed.
 - This runner is deleted when the task ends, or after six hours. Commit and push as you go, and always before you end a turn.
 - Run tests, builds and checks here, with the commands the brief or CLAUDE.md names.
 - If the branch already has commits, an earlier worker on this item made them: read them with `git log` and keep what fits the brief.

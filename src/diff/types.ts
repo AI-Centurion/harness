@@ -30,6 +30,8 @@ export type PullRequestDiff = {
   // `result` tells skipped and cancelled checks apart for their mark; missing from lists stored by an older version.
   checks: PullRequest["checks"] & { runs?: { name: string; state: "running" | "passed" | "failed"; result?: RunResult; step: string; startedAt?: string | null; completedAt?: string | null }[] };
   body: string;
+  // As in `PullRequest`.
+  lacksScreenshots?: boolean;
   files: DiffFile[];
   // Missing from views saved by an older version; null when GitHub could not be asked.
   commits?: Commit[] | null;
