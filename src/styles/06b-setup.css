@@ -60,7 +60,7 @@
 }
 
 /* The rest of the sidebar while setup runs (inert: no clicks, no focus). */
-.sidebar.setup-locked > [inert] {
+.sidebar.setup-locked [inert] {
   opacity: 0.4;
 }
 
