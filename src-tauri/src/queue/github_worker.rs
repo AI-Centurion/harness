@@ -130,7 +130,7 @@ fn github_rules(app: &AppHandle, project: &db::Project, agent_name: &str) -> Res
 /// path to each in place of this one (github-runner/images.js).
 pub(super) fn new_run(mut run: RemoteRun, attachments: &Path) -> RemoteRun {
     run.launch["attachments"] = attachments.to_string_lossy().into();
-    RemoteRun { id: uuid::Uuid::new_v4().to_string(), asked_at: now(), ended: false, ..run }
+    RemoteRun { id: uuid::Uuid::new_v4().to_string(), asked_at: now(), ended: false, runners_replaced: 0, ..run }
 }
 
 /// One run at a time saves its secrets and is asked for: GitHub reads a repository's secrets as a run is queued.
@@ -162,6 +162,37 @@ fn start_run(app: &AppHandle, project_id: &str, name: &str, run: RemoteRun, firs
         return Err(e);
     }
     Ok(handle)
+}
+
+/// How many runners a run may give up before it stays on one that has no direct link to this Mac.
+const MOST_REPLACED: u32 = 2;
+
+/// Has another runner take over from the one agent `handle` is on, which has done no work yet; false when it stays.
+pub(crate) fn replace_runner(app: &AppHandle, handle: &str, run: &RemoteRun) -> bool {
+    let Some(next) = next_runner(run) else { return false };
+    if !agent::replace_remote_run(handle, &run.id, &next).unwrap_or(false) {
+        return false;
+    }
+    let asked = ask_for(app, &next);
+    if let Err(e) = &asked {
+        eprintln!("queue: another runner could not be asked for: {e}");
+        let _ = agent::replace_remote_run(handle, &next.id, run);
+    }
+    asked.is_ok()
+}
+
+/// The run that takes over from `run`; None when enough runners were given up.
+pub(super) fn next_runner(run: &RemoteRun) -> Option<RemoteRun> {
+    let runners_replaced = run.runners_replaced + 1;
+    (runners_replaced <= MOST_REPLACED).then(|| RemoteRun { id: uuid::Uuid::new_v4().to_string(), asked_at: now(), runners_replaced, ..run.clone() })
+}
+
+/// Asks GitHub for `run`, with the secrets its repository was last given.
+fn ask_for(app: &AppHandle, run: &RemoteRun) -> Result<(), String> {
+    let RunnerAccess { relay_origin, room, mac_key, .. } = crate::remote::runner_access(app)?;
+    let dispatch = Dispatch { run_id: &run.id, relay_origin: &relay_origin, room: &room, mac_key: &mac_key, code_quality: run.code_quality };
+    let _asking = ASKING.lock().unwrap_or_else(|e| e.into_inner());
+    github_actions::start_run(&run.repository_folder, &dispatch)
 }
 
 pub(super) fn now() -> u64 {

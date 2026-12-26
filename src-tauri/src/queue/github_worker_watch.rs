@@ -53,6 +53,10 @@ fn follow(app: &AppHandle, item: &QueueItem, pane: &str, run: &RemoteRun, found:
     if !run.ended && !run_is_over(found, age) {
         return Ok(());
     }
+    // Another runner took over while GitHub was asked (`replace_runner`): that run ended with no work done.
+    if agent::remote_run(pane).is_some_and(|now| now.id != run.id) {
+        return Ok(());
+    }
     agent::end_remote_run(pane);
     let working = item.state == "working";
     let restarts = gets_new_run(working, age);

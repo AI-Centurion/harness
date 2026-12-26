@@ -138,6 +138,8 @@ export class Tunnel {
   }
 }
 
+export const relayAddress = ({ RELAY_ORIGIN, ROOM }) => `${RELAY_ORIGIN.replace(/^http/, "ws")}/r/${ROOM}/runner`;
+
 // Resolves with the tunnel once the Mac lets this run in; its `answer` is what the Mac said. `receive` gets each
 // `{ stream, message, end }` in order, and `closed` is called once when the connection ends.
 export function openTunnel({ url, macKey, device, hello, receive, closed }) {
@@ -154,7 +156,7 @@ export function openTunnel({ url, macKey, device, hello, receive, closed }) {
       if (tunnel) return tunnel.arrived(frame, direct);
       const { payload, cipher } = await handshake.finish(frame);
       const answer = JSON.parse(new TextDecoder().decode(payload));
-      if (!answer.held) {
+      if (!answer.held && !answer.replaced) {
         reject(new Refused(answer.refused));
         return socket.close();
       }

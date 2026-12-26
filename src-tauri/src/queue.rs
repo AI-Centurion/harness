@@ -108,6 +108,7 @@ use automerge_ask::*;
 use automatic_answers::*;
 pub use worker_location::*;
 use github_worker::*;
+pub(crate) use github_worker::replace_runner;
 use github_worker_watch::*;
 use triage_nest::*;
 use bundles::*;

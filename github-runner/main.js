@@ -9,19 +9,20 @@ import { checkOut, saveToken, setUpGit } from "./github.js";
 import { wholeLines } from "./images.js";
 import { connections } from "./connections.js";
 import { keyPair } from "./key.js";
+import { directLink } from "./rtc.js";
 import { runnerServers } from "./servers.js";
-import { CONTROL, FILES, openTunnel, Refused } from "./tunnel.js";
+import { CONTROL, FILES, openTunnel, Refused, relayAddress } from "./tunnel.js";
 
 const LOOK_EVERY = 300;
 const RETRY_AFTER = 5000;
 
-const { RELAY_ORIGIN, ROOM, MAC_KEY, RUN_ID, RUN_KEY_FILE } = process.env;
+const { MAC_KEY, RUN_ID, RUN_KEY_FILE } = process.env;
 const device = await keyPair(readFileSync(RUN_KEY_FILE));
 // Gone before claude starts, so it cannot read it.
 unlinkSync(RUN_KEY_FILE);
 
 const folder = join(process.env.RUNNER_TEMP ?? tmpdir(), `harness-run-${RUN_ID}`);
-const url = `${RELAY_ORIGIN.replace(/^http/, "ws")}/r/${ROOM}/runner`;
+const url = relayAddress(process.env);
 
 let launch;
 let files;
@@ -31,6 +32,7 @@ let hasToken = false;
 let fed = 0;
 let giveLines;
 let tunnel;
+let direct;
 const servers = runnerServers(folder);
 const serverConnections = connections(servers.addressOf, () => tunnel);
 
@@ -42,6 +44,7 @@ function receive(arrived) {
 
 function fromMac({ header }) {
   if (header.op === "stop server") servers.stopAt(header.port);
+  if (header.op === "rtc answer") direct?.answered(header.sdp);
 }
 
 function receiveFile({ header, body }) {
@@ -88,6 +91,9 @@ async function connect() {
   // Every file was at the Mac as this connection began, so nothing sent on an earlier one was lost.
   const exited = claude && claude.exitCode !== null;
   if (exited && files.heldAll(held)) process.exit(claude.exitCode);
+  // An older Harness closes the connection for a message it does not know.
+  const knowsServers = tunnel.answer.servers;
+  direct = knowsServers && directLink(tunnel);
   let sentReport;
   let sentServers;
   const look = setInterval(() => {
@@ -95,8 +101,7 @@ async function connect() {
     feed();
     servers.takeRequests();
     const listed = JSON.stringify(servers.listed());
-    // An older Harness closes the connection for a message it does not know.
-    if (tunnel.answer.servers && listed !== sentServers) tunnel.send({ op: "servers", servers: JSON.parse((sentServers = listed)) }, undefined, { stream: CONTROL });
+    if (knowsServers && listed !== sentServers) tunnel.send({ op: "servers", servers: JSON.parse((sentServers = listed)) }, undefined, { stream: CONTROL });
     if (!claude) return;
     const allSent = files.sendNew(held, tunnel.send);
     const report = files.report();
@@ -106,6 +111,7 @@ async function connect() {
   }, LOOK_EVERY);
   await closed;
   clearInterval(look);
+  direct?.end();
   serverConnections.closeAll();
 }
 

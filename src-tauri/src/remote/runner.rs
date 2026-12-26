@@ -48,14 +48,30 @@ async fn handshake(app: &AppHandle, device: &mut Device) -> Option<(RunFiles, He
     let (responder, payload, key) = Responder::read(&mac.noise_private, &first).ok()?;
     let secret = with_db(&app.state::<Db>(), run_secret).ok()?;
     let admitted = admit(&secret, &key, &payload);
+    let replaced = match &admitted {
+        Ok((files, _)) if says_ports_differ(&payload) => another_runner(app, files).await,
+        _ => false,
+    };
     let answer = match &admitted {
+        Ok(_) if replaced => json!({ "replaced": true }),
         Ok((files, _)) => json!({ "held": files.held(), "servers": true }),
         Err(refused) => json!({ "refused": refused }),
     };
     let (msg2, cipher) = responder.answer(answer.to_string().as_bytes()).ok()?;
     device.link.send(Out::Frame(device.id, msg2)).await.ok()?;
-    let (files, has) = admitted.ok()?;
+    let (files, has) = admitted.ok().filter(|_| !replaced)?;
     Some((files, has, cipher))
+}
+
+/// Whether the runner says, before any work, that its network allows no direct link (github-runner/network-check.js).
+fn says_ports_differ(payload: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(payload).is_ok_and(|hello| hello["portsDiffer"] == true)
+}
+
+/// Asks GitHub for another runner in place of this one; false when this one is to carry on.
+async fn another_runner(app: &AppHandle, files: &RunFiles) -> bool {
+    let (app, handle, run) = (app.clone(), files.handle.clone(), files.run.clone());
+    tokio::task::spawn_blocking(move || crate::queue::replace_runner(&app, &handle, &run)).await.unwrap_or(false)
 }
 
 /// The files of the run the handshake's `payload` names, when `key` is that run's, and how far the runner has got.

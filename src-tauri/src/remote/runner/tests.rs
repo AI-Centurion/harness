@@ -189,3 +189,10 @@ fn only_a_plain_file_name_counts_as_an_image() {
         assert!(!images::is_plain_name(name), "{name}");
     }
 }
+
+#[test]
+fn a_runner_asks_for_another_only_by_saying_its_ports_differ() {
+    assert!(says_ports_differ(br#"{"run":"a","portsDiffer":true}"#));
+    assert!(!says_ports_differ(br#"{"run":"a","has":{}}"#));
+    assert!(!says_ports_differ(b"portsDiffer"));
+}
