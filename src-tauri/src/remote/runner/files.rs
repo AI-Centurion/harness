@@ -32,7 +32,8 @@ pub(super) struct Held {
 }
 
 pub(super) struct RunFiles {
-    handle: String,
+    /// The agent's, as the queue item names it.
+    pub(super) handle: String,
     pub(super) folder: PathBuf,
     pub(super) run: RemoteRun,
 }

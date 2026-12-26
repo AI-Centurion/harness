@@ -45,7 +45,7 @@ pub(crate) use keys::*;
 pub use names::*;
 pub use links::*;
 pub use relay_link::*;
-pub(crate) use runner::{link_for_runs, runner_access, RunnerAccess};
+pub(crate) use runner::{link_for_runs, port_of, runner_access, ConnectedRunners, RunnerAccess};
 use tunnel::*;
 use session::*;
 use setup_gate::*;
@@ -80,11 +80,13 @@ pub struct Remote {
     keys: OnceLock<Arc<Keys>>,
     /// The relay's last usage report, for the usage panel's phone lines.
     usage: Mutex<Option<Report>>,
+    /// The GitHub runners connected now, whose servers can be opened.
+    pub(crate) runners: ConnectedRunners,
 }
 
 impl Default for Remote {
     fn default() -> Self {
-        Remote { link: Mutex::default(), changed: watch::channel(()).0, moved: watch::channel(()).0, epoch: watch::channel(()).0, keys: OnceLock::new(), usage: Mutex::default() }
+        Remote { link: Mutex::default(), changed: watch::channel(()).0, moved: watch::channel(()).0, epoch: watch::channel(()).0, keys: OnceLock::new(), usage: Mutex::default(), runners: ConnectedRunners::default() }
     }
 }
 

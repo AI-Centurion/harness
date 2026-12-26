@@ -3,7 +3,7 @@
 use super::*;
 
 /// A server an agent started: for the user to look at, or for the agent's own tests and builds.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Server {
     pub id: i64,
     pub project_id: String,

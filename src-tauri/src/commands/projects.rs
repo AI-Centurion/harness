@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::db::{self, Project};
 use crate::{Db, with_db, home};
-use crate::{git, queue, servers, tmux, usage, workspace};
+use crate::{git, queue, server_pages, servers, tmux, usage, workspace};
 
 #[tauri::command]
 pub(crate) async fn list_projects(app: AppHandle, include_archived: bool) -> Result<Vec<Project>, String> {
@@ -63,15 +63,7 @@ pub(crate) fn archive_project(db: State<Db>, id: String) -> Result<Project, Stri
 /// database is not held while the server ends, which may take seconds.
 #[tauri::command]
 pub(crate) async fn stop_server(app: AppHandle, id: i64) -> Result<(), String> {
-    let home = home(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let db = app.state::<Db>();
-        let Some(server) = with_db(&db, |c| db::server(c, id))? else { return Ok(()) };
-        servers::end(&home, &server)?;
-        with_db(&db, |c| db::delete_server(c, id))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || server_pages::stop(&app, id)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command(async)]

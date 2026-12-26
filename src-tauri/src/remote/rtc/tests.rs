@@ -142,3 +142,11 @@ fn offers_no_loopback_or_link_local_address() {
     assert!(!found.is_empty(), "this Mac has a network address");
     assert!(found.iter().all(|ip| !ip.is_loopback() && !ip.to_string().starts_with("169.254.")));
 }
+
+#[test]
+fn a_runners_offer_keeps_only_its_public_addresses() {
+    let candidate = |ip: &str| format!("a=candidate:1 1 UDP 2122317823 {ip} 40000 typ host\r\n");
+    let private = ["10.1.0.4", "192.168.1.20", "172.17.0.1", "127.0.0.1", "169.254.169.254", "100.64.0.1", "fe80::1", "a.local"].map(candidate).concat();
+    let offer = format!("v=0\r\n{private}{}a=end-of-candidates\r\n", candidate("20.1.2.3"));
+    assert_eq!(public_only(&offer), format!("v=0\r\n{}a=end-of-candidates\r\n", candidate("20.1.2.3")));
+}
