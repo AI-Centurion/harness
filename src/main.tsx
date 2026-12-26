@@ -8,9 +8,13 @@ import "./styles.css";
 import { restoreTheme } from "./settings/theme";
 import { StartupAnimation } from "./startup/StartupAnimation";
 import { startFollow } from "./follow/start";
+import { dragWindowByDialogTop, isMacWindow, WindowDragStrip } from "./macWindow";
 
 // The theme the last start kept, before the first frame, so a light theme does not open on a dark flash.
 restoreTheme();
+
+// The styles that keep the page clear of the window's buttons (src/styles/13-mac-window.css) apply only there.
+document.documentElement.classList.toggle("mac-window", isMacWindow);
 
 // Reload the window on every hot update instead of swapping modules in place: App.tsx keeps state in
 // module-level variables, and a swap left the screen reading a fresh copy while the polling kept the old one.
@@ -41,6 +45,7 @@ document.addEventListener("click", (e) => {
 
 // Any dialog moves when dragged by its heading (util.tsx dragDialog).
 document.addEventListener("pointerdown", dragDialog);
+if (isMacWindow) document.addEventListener("pointerdown", dragWindowByDialogTop);
 
 // Cmd/Ctrl+Enter presses the main button (marked `data-primary`) of the topmost open dialog. Capture phase, so a
 // field's own Cmd+Enter inside the dialog does not fire as well. With no dialog open, the event goes on untouched.
@@ -71,6 +76,7 @@ class Crash extends Component<{ children: ReactNode }, { error?: Error; stack?: 
     if (!error) return this.props.children;
     return (
       <main className="offline">
+        <WindowDragStrip />
         <h1>Harness stopped showing this window</h1>
         <p>Something went wrong while drawing the page. Reload to try again; copy the text below if you report it.</p>
         <pre style={{ userSelect: "text", whiteSpace: "pre-wrap", textAlign: "left" }}>{`${error.message}\n${stack ?? ""}`}</pre>

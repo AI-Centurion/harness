@@ -1,0 +1,104 @@
+/* The Mac app's window (macWindow.tsx) has no title bar: its close, minimize and zoom buttons lie over the page's top
+   left, at `trafficLightPosition` in src-tauri/tauri.conf.json. */
+:root.mac-window {
+  /* From the window's left edge to where content may start beside the buttons, and from its top edge to below them. */
+  --window-buttons-w: 84px;
+  --window-buttons-h: 36px;
+}
+
+/* The bar over the page while someone presents is then the top row. */
+:root.mac-window .follow-layer .follow-controls {
+  padding-left: var(--window-buttons-w);
+}
+
+:root.mac-window:has(.follow-layer) .app {
+  --window-buttons-w: 12px;
+}
+
+/* New project beside the buttons, and level with them. */
+:root.mac-window .sidebar-top {
+  padding-top: 6px;
+  padding-left: var(--window-buttons-w);
+}
+
+/* Over the top of a view with no row there, taking no room in the layout. */
+:root.mac-window .window-drag-strip {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  height: 12px; /* DRAG_STRIP_HEIGHT in macWindow.tsx */
+  margin-bottom: -12px;
+}
+
+:root.mac-window .offline {
+  padding-top: calc(var(--window-buttons-h) + 24px);
+}
+
+/* An image at full size covers the window. */
+:root.mac-window dialog.zoom {
+  box-sizing: border-box;
+  padding-top: var(--window-buttons-h);
+}
+
+:root.mac-window dialog.zoom:not(.full) img {
+  max-height: calc(100vh - var(--window-buttons-h));
+}
+
+/* The sidebar is closed, so the first row of the main area is beside the buttons. */
+@media (min-width: 1101px) {
+  :root.mac-window .app.sidebar-closed .ask-bar {
+    padding-left: var(--window-buttons-w);
+  }
+
+  /* With no title row, the top bar takes a row of its own, so the view starts below the buttons. */
+  :root.mac-window .app.sidebar-closed .main:not(:has(> .ask-bar)) > .main-bar {
+    height: auto;
+    padding: 6px 8px 6px var(--window-buttons-w);
+  }
+
+  :root.mac-window .app.sidebar-closed .main-bar > .sidebar-open-button {
+    min-height: 28px;
+  }
+
+  :root.mac-window .app.sidebar-closed .window-drag-strip {
+    display: none;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1100px) {
+  :root.mac-window .app.sidebar-closed .main-bar {
+    padding: 7px 8px 5px var(--window-buttons-w);
+  }
+}
+
+/* The top bar is a row at these widths, and drags the window itself. */
+@media (max-width: 1100px) {
+  :root.mac-window .app .window-drag-strip {
+    display: none;
+  }
+}
+
+/* A window as narrow as a phone: the sidebar and the settings cover it. */
+@media (max-width: 700px) {
+  :root.mac-window .main-bar {
+    padding-left: var(--window-buttons-w);
+  }
+
+  :root.mac-window .sidebar-top {
+    padding-top: 0;
+  }
+
+  :root.mac-window .settings-window {
+    box-sizing: border-box;
+    padding-top: var(--window-buttons-h);
+  }
+
+  :root.mac-window .connect {
+    max-height: calc(100dvh - 2 * var(--window-buttons-h));
+  }
+
+  :root.mac-window dialog.connect.switcher {
+    margin-top: var(--window-buttons-h);
+  }
+}

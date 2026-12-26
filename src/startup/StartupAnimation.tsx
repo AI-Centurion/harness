@@ -11,7 +11,7 @@ export function StartupAnimation() {
   const [playing, setPlaying] = useState(() => startedByUser() && !reducedMotion());
   if (!playing) return null;
   return (
-    <div className="startup" aria-hidden="true" onAnimationEnd={(e) => e.target === e.currentTarget && setPlaying(false)}>
+    <div className="startup" data-tauri-drag-region aria-hidden="true" onAnimationEnd={(e) => e.target === e.currentTarget && setPlaying(false)}>
       <svg className="startup-wheel" viewBox="0 0 261 261">
         {/* Centred by its rays, not its box, and sized so all twelve tips end inside the ring's solid band. */}
         <image className="startup-claude" href={claude} width="248" height="248" transform="translate(130.5 130.5) scale(1.003) translate(-122.5 -120)" />

@@ -30,6 +30,7 @@ import { TimerPane } from "../../timers/TimerPane";
 import { QueueOpenButton } from "./QueueOpenButton";
 import { HiddenPage } from "../../follow/HiddenPage";
 import { useFollowSession } from "../../follow/session";
+import { WindowDragStrip } from "../../macWindow";
 
 type D = ReturnType<typeof usePhoneDrawers>;
 type Q = ReturnType<typeof useQueueState>;
@@ -261,7 +262,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
 
   return (
       <main className="main">
-        <div className="main-bar">
+        <div className="main-bar" data-tauri-drag-region>
           <button
             ref={navButtonRef}
             className="nav-open-button"
@@ -296,6 +297,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
           {chatButton}
           {queueOpenButton}
         </div>
+        {!(context && !setupLocked) && <WindowDragStrip />}
         <ColdDialog />
         <SecretDialog />
         {isRemote && <PhoneWelcome />}
