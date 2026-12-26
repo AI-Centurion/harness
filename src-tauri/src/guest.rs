@@ -165,12 +165,12 @@ fn check_chat(c: &Connection, login: &str, args: &Value) -> Result<(), String> {
 /// Refuses a call about a `project` that is not in the chat `args` names, or in any of guest `login`'s chats when it
 /// names none; None is refused too.
 fn check_project(c: &Connection, login: &str, args: &Value, project: Option<String>) -> Result<(), String> {
-    let project = project.ok_or_else(outside)?;
+    let project = project.ok_or_else(not_in_your_chats)?;
     let allowed = match chat_arg(args) {
         Some(chat) => shared::guest_may_reach(c, login, chat, &project)?,
         None => shared::guest_projects(c, login)?.contains(&project),
     };
-    allowed.then_some(()).ok_or_else(outside)
+    allowed.then_some(()).ok_or_else(not_in_your_chats)
 }
 
 /// Refuses a call about the queue item argument `arg` names unless guest `login` may read its project, which
@@ -205,9 +205,9 @@ fn check_session(c: &Connection, login: &str, args: &Value, arg: &str) -> Result
 
 /// Refuses a call about a folder outside those of guest `login`'s projects and their working trees (`worktrees`).
 fn check_cwd(c: &Connection, login: &str, args: &Value, worktrees: impl Fn(Vec<String>) -> Vec<String>) -> Result<(), String> {
-    let cwd = str_arg(args, "cwd").ok_or_else(outside)?;
+    let cwd = str_arg(args, "cwd").ok_or_else(not_in_your_chats)?;
     let folders = worktrees(project_folders(c, &shared::guest_projects(c, login)?)?);
-    inside(cwd, &folders).then_some(()).ok_or_else(outside)
+    inside(cwd, &folders).then_some(()).ok_or_else(not_in_your_chats)
 }
 
 fn chat_arg(args: &Value) -> Option<i64> {
