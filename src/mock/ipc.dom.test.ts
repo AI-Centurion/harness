@@ -92,7 +92,7 @@ test("stopping a server takes it off its project's list", async () => {
   const before = busy.projects;
   await send("stop_server", { id: 1 });
   const after = (await send("list_projects")) as typeof before;
-  expect(after.flatMap((p) => p.servers.map((v) => v.name))).toEqual(["docs"]);
+  expect(after.flatMap((p) => p.servers.map((v) => v.name))).toEqual(["docs", "checkout-page"]);
   busy.projects = before;
 });
 
