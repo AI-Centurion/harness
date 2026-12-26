@@ -70,6 +70,7 @@
 
 @media (min-width: 701px) and (max-width: 1100px) {
   :root.mac-window .app.sidebar-closed .main-bar {
+    justify-content: flex-start;
     padding: 7px 8px 5px var(--window-buttons-w);
   }
 }
