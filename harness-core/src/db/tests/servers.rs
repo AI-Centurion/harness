@@ -1,7 +1,7 @@
 use super::*;
 
 fn add_server(conn: &Connection, project: &str, name: &str, url: &str, pid: u32, folder: &str) -> Result<Server, String> {
-    super::add_server(conn, &NewServer { project, item: 7, name, url, user_facing: true, pid, folder, branch: Some("feature") })
+    super::add_server(conn, &NewServer { project, item: 7, name, url, user_facing: true, pid, folder, branch: Some("feature"), database: None })
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn a_server_is_added_found_by_id_and_name_listed_and_deleted() {
 fn servers_are_split_into_the_users_and_the_agents_own() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let mut new = NewServer { project: &p.id, item: 3, name: "shown", url: "http://localhost", user_facing: true, pid: 1, folder: "/f", branch: None };
+    let mut new = NewServer { project: &p.id, item: 3, name: "shown", url: "http://localhost", user_facing: true, pid: 1, folder: "/f", branch: None, database: None };
     let shown = super::add_server(&conn, &new).unwrap();
     (new.name, new.user_facing) = ("own", false);
     let own = super::add_server(&conn, &new).unwrap();
@@ -43,7 +43,7 @@ fn servers_are_split_into_the_users_and_the_agents_own() {
 fn making_an_items_servers_the_agents_own_leaves_other_items_servers() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let mut new = NewServer { project: &p.id, item: 3, name: "preview", url: "http://localhost", user_facing: true, pid: 1, folder: "/f", branch: None };
+    let mut new = NewServer { project: &p.id, item: 3, name: "preview", url: "http://localhost", user_facing: true, pid: 1, folder: "/f", branch: None, database: None };
     let preview = super::add_server(&conn, &new).unwrap();
     (new.name, new.user_facing) = ("tests", false);
     let tests = super::add_server(&conn, &new).unwrap();
@@ -61,7 +61,7 @@ fn ending_a_worker_in_working_or_checks_closes_it_and_makes_its_servers_the_agen
     for (state, left_in) in [("working", "stopped"), ("checks", "checks")] {
         let id = add_untriaged_item(&conn, &p.id, state).unwrap();
         conn.execute("UPDATE queue_items SET state = ?2, worker_pane = '%9' WHERE id = ?1", params![id, state]).unwrap();
-        let new = NewServer { project: &p.id, item: id, name: state, url: "http://localhost", user_facing: true, pid: 1, folder: "/f", branch: None };
+        let new = NewServer { project: &p.id, item: id, name: state, url: "http://localhost", user_facing: true, pid: 1, folder: "/f", branch: None, database: None };
         super::add_server(&conn, &new).unwrap();
         end_worker(&conn, id).unwrap();
         let item = queue_item(&conn, id).unwrap();

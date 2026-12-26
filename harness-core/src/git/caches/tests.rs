@@ -30,12 +30,12 @@ fn setup(name: &str, files: &[(&str, &str)]) -> (PathBuf, PathBuf, PathBuf) {
 }
 
 /// A Rust repository that ignores `target` with `pattern`.
-fn rust(name: &str, pattern: &str) -> (PathBuf, PathBuf, PathBuf) {
+pub(super) fn rust(name: &str, pattern: &str) -> (PathBuf, PathBuf, PathBuf) {
     setup(name, &[("Cargo.toml", "[workspace]\n"), (".gitignore", pattern)])
 }
 
 /// A working tree of `repo` at `slot` in pool `root`.
-fn add_slot(repo: &Path, root: &Path, slot: &str) -> PathBuf {
+pub(super) fn add_slot(repo: &Path, root: &Path, slot: &str) -> PathBuf {
     let path = root.join(slot);
     std::fs::create_dir_all(root).unwrap();
     git(repo, &["worktree", "add", "-q", "--detach", &path.to_string_lossy()]);

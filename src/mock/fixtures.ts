@@ -41,6 +41,7 @@ export const makeServer = (id: number, project: string, name: string, url: strin
   branch: null,
   started_at: "2026-12-01T11:00:00Z",
   user_facing: true,
+  database: null,
   item_id: null,
   running: true,
   ...over,

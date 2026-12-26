@@ -15,7 +15,7 @@ fn db_with_agent_servers(folder: &Path) -> (Db, i64, i64) {
 
 /// Adds server `name` of `project` for `item`, with process id 0, which never runs, and gives its id.
 fn add(conn: &rusqlite::Connection, project: &str, name: &str, item: i64, user_facing: bool, folder: &Path) -> i64 {
-    let new = db::NewServer { project, item, name, url: "http://localhost", user_facing, pid: 0, folder: folder.to_str().unwrap(), branch: None };
+    let new = db::NewServer { project, item, name, url: "http://localhost", user_facing, pid: 0, folder: folder.to_str().unwrap(), branch: None, database: None };
     db::add_server(conn, &new).unwrap().id
 }
 

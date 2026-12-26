@@ -203,6 +203,18 @@ running Harness.
 | Tokens of added Claude accounts | the macOS Keychain, service `dev.harness.desktop.claude-token` |
 | Secrets pasted for an agent, for up to 10 minutes | `harness-secrets` in your user's temporary folder (`$TMPDIR`) |
 | Project folders | `~/harness-harness/projects/<project id>` |
+| Build caches of the working trees | `~/harness-harness/caches/wt-<n>` |
+| Temporary files of each agent | `~/harness-harness/temporary/<agent name>` |
+
+**What Harness deletes by itself.** At start-up and every half hour:
+- the build cache of a repository its working tree left an hour ago or more, and a build cache in use by a working tree
+  once it is over 8 GB; never while a program has a file open in it
+- Go's build cache over 10 GB, and uv's package cache over 5 GB
+- once a night, from 3:00, the temporary folders of agents whose item is archived
+
+With less than 25 GB free, it also removes the build caches and other git-ignored files of free working trees, every half
+hour, or every five minutes below 10 GB. A Postgres database an agent named with `harness-command server --database`
+is dropped when that server is stopped.
 
 To start over with no projects, quit the app and delete `harness.db`. The app never deletes a
 project folder, and renaming or archiving a project leaves its folder in place. Repositories added

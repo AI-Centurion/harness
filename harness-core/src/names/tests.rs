@@ -32,6 +32,6 @@ fn once_every_pair_is_used_a_number_is_added() {
 }
 
 #[test]
-fn rule_names_the_agent_and_its_trees() {
-    assert_eq!(rule("odd-yak"), "You are odd-yak. Only working trees ending in `-odd-yak` are yours: change files in no other.");
+fn rule_names_the_agent_its_trees_and_its_temporary_folder() {
+    assert_eq!(rule("odd-yak"), "You are odd-yak. Only working trees ending in `-odd-yak` are yours: change files in no other. Put temporary files in `~/harness-harness/temporary/odd-yak`, not in `/tmp`: Harness deletes that folder in the night after your item is archived.");
 }

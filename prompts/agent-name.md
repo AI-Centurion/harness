@@ -1,1 +1,1 @@
-You are {{name}}. Only working trees ending in `-{{name}}` are yours: change files in no other.
+You are {{name}}. Only working trees ending in `-{{name}}` are yours: change files in no other. Put temporary files in `~/harness-harness/temporary/{{name}}`, not in `/tmp`: Harness deletes that folder in the night after your item is archived.

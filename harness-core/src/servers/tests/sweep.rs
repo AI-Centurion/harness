@@ -14,7 +14,7 @@ fn folders_without_a_row_go_and_so_do_project_folders_left_empty() {
     std::fs::create_dir_all(root.join("files")).unwrap();
     std::fs::write(root.join("files/secret"), "s").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
-    let new = db::NewServer { project: &p.id, item: 1, name: "kept", url: "http://localhost", user_facing: true, pid: 0, folder: kept.to_str().unwrap(), branch: None };
+    let new = db::NewServer { project: &p.id, item: 1, name: "kept", url: "http://localhost", user_facing: true, pid: 0, folder: kept.to_str().unwrap(), branch: None, database: None };
     db::add_server(&conn, &new).unwrap();
     let servers = db::all_servers(&conn).unwrap();
 

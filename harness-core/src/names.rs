@@ -59,7 +59,7 @@ pub fn next_name(used: &HashSet<String>, start: usize) -> String {
 
 const RULE: &str = crate::prompts::text(include_str!("../../prompts/agent-name.md"));
 
-/// The system prompt sentence that tells agent `name` its name and which working trees are its own.
+/// The system prompt sentence that tells agent `name` its name, which working trees are its own and where its temporary files go.
 pub fn rule(name: &str) -> String {
     crate::prompts::fill(RULE, &[("name", name)])
 }
