@@ -128,3 +128,58 @@ For an App that already exists, or to create one yourself:
   hovering over the button shows why. Triaging the task again decides this anew.
 - A task on several pull requests, and tickets nested under another, run on the Mac.
 - GitHub ends a job after six hours; Harness starts another that resumes the session.
+
+## Docker images
+Agents build and test a repository's Docker images on a GitHub runner, so the Mac needs no Docker:
+
+```
+harness-command run-on-github "docker build -f Dockerfile.worker ."
+```
+
+Harness sends the agent the result, with the end of the log when the build or the test fails. The image stays on the
+runner: nothing is pushed, and the workflow needs no secrets.
+
+Add this file to the repository as `.github/workflows/docker-build.yml`, with its own builds under `options` and a test for
+each under `test`:
+
+```yaml
+name: Docker build
+run-name: ${{ inputs.command }}
+
+# Builds and tests one of this repository's Docker images. `harness-command run-on-github` finds the command among the
+# options below. docs/tasks-on-github.md in AI-Centurion/harness holds this file for other repositories to copy.
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: The build to run
+        required: true
+        type: choice
+        options:
+          - docker build .
+          - docker build -f Dockerfile.worker .
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    name: Docker
+    uses: AI-Centurion/harness/.github/workflows/docker-build-shared.yml@main
+    with:
+      command: ${{ inputs.command }}
+      # The built image's name is in $IMAGE. A build that is not named here is not tested.
+      test: >-
+        ${{ inputs.command == 'docker build .' && 'docker run --rm "$IMAGE" --version'
+        || inputs.command == 'docker build -f Dockerfile.worker .' && 'docker run --rm "$IMAGE" worker --help'
+        || '' }}
+```
+
+- GitHub can start the workflow only once the file is on the default branch. After that, a build added to `options` on a
+  branch can run on that branch.
+- The command given to `run-on-github` must be the same as the option, word for word. GitHub refuses any other.
+- Each option is one `docker build`, run from the repository's root. `--push`, `--output` and `--cache-to` are refused, and
+  so are shell characters such as `&&` and `$`.
+- When all builds have the same test, write it as plain text: `test: docker run --rm "$IMAGE" --version`.
+- Each command has its own layer cache in the repository's GitHub Actions cache. A branch reads its own cache and the
+  default branch's.
