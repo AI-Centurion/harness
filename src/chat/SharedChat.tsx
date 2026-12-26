@@ -144,7 +144,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   return (
     <section ref={box} id="chat" className={drawer ? "chat drawer" : "chat"} data-open={open} aria-label="Collaborate" onMouseDown={showSlackClaude} onFocus={showSlackClaude} style={height && !drawer && open ? { height } : undefined}>
       {!drawer && open && <ResizeHandle label="Collaborate height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
-      <header className="chat-head" {...(drawer ? {} : grip)}>
+      <header className="chat-head" {...(drawer ? { "data-tauri-drag-region": true } : grip)}>
         <h2>
           {drawer ? (
             "Collaborate"
