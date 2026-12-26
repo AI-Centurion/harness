@@ -12,12 +12,13 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 jobs:
   claude:
     name: Claude worker
-    uses: AI-Centurion/harness/.github/workflows/claude-worker-shared.yml@main
+    uses: ./.github/workflows/claude-worker-shared.yml
     with:
       options: ${{ inputs.options }}
     secrets:

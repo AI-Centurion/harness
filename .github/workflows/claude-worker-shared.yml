@@ -19,7 +19,8 @@ on:
         required: true
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 jobs:
   claude:
@@ -40,7 +41,7 @@ jobs:
         run: |
           program="$RUNNER_TEMP/runner-program"
           git init -q "$program"
-          git -C "$program" fetch -q --depth 1 --filter=blob:none https://github.com/AI-Centurion/harness main
+          git -C "$program" fetch -q --depth 1 --filter=blob:none https://github.com/AI-Centurion/harness run-on-github-on-runners-trial-deklonk
           git -C "$program" checkout -q FETCH_HEAD -- github-runner relay/loader package.json
       - uses: actions/setup-node@v7
         with:
@@ -64,8 +65,8 @@ jobs:
         uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-llvm-cov
-      - uses: AI-Centurion/harness/.github/actions/mutation-tools@main
-      - uses: AI-Centurion/harness/.github/actions/clean-code-skill@main
+      - uses: AI-Centurion/harness/.github/actions/mutation-tools@run-on-github-on-runners-trial-deklonk
+      - uses: AI-Centurion/harness/.github/actions/clean-code-skill@run-on-github-on-runners-trial-deklonk
       # harness-command from Harness's latest release, for the prompt-trimming proxy in front of claude
       # (github-runner/proxy.js), used only when its attestation shows that release.yml built it on main. If it cannot be
       # fetched or checked, claude goes straight to the API and the agent's errors say why.
@@ -80,18 +81,21 @@ jobs:
             --signer-workflow AI-Centurion/harness/.github/workflows/release.yml --source-ref refs/heads/main
           chmod +x "$binary"
           echo "HARNESS_PROXY_BINARY=$binary" >> "$GITHUB_ENV"
-      # In a step of its own: the secret could make any run's key, and Claude's process never holds it.
-      - name: Make this run's key
-        env:
-          RUNNER_SECRET: ${{ secrets.HARNESS_RUNNER_SECRET }}
-          RUN_ID: ${{ fromJSON(inputs.options).run_id }}
-        run: node "$RUNNER_TEMP/runner-program/github-runner/key.js" "$RUNNER_TEMP/run-key"
-      - name: Run the task's Claude until Harness stops it
+      - name: Run the trial
+        timeout-minutes: 180
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: 1
-          RUN_ID: ${{ fromJSON(inputs.options).run_id }}
-          RELAY_ORIGIN: ${{ fromJSON(inputs.options).relay_origin }}
-          ROOM: ${{ fromJSON(inputs.options).room }}
-          MAC_KEY: ${{ fromJSON(inputs.options).mac_key }}
-        run: RUN_KEY_FILE="$RUNNER_TEMP/run-key" node "$RUNNER_TEMP/runner-program/github-runner/main.js"
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ fromJSON(inputs.options).task }}
+          PULL_REQUEST: ${{ fromJSON(inputs.options).pull_request }}
+          BRANCH: ${{ github.ref_name }}
+        run: node "$RUNNER_TEMP/runner-program/github-runner/trial.js"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: trial
+          path: |
+            ${{ runner.temp }}/harness-run-trial/report.md
+            ${{ runner.temp }}/harness-run-trial/outbox.jsonl
+            ${{ runner.temp }}/harness-run-trial/stderr.log
