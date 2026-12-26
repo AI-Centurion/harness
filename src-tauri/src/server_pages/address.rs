@@ -43,6 +43,10 @@ impl Address {
     }
 
     pub(crate) async fn connect(&self, app: &AppHandle) -> Result<Box<dyn Connection>, String> {
+        Ok(Box::new(FullSpeedConnection::new(self.open(app).await?)))
+    }
+
+    async fn open(&self, app: &AppHandle) -> Result<Box<dyn Connection>, String> {
         if let Some(run_id) = &self.run_id {
             // The runner makes the TLS connection to a server that wants one.
             return Ok(Box::new(app.state::<Remote>().runners.connect(run_id, self.port).await?));

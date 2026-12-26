@@ -43,3 +43,7 @@ openssl = { version = "0.10", features = ["vendored"] }
 liblzma = { version = "0.4", features = ["static"] }
 similar = "3.3.0"
 
+# Asks macOS not to slow Harness while a page uses a server (server_pages/full_speed.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString"] }

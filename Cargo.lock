@@ -2099,6 +2099,8 @@ dependencies = [
  "libc",
  "liblzma",
  "nix",
+ "objc2",
+ "objc2-foundation",
  "openssl",
  "portable-pty",
  "rusqlite",
