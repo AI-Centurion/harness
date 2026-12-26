@@ -27,7 +27,7 @@ test("gives a worker with a session its copies, cut lines on the left only, each
   expect(answer.rows[0]).toEqual({ kind: "same", before: "=== system 1 ===", after: "=== system 1 ===", source: "Claude Code's own" });
   expect(answer.rows[3]).toEqual({ kind: "cut", before: "# Memory" });
   expect(answer.rows.map((r) => r.source)).toContain("Worker instructions");
-  expect(answer.rows.map((r) => r.source)).toContain("Persona: coder");
+  expect(answer.rows.filter((r) => r.source === "Persona: coder").map((r) => r.after)).toEqual(["You write code on one item of a project's queue.", "Keep the change as small as does the whole job."]);
 });
 
 test("gives a conversation its own instructions and persona", () => {

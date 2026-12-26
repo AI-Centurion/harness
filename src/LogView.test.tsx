@@ -140,6 +140,7 @@ test("Raw prompt shows the error when the prompt cannot be read, and Loading unt
   fireEvent.click(screen.getByRole("tab", { name: "Raw prompt" }));
   await settle();
   const raw = screen.getByLabelText("Raw prompt");
+  expect(raw.getAttribute("tabindex")).toBe("0");
   expect(raw.querySelector(".muted")?.textContent).toBe("Loading…");
   await act(async () => fail("This queue item no longer exists."));
   expect(raw.querySelector(".error")?.textContent).toBe("This queue item no longer exists.");

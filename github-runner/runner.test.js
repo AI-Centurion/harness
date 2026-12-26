@@ -79,6 +79,24 @@ describe("the run's files", () => {
     expect(runFiles("/tmp/run-1", "/tmp/session.jsonl").paths.captures).toBe("/tmp/run-1-prompt-captures");
   });
 
+  it("sends at most 20 pieces at once, and says when it has sent everything", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"));
+    const held = { outbox: 0, errors: 0, transcript: 0 };
+    const sent = [];
+    const send = (header) => sent.push(header.at);
+    writeFileSync(files.paths.outbox, Buffer.alloc(CHUNK * 21));
+    expect(files.sendNew(held, send)).toBe(false);
+    expect(sent).toHaveLength(20);
+    expect(files.sendNew(held, send)).toBe(true);
+    expect(sent).toHaveLength(21);
+    writeFileSync(files.paths.outbox, Buffer.alloc(CHUNK * 41));
+    expect(files.sendNew(held, send)).toBe(false);
+    expect(sent).toHaveLength(41);
+    expect(files.sendNew(held, send)).toBe(true);
+    expect(sent).toHaveLength(41);
+  });
+
   it("gives the report only once it holds something", () => {
     const at = folder();
     const files = runFiles(at, join(at, "session.jsonl"));

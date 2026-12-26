@@ -3,6 +3,9 @@ import { ATTACHMENTS, mockBackEnd, OFFLINE_ERROR, PICKED_FOLDER, REPO_SUGGESTION
 import { scenarioFrom } from "./scenarios";
 import { RELEASE_HISTORY } from "./releases";
 import { globalMetrics } from "./globalMetrics";
+import { archivedItems } from "./archive";
+import { makeItem, makeProject } from "./fixtures";
+import { ITEM_WITH_RUNS } from "./githubRuns";
 import type { LogPage } from "../logPage";
 import type { QueueItem } from "../util/queueTypes";
 
@@ -315,4 +318,42 @@ test("lists no archived items for a scenario with no items, and adds a reported 
   expect(await back("list_archived_queue", { project: "harness" })).toEqual([]);
   const item = (await back("start_issue_report")) as QueueItem;
   expect(s.items).toEqual([item]);
+});
+
+test("gives the busy queue the Slack threads, issues, Jira, timers, runs, commands and usage, and an empty one none", async () => {
+  const empty = mockBackEnd(scenarioFrom("?scenario=empty"));
+  const calls: [string, Record<string, unknown>][] = [
+    ["slack_threads", {}],
+    ["folder_repos", { paths: [HARNESS] }],
+    ["jira_account", {}],
+    ["list_timers", {}],
+    ["item_github_runs", { itemId: ITEM_WITH_RUNS }],
+    ["background_commands", { transcript: "sid-dark-mode-toggle" }],
+    ["account_usage", {}],
+  ];
+  for (const [cmd, args] of calls) {
+    const [busyAnswer, emptyAnswer] = [await send(cmd, args), await empty(cmd, args)];
+    expect(busyAnswer, cmd).not.toEqual(emptyAnswer);
+    expect(emptyAnswer === null || (Array.isArray(emptyAnswer) && emptyAnswer.every((a) => a === null)) || (Array.isArray(emptyAnswer) && emptyAnswer.length === 0), cmd).toBe(true);
+  }
+});
+
+test("a project it does not know is not paused, and an item's account kind is its project's, even when empty", async () => {
+  const s = scenarioFrom("?scenario=empty");
+  s.projects = [makeProject("p", "P", { account_kind: "" })];
+  s.items = [makeItem({ id: 1, project_id: "p", worker_pane: "%1" })];
+  const back = mockBackEnd(s);
+  expect(await back("queue_paused", { project: "nowhere" })).toBe(false);
+  expect(await back("agent_account_kind", { pane: "%1" })).toBe("");
+});
+
+test("answers the raw prompt of an item it does not know with why there are no copies", async () => {
+  expect(await send("raw_prompt", { itemId: 9999 })).toMatchObject({ kind: "noCopies", reason: expect.stringContaining("The proxy saved no copy") });
+});
+
+test("lists the archived items once the scenario has one item", async () => {
+  const s = scenarioFrom("?scenario=empty");
+  s.items = [makeItem({ id: 1 })];
+  expect(await mockBackEnd(s)("list_archived_queue", {})).toEqual(archivedItems({}));
+  expect(archivedItems({})).not.toEqual([]);
 });

@@ -1,7 +1,8 @@
 // The prompt-trimming proxy on the runner, with stand-ins for harness-command and claude, and claude started without it
 // when it cannot run.
 import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
+import { createServer as createHttpServer } from "node:http";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -54,6 +55,25 @@ describe("the proxy", () => {
     expect(await startProxy({ trimPrompts: true }, binary, "/captures", { wait: 200, port: await freePort() })).toEqual({ why: "The proxy did not answer." });
   });
 
+  it("does not run a binary that is not there", async () => {
+    const start = () => {
+      throw new Error("started");
+    };
+    expect(await startProxy({ trimPrompts: true }, join(temporaryFolder(), "harness-command"), "/captures", { start })).toEqual({ why: "The runner has no harness-command to run the proxy with." });
+  });
+
+  it("asks nothing of a proxy it has no time to wait for", async () => {
+    // A proxy that would answer at once, and a stand-in for its process.
+    const answering = createHttpServer((_, answer) => answer.end("build")).listen(0, "127.0.0.1");
+    await once(answering, "listening");
+    let killed = false;
+    const start = () => Object.assign(new EventEmitter(), { kill: () => (killed = true) });
+    const binary = program(temporaryFolder(), "harness-command", "");
+    expect(await startProxy({ trimPrompts: true }, binary, "/captures", { start, wait: 0, port: answering.address().port })).toEqual({ why: "The proxy did not answer." });
+    expect(killed).toBe(true);
+    answering.close();
+  });
+
   it("does not run when Trim prompts is off, or the Mac's Harness is too old to send the setting", async () => {
     expect(await startProxy({ trimPrompts: false }, "/bin/sh", "/captures")).toEqual({ why: "Trim prompts is off." });
     expect(await startProxy({}, "/bin/sh", "/captures")).toEqual({ why: "The Mac's Harness sends no Trim prompts setting." });
@@ -66,7 +86,8 @@ describe("claude on a runner whose proxy runs", () => {
     program(folder, "claude", `console.log(process.env.ANTHROPIC_BASE_URL ?? "the API", process.env.HARNESS_PROXY_BINARY ?? "no binary", process.argv.includes("--plugin-dir"));`);
     const binary = program(temporaryFolder(), "harness-command", PROXY);
     const port = await freePort();
-    const { paths } = runFiles(join(folder, "run"), join(folder, "session.jsonl"));
+    // A run folder inside one that is not there yet either.
+    const { paths } = runFiles(join(folder, "runs", "run"), join(folder, "session.jsonl"));
     const env = { ...process.env, PATH: `${folder}:${process.env.PATH}`, HARNESS_PROXY_BINARY: binary };
     let proxy;
     const start = (...args) => (proxy = spawn(...args));
@@ -76,8 +97,8 @@ describe("claude on a runner whose proxy runs", () => {
     proxy.kill();
     expect(readFileSync(paths.outbox, "utf8")).toBe(`http://127.0.0.1:${port} no binary true\n`);
     expect(existsSync(paths.errors)).toBe(false);
-    expect(readFileSync(join(folder, "run", "rules.md"), "utf8")).toBe("the rules");
-    expect(readFileSync(join(folder, "run", "plugin", "skills", "a", "SKILL.md"), "utf8")).toBe("a skill");
+    expect(readFileSync(join(folder, "runs", "run", "rules.md"), "utf8")).toBe("the rules");
+    expect(readFileSync(join(folder, "runs", "run", "plugin", "skills", "a", "SKILL.md"), "utf8")).toBe("a skill");
   });
 
   it("keeps what claude writes to its errors", async () => {

@@ -11,7 +11,7 @@ const answer = (sources: PromptSource[], saved = true) => vi.mocked(transport.in
 
 test("the colour turns amber at 20,000 characters and red at 40,000", () => {
   expect([19_999, 20_000, 39_999, 40_000].map(promptSizeLevel)).toEqual(["green", "amber", "amber", "red"]);
-  expect([ringLines(9999), ringLines(12_345)]).toEqual(["9999", "12k"]);
+  expect([ringLines(9999), ringLines(10_000), ringLines(12_345)]).toEqual(["9999", "10k", "12k"]);
 });
 
 test("shows the total lines in the ring, the characters beside it, and each source in the list", async () => {
@@ -28,8 +28,11 @@ test("shows the total lines in the ring, the characters beside it, and each sour
 
 test("says when the sources were counted from the files as they are now", async () => {
   answer([source("Rules file", 100, 2)], false);
-  render(<PromptSizeDonut itemId={7} />);
+  const { container } = render(<PromptSizeDonut itemId={7} />);
   await screen.findByRole("button", { name: "Starting prompt: 100 characters, 2 lines, counted from the files as they are now" });
+  // A quarter of one percent still shows in the ring.
+  expect(container.querySelector(".prompt-size-fill")!.getAttribute("stroke-dasharray")).toBe("0.25 99.75");
+  expect(container.querySelector("#prompt-size-list")!.getAttribute("tabindex")).toBe("0");
 });
 
 test("shows nothing until the answer", async () => {
