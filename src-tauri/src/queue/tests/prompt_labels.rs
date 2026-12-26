@@ -32,3 +32,8 @@ fn a_line_a_source_holds_twice_is_still_that_sources() {
     assert_eq!(source_labels(&["same", "same"], &sources), ["Rules", "Rules"]);
     assert_eq!(source_labels(&["same"], &sources[1..]), ["Persona"]);
 }
+
+#[test]
+fn a_blank_line_before_every_part_is_claude_codes_own() {
+    assert_eq!(source_labels(&["", "one"], &sources()), [CLAUDE_CODES_OWN, "Rules"]);
+}

@@ -216,6 +216,20 @@ fn a_runners_copies_of_the_first_request_are_saved_once_where_this_macs_proxy_ke
 }
 
 #[test]
+fn a_copy_of_the_request_as_it_came_in_alone_is_not_both_copies() {
+    let (files, captures) = on_run_with_captures("runner-prompt-half", "run-prompt-half");
+    std::fs::create_dir_all(&captures).unwrap();
+    std::fs::write(captures.join("s1.in.json"), "before").unwrap();
+    assert_eq!(files.held()["prompt"], false);
+}
+
+#[test]
+fn copies_split_at_the_very_end_are_taken() {
+    let (files, _) = on_run_with_captures("runner-prompt-end", "run-prompt-end");
+    assert_eq!(files.take(&prompt_copies("s1", json!(2), "xy")), Ok(()));
+}
+
+#[test]
 fn copies_of_another_session_badly_split_or_too_large_are_refused() {
     let (files, captures) = on_run_with_captures("runner-prompt-refused", "run-prompt-refused");
     let most = files::MOST_PROMPT_COPY;
