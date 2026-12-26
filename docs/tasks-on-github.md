@@ -107,9 +107,15 @@ For an App that already exists, or to create one yourself:
 
 ## What the runner gets
 - A token for the one repository, renewed while the task runs; never the App's private key.
-- A connection that carries only its own task's files. It cannot do what a paired phone can.
+- A connection that carries only its own task's files and its servers' pages. It cannot do what a paired phone can, nor
+  open a connection to the Mac or the phone. The Mac opens connections only to the servers the runner has listed.
+- Its [servers](guide.md#what-it-does) in the project's list, to open from the Mac or a phone. Their commands run apart
+  from Claude's login and the task's GitHub token.
+- When its network allows no direct connection to the Mac, Harness starts another runner before any work, up to twice,
+  then uses the relay.
 - No secrets besides the Claude token, and none of the Mac's apps or files. A task that needs them stops and asks.
-- Nothing Claude says goes into the Actions log, which anyone can read on a public repository.
+- Nothing Claude says goes into the Actions log, which anyone can read on a public repository, nor do network
+  addresses, keys or the contents of a server's pages. Keep servers with customer data in a private repository.
 
 ## Limits
 - Harness holds one App, and an App made with **Set up GitHub** is private: it installs only on the account that owns it.
@@ -123,4 +129,5 @@ For an App that already exists, or to create one yourself:
   on the Mac, even if its text said GitHub. Harness does not ask where to run it, and its GitHub button is disabled;
   hovering over the button shows why. Triaging the task again decides this anew.
 - A task on several pull requests, and tickets nested under another, run on the Mac.
-- GitHub ends a job after six hours; Harness starts another that resumes the session.
+- GitHub ends a job after six hours; Harness starts another that resumes the session. Its servers
+  are listed as stopped until Claude starts them again there.
