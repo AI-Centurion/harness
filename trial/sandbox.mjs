@@ -1,0 +1,48 @@
+// Starts servers in the real sandbox on Ubuntu and checks what they can and cannot do.
+import { execFile } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import { runnerServers } from "../github-runner/servers.js";
+let failed = 0;
+const say = (ok, name, more = "") => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", name, more); };
+const command = resolve("github-runner/bin/harness-command");
+mkdirSync(join(homedir(), ".claude"), { recursive: true });
+writeFileSync(join(homedir(), ".claude/login"), "made-up login");
+process.env.CLAUDE_CODE_OAUTH_TOKEN = "made-up-token";
+const folder = mkdtempSync(join(process.env.RUNNER_TEMP, "servers-"));
+const servers = runnerServers(folder);
+setInterval(servers.takeRequests, 100);
+const env = { PATH: process.env.PATH, HOME: homedir(), WORKER_REPORT_FILE: join(folder, "report.md") };
+const run = (...args) => promisify(execFile)(command, ["server", ...args], { env }).then((r) => r.stdout, (e) => "ERROR " + e.stderr);
+writeFileSync("trial/probe.mjs", `
+import { createServer } from "node:http"; import { execSync } from "node:child_process";
+createServer((q, s) => { let out; try { out = execSync(decodeURIComponent(q.url.slice(1)) + " 2>&1", { encoding: "utf8", shell: "/bin/bash" }); } catch (e) { out = "EXIT " + e.status + " " + e.stdout; } s.end(out); }).listen(4100, "127.0.0.1");`);
+console.log(await run("--user-facing", "--wait", "probe", "http://localhost:4100/true", "node trial/probe.mjs"));
+const sh = (text) => fetch("http://localhost:4100/" + encodeURIComponent(text)).then((r) => r.text());
+say(servers.listed().some((s) => s.name === "probe" && s.running), "listed as running");
+const login = await sh("cat ~/.claude/login"); say(!login.includes("made-up login"), "Claude's login is hidden", login.trim());
+const token = await sh("env; cat /proc/*/environ | tr '\\0' '\\n'"); say(!token.includes("made-up-token"), "Claude's token is in no variable");
+const sees = await sh("ls /proc | grep -c '^[0-9]'"); say(Number(sees) < 15, "sees only its own programs", sees.trim());
+const sudo = await sh("sudo -n true"); say(sudo.startsWith("EXIT"), "cannot become root", sudo.trim());
+const docker = await sh("docker ps"); say(docker.startsWith("EXIT"), "cannot use Docker", docker.trim().slice(0, 100));
+const hooks = await sh("touch .git/hooks/x"); say(hooks.startsWith("EXIT"), "cannot change git hooks", hooks.trim());
+const home = await sh("touch ~/.bashrc"); say(home.startsWith("EXIT"), "cannot change the home folder", home.trim());
+const edit = await sh("touch trial/made && echo made"); say(edit.trim() === "made" && existsSync("trial/made"), "can write to the checkout");
+const dns = await sh("curl -sS -o /dev/null -w '%{http_code}' https://registry.npmjs.org/vite"); say(dns.trim() === "200", "reaches the internet", dns.trim());
+// The repository's own live-reload server, as Claude would start it.
+console.log(await run("--user-facing", "--wait", "mock", "http://localhost:1420/mock.html", "npx vite --port 1420 --strictPort"));
+const html = await fetch("http://localhost:1420/mock.html").then((r) => r.text()); say(html.includes("/@vite/client"), "Vite serves the mocked app");
+const token2 = await fetch("http://localhost:1420/@vite/client").then((r) => r.text()).then((t) => /wsToken = "([^"]+)"/.exec(t)?.[1]);
+const ws = new WebSocket(`ws://localhost:1420/?token=${token2}`, "vite-hmr");
+const update = new Promise((r) => { ws.onmessage = (m) => { const v = JSON.parse(m.data); if (v.type !== "connected") r(v.type); }; ws.onerror = () => r("error"); });
+await new Promise((r) => { ws.onopen = r; setTimeout(r, 3000); });
+await fetch("http://localhost:1420/src/main.tsx").then((r) => r.text()); 
+writeFileSync("src/main.tsx", readFileSync("src/main.tsx", "utf8") + "\n// an edit\n");
+const type = await Promise.race([update, new Promise((r) => setTimeout(() => r("nothing"), 10000))]); say(["update", "full-reload"].includes(type), "an edit outside the sandbox reloads the page", type);
+console.log(await run("stop", "mock"), await run("stop", "probe"));
+await new Promise((r) => setTimeout(r, 1500));
+for (const port of [1420, 4100]) say(await fetch(`http://localhost:${port}/`).then(() => false, () => true), `nothing answers at ${port} after stopping`);
+const library = await import("../github-runner/node_modules/node-datachannel/dist/esm/index.mjs").then(() => true, (e) => e.message); say(library === true, "the WebRTC library loads", library === true ? "" : library);
+process.exit(failed ? 1 : 0);

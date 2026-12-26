@@ -1,0 +1,33 @@
+name: Sandbox trial
+on:
+  push:
+    branches: [runner-sandbox-trial]
+permissions:
+  contents: read
+jobs:
+  sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefix github-runner
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: node trial/sandbox.mjs
+  network:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8] }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - run: node -e "import('./github-runner/public-port.js').then(m => m.portsDiffer()).then(d => { console.log('ports differ', d); process.exit(0); })"
