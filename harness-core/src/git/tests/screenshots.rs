@@ -12,7 +12,7 @@ const FAILED: &str = "No screenshots: the attempt failed.\nCommand: harness-comm
 
 #[test]
 fn an_interface_file_is_known_by_its_extension_in_any_project() {
-    for path in ["src/App.tsx", "web/Home.vue", "app/page.SVELTE", "styles/main.scss", "templates/index.html", "Views/Home.cshtml", "Main.storyboard"] {
+    for path in ["src/story.tsx", "src/App.tsx", "web/Home.vue", "app/page.SVELTE", "styles/main.scss", "templates/index.html", "Views/Home.cshtml", "Main.storyboard"] {
         assert!(is_ui_file(path), "{path}");
     }
     for path in ["src/main.rs", "README.md", "Makefile", "api/server.ts", "src/App.test.tsx", "src/Button.stories.tsx", "src/__tests__/App.tsx", "e2e/page.html", "src/types.gen.tsx", "dist/index.html"] {
@@ -40,6 +40,7 @@ fn each_valid_reason_stands_in_for_a_picture() {
         "- **No screenshots:** nothing on screen changed",
         FAILED,
         "1. Change\n\n    No screenshots: nothing on screen changed.",
+        "<!-- a -->No screenshots: nothing on screen changed.",
     ] {
         assert!(shows_or_explains(reason), "{reason}");
     }
@@ -92,6 +93,8 @@ fn the_files_github_left_out_of_the_list_are_read_too() {
     let repo = gh_repo("screenshots-left-out", &lists("src/App.tsx"));
     assert!(pr_lacks_screenshots(&repo, &pr(71, "Text", &["src/lib.rs"], 101)));
     std::fs::write(repo.join(".git/gh-ref"), lists("src/more.rs")).unwrap();
+    // The whole list of a head commit is read once a day.
+    assert!(pr_lacks_screenshots(&repo, &pr(71, "Text", &["src/lib.rs"], 101)));
     assert!(!pr_lacks_screenshots(&repo, &pr(72, "Text", &["src/lib.rs"], 101)));
     // A list that cannot be read may hide an interface file.
     std::fs::write(repo.join(".git/gh-ref"), "exit 1").unwrap();

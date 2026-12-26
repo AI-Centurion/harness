@@ -177,3 +177,23 @@ fn pull_request_diff_without_checks_or_a_body_needs_no_screenshots_of_no_interfa
     assert_eq!(pr["lacksScreenshots"], true);
     assert_eq!(super::pull_request_diff(&gh_repo("pr-diff-fails", "exit 1\n"), 5).unwrap_err(), "Failed.");
 }
+
+#[test]
+fn pull_request_diff_says_whose_it_is_whether_review_is_asked_and_whether_auto_merge_is_allowed() {
+    let dir = gh_repo("pr-diff-asks", "echo me\n");
+    let me = super::viewer(&dir).unwrap();
+    let script = |author: &str, requested: u32, allowed: &str| {
+        let view = format!(r#"{{"number":5,"body":"","headRefOid":"abc","baseRefName":"main","headRefName":"b","state":"OPEN","author":{{"login":"{author}"}}}}"#);
+        viewed(&view, "").replace("esac", &format!("*review-requested*) echo '[{{\"number\":{requested}}}]' ;;\n*autoMergeAllowed*) echo {allowed} ;;\nesac"))
+    };
+    std::fs::write(dir.join(".git/gh-ref"), script(&me, 5, "true")).unwrap();
+    let pr = super::pull_request_diff(&dir, 5).unwrap();
+    assert_eq!((&pr["mine"], &pr["reviewRequested"], &pr["autoMergeAllowed"]), (&Value::Bool(true), &Value::Bool(true), &Value::Bool(true)));
+    // Both answers are kept for a while per repository, so another one asks again.
+    let other = gh_repo("pr-diff-asks-other", &script(&format!("{me}-not"), 6, "false"));
+    let pr = super::pull_request_diff(&other, 5).unwrap();
+    assert_eq!((&pr["mine"], &pr["reviewRequested"], &pr["autoMergeAllowed"]), (&Value::Bool(false), &Value::Bool(false), &Value::Bool(false)));
+    // A search that fails asks nothing of the user.
+    let failing = gh_repo("pr-diff-asks-failing", &script(&me, 5, "true").replace("echo '[{\"number\":5}]'", "exit 1"));
+    assert_eq!(super::pull_request_diff(&failing, 5).unwrap()["reviewRequested"], false);
+}
