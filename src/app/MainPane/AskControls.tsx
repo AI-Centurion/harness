@@ -16,7 +16,7 @@ export type AskProps = { onTalk: () => void; production: boolean; busy: boolean;
 export function AskControls({ name, onTalk, production, busy, onToggleProduction, start, end }: AskProps & { name: string; start: ReactNode; end: ReactNode }) {
   const readOnly = isReadOnly(useMe());
   return (
-    <div className="ask-bar" role="group" aria-label="Chat and production quality">
+    <div className="ask-bar" role="group" aria-label="Chat and production quality" data-tauri-drag-region>
       {start}
       <strong className="ask-project">{name}</strong>
       {readOnly && <ReadOnlyChip />}
