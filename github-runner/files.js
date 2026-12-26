@@ -27,6 +27,35 @@ export function readFrom(path, at) {
 // The largest copy of the first request the Mac takes (src-tauri/src/remote/runner/files.rs `MOST_PROMPT_COPY`).
 const MOST_PROMPT_COPY = 4 * 1024 * 1024;
 
+// Adds `body`, which the Mac has from byte `at` of its `file`, to `path`; refused when it does not carry on from there.
+function appendFromMac(path, { file, at }, body) {
+  if (!path || at !== sizeOf(path)) throw new Error(`The Mac's ${file} does not follow this one.`);
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, body);
+}
+
+// Sends what the Mac does not have of the files in `paths`, `held` counting it; true once it has been sent everything
+// there is.
+function sendNewBytes(paths, held, send) {
+  let sent = 0;
+  for (const file of ["transcript", "outbox", "errors"]) {
+    for (let bytes; sent < MOST_AT_ONCE && (bytes = readFrom(paths[file], held[file])).length; sent++) {
+      send({ op: "append", file, at: held[file] }, bytes);
+      held[file] += bytes.length;
+    }
+  }
+  return sent < MOST_AT_ONCE;
+}
+
+// The proxy's copies in `captures` of session `session`'s first request, as it came in and as it was sent on, in one
+// body for the Mac with the header that splits it; null until both are there, or when one is too large for the Mac.
+function readPromptCopies(captures, session) {
+  const [before, after] = ["in", "out"].map((copy) => join(captures, `${session}.${copy}.json`));
+  if (!sizeOf(after) || sizeOf(before) > MOST_PROMPT_COPY || sizeOf(after) > MOST_PROMPT_COPY) return null;
+  const bytes = [readFileSync(before), readFileSync(after)];
+  return { header: { op: "prompt", session, before: bytes[0].length }, body: Buffer.concat(bytes) };
+}
+
 // `macAttachments`: the Mac's attachments folder, whose images it sends.
 export function runFiles(folder, transcript, macAttachments) {
   const paths = {
@@ -49,37 +78,15 @@ export function runFiles(folder, transcript, macAttachments) {
     paths,
     has: () => ({ inbox: sizeOf(paths.inbox), transcript: sizeOf(transcript), images: imageSizes(paths.images) }),
     // Adds what the Mac sent to the inbox, an image or the session file.
-    append(header, body) {
-      const path = received(header);
-      if (!path || header.at !== sizeOf(path)) throw new Error(`The Mac's ${header.file} does not follow this one.`);
-      mkdirSync(dirname(path), { recursive: true });
-      appendFileSync(path, body);
-    },
+    append: (header, body) => appendFromMac(received(header), header, body),
     imageFailed({ name, reason }) {
       if (isPlainName(name)) failedImages.set(name, String(reason));
     },
     // Whole lines of the inbox as claude is given them.
     withRunnerPaths: (lines) => withRunnerPaths(lines, macAttachments, paths.images, failedImages),
-    // Sends what the Mac does not have, `held` counting it; true once it has been sent everything there is.
-    sendNew(held, send) {
-      let sent = 0;
-      for (const file of ["transcript", "outbox", "errors"]) {
-        for (let bytes; sent < MOST_AT_ONCE && (bytes = readFrom(paths[file], held[file])).length; sent++) {
-          send({ op: "append", file, at: held[file] }, bytes);
-          held[file] += bytes.length;
-        }
-      }
-      return sent < MOST_AT_ONCE;
-    },
+    sendNew: (held, send) => sendNewBytes(paths, held, send),
     report: () => (sizeOf(paths.report) ? readFileSync(paths.report) : null),
-    // The proxy's copies of session `session`'s first request, as it came in and as it was sent on, in one body for
-    // the Mac with the header that splits it; null until both are there, or when one is too large for the Mac.
-    promptCopies(session) {
-      const [before, after] = ["in", "out"].map((copy) => join(paths.captures, `${session}.${copy}.json`));
-      if (!sizeOf(after) || sizeOf(before) > MOST_PROMPT_COPY || sizeOf(after) > MOST_PROMPT_COPY) return null;
-      const bytes = [readFileSync(before), readFileSync(after)];
-      return { header: { op: "prompt", session, before: bytes[0].length }, body: Buffer.concat(bytes) };
-    },
+    promptCopies: (session) => readPromptCopies(paths.captures, session),
     heldAll: (held) => ["transcript", "outbox", "errors"].every((file) => held[file] >= sizeOf(paths[file])),
   };
 }

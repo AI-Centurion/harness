@@ -147,20 +147,9 @@ function fullLimits(s: Scenario, project: unknown) {
   return waits ? { agents: [4, 4], wip: [1, 1], trees: [4, 4] } : { agents: null, wip: null, trees: null };
 }
 
-function answers(s: Scenario): Record<string, Answer> {
-  const nothing = () => null;
-  const none = () => [];
-  const switchAt = new Map<string, number>();
-  let mainTokenSaved = false;
-  // Images added to messages, by file name, as object URLs of their bytes.
-  const attachments = new Map<string, string>();
-  // Briefs the user edited, by item id; any other item's brief is its text.
-  const briefs = new Map<unknown, string>();
-  const backups = backupAnswers(s.name === "busy-queue");
+// The answers about a project's queue: its items, whether it is paused and what holds its workers back.
+function queueAnswers(s: Scenario): Record<string, Answer> {
   return {
-    list_projects: () => s.projects,
-    list_remote_sessions: () => s.sessions,
-    tmux_sessions: () => s.tmux,
     // Without its conversations, as the back end lists a queue (db::queue_items).
     list_queue: (a) => s.items.filter((i) => i.project_id === a.project && i.state !== "talking"),
     list_all_queue: () => s.items,
@@ -170,10 +159,53 @@ function answers(s: Scenario): Record<string, Answer> {
     },
     queue_paused: (a) => !!s.projects.find((p) => p.id === a.project)?.paused,
     set_queue_paused: (a) => void (s.projects = s.projects.map((p) => (p.id === a.project ? { ...p, paused: a.on as boolean } : p))),
-    reorder_projects: (a) => reorderProjects(s, a),
-    stop_server: (a) => void (s.projects = s.projects.map((p) => ({ ...p, servers: p.servers.filter((v) => v.id !== a.id) }))),
     queue_working_limit: () => [s.items.filter((i) => i.state === "working").length, 4],
     queue_full_limits: (a) => fullLimits(s, a.project),
+  };
+}
+
+// The answers about one queue item: its prompt, brief, settings and lead, and the archived items.
+function itemAnswers(s: Scenario): Record<string, Answer> {
+  // Briefs the user edited, by item id; any other item's brief is its text.
+  const briefs = new Map<unknown, string>();
+  return {
+    raw_prompt: (a) => {
+      const item = s.items.find((i) => i.id === a.itemId);
+      return rawPromptAnswer(item, s.projects.find((p) => p.id === item?.project_id));
+    },
+    queue_brief: (a) => briefs.get(a.id) ?? s.items.find((i) => i.id === a.id)?.text ?? "",
+    // Kept, and the item marked changed so its brief is read again; it stays in its state, as no triager runs here.
+    edit_queue_brief: (a) => {
+      briefs.set(a.id, a.brief as string);
+      s.items = s.items.map((i) => (i.id === a.id ? { ...i, updated_at: new Date().toISOString() } : i));
+    },
+    set_automerge: (a) => void (s.items = s.items.map((i) => (i.id === a.id ? { ...i, automerge: a.on as boolean } : i))),
+    // The item is marked changed, so its page reads its text again.
+    set_worker_location: (a) => {
+      const change = (i: QueueItem) => ({ ...i, text: withWorkerLocation(i.text, a.location as WorkerLocation), updated_at: new Date().toISOString() });
+      s.items = s.items.map((i) => (i.id === a.id ? change(i) : i));
+    },
+    queue_history: () => [],
+    nest_item: (a) => setLead(s, a.id, a.lead as number),
+    unnest_item: (a) => setLead(s, a.id, null),
+    list_archived_queue: (a) => (s.items.length > 0 ? archivedItems(a as { deleted?: boolean; search?: string | null }) : []),
+  };
+}
+
+function answers(s: Scenario): Record<string, Answer> {
+  const nothing = () => null;
+  const none = () => [];
+  const switchAt = new Map<string, number>();
+  let mainTokenSaved = false;
+  // Images added to messages, by file name, as object URLs of their bytes.
+  const attachments = new Map<string, string>();
+  const backups = backupAnswers(s.name === "busy-queue");
+  return {
+    list_projects: () => s.projects,
+    list_remote_sessions: () => s.sessions,
+    tmux_sessions: () => s.tmux,
+    reorder_projects: (a) => reorderProjects(s, a),
+    stop_server: (a) => void (s.projects = s.projects.map((p) => ({ ...p, servers: p.servers.filter((v) => v.id !== a.id) }))),
     swept_pull_requests: (a) => entryOr(s.prs, a.cwd, []),
     pull_requests: (a) => entryOr(s.prs, a.cwd, []),
     git_repo: (a) => ({ worktrees: entryOr(s.trees, a.cwd, [{ path: a.cwd as string, branch: "main" }]), branches: [{ name: "main" }] }),
@@ -210,10 +242,6 @@ function answers(s: Scenario): Record<string, Answer> {
     pending_plugins: none,
     transcript_log: (a) => logPage(entryOr(s.logs, a.transcript, []), a.before, a.after),
     session_artifacts: none,
-    raw_prompt: (a) => {
-      const item = s.items.find((i) => i.id === a.itemId);
-      return rawPromptAnswer(item, s.projects.find((p) => p.id === item?.project_id));
-    },
     pane_dialog: nothing,
     pane_prompting: () => false,
     open_terminal: (a) => streamTerminal(a.onOutput as Channel<ArrayBuffer>),
@@ -224,22 +252,6 @@ function answers(s: Scenario): Record<string, Answer> {
     // No microphone here: a session starts and never hears anything.
     dictation_start: nothing,
     dictation_finish: nothing,
-    queue_brief: (a) => briefs.get(a.id) ?? s.items.find((i) => i.id === a.id)?.text ?? "",
-    // Kept, and the item marked changed so its brief is read again; it stays in its state, as no triager runs here.
-    edit_queue_brief: (a) => {
-      briefs.set(a.id, a.brief as string);
-      s.items = s.items.map((i) => (i.id === a.id ? { ...i, updated_at: new Date().toISOString() } : i));
-    },
-    set_automerge: (a) => void (s.items = s.items.map((i) => (i.id === a.id ? { ...i, automerge: a.on as boolean } : i))),
-    // The item is marked changed, so its page reads its text again.
-    set_worker_location: (a) => {
-      const change = (i: QueueItem) => ({ ...i, text: withWorkerLocation(i.text, a.location as WorkerLocation), updated_at: new Date().toISOString() });
-      s.items = s.items.map((i) => (i.id === a.id ? change(i) : i));
-    },
-    queue_history: none,
-    nest_item: (a) => setLead(s, a.id, a.lead as number),
-    unnest_item: (a) => setLead(s, a.id, null),
-    list_archived_queue: (a) => (s.items.length > 0 ? archivedItems(a as { deleted?: boolean; search?: string | null }) : []),
     get_plugins: () => settings.plugins,
     pull_request_diff: (a) => pullRequestDiff(s, a),
     saved_pull_request_diff: nothing,
@@ -264,6 +276,8 @@ function answers(s: Scenario): Record<string, Answer> {
     pick_folder: () => PICKED_FOLDER,
     clone_repo: (a) => `${settings.folders_location}/${(a.repo as string).split("/").pop()}`,
     add_project_context: (a) => addProjectContext(s, a),
+    ...queueAnswers(s),
+    ...itemAnswers(s),
     ...qualityAnswers(),
     ...fileAnswers(),
     ...backups,
