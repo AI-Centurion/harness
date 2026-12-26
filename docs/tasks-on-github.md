@@ -3,9 +3,10 @@
 A task whose text says `Worker location: GitHub` runs its Claude on a GitHub Actions runner
 (`.github/workflows/claude-worker-shared.yml`, `github-runner/`). Harness watches it and talks to it through the Mac's
 Cloudflare relay, so it looks like any other worker. For each new task the triager recommends GitHub or the Mac, and
-Harness asks. When the triager is sure of both where the task runs and whether its pull request merges by itself,
-whichever answers it gives, Harness asks neither: it adds its `Automerge: yes` or `no` and `Worker location: GitHub` or
-`Mac` lines to the task's text, and a task with no other questions goes straight into the queue. A `Worker location:` or
+Harness asks only when the triager names a specific doubt about it. Each answer is settled on its own: when the
+triager names no doubt about where the task runs, or about whether its pull request merges by itself, Harness adds its
+`Worker location: GitHub` or `Mac` line, or its `Automerge: yes` or `no` line, to the task's text instead of asking,
+and a task with no other questions goes straight into the queue. A `Worker location:` or
 `Automerge:` line already in the text always wins, and a task whose pull requests always wait for review is never given
 `Automerge: yes`. Until a worker has started on a task,
 the GitHub and Local Mac buttons on its page change that line.
