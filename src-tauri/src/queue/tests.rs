@@ -6,6 +6,7 @@ use std::time::Instant;
 use crate::db::{self, QueueItem};
 
 mod judge;
+mod leftover_work;
 mod conversation_move;
 mod issue_sync;
 mod server_upkeep;

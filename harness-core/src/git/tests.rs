@@ -9,6 +9,7 @@ mod remote_names;
 mod sweep;
 mod take_slot;
 mod pool_upkeep;
+mod leftover_work;
 mod checks;
 mod merge_block;
 mod branch_cleanup;
