@@ -11,8 +11,7 @@ const WORKER_LOCATION: &str = "Worker location";
 const HEADER: &str = "Runs on";
 pub(super) const ON_GITHUB: &str = "GitHub";
 pub(super) const ON_MAC: &str = "Mac";
-const TRIAGE_WORKER_LOCATION: &str =
-    prompts::text(include_str!("../../../prompts/triage-worker-location.md"));
+const TRIAGE_WORKER_LOCATION: &str = prompts::text(include_str!("../../../prompts/triage-worker-location.md"));
 
 /// Whether item text `text` sends its worker to GitHub: its last `Worker location: …` line says GitHub. Markdown
 /// around it does not count.
@@ -27,10 +26,7 @@ pub(super) fn location_line(text: &str) -> Option<String> {
 
 /// The place `line` names, in lower case, when it is a `Worker location: …` line.
 fn line_location(line: &str) -> Option<String> {
-    let bare = |s: &str| {
-        s.trim_matches(|c: char| c.is_whitespace() || "*_-.".contains(c))
-            .to_ascii_lowercase()
-    };
+    let bare = |s: &str| s.trim_matches(|c: char| c.is_whitespace() || "*_-.".contains(c)).to_ascii_lowercase();
     let (key, value) = line.split_once(':')?;
     (bare(key) == WORKER_LOCATION.to_ascii_lowercase()).then(|| bare(value))
 }
@@ -45,9 +41,7 @@ pub(super) fn with_worker_location(text: &str, location: &str) -> String {
             lines[last] = &line;
             lines.join("\n")
         }
-        None => format!("{}\n\n{line}", text.trim_end())
-            .trim_start()
-            .to_string(),
+        None => format!("{}\n\n{line}", text.trim_end()).trim_start().to_string(),
     }
 }
 
@@ -63,27 +57,12 @@ pub fn set_worker_location(app: &AppHandle, id: i64, location: &str) -> Result<(
     if location == ON_GITHUB {
         let item = with_db(&db, |c| db::queue_item(c, id))?;
         let projects = with_db(&db, |c| db::list_projects(c, true))?;
-        let project = projects
-            .iter()
-            .find(|p| p.id == item.project_id)
-            .ok_or("This item's project no longer exists.")?;
-        check_ready(
-            app,
-            &item,
-            Path::new(&repository_folder(app, project, &item)?),
-        )?;
+        let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This item's project no longer exists.")?;
+        check_ready(app, &item, Path::new(&repository_folder(app, project, &item)?))?;
     }
-    let saved = with_db(&db, |c| {
-        db::set_text_before_start(
-            c,
-            id,
-            &with_worker_location(&db::queue_item(c, id)?.text, location),
-        )
-    })?;
+    let saved = with_db(&db, |c| db::set_text_before_start(c, id, &with_worker_location(&db::queue_item(c, id)?.text, location)))?;
     if !saved {
-        return Err(
-            "A worker has already started on this ticket, so where it runs can't change.".into(),
-        );
+        return Err("A worker has already started on this ticket, so where it runs can't change.".into());
     }
     Ok(())
 }
@@ -92,12 +71,7 @@ pub fn set_worker_location(app: &AppHandle, id: i64, location: &str) -> Result<(
 /// that place or its automerge answer, so Harness writes each answer without one itself (`answers_automatically`), when its worker
 /// could run there (`github_is_set_up`): adds to its `rules` and its output `schema`. Asked too when the item's text names a place,
 /// which a blocker overrides. An item on several pull requests runs on the Mac.
-pub(super) fn ask_triager_for_location(
-    item: &QueueItem,
-    github_is_set_up: bool,
-    rules: &mut String,
-    schema: &mut Value,
-) {
+pub(super) fn ask_triager_for_location(item: &QueueItem, github_is_set_up: bool, rules: &mut String, schema: &mut Value) {
     if !github_is_set_up || item.merged_prs.len() > 1 {
         return;
     }
@@ -108,13 +82,8 @@ pub(super) fn ask_triager_for_location(
     schema["properties"]["location_doubt"] = json!({ "type": "string" });
     schema["properties"]["automerge_doubt"] = json!({ "type": "string" });
     if let Some(required) = schema["required"].as_array_mut() {
-        required.extend([
-            json!("github_blocker"),
-            json!("worker_location"),
-            json!("worker_location_reason"),
-            json!("location_doubt"),
-            json!("automerge_doubt"),
-        ]);
+        required.extend([json!("github_blocker"), json!("worker_location"), json!("worker_location_reason")]);
+        required.extend([json!("location_doubt"), json!("automerge_doubt")]);
     }
 }
 
@@ -123,19 +92,12 @@ pub(super) fn ask_triager_for_location(
 /// Harness answered itself (`with_automatic_answers`).
 pub(super) fn settle_worker_location(text: &str, brief: &Value, mut clarify: Vec<Ask>) -> Vec<Ask> {
     clarify.retain(|a| !a.header.trim().eq_ignore_ascii_case(HEADER));
-    let github_is_blocked = !brief["github_blocker"]
-        .as_str()
-        .unwrap_or_default()
-        .trim()
-        .is_empty();
+    let github_is_blocked = !brief["github_blocker"].as_str().unwrap_or_default().trim().is_empty();
     if github_is_blocked || location_line(text).is_some() {
         return clarify;
     }
     if let Some(recommended) = brief["worker_location"].as_str() {
-        let reason = brief["worker_location_reason"]
-            .as_str()
-            .unwrap_or_default()
-            .trim();
+        let reason = brief["worker_location_reason"].as_str().unwrap_or_default().trim();
         clarify.push(location_question(recommended == ON_GITHUB, reason));
     }
     clarify
@@ -154,31 +116,15 @@ pub(super) fn keep_off_github(conn: &rusqlite::Connection, id: i64) -> Result<()
 /// The question, its recommended option first, described by the triager's `reason`.
 pub(super) fn location_question(recommend_github: bool, reason: &str) -> Ask {
     let choice = |label: &str, plain: &str, recommended: bool| Choice {
-        label: if recommended {
-            format!("{label} (Recommended)")
-        } else {
-            label.to_string()
-        },
-        description: if recommended && !reason.is_empty() {
-            reason.to_string()
-        } else {
-            plain.to_string()
-        },
+        label: if recommended { format!("{label} (Recommended)") } else { label.to_string() },
+        description: if recommended && !reason.is_empty() { reason.to_string() } else { plain.to_string() },
     };
     let github = choice(ON_GITHUB, "The worker runs on a GitHub Actions runner, with no secrets and none of the Mac's apps or files.", recommend_github);
-    let mac = choice(
-        "This Mac",
-        "The worker runs on this Mac.",
-        !recommend_github,
-    );
+    let mac = choice("This Mac", "The worker runs on this Mac.", !recommend_github);
     Ask {
         question: "Where should this item's worker run?".into(),
         header: HEADER.into(),
-        options: if recommend_github {
-            vec![github, mac]
-        } else {
-            vec![mac, github]
-        },
+        options: if recommend_github { vec![github, mac] } else { vec![mac, github] },
         multi_select: false,
     }
 }

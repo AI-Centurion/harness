@@ -3,36 +3,16 @@
 use super::*;
 
 /// Saves the brief from the triager's output, or returns why there is none.
-pub(super) fn finish(
-    app: &AppHandle,
-    id: i64,
-    triager_session_id: &str,
-    stdout: &[u8],
-    stderr: &[u8],
-) -> Result<(), String> {
-    let out = claude_answer::read_result(stdout, stderr, "it gave no answer")
-        .map_err(|last| format!("The triager stopped: {last}"))?;
-    let b = claude_answer::structured_answer(&out, "it returned no brief")
-        .map_err(|why| format!("The triager failed: {why}"))?;
+pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], stderr: &[u8]) -> Result<(), String> {
+    let out = claude_answer::read_result(stdout, stderr, "it gave no answer").map_err(|last| format!("The triager stopped: {last}"))?;
+    let b = claude_answer::structured_answer(&out, "it returned no brief").map_err(|why| format!("The triager failed: {why}"))?;
     // An item for another project goes there without a word, and its triager there writes the brief.
-    if let Some(session) = with_db(&app.state::<Db>(), |c| {
-        triage_move(c, id, triager_session_id, b)
-    })? {
+    if let Some(session) = with_db(&app.state::<Db>(), |c| triage_move(c, id, triager_session_id, b))? {
         return crate::commands::queue::start_triager(app, id, &session);
     }
     let text = |k: &str| b[k].as_str().unwrap_or_default().trim().to_string();
-    let files: Vec<String> = b["files"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|f| f.as_str())
-        .map(|f| format!("- {f}\n"))
-        .collect();
-    let md = format!(
-        "## Files\n{}\n## Approach\n{}\n",
-        files.concat(),
-        text("approach")
-    );
+    let files: Vec<String> = b["files"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).map(|f| format!("- {f}\n")).collect();
+    let md = format!("## Files\n{}\n## Approach\n{}\n", files.concat(), text("approach"));
     let dir = brief_dir(app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the ticket: {e}"))?;
     // Under a new name and renamed only once the row takes it, so a dropped run never replaces a kept brief.
@@ -42,17 +22,9 @@ pub(super) fn finish(
     // them. When the triager names no doubt about an answer, Harness writes that one itself.
     let item = with_db(&app.state::<Db>(), |c| db::queue_item(c, id))?;
     let automatic_answers = answers_automatically(&item, b);
-    let item = QueueItem {
-        text: with_automatic_answers(&item.text, &automatic_answers),
-        ..item
-    };
+    let item = QueueItem { text: with_automatic_answers(&item.text, &automatic_answers), ..item };
     let recommend = b["automerge"].as_bool().unwrap_or(false);
-    let (automerge, clarify) = settle_automerge(
-        &item,
-        recommend,
-        &text("automerge_reason"),
-        sessions::Ask::list(&b["clarify"]),
-    );
+    let (automerge, clarify) = settle_automerge(&item, recommend, &text("automerge_reason"), sessions::Ask::list(&b["clarify"]));
     let clarify = settle_worker_location(&item.text, b, clarify);
     let brief = db::Brief {
         name: &text("name"),
@@ -74,18 +46,13 @@ pub(super) fn finish(
         if kept {
             if automatic_answers != AutomaticAnswers::default() {
                 // Read again, so a place the user picked while it was triaged stays.
-                db::set_queue_text(
-                    c,
-                    id,
-                    &with_automatic_answers(&db::queue_item(c, id)?.text, &automatic_answers),
-                )?;
+                db::set_queue_text(c, id, &with_automatic_answers(&db::queue_item(c, id)?.text, &automatic_answers))?;
             }
             if !brief.github_blocker.is_empty() {
                 keep_off_github(c, id)?;
             }
             triage_nest(c, id, b);
-            std::fs::rename(&tmp, brief_path(app, id)?)
-                .map_err(|e| format!("Could not save the ticket: {e}"))?;
+            std::fs::rename(&tmp, brief_path(app, id)?).map_err(|e| format!("Could not save the ticket: {e}"))?;
         }
         Ok(kept)
     });
