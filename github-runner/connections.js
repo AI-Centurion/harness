@@ -23,7 +23,7 @@ export function connections(addressOf, tunnel) {
 
 function receive(open, addressOf, tunnel, { stream, message, end }) {
   const connection = open.get(stream);
-  if (connection && message) arrived(open, stream, connection, message);
+  if (connection && message) applyMessage(open, stream, connection, message);
   else if (!connection && asksToConnect(stream, message)) connect(open, addressOf, tunnel, stream, message.header.port);
   if (!end) return;
   open.delete(stream);
@@ -73,7 +73,7 @@ function sendWaiting(open, stream, connection) {
   }
 }
 
-function arrived(open, stream, connection, { header, body }) {
+function applyMessage(open, stream, connection, { header, body }) {
   if (header.op === "taken") {
     connection.maySend += header.bytes;
     return sendWaiting(open, stream, connection);

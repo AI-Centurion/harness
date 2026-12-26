@@ -20,25 +20,25 @@ async function loadLibrary() {
 // Keeps a direct link for `tunnel` until it closes. `answered` takes the Mac's answer to an offer.
 export function directLink(tunnel, load = loadLibrary) {
   const link = { tunnel, load, peer: undefined, timer: undefined, ended: false, retry: FIRST_RETRY };
-  offer(link).catch(() => {});
+  makeOffer(link).catch(() => {});
   return {
     // An answer the library refuses ends this try only, and its error, which may hold addresses, is not printed.
-    answered: (sdp) => answer(link, sdp),
+    answered: (sdp) => takeAnswer(link, sdp),
     end: () => endLink(link),
   };
 }
 
-function drop(link, which) {
+function dropPeer(link, which) {
   if (which !== link.peer || link.ended) return;
   link.peer = undefined;
   link.tunnel.loseDirect(true);
   // Not from inside the library's own callback.
   setTimeout(() => which.close(), 0);
-  link.timer = setTimeout(() => offer(link).catch(() => {}), link.retry);
+  link.timer = setTimeout(() => makeOffer(link).catch(() => {}), link.retry);
   link.retry = Math.min(link.retry * 2, LAST_RETRY);
 }
 
-async function offer(link) {
+async function makeOffer(link) {
   const library = await link.load();
   if (link.ended) return;
   const offered = makePeer(library);
@@ -53,7 +53,7 @@ function makePeer(library) {
 }
 
 function watchPeer(link, offered) {
-  offered.onStateChange((state) => GONE.includes(state) && drop(link, offered));
+  offered.onStateChange((state) => GONE.includes(state) && dropPeer(link, offered));
   offered.onGatheringStateChange((state) => {
     if (state === "complete" && offered === link.peer) link.tunnel.send({ op: "rtc", sdp: offered.localDescription().sdp }, undefined, { stream: CONTROL });
   });
@@ -61,7 +61,7 @@ function watchPeer(link, offered) {
 
 function watchChannel(link, offered, channel) {
   channel.onMessage((frame) => typeof frame !== "string" && link.tunnel.directFrame(new Uint8Array(frame)));
-  channel.onClosed(() => drop(link, offered));
+  channel.onClosed(() => dropPeer(link, offered));
   channel.onOpen(() => useChannel(link, offered, channel));
 }
 
@@ -71,15 +71,15 @@ function useChannel(link, offered, channel) {
   link.tunnel.useDirect({
     send: (frame) => trySend(channel, frame),
     bufferedAmount: () => (channel.isOpen() ? channel.bufferedAmount() : 0),
-    close: () => drop(link, offered),
+    close: () => dropPeer(link, offered),
   });
 }
 
-function answer(link, sdp) {
+function takeAnswer(link, sdp) {
   try {
     link.peer?.setRemoteDescription(sdp, "answer");
   } catch {
-    drop(link, link.peer);
+    dropPeer(link, link.peer);
   }
 }
 

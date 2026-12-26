@@ -31,7 +31,7 @@ export function runnerServers(folder, start = startSandboxed) {
   const requests = join(folder, REQUESTS);
   mkdirSync(requests, { recursive: true });
   const servers = new Map();
-  const act = (request) => actOn(servers, folder, start, request);
+  const act = (request) => actOnRequest(servers, folder, start, request);
   return {
     // Answers each request that has arrived since.
     takeRequests: () => takeRequests(requests, act),
@@ -43,7 +43,7 @@ export function runnerServers(folder, start = startSandboxed) {
   };
 }
 
-async function actOn(servers, folder, start, request) {
+async function actOnRequest(servers, folder, start, request) {
   if (request.stop === undefined) return openServer(servers, folder, start, request);
   if (await stopServer(servers, request.stop)) return `Stopped ${request.stop}.`;
   throw new Error(`No server is called ${request.stop}. ${nameServers(servers)}`);
