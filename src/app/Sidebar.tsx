@@ -161,24 +161,26 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
         }}
       >
         {/* While setup runs, all but the update check is inert: no clicks, no keyboard focus. */}
-        <div className="sidebar-top" inert={setupLocked}>
-          {creating ? (
-            <NameField
-              id="new-project"
-              label="New project name"
-              onSubmit={(name) =>
-                mutate("create_project", { name }, (p) => {
-                  setSelectedId(p.id);
-                  stopCreating();
-                })
-              }
-              onCancel={stopCreating}
-            />
-          ) : (
-            <button ref={newFocus.ref} className="new" onClick={() => setCreating(true)}>
-              New project
-            </button>
-          )}
+        <div className="sidebar-top" data-tauri-drag-region>
+          <div inert={setupLocked}>
+            {creating ? (
+              <NameField
+                id="new-project"
+                label="New project name"
+                onSubmit={(name) =>
+                  mutate("create_project", { name }, (p) => {
+                    setSelectedId(p.id);
+                    stopCreating();
+                  })
+                }
+                onCancel={stopCreating}
+              />
+            ) : (
+              <button ref={newFocus.ref} className="new" onClick={() => setCreating(true)}>
+                New project
+              </button>
+            )}
+          </div>
         </div>
         {loadError && <p className="error">{loadError}</p>}
         {projectError && <p className="error">{projectError}</p>}

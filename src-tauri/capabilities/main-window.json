@@ -1,0 +1,6 @@
+{
+  "identifier": "main-window",
+  "description": "Dragging the window by the app's top row, and zooming it by a double-click there (data-tauri-drag-region)",
+  "windows": ["main"],
+  "permissions": ["core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+}
