@@ -22,6 +22,14 @@ test("a dialog drags the window only when pressed at the window's top", () => {
   expect(dialog.hasAttribute("data-tauri-drag-region")).toBe(false);
 });
 
+test("the window's top ends 12 pixels down", () => {
+  const dialog = document.body.appendChild(document.createElement("dialog"));
+  expect(press(dialog, 11.5)).not.toHaveBeenCalled();
+  expect(dialog.hasAttribute("data-tauri-drag-region")).toBe(true);
+  expect(press(dialog, 12)).toHaveBeenCalled();
+  expect(dialog.hasAttribute("data-tauri-drag-region")).toBe(false);
+});
+
 test("a button in a dialog at the window's top does not drag the window", () => {
   const button = document.body.appendChild(document.createElement("dialog")).appendChild(document.createElement("button"));
   press(button, 3);
