@@ -81,3 +81,10 @@ fn what_is_no_picture_is_refused_before_anything_is_pushed() {
     assert_eq!(publish_images_cli(&[]).unwrap_err(), crate::usage("publish-images"));
     assert_eq!(stage.git(&["-C", "github.git", "for-each-ref"]), "");
 }
+
+#[test]
+fn the_command_publishes_from_this_folder_and_refuses_a_missing_file_first() {
+    let missing = std::env::temp_dir().join(format!("harness-publish-images-missing-{}.png", std::process::id()));
+    let missing = missing.to_str().unwrap().to_string();
+    assert_eq!(publish_images_cli(&[missing.clone()]).unwrap_err(), format!("{missing} is not a file."));
+}
