@@ -32,7 +32,7 @@ export function GeneralPage(props: Props) {
           name="Show system project"
           help={
             <HelpTip about="Show system project">
-              Lists System, where the triager, judge, context mapper, Slack and issue-reporter agents run.
+              Lists System, where the triager, judge, context mapper, Slack, issue-reporter and leftover-reviewer agents run.
             </HelpTip>
           }
           disabled={!settings}

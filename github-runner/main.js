@@ -3,7 +3,7 @@
 import { readFileSync, unlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { startClaude, transcriptPath } from "./claude.js";
+import { startClaudeThroughProxy, transcriptPath } from "./claude.js";
 import { runFiles, readFrom, sizeOf } from "./files.js";
 import { checkOut, saveToken, setUpGit } from "./github.js";
 import { wholeLines } from "./images.js";
@@ -24,6 +24,8 @@ const url = `${RELAY_ORIGIN.replace(/^http/, "ws")}/r/${ROOM}/runner`;
 let launch;
 let files;
 let claude;
+// Set as claude's start begins: the proxy may take a moment to answer.
+let starting = false;
 let hasToken = false;
 // How much of the inbox claude has been given, counting a line it has not had all of yet.
 let fed = 0;
@@ -47,14 +49,23 @@ function receive({ header, body }) {
 }
 
 // Starts claude once all it needs has arrived, the session file to resume in full.
-function startWhenReady() {
-  if (claude || !launch || !hasToken || sizeOf(files.paths.transcript) < (launch.transcriptStart ?? 0)) return;
+async function startWhenReady() {
+  if (starting || !launch || !hasToken || sizeOf(files.paths.transcript) < (launch.transcriptStart ?? 0)) return;
+  starting = true;
   checkOut(launch.branch);
   setUpGit(homedir(), launch.author);
-  const env = process.env;
-  const PATH = `${join(import.meta.dirname, "bin")}:${env.PATH}`;
-  claude = startClaude(launch, files.paths, { ...env, PATH, WORKER_REPORT_FILE: files.paths.report });
+  const PATH = `${join(import.meta.dirname, "bin")}:${process.env.PATH}`;
+  claude = await startClaudeThroughProxy(launch, files.paths, { ...process.env, PATH, WORKER_REPORT_FILE: files.paths.report });
   giveLines = wholeLines(files.withRunnerPaths, (bytes) => claude.stdin.write(bytes));
+}
+
+// Sends the proxy's copies of the first request once they are there, when the Mac says it has none.
+function sendPromptCopies(held, send) {
+  if (held.prompt !== false) return;
+  const copies = files.promptCopies(launch.session);
+  if (!copies) return;
+  send(copies.header, copies.body);
+  held.prompt = true;
 }
 
 // Gives claude the inbox a whole line at a time, with the runner's path to each image the Mac sent.
@@ -79,6 +90,7 @@ async function connect() {
     feed();
     if (!claude) return;
     const allSent = files.sendNew(held, tunnel.send);
+    sendPromptCopies(held, tunnel.send);
     const report = files.report();
     if (report && !report.equals(sentReport ?? Buffer.alloc(0))) tunnel.send({ op: "append", file: "report" }, (sentReport = report));
     // Connecting again shows what arrived.

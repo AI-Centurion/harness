@@ -230,29 +230,3 @@ export const makePrDiff = (pr: PullRequest, over: Partial<PullRequestDiff> = {})
   commits: [],
   ...over,
 });
-
-// An agent's Raw prompt tab (worker_files.rs `raw_prompt`): its first request before and after the proxy trimmed it.
-export const RAW_PROMPT = [
-  "## First request, before and after trimming",
-  "",
-  "Before: 48210 bytes · After: 39876 bytes · Cut: 8334 bytes",
-  "",
-  "```diff",
-  " === system 1 ===",
-  " You are Claude Code, Anthropic's official CLI for Claude.",
-  "-# Memory",
-  "-You have a persistent, file-based memory system.",
-  " # Tone and style",
-  "…",
-  " === user message 1 ===",
-  "-<system-reminder>",
-  "-Attribution for git commits you create:",
-  "-</system-reminder>",
-  " Add a dark mode toggle to the settings page.",
-  "…",
-  " === tools ===",
-  "-Agent",
-  " Bash",
-  " Edit",
-  "```",
-].join("\n");

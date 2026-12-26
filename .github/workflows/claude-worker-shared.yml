@@ -75,6 +75,20 @@ jobs:
       # The deklonk skill comes from the Mac with the task (github-runner/claude.js).
       - uses: AI-Centurion/harness/.github/actions/clean-code-skill@main
         if: fromJSON(inputs.options).code_quality
+      # harness-command from Harness's latest release, for the prompt-trimming proxy in front of claude
+      # (github-runner/proxy.js), used only when its attestation shows that release.yml built it on main. If it cannot be
+      # fetched or checked, claude goes straight to the API and the agent's errors say why.
+      - name: Fetch harness-command
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          binary="$RUNNER_TEMP/harness-command/harness-command-linux-x86_64"
+          gh release download --repo AI-Centurion/harness --pattern "${binary##*/}" --dir "${binary%/*}"
+          gh attestation verify "$binary" --repo AI-Centurion/harness \
+            --signer-workflow AI-Centurion/harness/.github/workflows/release.yml --source-ref refs/heads/main
+          chmod +x "$binary"
+          echo "HARNESS_PROXY_BINARY=$binary" >> "$GITHUB_ENV"
       # In a step of its own: the secret could make any run's key, and Claude's process never holds it.
       - name: Make this run's key
         env:

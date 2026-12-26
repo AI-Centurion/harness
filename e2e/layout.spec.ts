@@ -158,7 +158,7 @@ test("busy-queue's conversation lists the server it runs on this Mac, with no ru
   await page.locator("#nav").getByRole("button", { name: /Talking about the queue's design/ }).filter({ visible: true }).first().click();
   await page.getByRole("button", { name: "1 running on this Mac" }).click();
   await expect(page.getByRole("dialog", { name: "Running on this Mac" }).getByText("npm run mock -- --port 1430 --strictPort")).toBeVisible();
-  await expect(page.locator("main.main").getByRole("button", { name: /on GitHub/ })).toHaveCount(0);
+  await expect(page.locator(".log-toggles").getByRole("button", { name: /on GitHub/ })).toHaveCount(0);
   expect(await clipped(page, [".runs-dropdown-panel"])).toEqual([]);
 });
 
