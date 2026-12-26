@@ -7,6 +7,7 @@ import { archivedItems } from "./archive";
 import { makeItem, makeProject } from "./fixtures";
 import { ITEM_WITH_RUNS } from "./githubRuns";
 import type { LogPage } from "../logPage";
+import type { AccountKind } from "../util/types";
 import type { QueueItem } from "../util/queueTypes";
 
 const busy = scenarioFrom("?scenario=busy-queue");
@@ -340,7 +341,7 @@ test("gives the busy queue the Slack threads, issues, Jira, timers, runs, comman
 
 test("a project it does not know is not paused, and an item's account kind is its project's, even when empty", async () => {
   const s = scenarioFrom("?scenario=empty");
-  s.projects = [makeProject("p", "P", { account_kind: "" })];
+  s.projects = [makeProject("p", "P", { account_kind: "" as AccountKind })];
   s.items = [makeItem({ id: 1, project_id: "p", worker_pane: "%1" })];
   const back = mockBackEnd(s);
   expect(await back("queue_paused", { project: "nowhere" })).toBe(false);
