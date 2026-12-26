@@ -295,21 +295,31 @@ fn log_merge_request_failure(number: u32, recorded: Result<(), String>) {
 /// What a wait to merge does with the pull request `pr` as `pull_request_diff` shows it: merge at the head commit it
 /// returns, wait (None), or stop with the reason it returns. Checks that are done leave a BLOCKED or BEHIND state as it is.
 fn merge_head(pr: &serde_json::Value, after_head: &str) -> Result<Option<String>, String> {
-    let s = |k: &str| pr[k].as_str().unwrap_or_default();
-    let head = s("headRefOid");
+    let head = pr["headRefOid"].as_str().unwrap_or_default();
     if head == after_head {
         return Ok(None);
     }
+    if let Some(why) = refuse_unmergeable(pr) {
+        return Err(why.into());
+    }
+    wait_for_github(pr, head)
+}
+
+/// Why the pull request `pr` can no longer merge at all: closed, a draft again, or in conflict; None while it can.
+fn refuse_unmergeable(pr: &serde_json::Value) -> Option<&'static str> {
+    let s = |k: &str| pr[k].as_str().unwrap_or_default();
     if s("state") != "OPEN" {
-        return Err("The pull request was closed.".into());
+        return Some("The pull request was closed.");
     }
     if pr["isDraft"] == true {
-        return Err("It was turned back into a draft.".into());
+        return Some("It was turned back into a draft.");
     }
-    if s("mergeable") == "CONFLICTING" || s("mergeStateStatus") == "DIRTY" {
-        return Err("It has conflicts.".into());
-    }
-    match (pr["checks"]["state"].as_str().unwrap_or_default(), s("mergeStateStatus")) {
+    (s("mergeable") == "CONFLICTING" || s("mergeStateStatus") == "DIRTY").then_some("It has conflicts.")
+}
+
+/// What `merge_head` does with the open, mergeable pull request `pr` at `head`, from its checks and GitHub's merge state.
+fn wait_for_github(pr: &serde_json::Value, head: &str) -> Result<Option<String>, String> {
+    match (pr["checks"]["state"].as_str().unwrap_or_default(), pr["mergeStateStatus"].as_str().unwrap_or_default()) {
         ("failed", _) => Err("Checks are failing.".into()),
         // Its worker was told to add them (queue.rs `worker_adds_screenshots`).
         _ if pr["lacksScreenshots"] == true => Ok(None),

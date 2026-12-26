@@ -34,20 +34,30 @@ fn without_indented_code(lines: &[&str]) -> String {
     let (mut in_list, mut may_start) = (false, true);
     let mut kept = String::new();
     for line in lines {
-        let indented = line.starts_with("    ") || line.starts_with('\t');
+        let indented = is_indented(line);
         let empty = line.trim().is_empty();
         if indented && !empty && !in_list && may_start {
             continue;
         }
         if !empty && !indented {
-            let start = line.trim_start();
-            in_list = ["- ", "* ", "+ "].iter().any(|m| start.starts_with(m)) || start.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(". ");
+            in_list = starts_list_item(line);
         }
         may_start = empty;
         kept.push_str(line);
         kept.push('\n');
     }
     kept
+}
+
+/// Whether `line` starts with four spaces or a tab.
+fn is_indented(line: &str) -> bool {
+    line.starts_with("    ") || line.starts_with('\t')
+}
+
+/// Whether `line` starts an item of a list: a bullet (`-`, `*`, `+`) or a number and a dot, then a space.
+fn starts_list_item(line: &str) -> bool {
+    let start = line.trim_start();
+    ["- ", "* ", "+ "].iter().any(|m| start.starts_with(m)) || start.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(". ")
 }
 
 /// Whether `text` has a line with a reason for having no picture, in the form prompts/production.md gives.

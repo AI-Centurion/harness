@@ -24,41 +24,65 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     let rollup = rollup.as_ref().and_then(Value::as_array).map_or(&[][..], |v| v);
     pr["checks"] = checks(rollup, &pr["headRefOid"]);
     // One REST call per running Actions job, for its current step; only here, not in the list poll.
-    pr["checks"]["runs"] = runs(rollup, |job| {
-        let path = format!("repos/{{owner}}/{{repo}}/actions/jobs/{job}");
-        let out = run("gh", cwd, &["api", &path, "--jq", r#"[.steps[]? | select(.status == "in_progress") | .name][0] // """#]).ok()?;
-        Some(out.trim().to_string()).filter(|s| !s.is_empty())
-    });
+    pr["checks"]["runs"] = runs(rollup, |job| read_running_step(cwd, job));
     // Fetched after headRefOid, so the diff may be newer than it; then the merge is refused, which is safe.
-    // The REST form of `gh pr diff`, which first looks the pull request up with a GraphQL call.
-    pr["files"] = match pull_request_diff_text(cwd, &n) {
-        Ok(diff) => files_value(&diff),
-        // Too large for GitHub's diff: the files one by one, as GitHub lists them.
-        Err(e) if diff_too_large(&e) => serde_json::to_value(listed_files(&changed_files(cwd, &n)?, CAPPED)).unwrap_or_default(),
-        Err(e) => return Err(e),
-    };
+    pr["files"] = read_diff_files(cwd, &n)?;
     let review = pr.as_object_mut().and_then(|o| o.remove("reviewDecision")).unwrap_or_default();
     // A renamed file counts under its old path too.
     let paths: Vec<String> = pr["files"].as_array().into_iter().flatten().flat_map(|f| [&f["path"], &f["from"]]).filter_map(|p| p.as_str().map(String::from)).collect();
-    let changes_ui = pr["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).any(is_ui_file);
-    pr["lacksScreenshots"] = (changes_ui && !shows_or_explains(pr["body"].as_str().unwrap_or_default())).into();
+    pr["lacksScreenshots"] = needs_screenshots(&pr).into();
     pr["mergeBlock"] = merge_block_value(cwd, &pr, review.as_str().unwrap_or_default(), rollup, paths.iter().map(String::as_str));
-    // review-requested also matches a team the user is on; GitHub drops the request once they review.
-    // A search for the repository, not this pull request, so a minute's answer serves every one opened.
+    let requested = ask_review_requested(cwd, number);
+    pr["autoMergeAllowed"] = ask_auto_merge_allowed(cwd).into();
+    pr["reviewRequested"] = requested.into();
+    Ok(pr)
+}
+
+/// The step that running Actions job `job` is at, or None when it has none or cannot be read: one REST call per job.
+fn read_running_step(cwd: &Path, job: &str) -> Option<String> {
+    let path = format!("repos/{{owner}}/{{repo}}/actions/jobs/{job}");
+    let out = run("gh", cwd, &["api", &path, "--jq", r#"[.steps[]? | select(.status == "in_progress") | .name][0] // """#]).ok()?;
+    Some(out.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// Pull request `n`'s files for `pull_request_diff`: its unified diff, parsed, through the REST form of `gh pr diff`, which
+/// first looks the pull request up with a GraphQL call.
+fn read_diff_files(cwd: &Path, n: &str) -> Result<Value, String> {
+    match pull_request_diff_text(cwd, n) {
+        Ok(diff) => Ok(files_value(&diff)),
+        // Too large for GitHub's diff: the files one by one, as GitHub lists them.
+        Err(e) if diff_too_large(&e) => Ok(serde_json::to_value(listed_files(&changed_files(cwd, n)?, CAPPED)).unwrap_or_default()),
+        Err(e) => Err(e),
+    }
+}
+
+/// Whether `pr`, with its `files` as `read_diff_files` gives them, changes an interface file and its body neither shows
+/// it nor says why not.
+fn needs_screenshots(pr: &Value) -> bool {
+    let changes_ui = pr["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).any(is_ui_file);
+    changes_ui && !shows_or_explains(pr["body"].as_str().unwrap_or_default())
+}
+
+/// Whether review of pull request `number` is asked of the `gh` user. review-requested also matches a team the user is on;
+/// GitHub drops the request once they review. A search for the repository, not this pull request, so a minute's answer
+/// serves every one opened.
+fn ask_review_requested(cwd: &Path, number: u32) -> bool {
     let requested = cached(cwd, "requested", Duration::from_secs(60), || {
         let out = run("gh", cwd, &["pr", "list", "--search", "review-requested:@me", "--state", "open", "--json", "number", "--limit", "100"])?;
         serde_json::from_str(&out).map_err(|e| e.to_string())
     });
-    // Whether the repository allows auto-merge; a repository setting, so asked once an hour, not per pull request.
+    requested.ok().and_then(|v| v.as_array().map(|prs| prs.iter().any(|p| p["number"] == number))).unwrap_or(false)
+}
+
+/// Whether the repository allows auto-merge; a repository setting, so asked once an hour, not per pull request.
+fn ask_auto_merge_allowed(cwd: &Path) -> bool {
     let allowed = cached(cwd, "auto-merge", Duration::from_secs(3600), || {
         // GraphQL, not `gh repo view` (older gh lacks the field) or REST (it leaves allow_auto_merge out for non-admins).
         let query = "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){autoMergeAllowed}}";
         let out = run("gh", cwd, &["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-f", &format!("query={query}"), "--jq", ".data.repository.autoMergeAllowed"])?;
         serde_json::from_str(out.trim()).map_err(|e| e.to_string())
     });
-    pr["autoMergeAllowed"] = (allowed.ok() == Some(Value::Bool(true))).into();
-    pr["reviewRequested"] = requested.ok().and_then(|v| v.as_array().map(|prs| prs.iter().any(|p| p["number"] == number))).unwrap_or(false).into();
-    Ok(pr)
+    allowed.ok() == Some(Value::Bool(true))
 }
 
 /// Pull request `n`'s unified diff, as `gh pr diff` prints it: its REST form, as `gh pr diff` first looks the pull
