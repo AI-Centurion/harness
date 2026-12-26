@@ -97,6 +97,12 @@
   font-size: 12px;
 }
 
+/* Timestamps and Trail, moving to the next row together. */
+.log-switches {
+  display: flex;
+  gap: 12px;
+}
+
 /* Transcript | Terminal | Raw prompt at the bar's right end; the selected tab underlined in the accent. */
 .log-tabs {
   display: flex;

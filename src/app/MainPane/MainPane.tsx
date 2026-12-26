@@ -9,7 +9,7 @@ import { BackupOffer, Setup } from "../../settings";
 import { PhoneWelcome } from "../../phone";
 import { ArchivedItemView, MetricsPane } from "../../metrics";
 import { GlobalMetricsPane } from "../../globalMetrics";
-import { BriefView, ItemChatButton, TALK_HINT } from "../../queue";
+import { BriefView, TALK_HINT } from "../../queue";
 import { newShortcut } from "../newShortcut";
 import { AddContextsDialog, ArchiveDialog, type ContextProgress, type ContextToAdd, DeleteDialog, FileDialog, ProjectSettingsDialog } from "../../dialogs";
 import { ArtifactView, FileView } from "../../files";
@@ -126,7 +126,6 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
             onTranscript={() => setPaneTerminal(null)}
             itemId={openWorker.id}
             project={openWorker.project_id}
-            actions={openWorker.state !== "talking" && <ItemChatButton item={openWorker} projects={projects} chat={chatIn(itemProject(openWorker.project_id))} />}
           />
         </>
       );
