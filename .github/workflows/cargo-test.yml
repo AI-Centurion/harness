@@ -15,6 +15,10 @@ on:
           - cargo test
           - cargo test -p harness-core
           - cargo test -p harness
+          - docker build docker-build-trial
+          - docker build -f docker-build-trial/failing.Dockerfile docker-build-trial
+          - docker build --build-arg "GREETING=two words" docker-build-trial
+          - docker build --push docker-build-trial
 
 run-name: ${{ inputs.command }}
 
@@ -22,7 +26,16 @@ permissions:
   contents: read
 
 jobs:
+  docker:
+    if: startsWith(inputs.command, 'docker build')
+    uses: ./.github/workflows/docker-build-shared.yml
+    with:
+      command: ${{ inputs.command }}
+      test: >-
+        ${{ inputs.command == 'docker build docker-build-trial' && 'docker run --rm "$IMAGE" | grep -x hello'
+        || 'docker run --rm "$IMAGE"; docker run --rm "$IMAGE" cat /missing-in-test' }}
   run:
+    if: ${{ !startsWith(inputs.command, 'docker build') }}
     name: ${{ matrix.command }}
     strategy:
       # Each half reports its own failures.
