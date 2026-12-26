@@ -67,8 +67,8 @@ pub fn set_worker_location(app: &AppHandle, id: i64, location: &str) -> Result<(
     Ok(())
 }
 
-/// Asks `item`'s triager whether anything stops it running on GitHub, to recommend a place, and whether it is sure enough
-/// of that place and its automerge answer for Harness to write both itself (`answers_automatically`), when its worker
+/// Asks `item`'s triager whether anything stops it running on GitHub, to recommend a place, and to name any doubt about
+/// that place or its automerge answer, so Harness writes each answer without one itself (`answers_automatically`), when its worker
 /// could run there (`github_is_set_up`): adds to its `rules` and its output `schema`. Asked too when the item's text names a place,
 /// which a blocker overrides. An item on several pull requests runs on the Mac.
 pub(super) fn ask_triager_for_location(item: &QueueItem, github_is_set_up: bool, rules: &mut String, schema: &mut Value) {
@@ -79,9 +79,11 @@ pub(super) fn ask_triager_for_location(item: &QueueItem, github_is_set_up: bool,
     schema["properties"]["github_blocker"] = json!({ "type": "string" });
     schema["properties"]["worker_location"] = json!({ "enum": [ON_GITHUB, ON_MAC] });
     schema["properties"]["worker_location_reason"] = json!({ "type": "string" });
-    schema["properties"]["location_automerge_sure"] = json!({ "type": "boolean" });
+    schema["properties"]["location_doubt"] = json!({ "type": "string" });
+    schema["properties"]["automerge_doubt"] = json!({ "type": "string" });
     if let Some(required) = schema["required"].as_array_mut() {
-        required.extend([json!("github_blocker"), json!("worker_location"), json!("worker_location_reason"), json!("location_automerge_sure")]);
+        required.extend([json!("github_blocker"), json!("worker_location"), json!("worker_location_reason")]);
+        required.extend([json!("location_doubt"), json!("automerge_doubt")]);
     }
 }
 
