@@ -97,5 +97,8 @@ fn subfolders(folder: &Path) -> impl Iterator<Item = PathBuf> {
     std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path())
 }
 
+mod trim;
+pub use trim::{trim_caches, CACHE_LIMIT, KEEP_AFTER_LEAVING};
+
 #[cfg(test)]
 mod tests;

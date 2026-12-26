@@ -78,7 +78,7 @@ pub fn real(p: &Path) -> PathBuf {
 }
 
 mod caches;
-pub use caches::caches_root;
+pub use caches::{caches_root, trim_caches, CACHE_LIMIT, KEEP_AFTER_LEAVING};
 
 #[cfg(test)]
 mod tests;

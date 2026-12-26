@@ -18,7 +18,6 @@ pub mod db;
 pub mod folder_sizes;
 pub mod git;
 pub mod global_metrics;
-pub mod go_cache;
 pub mod jira;
 pub mod kache;
 pub mod names;
@@ -34,8 +33,10 @@ pub mod secrets;
 pub mod servers;
 pub mod sessions;
 pub mod shell_text;
+pub mod temporary_folders;
 pub mod timers;
 pub mod tmux;
+pub mod tool_caches;
 pub mod usage;
 pub mod workflow_run;
 
@@ -150,8 +151,8 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     },
     HarnessCommand {
         name: "server",
-        usage: "server [--user-facing] [--wait] <name> <url> \"<command>\" | server stop <name>",
-        about: "Copy this working tree and run <command> on the copy as a server at <url>, and print its process id. With --user-facing it is for the user to look at: listed on the project's row until the user deletes it, and opened in the user's browser on its first start, not on a restart. Without, it is yours for tests and builds: hidden, and stopped when you end. With --wait the command returns once <url> answers; if the server exits first, or does not answer within 90 seconds, it fails and prints the end of the server's log. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command. `server stop <name>` stops the project's server called <name>, with or without --user-facing, deletes its copy and takes it off the project's row, as Delete does; with no such server it lists the names there are.",
+        usage: "server [--user-facing] [--wait] [--database <name>] <name> <url> \"<command>\" | server stop <name>",
+        about: "Copy this working tree and run <command> on the copy as a server at <url>, and print its process id. With --user-facing it is for the user to look at: listed on the project's row until the user deletes it, and opened in the user's browser on its first start, not on a restart. Without, it is yours for tests and builds: hidden, and stopped when you end. With --wait the command returns once <url> answers; if the server exits first, or does not answer within 90 seconds, it fails and prints the end of the server's log. With --database, Harness drops the database <name> of this Mac's Postgres when the server is stopped for good, and keeps it when the server is restarted: name a copy you made for this server, whose name starts with preview_. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command. `server stop <name>` stops the project's server called <name>, with or without --user-facing, deletes its copy and takes it off the project's row, as Delete does; with no such server it lists the names there are.",
         run: |a| print(servers::server_cli(a)),
     },
     HarnessCommand {

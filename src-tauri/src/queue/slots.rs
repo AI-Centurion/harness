@@ -1,5 +1,7 @@
 //! Giving working tree slots back to the pools, and sweeping them.
 
+use harness_core::temporary_folders;
+
 use super::*;
 
 /// Removes the slots that are not to stay in the pool, and the old pools of one repository each (git.rs
@@ -28,12 +30,42 @@ pub fn wire_kache(app: &AppHandle) {
     }
 }
 
-/// Empties Go's build cache when it is over `go_cache::LIMIT` (go_cache.rs `trim`), with the app's PATH, and logs what
-/// it did. Run with `sweep_pools`, at start-up and every half hour.
-pub fn trim_go_cache() {
-    if let Some(line) = harness_core::go_cache::trim(&std::env::var("PATH").unwrap_or_default(), harness_core::go_cache::LIMIT) {
-        eprintln!("{line}");
+/// Removes the slots' build caches that are too big or for a repository their slot left (git.rs `trim_caches`), and
+/// empties Go's and uv's caches when over their limits (`TOOL_CACHES`), with the app's PATH. Logs what it did.
+pub fn trim_caches(app: &AppHandle) {
+    if let Ok(home) = home(app) {
+        let pool = crate::git::pool(&home);
+        crate::git::trim_caches(&pool, crate::git::KEEP_AFTER_LEAVING, crate::git::CACHE_LIMIT).iter().for_each(|l| eprintln!("{l}"));
     }
+    let path = std::env::var("PATH").unwrap_or_default();
+    harness_core::tool_caches::TOOL_CACHES.iter().filter_map(|c| c.trim(&path)).for_each(|l| eprintln!("{l}"));
+}
+
+/// The setting holding the last night (`temporary_folders::current_night`) the agents' temporary folders were cleaned.
+const TEMPORARY_FOLDERS_CLEANED: &str = "temporary_folders_cleaned";
+
+/// Deletes the temporary folders of the agents whose item is archived, once a night (temporary_folders.rs `clean`), or
+/// at the first pass after a night the app did not run. A development build leaves them alone: its database does not
+/// know the installed app's agents.
+pub fn clean_temporary_folders(app: &AppHandle) {
+    let (db, Ok(home)) = (app.state::<Db>(), home(app)) else { return };
+    let night = temporary_folders::current_night();
+    let cleaned = with_db(&db, |c| db::get_setting(c, TEMPORARY_FOLDERS_CLEANED));
+    if cfg!(debug_assertions) || !cleaned.is_ok_and(|last| last.as_deref() != Some(&night)) {
+        return;
+    }
+    let Ok(items) = with_db(&db, db::all_queue_items) else { return };
+    let agents = items.into_iter().filter_map(|i| i.agent_name).collect();
+    temporary_folders::clean(&home, &agents).iter().for_each(|l| eprintln!("{l}"));
+    let _ = with_db(&db, |c| db::set_setting(c, TEMPORARY_FOLDERS_CLEANED, &night)).inspect_err(|e| eprintln!("Could not save when the temporary folders were cleaned: {e}"));
+}
+
+/// The upkeep of the disk and the pools that runs at start-up and every half hour.
+pub fn tidy_disk(app: &AppHandle) {
+    wire_kache(app);
+    sweep_pools(app);
+    clean_temporary_folders(app);
+    trim_caches(app);
 }
 
 /// Clears the working tree of each item that held a slot that is now gone (see `removed_slot_holders`).

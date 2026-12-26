@@ -606,4 +606,6 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // them (queue_item.rs `merge_requested`): `harness_wait` while Harness waits for the checks (prs.rs `wait_to_merge`),
     // `github_auto_merge` for GitHub's own auto-merge.
     "ALTER TABLE queue_items ADD COLUMN merge_requested TEXT;",
+    // The Postgres database dropped with the server (db/servers.rs `Server::database`).
+    "ALTER TABLE servers ADD COLUMN database TEXT;",
 ];

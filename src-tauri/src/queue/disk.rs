@@ -5,21 +5,31 @@ use super::*;
 /// Whether the disk had less than `LOW_DISK` free at the last `watch_disk`, and when it last cleaned the free slots.
 pub(super) static DISK: Mutex<(bool, Option<Instant>)> = Mutex::new((false, None));
 
-/// How often `watch_disk` cleans the free slots while the disk stays low.
-pub(super) const CLEAN_EVERY: Duration = Duration::from_secs(5 * 60);
+/// How often `watch_disk` cleans the free slots while less than `LOW_DISK` is free.
+const CLEAN_EVERY_WHEN_LOW: Duration = Duration::from_secs(5 * 60);
+
+/// How often it does while less than `CLEAN_BELOW` is free: seldom enough that a tree given back keeps its build for the
+/// next agent most of the time.
+const CLEAN_EVERY: Duration = Duration::from_secs(30 * 60);
+
+/// Whether to clean the free slots with `free` bytes free, `since` after they were last cleaned (None: not yet).
+pub(super) fn cleaning_due(free: u64, since: Option<Duration>) -> bool {
+    let every = if free < crate::git::LOW_DISK { CLEAN_EVERY_WHEN_LOW } else { CLEAN_EVERY };
+    free < crate::git::CLEAN_BELOW && since.is_none_or(|t| t > every)
+}
 
 pub(super) fn disk_low() -> bool {
     DISK.lock().unwrap_or_else(|e| e.into_inner()).0
 }
 
-/// Reads the disk's free space. Below `LOW_DISK`, removes the ignored files of every free slot (`clean_pools`), at most
-/// every `CLEAN_EVERY`; once it is back to `LOW_DISK` or more, starts again the agents the full disk stopped
+/// Reads the disk's free space. When `cleaning_due`, removes the ignored files of every free slot (`clean_pools`). Once it
+/// is back to `LOW_DISK` or more, starts again the agents the full disk stopped
 /// (`restart_disk_stopped`).
 pub(super) fn watch_disk(app: &AppHandle) {
     let Ok(home) = home(app) else { return };
     let Some(mut free) = crate::git::free_space(&home) else { return };
     let mut disk = DISK.lock().unwrap_or_else(|e| e.into_inner());
-    if free < crate::git::LOW_DISK && disk.1.is_none_or(|t| t.elapsed() > CLEAN_EVERY) {
+    if cleaning_due(free, disk.1.map(|t| t.elapsed())) {
         disk.1 = Some(Instant::now());
         let db = app.state::<Db>();
         let held = |p: &Path| with_db(&db, db::all_queue_items).map_or_else(Some, |items| holder(&items, -1, p));
