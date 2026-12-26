@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Assembler, frames } from "../relay/loader/frames.js";
 import { concat } from "../relay/loader/window.js";
-import { FairQueue, RelayPace } from "./sending.js";
+import { RelayPace } from "../relay/loader/pace.js";
+import { FairQueue } from "./sending.js";
 import { CONTROL, Tunnel } from "./tunnel.js";
 
 const numbered = (n, bytes) => {

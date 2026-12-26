@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="color-scheme" content="dark" />
+    <title>Server</title>
+    <style>
+      body { margin: 0; font: 16px system-ui, sans-serif; background: #1c1c1e; color: #e7e5e4; }
+      main { padding: calc(24px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 24px calc(20px + env(safe-area-inset-left)); }
+      h1 { margin: 0 0 16px; font-size: 22px; font-weight: 600; }
+      iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+      #reconnecting { position: fixed; inset: auto 0 0; margin: 0; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: #1c1c1e; text-align: center; }
+      [hidden] { display: none; }
+    </style>
+    <script type="module" src="/__harness/pages/open.js"></script>
+  </head>
+  <body>
+    <main id="loader"><p>Opening the server…</p></main>
+    <iframe id="server" title="The server's page" allow="clipboard-write; fullscreen; geolocation; camera; microphone" hidden></iframe>
+    <p id="reconnecting" role="status" hidden>Reconnecting to your Mac…</p>
+  </body>
+</html>

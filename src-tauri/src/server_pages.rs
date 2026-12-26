@@ -1,4 +1,4 @@
-//! Opens the servers in a project's list. One on a GitHub runner opens on this Mac at `http://<server>.localhost:<port>`:
+//! Opens the servers in a project's list; remote/phone_servers.rs does on a phone. One on a GitHub runner opens on this Mac at `http://<server>.localhost:<port>`:
 //! this Mac listens there, on loopback only, and passes each request to the runner (listener.rs, exchange.rs). A name of
 //! its own keeps a server's cookies from the other local servers, as a browser shares cookies between all ports of
 //! `localhost`.
@@ -15,8 +15,8 @@ mod exchange;
 mod headers;
 mod listener;
 mod stop;
-use address::*;
-use exchange::exchange;
+pub(crate) use address::*;
+pub(crate) use exchange::exchange;
 use headers::*;
 pub(crate) use listener::{port, Listener};
 pub(crate) use stop::stop;

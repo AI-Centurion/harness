@@ -9,7 +9,7 @@ use hyper_util::rt::TokioIo;
 use super::*;
 
 /// Passes `request`, from the page at origin `page`, to the server at `address`, on a `connection` made for it.
-pub(super) async fn exchange(connection: Box<dyn Connection>, address: &Address, page: &str, mut request: Request) -> Result<Response, String> {
+pub(crate) async fn exchange(connection: Box<dyn Connection>, address: &Address, page: &str, mut request: Request) -> Result<Response, String> {
     let (mut sender, serving) = hyper::client::conn::http1::Builder::new().handshake(TokioIo::new(connection)).await.map_err(|e| e.to_string())?;
     tokio::spawn(serving.with_upgrades());
     let page_side = hyper::upgrade::on(&mut request);

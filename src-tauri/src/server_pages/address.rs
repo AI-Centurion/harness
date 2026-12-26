@@ -5,22 +5,22 @@ use tokio::net::TcpStream;
 
 use super::*;
 
-pub(super) trait Connection: AsyncRead + AsyncWrite + Send + Unpin {}
+pub(crate) trait Connection: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Connection for T {}
 
 /// A server's own address, as its pages would see it when opened on the machine it runs on.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Address {
-    pub(super) https: bool,
-    pub(super) host: String,
-    pub(super) port: u16,
+pub(crate) struct Address {
+    pub(crate) https: bool,
+    pub(crate) host: String,
+    pub(crate) port: u16,
     /// The run whose runner it is on; None for a server on this Mac.
-    pub(super) run_id: Option<String>,
+    pub(crate) run_id: Option<String>,
 }
 
 impl Address {
     /// None for a server on this Mac whose address is not on this Mac.
-    pub(super) fn of(server: &Server) -> Option<Self> {
+    pub(crate) fn of(server: &Server) -> Option<Self> {
         if let (Some(run_id), Some(address)) = (&server.run_id, &server.runner_address) {
             return Some(Address { https: address.starts_with("https:"), host: "localhost".into(), port: port_of(address)?, run_id: Some(run_id.clone()) });
         }
@@ -33,16 +33,16 @@ impl Address {
     }
 
     /// `<host>:<port>`, without the port where a browser would leave it out.
-    pub(super) fn authority(&self) -> String {
+    pub(crate) fn authority(&self) -> String {
         let usual = if self.https { 443 } else { 80 };
         if self.port == usual { self.host.clone() } else { format!("{}:{}", self.host, self.port) }
     }
 
-    pub(super) fn origin(&self) -> String {
+    pub(crate) fn origin(&self) -> String {
         format!("{}://{}", if self.https { "https" } else { "http" }, self.authority())
     }
 
-    pub(super) async fn connect(&self, app: &AppHandle) -> Result<Box<dyn Connection>, String> {
+    pub(crate) async fn connect(&self, app: &AppHandle) -> Result<Box<dyn Connection>, String> {
         if let Some(run_id) = &self.run_id {
             // The runner makes the TLS connection to a server that wants one.
             return Ok(Box::new(app.state::<Remote>().runners.connect(run_id, self.port).await?));

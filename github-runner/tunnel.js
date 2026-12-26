@@ -3,7 +3,8 @@
 // (two-paths.js). src-tauri/src/remote/runner.rs is the Mac's side.
 import { Assembler, frames } from "../relay/loader/frames.js";
 import { initiate } from "../relay/loader/noise.js";
-import { FairQueue, RelayPace } from "./sending.js";
+import { RelayPace } from "../relay/loader/pace.js";
+import { FairQueue } from "./sending.js";
 import { Arriving, Unconfirmed } from "./two-paths.js";
 
 const PING_EVERY = 30_000;

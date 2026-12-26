@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use serde_json::json;
 
 use super::api::{self, Body, Part, Request};
-use super::deploy::{self, Bundle};
+use super::deploy::{self, Worker};
 use super::*;
 
 #[test]
@@ -64,14 +64,14 @@ fn a_failed_update_waits_twice_as_long_each_time_up_to_an_hour() {
     assert_eq!(next_retry(LONGEST_RETRY), LONGEST_RETRY);
 }
 
-fn bundle() -> Bundle {
+fn worker() -> Worker {
     let assets = BTreeMap::from([("/index.html".to_string(), "aGk=".to_string()), ("/icon.png".to_string(), "AAECAw==".to_string())]);
-    Bundle { worker: "export default {}".into(), assets }
+    Worker { worker: "export default {}".into(), assets }
 }
 
 #[test]
 fn the_manifest_names_each_file_by_a_32_digit_hash_and_its_size() {
-    let manifest = deploy::manifest(&bundle());
+    let manifest = deploy::manifest(&worker());
     assert_eq!(manifest["/index.html"]["size"], 2);
     assert_eq!(manifest["/icon.png"]["size"], 4);
     let hash = manifest["/index.html"]["hash"].as_str().unwrap();
@@ -91,6 +91,20 @@ fn the_first_deploy_makes_the_durable_object_class_and_later_ones_do_not() {
 }
 
 #[test]
+fn the_server_pages_reach_the_owners_room_on_the_owners_relay_only() {
+    let metadata = deploy::server_pages_metadata("room", "https://harness-relay.x.workers.dev", "jwt");
+    assert_eq!(metadata["bindings"][1], json!({ "type": "plain_text", "name": "OWNER_ROOM", "text": "room" }));
+    assert_eq!(metadata["bindings"][2], json!({ "type": "plain_text", "name": "RELAY_ORIGIN", "text": "https://harness-relay.x.workers.dev" }));
+    assert!(metadata.get("migrations").is_none());
+}
+
+#[test]
+fn a_relay_set_up_before_servers_opened_on_phones_has_no_address_for_them_until_deployed_again() {
+    let saved: Saved = serde_json::from_value(json!({ "origin": "https://harness-relay.x.workers.dev", "accountId": "a", "accountName": "Will", "bundle": "h", "expiresAt": 0 })).unwrap();
+    assert_eq!(saved.server_pages_origin, None);
+}
+
+#[test]
 fn a_new_subdomain_comes_from_the_account_id() {
     assert_eq!(deploy::new_subdomain("ABCdef0123456789"), "harness-abcdef01");
 }
@@ -99,7 +113,7 @@ fn a_new_subdomain_comes_from_the_account_id() {
 fn the_own_relay_is_saved_and_read_back_and_absent_until_set_up() {
     let c = db::open(":memory:").unwrap();
     assert_eq!(origin(&c), None);
-    let saved = Saved { origin: "https://harness-relay.x.workers.dev".into(), account_id: "a".into(), account_name: "Will".into(), bundle: "h".into(), expires_at: 0 };
+    let saved = Saved { origin: "https://harness-relay.x.workers.dev".into(), server_pages_origin: None, account_id: "a".into(), account_name: "Will".into(), bundle: "h".into(), expires_at: 0 };
     save(&c, &saved).unwrap();
     assert_eq!(read(&c).unwrap(), Some(saved.clone()));
     assert_eq!(origin(&c), Some(saved.origin));

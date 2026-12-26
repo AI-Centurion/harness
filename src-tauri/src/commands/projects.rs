@@ -66,6 +66,12 @@ pub(crate) async fn stop_server(app: AppHandle, id: i64) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || server_pages::stop(&app, id)).await.map_err(|e| e.to_string())?
 }
 
+/// The address that opens server `id` in the browser of the phone that asks: `phone` is its key, set by remote.rs `call`.
+#[tauri::command(async)]
+pub(crate) fn server_page_link(app: AppHandle, id: i64, phone: String) -> Result<String, String> {
+    crate::remote::phone_servers::link(&app, id, &phone)
+}
+
 #[tauri::command(async)]
 pub(crate) fn unarchive_project(db: State<Db>, id: String) -> Result<Project, String> {
     with_db(&db, |c| db::unarchive_project(c, &id))

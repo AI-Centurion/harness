@@ -7,7 +7,7 @@ fn memory_db() -> Connection {
 
 /// The hash is the code itself here: what matters is that the same one is used to keep and to take a code.
 fn admit_with(c: &Connection, key: &str, pair: Option<&str>, invite: Option<&str>, name: &str) -> Admitted {
-    let hello = Hello { pair: pair.map(Into::into), invite: invite.map(Into::into), name: name.into() };
+    let hello = Hello { pair: pair.map(Into::into), invite: invite.map(Into::into), name: name.into(), ..Default::default() };
     admit(c, key, &hello, |code| code.to_string()).unwrap()
 }
 

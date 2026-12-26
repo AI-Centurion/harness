@@ -32,6 +32,7 @@ pub mod own_relay;
 mod tunnel;
 mod rtc;
 mod session;
+pub(crate) mod phone_servers;
 mod runner;
 mod setup_gate;
 mod call;
@@ -82,11 +83,13 @@ pub struct Remote {
     usage: Mutex<Option<Report>>,
     /// The GitHub runners connected now, whose servers can be opened.
     pub(crate) runners: ConnectedRunners,
+    /// The servers phones have open.
+    phone_servers: phone_servers::Grants,
 }
 
 impl Default for Remote {
     fn default() -> Self {
-        Remote { link: Mutex::default(), changed: watch::channel(()).0, moved: watch::channel(()).0, epoch: watch::channel(()).0, keys: OnceLock::new(), usage: Mutex::default(), runners: ConnectedRunners::default() }
+        Remote { link: Mutex::default(), changed: watch::channel(()).0, moved: watch::channel(()).0, epoch: watch::channel(()).0, keys: OnceLock::new(), usage: Mutex::default(), runners: ConnectedRunners::default(), phone_servers: Default::default() }
     }
 }
 

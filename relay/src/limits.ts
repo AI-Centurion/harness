@@ -24,7 +24,7 @@ export class Bucket {
 }
 
 // What one room lets its phones send, all of them together, and each GitHub runner on its own: frames and bytes a
-// second. A runner keeps under it (github-runner/sending.js).
+// second. A runner keeps under it and a phone (relay/loader/pace.js).
 export const FRAMES_PER_SECOND = 500;
 export const FRAME_BURST = 1000;
 export const BYTES_PER_SECOND = 8 * 1024 * 1024;
