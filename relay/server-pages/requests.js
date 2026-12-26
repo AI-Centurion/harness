@@ -25,7 +25,6 @@ export function showThisPage(registration) {
 export async function carry(mac, cookies, request, port) {
   let answer;
   let ended = false;
-  let cancelled = false;
   const upload = request.body ? new Upload(new Uint8Array(request.body)) : null;
   const finish = (last) => {
     if (ended) return;
@@ -44,9 +43,8 @@ export async function carry(mac, cookies, request, port) {
     port.postMessage(answer.head);
   };
   const stream = await mac.stream(ask(request, cookies), arrived, () => finish(answer ? { end: true } : { error: "Your Mac could not be reached." }));
-  if (cancelled) return stream.end();
   port.onmessage = ({ data }) => {
-    if (data.cancel) return (cancelled = ended = true), stream.end();
+    if (data.cancel) return (ended = true), stream.end();
     if (data.taken) stream.send({ taken: data.taken });
   };
   upload?.start(stream);

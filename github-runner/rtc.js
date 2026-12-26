@@ -60,7 +60,14 @@ export function directLink(tunnel, load = loadLibrary) {
 
   offer().catch(() => {});
   return {
-    answered: (sdp) => peer?.setRemoteDescription(sdp, "answer"),
+    // An answer the library refuses ends this try only, and its error, which may hold addresses, is not printed.
+    answered(sdp) {
+      try {
+        peer?.setRemoteDescription(sdp, "answer");
+      } catch {
+        drop(peer);
+      }
+    },
     end() {
       ended = true;
       clearTimeout(timer);

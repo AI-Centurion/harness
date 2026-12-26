@@ -95,6 +95,16 @@ describe("the direct link", () => {
     expect(peers[0].close).toHaveBeenCalled();
   });
 
+  it("is offered again later when the library refuses the Mac's answer, and the tunnel stays", async () => {
+    const { peers, link } = await setUp();
+    peers[0].setRemoteDescription = () => {
+      throw new Error("Invalid candidate 192.0.2.1");
+    };
+    expect(() => link.answered("answer")).not.toThrow();
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(peers.length).toBe(2);
+  });
+
   it("is given up with its tunnel", async () => {
     const { peers, link } = await setUp();
     peers[0].state("failed");

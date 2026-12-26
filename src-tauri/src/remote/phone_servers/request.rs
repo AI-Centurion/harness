@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use super::page_stream::PageStream;
 use super::*;
 
-/// How many messages of a request's body wait for the server: more than the page sends ahead (relay/server-pages/tunnel.js).
+/// How many messages of a request's body wait for the server: more than the page sends ahead (relay/server-pages/requests.js).
 const WAITING: usize = 64;
 
 pub(super) async fn carry(app: AppHandle, address: Address, stream: u32, msg: Msg, mut inputs: mpsc::UnboundedReceiver<Msg>, replies: mpsc::UnboundedSender<Reply>) {
