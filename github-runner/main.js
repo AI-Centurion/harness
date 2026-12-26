@@ -7,8 +7,10 @@ import { startClaude, transcriptPath } from "./claude.js";
 import { runFiles, readFrom, sizeOf } from "./files.js";
 import { checkOut, saveToken, setUpGit } from "./github.js";
 import { wholeLines } from "./images.js";
+import { connections } from "./connections.js";
 import { keyPair } from "./key.js";
-import { openTunnel, Refused } from "./tunnel.js";
+import { runnerServers } from "./servers.js";
+import { CONTROL, FILES, openTunnel, Refused } from "./tunnel.js";
 
 const LOOK_EVERY = 300;
 const RETRY_AFTER = 5000;
@@ -28,8 +30,21 @@ let hasToken = false;
 // How much of the inbox claude has been given, counting a line it has not had all of yet.
 let fed = 0;
 let giveLines;
+let tunnel;
+const servers = runnerServers(folder);
+const serverConnections = connections(servers.addressOf, () => tunnel);
 
-function receive({ header, body }) {
+function receive(arrived) {
+  if (arrived.stream === CONTROL) return fromMac(arrived.message);
+  if (arrived.stream !== FILES) return serverConnections.receive(arrived);
+  if (arrived.message) receiveFile(arrived.message);
+}
+
+function fromMac({ header }) {
+  if (header.op === "stop server") servers.stopAt(header.port);
+}
+
+function receiveFile({ header, body }) {
   if (header.op === "stop") {
     claude?.kill();
     process.exit(0);
@@ -68,15 +83,20 @@ async function connect() {
   const closed = new Promise((resolve) => (ended = resolve));
   const hello = { run: RUN_ID, has: files?.has() ?? { inbox: 0, transcript: 0, images: {} } };
   const macKey = Buffer.from(MAC_KEY, "base64url");
-  const tunnel = await openTunnel({ url, macKey, device, hello, receive, closed: ended });
-  const held = { ...tunnel.held };
+  tunnel = await openTunnel({ url, macKey, device, hello, receive, closed: ended });
+  const held = { ...tunnel.answer.held };
   // Every file was at the Mac as this connection began, so nothing sent on an earlier one was lost.
   const exited = claude && claude.exitCode !== null;
   if (exited && files.heldAll(held)) process.exit(claude.exitCode);
   let sentReport;
+  let sentServers;
   const look = setInterval(() => {
     startWhenReady();
     feed();
+    servers.takeRequests();
+    const listed = JSON.stringify(servers.listed());
+    // An older Harness closes the connection for a message it does not know.
+    if (tunnel.answer.servers && listed !== sentServers) tunnel.send({ op: "servers", servers: JSON.parse((sentServers = listed)) }, undefined, { stream: CONTROL });
     if (!claude) return;
     const allSent = files.sendNew(held, tunnel.send);
     const report = files.report();
@@ -86,6 +106,7 @@ async function connect() {
   }, LOOK_EVERY);
   await closed;
   clearInterval(look);
+  serverConnections.closeAll();
 }
 
 for (;;) {
