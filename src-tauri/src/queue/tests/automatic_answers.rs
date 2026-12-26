@@ -106,7 +106,7 @@ fn an_item_that_always_waits_for_review_gets_only_its_location() {
 #[test]
 fn a_blocker_allows_only_the_mac() {
     let blocked = |location: &str| {
-        let mut b = sure(location, true);
+        let mut b = without_doubt(location, true);
         b["github_blocker"] = json!("It needs Xcode.");
         b
     };
