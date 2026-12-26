@@ -567,6 +567,9 @@ mod tests {
         };
         assert_eq!(shown("/live"), [(json!(true), json!(false)), (serde_json::Value::Null, json!(true))]);
         assert_eq!(shown("/trial"), [(json!(false), json!(true)), (serde_json::Value::Null, json!(true))]);
+        // An archived project still holds its folders.
+        db::archive_project(&db.lock().unwrap(), &live.id).unwrap();
+        assert_eq!(shown("/live"), [(json!(true), json!(false)), (serde_json::Value::Null, json!(true))]);
     }
 
     #[test]
