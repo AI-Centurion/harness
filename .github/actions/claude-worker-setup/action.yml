@@ -6,13 +6,6 @@ runs:
   steps:
     - uses: ./.github/actions/linux-packages
     - uses: ./.github/actions/rust-cache
-    # For `npm run e2e` and `npm run e2e:update`, as e2e.yml installs it. After `npm ci`, so it is the WebKit of the
-    # lockfile's Playwright.
-    - name: Install WebKit and its Linux packages
-      shell: bash
-      run: |
-        npm ci
-        npx playwright install --with-deps webkit
     - name: Turn off incremental compilation
       shell: bash
       run: echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
@@ -25,6 +18,8 @@ runs:
     - name: Install the npm packages
       shell: bash
       run: npm ci
-    - name: Install Chromium with its system libraries
+    # WebKit is for `npm run e2e` and `npm run e2e:update`, as e2e.yml installs it. After `npm ci`, so both are the
+    # browsers of the lockfile's Playwright.
+    - name: Install Chromium and WebKit with their system libraries
       shell: bash
-      run: npx playwright install --with-deps chromium
+      run: npx playwright install --with-deps chromium webkit
