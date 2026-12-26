@@ -19,7 +19,7 @@ export function RunEntry({ itemId, run }: { itemId: number; run: GithubRun }) {
           GitHub ↗
         </button>
       </div>
-      {open && <RunSteps itemId={itemId} runId={run.run_id} />}
+      {open && <RunSteps itemId={itemId} runId={run.run_id} runUrl={run.url} />}
     </li>
   );
 }
