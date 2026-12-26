@@ -111,6 +111,14 @@ test("a count of pull requests alone stays steady red", async () => {
   expect(document.querySelector(".waiting")!.className).toBe("waiting");
 });
 
+test("a ready pull request loses its ready dot while an agent on it is mid-turn", async () => {
+  backend({ pull_requests: () => [pr(1, { readyToMerge: true }), pr(2, { readyToMerge: true })] });
+  panel({ workers: [worker(1, { branch: "b1", agent_working: true, state: "talking" }), worker(2, { branch: "b2", agent_working: false })] });
+  await screen.findByText("#1 b1");
+  expect(marks("#1 b1")).not.toContain("Ready to merge");
+  expect(marks("#2 b2")).toContain("Ready to merge");
+});
+
 test("agents on a pull request's branch show their step under the row, an idle agent shows a waiting mark, and a wait for a working tree shows none", async () => {
   backend({
     pull_requests: () => [

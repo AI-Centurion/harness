@@ -66,6 +66,10 @@ pub(super) fn slot_agent(path: &Path) -> Option<&str> {
 /// few GB free), conversations wait for a working tree and a pool grows no further.
 pub const LOW_DISK: u64 = 10_000_000_000;
 
+/// Free disk space below which Harness removes the ignored files and build caches of free working trees, so that the
+/// disk seldom gets down to `LOW_DISK`.
+pub const CLEAN_BELOW: u64 = 25_000_000_000;
+
 /// Bytes free to an ordinary user on the disk holding `path`.
 // macOS counts the free blocks in 32 bits, Linux in 64, where the conversion does nothing.
 #[cfg_attr(target_os = "linux", allow(clippy::useless_conversion))]

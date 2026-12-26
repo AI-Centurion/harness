@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { worker, pr } from "./SessionPanel.helpers";
-import { findAgentBranch, findAgentPr, placeAgents } from "./agentPrs";
+import { findAgentBranch, findAgentPr, hasWorkingAgent, placeAgents } from "./agentPrs";
 
 const at = (cwd: string, n: number, over = {}) => ({ ...pr(n, over), cwd });
 const prs = [at("/a", 1, { url: "https://github.com/o/a/pull/1" }), at("/a", 2), at("/b", 2)];
@@ -30,4 +30,11 @@ test("agents that wait, finish or have no listed pull request are left, in order
   const { under, left } = placeAgents(ws, prs, []);
   expect(under.get("/a#1")!.map((w) => w.id)).toEqual([1, 3]);
   expect(left.map((w) => w.id)).toEqual([2, 4, 5]);
+});
+
+test("a pull request has a working agent only while a worker or conversation on it is mid-turn", () => {
+  expect(hasWorkingAgent(prs[0], [worker(1, { branch: "b1", agent_working: true })], [])).toBe(true);
+  expect(hasWorkingAgent(prs[2], [worker(1, { state: "talking", worktree: "/b-wt", agent_working: true })], repos)).toBe(true);
+  expect(hasWorkingAgent(prs[0], [worker(1, { branch: "b1", agent_working: false })], [])).toBe(false);
+  expect(hasWorkingAgent(prs[1], [worker(1, { branch: "b1", agent_working: true })], [])).toBe(false);
 });

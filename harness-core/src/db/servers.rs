@@ -24,6 +24,8 @@ pub struct Server {
     pub user_facing: bool,
     /// The queue item whose agent started it; None for a server started before Harness recorded it.
     pub item_id: Option<i64>,
+    /// The Postgres database made for it, dropped when it is stopped (servers/preview_database.rs); None when it has none.
+    pub database: Option<String>,
     /// Its process still runs; set when the projects are listed for the page (servers.rs `is_running`).
     pub running: bool,
 }
@@ -39,9 +41,11 @@ pub struct NewServer<'a> {
     pub folder: &'a str,
     /// The branch it was started from (`Server::branch`).
     pub branch: Option<&'a str>,
+    /// The database made for it (`Server::database`).
+    pub database: Option<&'a str>,
 }
 
-const SERVER_COLUMNS: &str = "id, project_id, name, url, pid, folder, started_at, user_facing, item_id, branch";
+const SERVER_COLUMNS: &str = "id, project_id, name, url, pid, folder, started_at, user_facing, item_id, branch, database";
 
 fn to_server(r: &Row) -> rusqlite::Result<Server> {
     Ok(Server {
@@ -55,6 +59,7 @@ fn to_server(r: &Row) -> rusqlite::Result<Server> {
         user_facing: r.get(7)?,
         item_id: r.get(8)?,
         branch: r.get(9)?,
+        database: r.get(10)?,
         running: false,
     })
 }
@@ -62,8 +67,8 @@ fn to_server(r: &Row) -> rusqlite::Result<Server> {
 /// Records server `s`, and gives its row.
 pub fn add_server(conn: &Connection, s: &NewServer) -> Result<Server, String> {
     conn.execute(
-        &format!("INSERT INTO servers (project_id, item_id, name, url, user_facing, pid, folder, branch, started_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, {NOW})"),
-        params![s.project, s.item, s.name, s.url, s.user_facing, s.pid, s.folder, s.branch],
+        &format!("INSERT INTO servers (project_id, item_id, name, url, user_facing, pid, folder, branch, database, started_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, {NOW})"),
+        params![s.project, s.item, s.name, s.url, s.user_facing, s.pid, s.folder, s.branch, s.database],
     )
     .map_err(err)?;
     server(conn, conn.last_insert_rowid())?.ok_or_else(|| "The server's row was not saved.".into())

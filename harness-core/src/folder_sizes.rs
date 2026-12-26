@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::git::{caches_root, folder_key, origin_owner_name, pool, real};
-use crate::go_cache::disk_size;
+use crate::tool_caches::disk_size;
 
 /// A folder's size on disk. `repository` is the `owner/name` of the repository it was built from, where known.
 #[derive(Debug, Clone, PartialEq)]

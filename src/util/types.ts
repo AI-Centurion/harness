@@ -47,6 +47,7 @@ export type Server = {
   pid: number;
   folder: string;
   branch: string | null;
+  database: string | null;
   started_at: string;
   user_facing: boolean;
   item_id: number | null;

@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
-import { coldNote, collapsed, type PrVisibility, type PullRequest, type Repo, type Session, setWorktrees, subscribeCollapsed, useVerdicts, type View, type Worker } from "../util";
+import { coldNote, collapsed, type OpenTicketRow, type PrVisibility, type PullRequest, type Repo, type Session, setWorktrees, subscribeCollapsed, useVerdicts, type View, type Worker } from "../util";
 import { BranchIcon, TreeIcon } from "../icons";
 import { Group } from "./Group";
 import { type FolderPr, prKey } from "./folderPr";
@@ -31,7 +31,8 @@ import { JiraGroup } from "../jira/JiraGroup";
 
 type SessionPanelProps = {
   workers?: Worker[];
-  openWorker?: number | null;
+  // The open ticket's row, null while no ticket is open.
+  openTicketRow?: OpenTicketRow | null;
   onWorker?: (id: number) => void;
   onEndWorker?: (w: Worker) => void;
   onRenameWorker?: RenameWorker;
@@ -106,7 +107,7 @@ export function SessionPanel(props: SessionPanelProps) {
   const { under, left, homeward } = usePlacedAgents(project, running, shownRows, repoList);
   const agentRow = {
     unread: props.unread,
-    openWorker: props.openWorker,
+    openWorker: props.openTicketRow?.worker,
     onWorker: props.onWorker,
     onEndWorker: props.onEndWorker,
     onRenameWorker: props.onRenameWorker,
