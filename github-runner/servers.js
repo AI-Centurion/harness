@@ -31,65 +31,91 @@ export function runnerServers(folder, start = startSandboxed) {
   const requests = join(folder, REQUESTS);
   mkdirSync(requests, { recursive: true });
   const servers = new Map();
-
-  async function open({ name, url, command, userFacing, wait }) {
-    if (!NAME.test(name)) throw new Error(`"${name}" is no server name: use up to 64 letters, digits, dots, dashes and underscores, not starting with a dot.`);
-    if (!command?.trim()) throw new Error("The command is empty.");
-    const at = readAddress(url);
-    const taken = [...servers.values()].find((s) => s.name !== name && s.running && s.port === at.port);
-    if (taken) throw new Error(`${taken.name} already uses port ${at.port}. Give ${name} another.`);
-    await stop(name);
-    const log = join(folder, `server-${name}.log`);
-    const server = { name, userFacing: !!userFacing, log, running: true, ...at, process: start(command, log) };
-    server.ended = new Promise((resolve) => server.process.once("close", resolve).once("error", resolve)).then(() => (server.running = false));
-    servers.set(name, server);
-    if (wait) await untilItAnswers(server);
-    const seen = userFacing ? "The user opens it from the project's row, on the Mac or the phone, until you stop it or this runner ends." : "It is yours alone: the user does not see it, and it ends with this runner.";
-    return `${name} runs at ${url} on this runner, from this folder, so it sees your edits. ${seen} To stop it, run \`harness-command server stop ${name}\`. Its output goes to ${log}.${wait ? " It answers now." : ""}`;
-  }
-
-  async function stop(name) {
-    const server = servers.get(name);
-    if (!server) return false;
-    servers.delete(name);
-    server.process.kill("SIGTERM");
-    const killed = setTimeout(() => server.process.kill("SIGKILL"), 3000);
-    await server.ended;
-    clearTimeout(killed);
-    return true;
-  }
-
-  async function act(request) {
-    if (request.stop === undefined) return open(request);
-    if (await stop(request.stop)) return `Stopped ${request.stop}.`;
-    const names = [...servers.keys()].join(", ");
-    throw new Error(`No server is called ${request.stop}. ${names ? `This runner's servers: ${names}.` : "This runner has no servers."}`);
-  }
-
+  const act = (request) => actOn(servers, folder, start, request);
   return {
     // Answers each request that has arrived since.
-    takeRequests() {
-      for (const file of readdirSync(requests).filter((f) => f.endsWith(".request"))) {
-        const path = join(requests, file);
-        const text = readFileSync(path, "utf8");
-        rmSync(path);
-        const answer = (body) => {
-          const answered = path.replace(/request$/, "answer");
-          writeFileSync(`${answered}.part`, JSON.stringify(body));
-          renameSync(`${answered}.part`, answered);
-        };
-        Promise.resolve()
-          .then(() => act(JSON.parse(text)))
-          .then((said) => answer({ said }), (error) => answer({ failed: error.message }));
-      }
-    },
+    takeRequests: () => takeRequests(requests, act),
     // What the Mac lists: the servers for the user.
-    listed: () => [...servers.values()].filter((s) => s.userFacing).map(({ name, address, path, running }) => ({ name, address, path, running })),
+    listed: () => listUserFacing(servers),
     // The address of the listed server at `port`, while it runs.
-    addressOf: (port) => [...servers.values()].find((s) => s.userFacing && s.running && s.port === port)?.address,
-    stopAt: (port) => Promise.all([...servers.values()].filter((s) => s.userFacing && s.port === port).map((s) => stop(s.name))),
+    addressOf: (port) => findRunningAt(servers, port)?.address,
+    stopAt: (port) => stopUserFacingAt(servers, port),
   };
 }
+
+async function actOn(servers, folder, start, request) {
+  if (request.stop === undefined) return openServer(servers, folder, start, request);
+  if (await stopServer(servers, request.stop)) return `Stopped ${request.stop}.`;
+  throw new Error(`No server is called ${request.stop}. ${nameServers(servers)}`);
+}
+
+function nameServers(servers) {
+  const names = [...servers.keys()].join(", ");
+  return names ? `This runner's servers: ${names}.` : "This runner has no servers.";
+}
+
+async function openServer(servers, folder, start, { name, url, command, userFacing, wait }) {
+  refuseUnusable(name, command);
+  const at = readAddress(url);
+  refuseTakenPort(servers, name, at.port);
+  await stopServer(servers, name);
+  const log = join(folder, `server-${name}.log`);
+  const server = { name, userFacing: !!userFacing, log, running: true, ...at, process: start(command, log) };
+  server.ended = new Promise((resolve) => server.process.once("close", resolve).once("error", resolve)).then(() => (server.running = false));
+  servers.set(name, server);
+  if (wait) await untilItAnswers(server);
+  return describeStarted(name, url, log, userFacing, wait);
+}
+
+function refuseUnusable(name, command) {
+  if (!NAME.test(name)) throw new Error(`"${name}" is no server name: use up to 64 letters, digits, dots, dashes and underscores, not starting with a dot.`);
+  if (!command?.trim()) throw new Error("The command is empty.");
+}
+
+function refuseTakenPort(servers, name, port) {
+  const taken = [...servers.values()].find((s) => s.name !== name && s.running && s.port === port);
+  if (taken) throw new Error(`${taken.name} already uses port ${port}. Give ${name} another.`);
+}
+
+function describeStarted(name, url, log, userFacing, wait) {
+  const seen = userFacing ? "The user opens it from the project's row, on the Mac or the phone, until you stop it or this runner ends." : "It is yours alone: the user does not see it, and it ends with this runner.";
+  return `${name} runs at ${url} on this runner, from this folder, so it sees your edits. ${seen} To stop it, run \`harness-command server stop ${name}\`. Its output goes to ${log}.${wait ? " It answers now." : ""}`;
+}
+
+async function stopServer(servers, name) {
+  const server = servers.get(name);
+  if (!server) return false;
+  servers.delete(name);
+  server.process.kill("SIGTERM");
+  const killed = setTimeout(() => server.process.kill("SIGKILL"), 3000);
+  await server.ended;
+  clearTimeout(killed);
+  return true;
+}
+
+function takeRequests(requests, act) {
+  for (const file of readdirSync(requests).filter((f) => f.endsWith(".request"))) {
+    const path = join(requests, file);
+    const text = readFileSync(path, "utf8");
+    rmSync(path);
+    const answer = (body) => writeAnswer(path, body);
+    Promise.resolve()
+      .then(() => act(JSON.parse(text)))
+      .then((said) => answer({ said }), (error) => answer({ failed: error.message }));
+  }
+}
+
+function writeAnswer(requestPath, body) {
+  const answered = requestPath.replace(/request$/, "answer");
+  writeFileSync(`${answered}.part`, JSON.stringify(body));
+  renameSync(`${answered}.part`, answered);
+}
+
+const listUserFacing = (servers) => [...servers.values()].filter((s) => s.userFacing).map(({ name, address, path, running }) => ({ name, address, path, running }));
+
+const findRunningAt = (servers, port) => [...servers.values()].find((s) => s.userFacing && s.running && s.port === port);
+
+const stopUserFacingAt = (servers, port) => Promise.all([...servers.values()].filter((s) => s.userFacing && s.port === port).map((s) => stopServer(servers, s.name)));
 
 async function untilItAnswers(server) {
   const until = Date.now() + WAIT_LIMIT;

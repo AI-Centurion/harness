@@ -14,75 +14,87 @@ const NOTHING = Buffer.alloc(0);
 // `addressOf(port)` is the address of the listed server at `port`; `tunnel()` is the open tunnel.
 export function connections(addressOf, tunnel) {
   const open = new Map();
-
-  function connect(stream, port) {
-    const send = (header, body, end) => tunnel()?.send(header, body, { stream, end });
-    const address = addressOf(port);
-    if (!address) return send({ op: "refused", why: "This runner lists no server at that port." }, undefined, true);
-    const to = { host: "localhost", port };
-    // The server is on this machine, so a development certificate is fine.
-    const socket = address.startsWith("https:") ? connectTls({ ...to, rejectUnauthorized: false }) : connectTcp(to);
-    socket.setNoDelay(true);
-    const connection = { socket, mayGet: WINDOW, maySend: WINDOW, waiting: NOTHING, closed: false, taken: 0, send };
-    open.set(stream, connection);
-    socket.on("data", (bytes) => {
-      connection.waiting = Buffer.concat([connection.waiting, bytes]);
-      sendWaiting(stream, connection);
-    });
-    socket.on("error", () => {});
-    socket.on("close", () => {
-      connection.closed = true;
-      sendWaiting(stream, connection);
-    });
-  }
-
-  // Sends what the server wrote as far as the Mac allows, and reads on once none waits. The stream ends after the last.
-  function sendWaiting(stream, connection) {
-    while (connection.waiting.length && connection.maySend) {
-      const part = connection.waiting.subarray(0, Math.min(PART, connection.maySend));
-      connection.waiting = connection.waiting.subarray(part.length);
-      connection.maySend -= part.length;
-      connection.send({ op: "data" }, part);
-    }
-    if (connection.waiting.length) return connection.socket.pause();
-    connection.socket.resume();
-    if (connection.closed && open.get(stream) === connection) {
-      open.delete(stream);
-      connection.send(null, undefined, true);
-    }
-  }
-
-  function arrived(stream, connection, { header, body }) {
-    if (header.op === "taken") {
-      connection.maySend += header.bytes;
-      return sendWaiting(stream, connection);
-    }
-    if (header.op !== "data") return;
-    connection.mayGet -= body.length;
-    if (connection.mayGet < 0) throw new Error("The Mac sent more than it may.");
-    connection.socket.write(body, () => {
-      connection.taken += body.length;
-      if (connection.taken < TAKEN_EVERY) return;
-      connection.mayGet += connection.taken;
-      connection.send({ op: "taken", bytes: connection.taken });
-      connection.taken = 0;
-    });
-  }
-
   return {
-    receive({ stream, message, end }) {
-      const connection = open.get(stream);
-      if (connection && message) arrived(stream, connection, message);
-      else if (!connection && message?.header.op === "connect" && stream > FILES) connect(stream, message.header.port);
-      if (!end) return;
-      open.delete(stream);
-      connection?.socket.destroySoon();
-    },
+    receive: (event) => receive(open, addressOf, tunnel, event),
     // The tunnel is gone, and every stream on it.
-    closeAll() {
-      const sockets = [...open.values()].map((c) => c.socket);
-      open.clear();
-      sockets.forEach((s) => s.destroy());
-    },
+    closeAll: () => closeAll(open),
   };
+}
+
+function receive(open, addressOf, tunnel, { stream, message, end }) {
+  const connection = open.get(stream);
+  if (connection && message) arrived(open, stream, connection, message);
+  else if (!connection && asksToConnect(stream, message)) connect(open, addressOf, tunnel, stream, message.header.port);
+  if (!end) return;
+  open.delete(stream);
+  connection?.socket.destroySoon();
+}
+
+const asksToConnect = (stream, message) => message?.header.op === "connect" && stream > FILES;
+
+function connect(open, addressOf, tunnel, stream, port) {
+  const send = (header, body, end) => tunnel()?.send(header, body, { stream, end });
+  const address = addressOf(port);
+  if (!address) return send({ op: "refused", why: "This runner lists no server at that port." }, undefined, true);
+  const socket = openSocket(address, port);
+  socket.setNoDelay(true);
+  const connection = { socket, mayGet: WINDOW, maySend: WINDOW, waiting: NOTHING, closed: false, taken: 0, send };
+  open.set(stream, connection);
+  socket.on("data", (bytes) => {
+    connection.waiting = Buffer.concat([connection.waiting, bytes]);
+    sendWaiting(open, stream, connection);
+  });
+  socket.on("error", () => {});
+  socket.on("close", () => {
+    connection.closed = true;
+    sendWaiting(open, stream, connection);
+  });
+}
+
+function openSocket(address, port) {
+  const to = { host: "localhost", port };
+  // The server is on this machine, so a development certificate is fine.
+  return address.startsWith("https:") ? connectTls({ ...to, rejectUnauthorized: false }) : connectTcp(to);
+}
+
+// Sends what the server wrote as far as the Mac allows, and reads on once none waits. The stream ends after the last.
+function sendWaiting(open, stream, connection) {
+  while (connection.waiting.length && connection.maySend) {
+    const part = connection.waiting.subarray(0, Math.min(PART, connection.maySend));
+    connection.waiting = connection.waiting.subarray(part.length);
+    connection.maySend -= part.length;
+    connection.send({ op: "data" }, part);
+  }
+  if (connection.waiting.length) return connection.socket.pause();
+  connection.socket.resume();
+  if (connection.closed && open.get(stream) === connection) {
+    open.delete(stream);
+    connection.send(null, undefined, true);
+  }
+}
+
+function arrived(open, stream, connection, { header, body }) {
+  if (header.op === "taken") {
+    connection.maySend += header.bytes;
+    return sendWaiting(open, stream, connection);
+  }
+  if (header.op !== "data") return;
+  connection.mayGet -= body.length;
+  if (connection.mayGet < 0) throw new Error("The Mac sent more than it may.");
+  connection.socket.write(body, () => reportTaken(connection, body.length));
+}
+
+// Tells the Mac what the server has taken, once that is enough to be worth a message.
+function reportTaken(connection, bytes) {
+  connection.taken += bytes;
+  if (connection.taken < TAKEN_EVERY) return;
+  connection.mayGet += connection.taken;
+  connection.send({ op: "taken", bytes: connection.taken });
+  connection.taken = 0;
+}
+
+function closeAll(open) {
+  const sockets = [...open.values()].map((c) => c.socket);
+  open.clear();
+  sockets.forEach((s) => s.destroy());
 }
