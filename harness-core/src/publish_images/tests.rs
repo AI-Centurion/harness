@@ -86,5 +86,5 @@ fn what_is_no_picture_is_refused_before_anything_is_pushed() {
 fn the_command_publishes_from_this_folder_and_refuses_a_missing_file_first() {
     let missing = std::env::temp_dir().join(format!("harness-publish-images-missing-{}.png", std::process::id()));
     let missing = missing.to_str().unwrap().to_string();
-    assert_eq!(publish_images_cli(&[missing.clone()]).unwrap_err(), format!("{missing} is not a file."));
+    assert_eq!(publish_images_cli(std::slice::from_ref(&missing)).unwrap_err(), format!("{missing} is not a file."));
 }
