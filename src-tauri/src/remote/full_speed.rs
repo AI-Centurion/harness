@@ -20,7 +20,9 @@ mod mac {
     impl FullSpeed {
         pub(in crate::remote) fn begin() -> Self {
             let reason = NSString::from_str("Phones and GitHub runners can reach this Mac");
-            FullSpeed(NSProcessInfo::processInfo().beginActivityWithOptions_reason(NSActivityOptions::UserInitiatedAllowingIdleSystemSleep, &reason))
+            // Without `LatencyCritical` a hidden app still waits behind most others on a busy Mac.
+            let options = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep | NSActivityOptions::LatencyCritical;
+            FullSpeed(NSProcessInfo::processInfo().beginActivityWithOptions_reason(options, &reason))
         }
     }
 
