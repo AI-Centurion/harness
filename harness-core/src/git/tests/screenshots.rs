@@ -61,6 +61,9 @@ fn anything_else_leaves_the_pull_request_without_screenshots() {
         "<!-- ![after](https://example.com/after.png)",
         "```\nNo screenshots: nothing on screen changed.\n```",
         "Text\n\n    No screenshots: nothing on screen changed.",
+        "    No screenshots: nothing on screen changed.",
+        "![version](https://img.shields.io/github/v/release/o/r)",
+        "![version](https://badgen.net/npm/v/x.png)",
         "Write `![after](https://example.com/after.png)` there.",
         "<img alt=\"no source\">",
     ] {
