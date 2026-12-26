@@ -9,6 +9,7 @@ import { FILES } from "./tunnel.js";
 export const WINDOW = 512 * 1024;
 const TAKEN_EVERY = WINDOW / 4;
 const PART = 32 * 1024;
+const NOTHING = Buffer.alloc(0);
 
 // `addressOf(port)` is the address of the listed server at `port`; `tunnel()` is the open tunnel.
 export function connections(addressOf, tunnel) {
@@ -22,22 +23,39 @@ export function connections(addressOf, tunnel) {
     // The server is on this machine, so a development certificate is fine.
     const socket = address.startsWith("https:") ? connectTls({ ...to, rejectUnauthorized: false }) : connectTcp(to);
     socket.setNoDelay(true);
-    const connection = { socket, mayGet: WINDOW, mayRead: WINDOW, taken: 0, send };
+    const connection = { socket, mayGet: WINDOW, maySend: WINDOW, waiting: NOTHING, closed: false, taken: 0, send };
     open.set(stream, connection);
     socket.on("data", (bytes) => {
-      for (let at = 0; at < bytes.length; at += PART) send({ op: "data" }, bytes.subarray(at, at + PART));
-      connection.mayRead -= bytes.length;
-      if (connection.mayRead <= 0) socket.pause();
+      connection.waiting = Buffer.concat([connection.waiting, bytes]);
+      sendWaiting(stream, connection);
     });
     socket.on("error", () => {});
-    socket.on("close", () => open.delete(stream) && send(null, undefined, true));
+    socket.on("close", () => {
+      connection.closed = true;
+      sendWaiting(stream, connection);
+    });
   }
 
-  function arrived(connection, { header, body }) {
+  // Sends what the server wrote as far as the Mac allows, and reads on once none waits. The stream ends after the last.
+  function sendWaiting(stream, connection) {
+    while (connection.waiting.length && connection.maySend) {
+      const part = connection.waiting.subarray(0, Math.min(PART, connection.maySend));
+      connection.waiting = connection.waiting.subarray(part.length);
+      connection.maySend -= part.length;
+      connection.send({ op: "data" }, part);
+    }
+    if (connection.waiting.length) return connection.socket.pause();
+    connection.socket.resume();
+    if (connection.closed && open.get(stream) === connection) {
+      open.delete(stream);
+      connection.send(null, undefined, true);
+    }
+  }
+
+  function arrived(stream, connection, { header, body }) {
     if (header.op === "taken") {
-      connection.mayRead += header.bytes;
-      if (connection.mayRead > 0) connection.socket.resume();
-      return;
+      connection.maySend += header.bytes;
+      return sendWaiting(stream, connection);
     }
     if (header.op !== "data") return;
     connection.mayGet -= body.length;
@@ -54,7 +72,7 @@ export function connections(addressOf, tunnel) {
   return {
     receive({ stream, message, end }) {
       const connection = open.get(stream);
-      if (connection && message) arrived(connection, message);
+      if (connection && message) arrived(stream, connection, message);
       else if (!connection && message?.header.op === "connect" && stream > FILES) connect(stream, message.header.port);
       if (!end) return;
       open.delete(stream);

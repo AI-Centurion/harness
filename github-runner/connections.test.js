@@ -42,15 +42,17 @@ describe("a connection the Mac opens to a server", () => {
     expect(sent.length).toBe(1);
   });
 
-  it("reads no further ahead of the Mac than the window, however large the file", async () => {
+  it("sends no byte past the window, which the Mac would close the tunnel for, and the rest once it may", async () => {
     const size = 4 * 1024 * 1024;
-    const { port, give, bytes } = await setUp((socket) => socket.end(Buffer.alloc(size)));
+    const { port, sent, give, bytes } = await setUp((socket) => socket.write("odd", () => setTimeout(() => socket.end(Buffer.alloc(size - 3)), 20)));
     give(2, { op: "connect", port });
     await until(() => bytes() >= WINDOW);
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(bytes()).toBeLessThan(WINDOW + 128 * 1024);
+    expect(bytes()).toBe(WINDOW);
+    expect(sent.some((m) => m.end)).toBe(false);
     give(2, { op: "taken", bytes: size });
-    await until(() => bytes() === size);
+    await until(() => sent.some((m) => m.end));
+    expect(bytes()).toBe(size);
   });
 
   it("tells the Mac what the server has taken", async () => {

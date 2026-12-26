@@ -96,7 +96,7 @@ impl Runner {
     }
 
     /// Whether this Mac closes the tunnel, as it does on anything a runner may not send.
-    async fn is_closed(self) -> bool {
+    async fn closes(self) -> bool {
         tokio::time::timeout(SOON, self.carrying).await.is_ok()
     }
 }
@@ -138,7 +138,7 @@ fn a_runner_that_opens_a_connection_or_asks_for_anything_else_is_dropped() {
             let name = format!("carry-refused-{i}");
             let mut runner = Runner::connect(on_run(&name, &name).0);
             runner.send(stream, &Msg::new(header.clone(), []), false);
-            assert!(runner.is_closed().await, "{header}");
+            assert!(runner.closes().await, "{header}");
         }
     });
 }
@@ -169,6 +169,6 @@ fn a_runner_whose_run_ended_is_told_to_stop() {
         assert_eq!(runner.next().await.1.header["op"], "launch");
         crate::agent::end_remote_run("json:carry-ended");
         assert_eq!(runner.next().await.1.header["op"], "stop");
-        assert!(runner.is_closed().await);
+        assert!(runner.closes().await);
     });
 }
