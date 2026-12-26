@@ -3,7 +3,7 @@
 use super::*;
 
 /// Records on the item that opened pull request `number` in `folder` (`item_for_pr`) that the user pressed merge and
-/// it merges once its checks pass, as `how` (`queue::HARNESS_WAIT` or `queue::GITHUB_AUTO_MERGE`).
+/// it merges once its checks pass, as `how` (`queue::HARNESS_WAIT`, `queue::GITHUB_AUTO_MERGE` or `queue::GITHUB_AUTO_MERGE_HELD`).
 pub fn set_merge_requested(conn: &Connection, folder: &str, number: i64, how: &str) -> Result<(), String> {
     let Some(id) = item_for_pr(conn, folder, number)? else { return Ok(()) };
     conn.execute("UPDATE queue_items SET merge_requested = ?2 WHERE id = ?1", params![id, how]).map(drop).map_err(err)

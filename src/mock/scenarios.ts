@@ -143,6 +143,7 @@ const prs: Record<string, PullRequest[]> = {
       state: "OPEN",
       checks: { state: "pending", failing: [], running: ["test", "lint"] },
       readyToMerge: false,
+      lacksScreenshots: true,
     }),
     makePr(41, { title: "feat: retry GitHub calls that time out", headRefName: "retry-on-timeout", baseRefName: "main", url: "https://github.com/me/harness/pull/41", mine: true, state: "OPEN" }),
     // Stacked on #41: a child and a grandchild, which the Work group indents under it.

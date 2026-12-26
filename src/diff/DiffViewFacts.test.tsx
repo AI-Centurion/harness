@@ -8,6 +8,12 @@ test("names the repository with the number for a project with several folders", 
   expect(screen.getByLabelText("Changes in pull request widgets #5")).toBeTruthy();
 });
 
+test("the pull request's changes take the keyboard's focus in the page's order", async () => {
+  view();
+  await screen.findByRole("heading", { level: 2 });
+  expect(screen.getByLabelText(/Changes in pull request/).getAttribute("tabindex")).toBe("0");
+});
+
 test("shows the repository, branches, file counts, date and author", async () => {
   backend({
     pull_request_diff: () =>

@@ -136,3 +136,15 @@ fn an_item_run_on_github_stays_in_review_until_the_user_archives_it() {
         assert_eq!(pr_outcome(&pr("OPEN"), &passed, &fix), Review, "{kind}");
     }
 }
+
+#[test]
+fn a_branch_is_anothers_while_an_item_is_queued_for_it_or_its_worker_is_on_it() {
+    let on = |id, state: &str, branch: &str, pane: Option<&str>| QueueItem { branch: Some(branch.into()), worker_pane: pane.map(Into::into), ..item(id, "p", state) };
+    let own = on(1, "checks", "fix", Some("%1"));
+    let taken = |other: QueueItem| another_has_the_branch(&[own.clone(), other], &own);
+    assert!(taken(on(2, "queued", "fix", None)));
+    assert!(taken(on(2, "working", "fix", Some("%2"))));
+    assert!(!taken(on(2, "checks", "fix", None)));
+    assert!(!taken(on(2, "queued", "other", None)));
+    assert!(!another_has_the_branch(std::slice::from_ref(&own), &own));
+}
