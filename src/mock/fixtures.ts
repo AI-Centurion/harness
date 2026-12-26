@@ -44,6 +44,9 @@ export const makeServer = (id: number, project: string, name: string, url: strin
   database: null,
   item_id: null,
   running: true,
+  run_id: null,
+  runner_address: null,
+  host_name: null,
   ...over,
 });
 

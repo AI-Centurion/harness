@@ -405,16 +405,20 @@ export function poll<T>(cmd: string, args: Record<string, unknown> = {}): Promis
   return polls.get(key) as Promise<T>;
 }
 
-async function openPullRequest(args: Record<string, unknown>) {
+const openPullRequest = (args: Record<string, unknown>) => openOnceKnown("pull_request_url", args);
+// Opens the address the Mac answers `cmd` with.
+async function openOnceKnown(cmd: string, args: Record<string, unknown>) {
   // Opened before the wait, while the tap still counts, or the phone's browser blocks it as a pop-up.
   const tab = window.open("", "_blank");
   try {
-    return openHere(await call<string>("pull_request_url", args), tab);
+    return openHere(await call<string>(cmd, args), tab);
   } catch (e) {
     tab?.close();
     throw e;
   }
 }
+// On a phone, at an address of the server's own that the Mac gives this phone (src-tauri/src/remote/phone_servers.rs).
+const openServer = (args: Record<string, unknown>) => openOnceKnown("server_page_link", args);
 function resizeTerminal(args: Record<string, unknown>) {
   // Kept, so a reopened stream opens at the current size.
   const t = terms.get(args.id as string);
@@ -434,6 +438,7 @@ function closeTerminal(args: Record<string, unknown>) {
 const phoneCommands: Record<string, (args: Record<string, unknown>) => unknown> = {
   open_url: (args) => openHere(args.url as string),
   open_pull_request: openPullRequest,
+  open_server: openServer,
   open_terminal: openTerminal,
   write_terminal: (args) => send(args.id, { data: args.data }),
   resize_terminal: resizeTerminal,
