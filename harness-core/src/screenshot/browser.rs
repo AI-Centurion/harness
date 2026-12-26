@@ -9,8 +9,9 @@ use serde_json::Value;
 
 use super::Shot;
 
-/// The version of `playwright-core` installed. It names the copy's folder, so changing it installs the new one.
-const VERSION: &str = "1.66.1";
+/// The version of `playwright-core` installed, which a GitHub runner installs too (claude-worker-shared.yml). It names the
+/// copy's folder, so changing it installs the new one.
+const VERSION: &str = include_str!("playwright-version.txt").trim_ascii();
 
 /// Loads the page, presses the button and saves the picture.
 const TAKE: &str = include_str!("take.js");

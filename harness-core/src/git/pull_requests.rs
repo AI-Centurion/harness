@@ -4,7 +4,7 @@ use super::*;
 
 /// Open pull requests as `gh` returns them (number, title, headRefName, headRefOid, baseRefName, url, state, isDraft, mergeable, mergeStateStatus), with `checks` in
 /// place of gh's statusCheckRollup, `reviewer`: whether the `gh` user is asked to review it or has reviewed it,
-/// `mine`: whether they wrote it, `involved`: either (both about the `gh` login only: a Harness agent that pushes as a bot account opens pull requests that are neither; src-tauri marks those `agentProject`), `awaitingReview`: whether a review is still asked of someone but them, `openQuestion`: whether its description asks the user something still open (`has_open_question`), and `dependabot`: whether Dependabot opened it (all false if the login can't be read), and `mergeBlock` as `merge_block_value` gives it.
+/// `mine`: whether they wrote it, `involved`: either (both about the `gh` login only: a Harness agent that pushes as a bot account opens pull requests that are neither; src-tauri marks those `agentProject`), `awaitingReview`: whether a review is still asked of someone but them, `openQuestion`: whether its description asks the user something still open (`has_open_question`), `lacksScreenshots`: whether it changes the interface and shows no picture of it (`pr_lacks_screenshots`; src-tauri clears it in projects not in Production), and `dependabot`: whether Dependabot opened it (all false if the login can't be read), and `mergeBlock` as `merge_block_value` gives it.
 /// At most 30 s old; see `pull_requests_within`.
 pub fn pull_requests(cwd: &Path) -> Result<Value, String> {
     pull_requests_within(cwd, Duration::from_secs(30))
@@ -71,16 +71,18 @@ pub(super) fn awaiting_review(requests: &Value, me: Option<&str>) -> bool {
 }
 
 pub(super) fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
-    let fields = "number,title,body,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews,files,reviewDecision";
+    let fields = "number,title,body,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews,files,changedFiles,reviewDecision";
     // shortcut: at most 200 open pull requests (35 take about 3 s and 120 KB); page if a repository has more.
     let out = run("gh", cwd, &["pr", "list", "--state", "open", "--limit", "200", "--json", fields])?;
     let mut prs: Vec<Value> = serde_json::from_str(&out).map_err(|e| e.to_string())?;
     let me = viewer(cwd).ok();
     let is_me = |v: &Value| me.is_some() && v["login"].as_str() == me.as_deref();
     for pr in &mut prs {
+        pr["lacksScreenshots"] = pr_lacks_screenshots(cwd, pr).into();
         let mut take = |k: &str| pr.as_object_mut().and_then(|o| o.remove(k)).unwrap_or(Value::Null);
         let (rollup, author, requests, reviews, files, review) = (take("statusCheckRollup"), take("author"), take("reviewRequests"), take("latestReviews"), take("files"), take("reviewDecision"));
-        // The description is read only for its open question (true when it cannot be read): the cached list and the phone page do not carry it.
+        take("changedFiles");
+        // The description is read only for its open question (true when it cannot be read) and its pictures: the cached list and the phone page do not carry it.
         let description = take("body");
         // shortcut: a review requested from a team I am on does not count (a team has no login, and its
         // members cost an API call per team); look them up if that hides pull requests I should see.

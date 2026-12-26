@@ -3,7 +3,8 @@
 use super::*;
 
 /// Reads `item`'s pull request every `CHECKS_EVERY` and acts on it: fetch (`current_pr_folder`, `view_pr`), record
-/// (`note_pr_changes`, `note_waiting_for_answer`, `add_pr_follow_ups`), decide (`pr_outcome`), act.
+/// (`note_pr_changes`, `note_waiting_for_answer`, `add_pr_follow_ups`), decide (`pr_outcome`), act. A pull request that lacks
+/// screenshots stays with its worker while that adds them (`worker_adds_screenshots`).
 pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &std::collections::HashSet<String>) -> Result<(), String> {
     if !due_for_check(item.id) {
         return Ok(());
@@ -15,10 +16,15 @@ pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueIt
     let checks = pr_checks(&pr);
     note_pr_changes(app, &folder, item, &pr, &checks)?;
     let waits_for_answer = note_waiting_for_answer(app, item, &pr)?;
-    add_pr_follow_ups(app, &folder, item, number, &pr, waits_for_answer)?;
+    let lacks_screenshots = lacks_screenshots(projects, item, &folder, &pr);
+    hold_auto_merge(app, item, &folder, number, &pr, lacks_screenshots)?;
+    add_pr_follow_ups(app, &folder, item, number, &pr, waits_for_answer || lacks_screenshots)?;
     let pane = item.worker_pane.as_deref().unwrap_or_default();
     let outcome = pr_outcome(&pr, &checks, item);
     let db = app.state::<Db>();
+    if matches!(outcome, PrOutcome::Review | PrOutcome::Wait) && worker_adds_screenshots(app, projects, item, number, &pr, lacks_screenshots, live)? {
+        return Ok(());
+    }
     match outcome {
         PrOutcome::Archive => {
             restack_bundle(app, item, &folder, &pr)?;
@@ -78,7 +84,7 @@ pub(super) fn current_pr_folder(app: &AppHandle, projects: &[db::Project], item:
 
 /// Pull request `number` in `folder`, with the fields `check_pr` reads, as `gh pr view` gives it.
 pub(super) fn view_pr(folder: &str, number: i64) -> Result<Value, String> {
-    let fields = "state,url,title,body,baseRefName,headRefName,headRefOid,statusCheckRollup,mergeable,isDraft";
+    let fields = "number,state,url,title,body,files,changedFiles,autoMergeRequest,baseRefName,headRefName,headRefOid,statusCheckRollup,mergeable,isDraft";
     let out = crate::git::run("gh", Path::new(folder), &["pr", "view", &number.to_string(), "--json", fields])?;
     serde_json::from_str(&out).map_err(|e| e.to_string())
 }

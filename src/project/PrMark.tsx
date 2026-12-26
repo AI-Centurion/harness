@@ -1,4 +1,4 @@
-import { BlockedMergeMark, ConflictMark, FailedChecksMark, MergedMark, OpenPrMark } from "../diff";
+import { BlockedMergeMark, ConflictMark, FailedChecksMark, MergedMark, OpenPrMark, ScreenshotHoldMark } from "../diff";
 import { type FolderPr } from "./folderPr";
 import { type AgentWork } from "./types";
 
@@ -27,6 +27,7 @@ export function PrMark({ p, agents }: { p: FolderPr; agents: AgentWork[] }) {
       {p.mergeable === "CONFLICTING" && <ConflictMark checks={p.checks} />}
       {p.checks.state === "failed" && p.mergeable !== "CONFLICTING" && <FailedChecksMark failing={p.checks.failing} />}
       {p.checks.state === "passed" && p.mergeStateStatus === "BLOCKED" && <BlockedMergeMark reason={p.mergeBlock} />}
+      {p.lacksScreenshots && <ScreenshotHoldMark />}
       {waiting && <span className="hourglass" role="img" aria-label="Waiting" title="Waiting">⏳</span>}
     </>
   );

@@ -23,11 +23,11 @@ pub(super) fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, p
 
 /// Adds what `item`'s pull request `pr` (`number`, in `folder`) calls for: for an open pull request that merges by itself
 /// (`merges_itself`), its merge once its checks pass, its worker has finished (`merge_when_ready`, `worker_finished`) and
-/// it does not wait for the user's answer (`waits_for_answer`, from `note_waiting_for_answer`), after which the next poll sees it merged and archives the item.
-pub(super) fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, pr: &Value, waits_for_answer: bool) -> Result<(), String> {
+/// it is not `held` back by a question for the user or missing screenshots, after which the next poll sees it merged and archives the item.
+pub(super) fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, pr: &Value, held: bool) -> Result<(), String> {
     if merges_itself(item, pr) {
         let finished = worker_finished(&with_db(&app.state::<Db>(), |c| Ok(agent_of(c, item.clone())))?);
-        merge_when_ready(app, folder, item.id, number, pr, finished, waits_for_answer)?;
+        merge_when_ready(app, folder, item.id, number, pr, finished, held)?;
     }
     Ok(())
 }
@@ -77,24 +77,45 @@ pub(super) fn close_worker(app: &AppHandle, item: &QueueItem, pane: &str) {
     }
 }
 
-/// Tells `item`'s worker that the checks (`checks`) of its pull request `pr` (`number`) failed when its
-/// pane is in `live`; otherwise puts the item back in the queue for a new worker, unless another item's worker is on the
-/// branch (`works_on_branch_of`) or queued for it, which fixes the failure itself: the next poll looks again.
+/// Tells `item`'s worker that the checks (`checks`) of its pull request `pr` (`number`) failed (`tell_or_requeue`).
 pub(super) fn report_failure(app: &AppHandle, item: &QueueItem, number: i64, live: &std::collections::HashSet<String>, pr: &Value, checks: &Value) -> Result<(), String> {
     let head = pr["headRefOid"].as_str().unwrap_or_default();
     let failing: Vec<&str> = checks["failing"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).collect();
     let failure = prompts::fill(CHECKS_FAILED, &[("number", &number.to_string()), ("failing", &failing.join(", "))]);
+    if tell_or_requeue(app, item, live, &failure, head)? == Told::Worker {
+        with_db(&app.state::<Db>(), |c| db::saw_checks(c, item.id, pr["url"].as_str().unwrap_or_default(), head))?;
+    }
+    Ok(())
+}
+
+/// Who `tell_or_requeue` gave its message to.
+#[derive(Debug, PartialEq)]
+pub(super) enum Told {
+    /// The item's worker, which still runs.
+    Worker,
+    /// The item's next worker: the item is back in the queue.
+    NextWorker,
+    /// No one: another item's worker is on the branch, or queued for it.
+    Nobody,
+}
+
+/// Gives `message`, about `item`'s open pull request, to its worker when its pane is in `live`; otherwise puts the item back
+/// in the queue for a new worker, with `head` as the commit whose failed checks were told, unless another item's worker is on
+/// the branch (`works_on_branch_of`) or queued for it, which may fix it itself: the next poll looks again.
+pub(super) fn tell_or_requeue(app: &AppHandle, item: &QueueItem, live: &std::collections::HashSet<String>, message: &str, head: &str) -> Result<Told, String> {
     let db = app.state::<Db>();
-    // A nested ticket's failure goes to its bundle's worker while that runs.
+    // What a nested ticket needs goes to its bundle's worker while that runs.
     let agent = with_db(&db, |c| Ok(agent_of(c, item.clone())))?;
     let pane = agent.worker_pane.as_deref().unwrap_or_default();
     if live.contains(pane) {
-        tmux::send_auto(pane, &[], &format!("{failure} Do not write the report again."))?;
-        with_db(&db, |c| db::saw_checks(c, item.id, pr["url"].as_str().unwrap_or_default(), head))?;
-    } else if !with_db(&db, db::all_queue_items)?.iter().any(|b| b.state == "queued" && same_branch(b, item) || works_on_branch_of(b, item)) {
-        record_usage(app, item);
-        with_db(&db, |c| db::requeue_checks(c, item.id, head, &failure))?;
-        nudge();
+        tmux::send_auto(pane, &[], &format!("{message} Do not write the report again."))?;
+        return Ok(Told::Worker);
     }
-    Ok(())
+    if with_db(&db, db::all_queue_items)?.iter().any(|b| b.state == "queued" && same_branch(b, item) || works_on_branch_of(b, item)) {
+        return Ok(Told::Nobody);
+    }
+    record_usage(app, item);
+    with_db(&db, |c| db::requeue_checks(c, item.id, head, message))?;
+    nudge();
+    Ok(Told::NextWorker)
 }

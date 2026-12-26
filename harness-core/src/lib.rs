@@ -27,6 +27,7 @@ pub mod prompts;
 pub mod proxy;
 pub mod queue;
 pub mod run_on_github;
+pub mod publish_images;
 pub mod screenshot;
 pub mod search_path;
 pub mod secrets;
@@ -196,6 +197,12 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         usage: "screenshot <url> <file> [--phone] [--click \"<button text>\"]",
         about: "Save a picture of the page at <url> to <file> (.png or .jpg) and print the page's console errors, in a headless browser, so no window opens: at desktop size, or phone size with --phone, after pressing the button with the --click text. The repository needs no Playwright: the first run installs a copy in Harness's own folder.",
         run: |a| print(screenshot::screenshot_cli(a)),
+    },
+    HarnessCommand {
+        name: "publish-images",
+        usage: "publish-images <file>...",
+        about: "Put pictures (.png, .jpg, .gif or .webp, at most 10 MB each) on the pr-images branch of this folder's GitHub repository, never on the branch checked out here, and print the Markdown that shows them in a pull request's description. Everyone who can read the repository can see them, so they may hold no secrets and no private data.",
+        run: |a| print(publish_images::publish_images_cli(a)),
     },
     HarnessCommand {
         name: "code def",

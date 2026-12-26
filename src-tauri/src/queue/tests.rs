@@ -17,6 +17,7 @@ mod prompt_size;
 mod start_worker;
 mod to_start;
 mod merge_ready;
+mod screenshot_hold;
 mod limits;
 mod memory_gate;
 mod memory_hold;

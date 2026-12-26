@@ -9,6 +9,8 @@ use crate::db::QueueItem;
 pub const HARNESS_WAIT: &str = "harness_wait";
 /// `merge_requested` once the user turned on GitHub's auto-merge for the pull request, which goes on without Harness.
 pub const GITHUB_AUTO_MERGE: &str = "github_auto_merge";
+/// `merge_requested` while Harness has turned that auto-merge off, until the pull request shows its screenshots.
+pub const GITHUB_AUTO_MERGE_HELD: &str = "github_auto_merge_held";
 
 /// Whether Harness merges `item`'s pull request once its checks pass: automerge is on, or it is a code-quality item
 /// whose pull requests do not wait for the user (`no_automerge`).
@@ -56,6 +58,8 @@ mod tests {
 
     #[test]
     fn a_pressed_merge_gives_its_kind_and_anything_else_gives_none() {
+        // Held back, it does not merge until its screenshots are there.
+        assert_eq!(merge_without_user_reason(&QueueItem { merge_requested: Some(GITHUB_AUTO_MERGE_HELD.into()), ..item(None) }), None);
         for kind in [HARNESS_WAIT, GITHUB_AUTO_MERGE] {
             assert_eq!(merge_without_user_reason(&QueueItem { merge_requested: Some(kind.into()), ..item(None) }), Some(kind));
         }

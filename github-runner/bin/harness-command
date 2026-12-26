@@ -1,5 +1,6 @@
 #!/bin/sh
 # Stands in for harness-command on the runner: the calls of a worker that make sense there, and no others.
+program=$(cd "$(dirname "$0")/../.." && pwd)
 case "$1" in
   worktree)
     echo "folder: $(git rev-parse --show-toplevel)"
@@ -9,6 +10,14 @@ case "$1" in
   secret)
     echo "This task runs on a GitHub runner, which is given no secrets. If it cannot be done without one, say in your report what is needed and stop." >&2
     exit 1
+    ;;
+  screenshot)
+    shift
+    exec node "$program/github-runner/screenshot.js" "$@"
+    ;;
+  publish-images)
+    shift
+    exec sh "$program/harness-core/src/publish_images/publish.sh" "$@"
     ;;
   *)
     echo "harness-command $1 is not available on a GitHub runner." >&2

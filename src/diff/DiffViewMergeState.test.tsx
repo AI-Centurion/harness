@@ -93,3 +93,29 @@ test("Ready for review marks a draft ready and reloads, showing a failure", asyn
   expect((button("Ready for review") as HTMLButtonElement).disabled).toBe(false);
   await waitFor(() => expect(calls("pull_request_diff")).toHaveLength(2));
 });
+
+const HELD = "Automatic merge held: the description shows no screenshot of the interface change and gives no valid reason";
+
+test("a pull request held for its screenshots says why and offers no auto-merge", async () => {
+  backend({ pull_request_diff: () => prd({ lacksScreenshots: true, autoMergeAllowed: true, mergeStateStatus: "BLOCKED", mergeBlock: "rule", checks: { state: "pending", failing: [] } }) });
+  view();
+  expect(await screen.findByText(HELD)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Merge when checks pass" })).toBeNull();
+});
+
+test("the hold shows beside Merge and beside GitHub's auto-merge, and on no other pull request", async () => {
+  for (const over of [{}, { autoMergeRequest: {} }]) {
+    backend({ pull_request_diff: () => prd({ lacksScreenshots: true, ...over }) });
+    const { unmount } = view();
+    expect(await screen.findByText(HELD)).toBeTruthy();
+    if (!("autoMergeRequest" in over)) expect((button("Merge") as HTMLButtonElement).disabled).toBe(false);
+    unmount();
+  }
+  for (const over of [{ lacksScreenshots: false }, { lacksScreenshots: true, state: "MERGED" }]) {
+    backend({ pull_request_diff: () => prd(over) });
+    const { unmount } = view();
+    await screen.findByRole("heading", { level: 2 });
+    expect(screen.queryByText(HELD)).toBeNull();
+    unmount();
+  }
+});

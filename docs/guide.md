@@ -24,8 +24,13 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   relevant only if you reviewed it, were asked to review it, commented on it, or have its branch checked out here. The
   ready-to-merge count beside the project's name counts only relevant ones, and none from a repository set to None.
 - Production (💪 on the project) adds rules to the project's sessions: terse pull request descriptions
-  and screenshots of interface changes. The triager ends each brief with a step to run `/harness:deklonk` on
-  the files the work changed (left out when the item is itself a `/harness:deklonk` run or a clean-up). Once the work
+  and screenshots of interface changes, before and after. Workers publish the pictures with
+  `harness-command publish-images`, on a branch `pr-images` of the pull request's repository. Harness does not merge a
+  pull request by itself while it changes interface files and its description has neither a picture nor one of two
+  reasons: `No screenshots: nothing on screen changed.`, or `No screenshots: the attempt failed.` with a `Command:` and
+  an `Error:` line. The pull request's page and a camera in the list say so, its worker is told once, and GitHub's
+  auto-merge is off meanwhile. Editing the description ends the hold, and pressing Merge merges at once.
+  The triager ends each brief with a step to run `/harness:deklonk` on the files the work changed (left out when the item is itself a `/harness:deklonk` run or a clean-up). Once the work
   itself is done and its tests and lint pass, the worker marks the pull request ready for review, then runs
   the skill in the same pull request and adds its "Before and after" table to the description. The
   judge, which decides whether a pull request could merge without you, says no unless that table is there
@@ -148,7 +153,8 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   its checks pass and its worker has finished, whatever branch it merges into. It waits while a question for you is
   open: a section of the description headed "Question for …" or "Questions for …", or a question the worker asked
   you in its chat. Until then the pull request does not count as ready to merge. The hold ends once you have
-  answered in the chat and the worker has dealt with the answer and removed that section, or when you press Merge.
+  answered in the chat and the worker has dealt with the answer and removed that section, or when you press Merge. In a Production project it also waits
+  for the screenshots of an interface change (see Production above).
 - **Update branch**, **Ready for review** and **LGTM** change the pull request on GitHub without
   asking first. "Add me as reviewer and LGTM" also adds you as a reviewer.
 - **After a merge**, including one made outside the app, it fast-forwards the local default branch,

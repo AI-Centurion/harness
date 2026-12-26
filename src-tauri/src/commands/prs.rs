@@ -61,14 +61,16 @@ pub(crate) async fn pull_requests(app: AppHandle, cwd: String) -> Result<serde_j
 }
 
 /// `prs` with `readyToMerge` on each (queue.rs `mark_ready`), from the queue as it is now of the project whose folders
-/// hold `cwd`, and `agentProject` on those a Harness agent opened (queue.rs `mark_agent_projects`). `prs` is a copy of
+/// hold `cwd`, `agentProject` on those a Harness agent opened (queue.rs `mark_agent_projects`), and `lacksScreenshots` only on
+/// those of a project in Production (queue.rs `hold_only_in_production`). `prs` is a copy of
 /// git.rs's cached list, so the cache never keeps a mark that the queue has since changed.
 fn mark_folder_prs(db: &Db, cwd: &str, mut prs: serde_json::Value) -> Result<serde_json::Value, String> {
     let projects = with_db(db, |c| db::list_projects(c, true))?;
     let items = with_db(db, db::all_queue_items)?;
     let project = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == cwd)).map_or("", |p| p.id.as_str());
-    queue::mark_ready(&mut prs, &queue::busy_branches(&items, project));
     queue::mark_agent_projects_in(db, cwd, &mut prs)?;
+    queue::hold_only_in_production(&mut prs, &projects, project);
+    queue::mark_ready(&mut prs, &queue::busy_branches(&items, project));
     Ok(prs)
 }
 
@@ -99,10 +101,11 @@ pub(crate) async fn pull_request_file_diff(cwd: String, number: u32, path: Strin
     tauri::async_runtime::spawn_blocking(move || git::pull_request_file_diff(Path::new(&cwd), number, &path)).await.map_err(|e| e.to_string())?
 }
 
-/// Fetches pull request `number` in `cwd` as `git::pull_request_diff` does and saves it for `saved_pull_request_diff`.
+/// Fetches pull request `number` in `cwd` as `git::pull_request_diff` does, marked as the list is (`mark_folder_prs`), and saves it for `saved_pull_request_diff`.
 /// A failed save is logged, not returned: the fetched view is still good.
 pub(crate) fn fetch_pr_view(app: &AppHandle, cwd: &str, number: u32) -> Result<serde_json::Value, String> {
     let pr = git::pull_request_diff(Path::new(cwd), number)?;
+    let pr = mark_folder_prs(&app.state::<Db>(), cwd, serde_json::json!([pr]))?[0].take();
     if let Err(e) = with_db(&app.state::<Db>(), |c| db::save_pr_view(c, cwd, number.into(), &pr.to_string())) {
         eprintln!("pull request #{number}: could not save its view: {e}");
     }
@@ -308,6 +311,8 @@ fn merge_head(pr: &serde_json::Value, after_head: &str) -> Result<Option<String>
     }
     match (pr["checks"]["state"].as_str().unwrap_or_default(), s("mergeStateStatus")) {
         ("failed", _) => Err("Checks are failing.".into()),
+        // Its worker was told to add them (queue.rs `worker_adds_screenshots`).
+        _ if pr["lacksScreenshots"] == true => Ok(None),
         ("pending", _) | (_, "UNKNOWN") => Ok(None),
         (_, "BLOCKED") => Err(blocked_message(&pr["mergeBlock"]).into()),
         (_, "BEHIND") => Err("The base branch moved on; update the branch first.".into()),
@@ -507,6 +512,17 @@ mod tests {
         let conn = db::open(":memory:").unwrap();
         conn.execute("DROP TABLE queue_items", []).unwrap();
         assert!(mark_folder_prs(&Mutex::new(conn), "/repo-a", list()).unwrap_err().contains("no such table: queue_items"));
+    }
+
+    #[test]
+    fn missing_screenshots_hold_a_wait_until_the_description_has_them() {
+        let head = |lacks: bool, checks: &str| {
+            let pr = json!({"headRefOid": "b", "state": "OPEN", "isDraft": false, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "checks": {"state": checks}, "lacksScreenshots": lacks});
+            merge_head(&pr, "a")
+        };
+        assert_eq!(head(true, "passed"), Ok(None));
+        assert_eq!(head(false, "passed"), Ok(Some("b".into())));
+        assert_eq!(head(true, "failed"), Err("Checks are failing.".into()));
     }
 
     #[test]

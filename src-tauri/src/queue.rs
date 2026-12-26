@@ -33,6 +33,7 @@ mod brief_files;
 mod list;
 mod merge_ready;
 mod open_questions;
+mod screenshot_hold;
 mod agent_prs;
 mod triage_rules;
 mod stopped;
@@ -98,6 +99,7 @@ pub use brief_files::*;
 pub use list::*;
 pub(crate) use merge_ready::*;
 use open_questions::*;
+pub(crate) use screenshot_hold::*;
 pub(crate) use agent_prs::*;
 use triage_rules::*;
 use stopped::*;
@@ -155,7 +157,7 @@ use stale_checks_tickets::*;
 pub(crate) use issue_sync::*;
 
 pub(crate) use harness_core::queue::{
-    clean_pools, holder, is_code_quality, GITHUB_AUTO_MERGE, HARNESS_WAIT, move_item, pool_size, take_slot_for, worker_checkout, SlotHooks, SlotRequest, TREES_MAX, TREES_MIN, CODE_QUALITY,
+    clean_pools, holder, is_code_quality, GITHUB_AUTO_MERGE, GITHUB_AUTO_MERGE_HELD, HARNESS_WAIT, move_item, pool_size, take_slot_for, worker_checkout, SlotHooks, SlotRequest, TREES_MAX, TREES_MIN, CODE_QUALITY,
     WORKING_TREES_TOTAL,
 };
 

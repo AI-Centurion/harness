@@ -8,7 +8,7 @@ use super::*;
 /// asked of the `gh` user, `mine`: whether the `gh` user wrote it, `reviewers` as `reviewers` gives it (null if that call failed),
 /// `checks` as `pull_requests` gives it, plus `runs` as `runs` gives it, `commits` as `commits` gives it (null if that failed), and
 /// `files`: the unified diff `gh pr diff` prints, as `parse_diff` parses it, or when GitHub refuses that for its size,
-/// GitHub's list of the files as `listed_files` reads it, and `mergeBlock` as `merge_block_value` gives it.
+/// GitHub's list of the files as `listed_files` reads it, `lacksScreenshots` as `pull_requests` gives it, and `mergeBlock` as `merge_block_value` gives it.
 pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     let n = number.to_string();
     let fields = "number,title,body,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,autoMergeRequest,createdAt,reviewDecision";
@@ -40,6 +40,8 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     let review = pr.as_object_mut().and_then(|o| o.remove("reviewDecision")).unwrap_or_default();
     // A renamed file counts under its old path too.
     let paths: Vec<String> = pr["files"].as_array().into_iter().flatten().flat_map(|f| [&f["path"], &f["from"]]).filter_map(|p| p.as_str().map(String::from)).collect();
+    let changes_ui = pr["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).any(is_ui_file);
+    pr["lacksScreenshots"] = (changes_ui && !shows_or_explains(pr["body"].as_str().unwrap_or_default())).into();
     pr["mergeBlock"] = merge_block_value(cwd, &pr, review.as_str().unwrap_or_default(), rollup, paths.iter().map(String::as_str));
     // review-requested also matches a team the user is on; GitHub drops the request once they review.
     // A search for the repository, not this pull request, so a minute's answer serves every one opened.

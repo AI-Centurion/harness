@@ -10,9 +10,10 @@ import { ConflictActions } from "./ConflictActions";
 // Branch rules that require the branch to be up to date with the base make GitHub refuse the merge until it is.
 // GitHub's auto-merge waits only on a base branch rule's requirements (BLOCKED); without one, `gh` merges at once.
 // A branch that is behind gets auto-merge from "Update and merge". Only BLOCKED itself is what blocks it: not a code
-// quality ticket, a draft or conflicts, whatever the reason GitHub's state has.
+// quality ticket, a draft or conflicts, whatever the reason GitHub's state has. While Harness holds the pull request for its
+// screenshots it would turn auto-merge off again.
 const offersAutoMerge = (pr: PullRequestDiff, blocked: string | null) =>
-  pr.autoMergeAllowed && pr.mergeStateStatus === "BLOCKED" && blocked === describeBlockedMerge(pr.mergeBlock) && pr.checks.state === "pending";
+  pr.autoMergeAllowed && !pr.lacksScreenshots && pr.mergeStateStatus === "BLOCKED" && blocked === describeBlockedMerge(pr.mergeBlock) && pr.checks.state === "pending";
 
 export function IdleActions({ pr, flow, quality, request, buttons }: MergeControlsProps) {
   const blocked = describeMergeBlock(pr, quality);

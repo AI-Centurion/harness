@@ -43,7 +43,7 @@ fn listed_files_draw_within_the_caps_they_are_given() {
 }
 
 /// A repository whose fake `gh` runs `script` (shell, with `gh`'s arguments in `$*`) for every call but a deletion.
-fn gh_repo(name: &str, script: &str) -> PathBuf {
+pub(super) fn gh_repo(name: &str, script: &str) -> PathBuf {
     fake_gh_on_path();
     let dir = branch_repo(name);
     std::fs::write(dir.join(".git/gh-ref"), script).unwrap();
