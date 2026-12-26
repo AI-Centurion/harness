@@ -7,10 +7,10 @@ use super::*;
 static CONFLICTS_SEEN: LazyLock<Mutex<HashMap<i64, (String, bool)>>> = LazyLock::new(Default::default);
 
 /// Merges open pull request `number` in `folder`, as `gh` gives it in `pr`, once its checks pass (or it has none), it is
-/// no draft, its item's worker has `finished` and it does not wait for the user's answer (`waits_for_answer`, from
-/// `note_waiting_for_answer`); a conflict goes to the front of the queue instead (`add_finishing` adds one item per pull
+/// no draft, its item's worker has `finished` and it is not `held` back, by a question for the user (`note_waiting_for_answer`)
+/// or missing screenshots (`lacks_screenshots`); a conflict goes to the front of the queue instead (`add_finishing` adds one item per pull
 /// request), once for each head commit and again when the worker of `item` closed without a push.
-pub(super) fn merge_when_ready(app: &AppHandle, folder: &str, item: i64, number: i64, pr: &Value, finished: bool, waits_for_answer: bool) -> Result<(), String> {
+pub(super) fn merge_when_ready(app: &AppHandle, folder: &str, item: i64, number: i64, pr: &Value, finished: bool, held: bool) -> Result<(), String> {
     let s = |k: &str| pr[k].as_str().unwrap_or_default();
     if pr["mergeable"] == "CONFLICTING" {
         let seen = (s("headRefOid").to_string(), finished);
@@ -18,7 +18,7 @@ pub(super) fn merge_when_ready(app: &AppHandle, folder: &str, item: i64, number:
             add_finishing(app, conflict_of(folder, number, pr))?;
             CONFLICTS_SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(item, seen);
         }
-    } else if finished && !waits_for_answer && pr["isDraft"] != true && matches!(pr_checks(pr)["state"].as_str(), Some("passed" | "none")) {
+    } else if finished && !held && pr["isDraft"] != true && matches!(pr_checks(pr)["state"].as_str(), Some("passed" | "none")) {
         merge_ready_pr(app, folder, number, s("headRefOid"));
     }
     Ok(())

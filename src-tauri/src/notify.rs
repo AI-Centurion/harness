@@ -153,6 +153,7 @@ fn check_pull_requests(app: &AppHandle, seen: &mut HashMap<String, HashMap<u64, 
                 if let Err(e) = crate::queue::mark_agent_projects_in(&app.state::<Db>(), folder, &mut prs) {
                     eprintln!("Could not tell which agents opened the pull requests of {repo}: {e}");
                 }
+                crate::queue::hold_only_in_production(&mut prs, &projects, &project.id);
                 let first = !seen.contains_key(repo);
                 let known = seen.entry(repo.clone()).or_default();
                 let trees = git::repo(Path::new(folder)).map(|r| r.worktrees).unwrap_or_default();

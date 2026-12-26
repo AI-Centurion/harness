@@ -43,7 +43,7 @@ fn listed_files_draw_within_the_caps_they_are_given() {
 }
 
 /// A repository whose fake `gh` runs `script` (shell, with `gh`'s arguments in `$*`) for every call but a deletion.
-fn gh_repo(name: &str, script: &str) -> PathBuf {
+pub(super) fn gh_repo(name: &str, script: &str) -> PathBuf {
     fake_gh_on_path();
     let dir = branch_repo(name);
     std::fs::write(dir.join(".git/gh-ref"), script).unwrap();
@@ -135,4 +135,65 @@ fn the_http_status_is_read_from_both_ways_gh_writes_it() {
     assert_eq!(super::http_status("HTTP request refused (HTTP 403)"), Some(403));
     assert_eq!(super::http_status("error connecting to api.github.com"), None);
     assert_eq!(super::http_status("HTTP 4"), None);
+}
+
+/// A fake `gh` for `pull_request_diff` of #5: `view` for `gh pr view`, a running job 77 at step "Build", a job 78 with no
+/// step, a job 79 that cannot be read, and `diff` as the pull request's diff.
+fn viewed(view: &str, diff: &str) -> String {
+    format!(
+        "case \"$*\" in\n\"pr view\"*) echo '{view}' ;;\n*actions/jobs/77*) echo Build ;;\n*actions/jobs/78*) echo ;;\n*actions/jobs/79*) exit 1 ;;\n\
+*vnd.github.diff*) printf '{diff}' ;;\nesac\n"
+    )
+}
+
+#[test]
+fn pull_request_diff_reads_the_diff_the_running_steps_and_the_missing_screenshots() {
+    let job = |n: u32| format!(r#"{{"__typename":"CheckRun","name":"job{n}","status":"IN_PROGRESS","conclusion":"","detailsUrl":"https://github.com/o/r/actions/runs/1/job/{n}"}}"#);
+    let view = |body: &str| format!(r#"{{"number":5,"body":"{body}","headRefOid":"abc","baseRefName":"main","headRefName":"b","state":"OPEN","mergeStateStatus":"CLEAN","author":{{"login":"x"}},"statusCheckRollup":[{},{},{}]}}"#, job(77), job(78), job(79));
+    let ui = "diff --git a/src/App.tsx b/src/App.tsx\\n@@ -1 +1 @@\\n-a\\n+b\\n";
+    let dir = gh_repo("pr-diff-runs", &viewed(&view("Text"), ui));
+    let pr = super::pull_request_diff(&dir, 5).unwrap();
+    let steps: Vec<_> = pr["checks"]["runs"].as_array().unwrap().iter().map(|r| r["step"].as_str().unwrap().to_string()).collect();
+    assert_eq!(steps, ["Build", "job78", "job79"]);
+    assert_eq!(pr["checks"]["state"], "pending");
+    assert_eq!(pr["files"][0]["path"], "src/App.tsx");
+    assert_eq!(pr["files"][0]["lines"].as_array().unwrap().len(), 3);
+    assert_eq!(pr["lacksScreenshots"], true);
+    assert_eq!(pr["mergeBlock"], Value::Null);
+    assert!(pr.get("statusCheckRollup").is_none() && pr.get("reviewDecision").is_none());
+    // A picture in the description shows the change; a change to no interface file needs none.
+    std::fs::write(dir.join(".git/gh-ref"), viewed(&view("![after](https://example.com/after.png)"), ui)).unwrap();
+    assert_eq!(super::pull_request_diff(&dir, 5).unwrap()["lacksScreenshots"], false);
+    std::fs::write(dir.join(".git/gh-ref"), viewed(&view("Text"), &ui.replace("src/App.tsx", "src/lib.rs"))).unwrap();
+    assert_eq!(super::pull_request_diff(&dir, 5).unwrap()["lacksScreenshots"], false);
+}
+
+#[test]
+fn pull_request_diff_without_checks_or_a_body_needs_no_screenshots_of_no_interface_file() {
+    let view = r#"{"number":5,"headRefOid":"none-yet","baseRefName":"main","headRefName":"b","state":"OPEN","author":{"login":"x"}}"#;
+    let dir = gh_repo("pr-diff-bare", &viewed(view, "diff --git a/src/App.tsx b/src/App.tsx\\n@@ -1 +1 @@\\n-a\\n+b\\n"));
+    let pr = super::pull_request_diff(&dir, 5).unwrap();
+    assert_eq!(pr["checks"]["runs"], serde_json::json!([]));
+    assert_eq!(pr["lacksScreenshots"], true);
+    assert_eq!(super::pull_request_diff(&gh_repo("pr-diff-fails", "exit 1\n"), 5).unwrap_err(), "Failed.");
+}
+
+#[test]
+fn pull_request_diff_says_whose_it_is_whether_review_is_asked_and_whether_auto_merge_is_allowed() {
+    let dir = gh_repo("pr-diff-asks", "echo me\n");
+    let me = super::viewer(&dir).unwrap();
+    let script = |author: &str, requested: u32, allowed: &str| {
+        let view = format!(r#"{{"number":5,"body":"","headRefOid":"abc","baseRefName":"main","headRefName":"b","state":"OPEN","author":{{"login":"{author}"}}}}"#);
+        viewed(&view, "").replace("esac", &format!("*review-requested*) echo '[{{\"number\":{requested}}}]' ;;\n*autoMergeAllowed*) echo {allowed} ;;\nesac"))
+    };
+    std::fs::write(dir.join(".git/gh-ref"), script(&me, 5, "true")).unwrap();
+    let pr = super::pull_request_diff(&dir, 5).unwrap();
+    assert_eq!((&pr["mine"], &pr["reviewRequested"], &pr["autoMergeAllowed"]), (&Value::Bool(true), &Value::Bool(true), &Value::Bool(true)));
+    // Both answers are kept for a while per repository, so another one asks again.
+    let other = gh_repo("pr-diff-asks-other", &script(&format!("{me}-not"), 6, "false"));
+    let pr = super::pull_request_diff(&other, 5).unwrap();
+    assert_eq!((&pr["mine"], &pr["reviewRequested"], &pr["autoMergeAllowed"]), (&Value::Bool(false), &Value::Bool(false), &Value::Bool(false)));
+    // A search that fails asks nothing of the user.
+    let failing = gh_repo("pr-diff-asks-failing", &script(&me, 5, "true").replace("echo '[{\"number\":5}]'", "exit 1"));
+    assert_eq!(super::pull_request_diff(&failing, 5).unwrap()["reviewRequested"], false);
 }

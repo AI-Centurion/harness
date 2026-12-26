@@ -35,6 +35,12 @@ fn a_pull_request_is_ready_once_checks_pass_with_no_draft_conflict_or_queue_work
     assert!(!ready_to_merge(&with("x", "checks", json!({"state": "failed"})), &busy));
     assert!(!ready_to_merge(&with("x", "awaitingReview", json!(true)), &busy));
     assert!(ready_to_merge(&with("x", "awaitingReview", json!(false)), &busy));
+    // Held for the user's answer to its open question.
+    assert!(!ready_to_merge(&with("x", "openQuestion", json!(true)), &busy));
+    assert!(ready_to_merge(&with("x", "openQuestion", json!(false)), &busy));
+    // Held for its screenshots, until its description has them.
+    assert!(!ready_to_merge(&with("x", "lacksScreenshots", json!(true)), &busy));
+    assert!(ready_to_merge(&with("x", "lacksScreenshots", json!(false)), &busy));
     for b in ["worked", "kept", "deklonked", "deklonk-3"] {
         assert!(!ready_to_merge(&pr(b), &busy), "{b}");
     }

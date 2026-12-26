@@ -8,7 +8,7 @@ use crate::db::{self, QueueItem};
 use crate::sessions;
 
 mod merge_without_user;
-pub use merge_without_user::{harness_merges, merge_without_user_reason, GITHUB_AUTO_MERGE, HARNESS_WAIT};
+pub use merge_without_user::{harness_merges, merge_without_user_reason, GITHUB_AUTO_MERGE, GITHUB_AUTO_MERGE_HELD, HARNESS_WAIT};
 
 /// The "Working trees" setting: how many working trees the pool keeps (`TREES_MIN` to `TREES_MAX`), for queue workers
 /// and conversations alike.
