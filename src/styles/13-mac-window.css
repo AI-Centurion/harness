@@ -35,6 +35,12 @@
   padding-top: calc(var(--window-buttons-h) + 24px);
 }
 
+/* At the window's edge, not inside the page's padding. */
+:root.mac-window .offline > .window-drag-strip {
+  position: fixed;
+  inset: 0 0 auto;
+}
+
 /* An image at full size covers the window. */
 :root.mac-window dialog.zoom {
   box-sizing: border-box;
