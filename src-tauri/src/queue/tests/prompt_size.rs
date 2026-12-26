@@ -29,13 +29,12 @@ fn file_sources_count_each_file_once_and_name_it_by_its_folder() {
 }
 
 #[test]
-fn sources_leave_out_empty_ones_and_put_the_largest_first() {
-    let texts = [("Production rules".to_string(), String::new()), ("Worker instructions".to_string(), "\n\none\ntwo\n\n".to_string())];
-    let files = [("web/CLAUDE.md".to_string(), "a\nb\nc\nd\n".to_string()), ("web/CLAUDE.local.md".to_string(), "  \n".to_string())];
-    let out = sources(&texts, &files);
-    assert_eq!(out, [
-        PromptSource { name: "web/CLAUDE.md".into(), bytes: 8, lines: 4 },
-        PromptSource { name: "Worker instructions".into(), bytes: 7, lines: 2 },
+fn sources_leave_out_empty_ones_count_characters_and_put_the_largest_first() {
+    let text = |name: &str, text: &str| SourceText { name: name.into(), text: text.into() };
+    let texts = [text("Production rules", ""), text("Worker instructions", "\n\nön\ntwo\n\n"), text("web/CLAUDE.md", "a\nb\nc\nd\n"), text("web/CLAUDE.local.md", "  \n")];
+    assert_eq!(sources(&texts), [
+        PromptSource { name: "web/CLAUDE.md".into(), characters: 7, lines: 4 },
+        PromptSource { name: "Worker instructions".into(), characters: 6, lines: 2 },
     ]);
 }
 
@@ -47,8 +46,8 @@ fn worker_sections_match_what_a_worker_is_started_with() {
 }
 
 #[test]
-fn a_workers_rules_file_holds_the_settings_and_project_rules_then_the_worker_sections() {
-    let rules = worker_rules_text("  settings\n".into(), String::new(), "agent-name", None);
-    let sections: Vec<String> = worker_sections("agent-name", None).iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-    assert_eq!(rules, format!("settings\n\n{}\n", sections.join("\n\n")));
+fn a_rules_file_holds_its_parts_in_order_without_the_empty_ones() {
+    let part = |name: &str, text: &str| SourceText { name: name.into(), text: text.into() };
+    let parts = [part("Rules from Settings", "  settings\n"), part("Project instructions", ""), part("Production rules", "\nproduction\n"), part("Worker instructions", "own")];
+    assert_eq!(rules_text(&parts), "settings\n\nproduction\n\nown\n");
 }

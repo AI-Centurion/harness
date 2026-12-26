@@ -1,38 +1,60 @@
-//! The Raw prompt tab's diff of a session's first request: the text of the body the proxy got against the text of the
-//! body it sent on after trimming, in markdown.
+//! The Raw prompt tab's two columns: the text of a session's first request as the proxy got it, beside the text of
+//! the body it sent on after trimming, lined up row by row.
 
 use std::path::Path;
 
 use harness_core::proxy::{capture_paths, is_first_prompt_body, PROMPT_CAPTURES};
 use serde_json::Value;
-use similar::{ChangeTag, TextDiff};
+use similar::{DiffTag, TextDiff};
 
-/// Lines of unchanged text shown around each change.
-const CONTEXT_LINES: usize = 3;
+use super::{source_labels, SourceText};
 
-/// Markdown of session `session`'s first request before and after trimming, from the proxy's copies in `data`: a
-/// heading with both sizes, then a `diff` block. None when either copy is missing, or when
-/// they are of a web search or page read, which older versions saved in its place.
-pub fn prompt_diff(data: &Path, session: &str) -> Option<String> {
+/// What one row of the two columns shows.
+#[derive(serde::Serialize, Debug, PartialEq, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum RowKind {
+    /// The same line on both sides.
+    Same,
+    /// A line trimming cut: on the left only.
+    Cut,
+    /// A line trimming added: on the right only.
+    Added,
+    /// A cut line on the left beside an added line on the right, where trimming changed a run of lines.
+    Changed,
+}
+
+/// One row: the line before trimming, the line after it, and where the line after came from (`source_labels`).
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct DiffRow {
+    pub kind: RowKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+/// A session's first request before and after trimming: the size of each text in characters, and every line of both.
+#[derive(serde::Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptDiff {
+    pub before_characters: usize,
+    pub after_characters: usize,
+    pub rows: Vec<DiffRow>,
+}
+
+/// Session `session`'s first request before and after trimming, from the proxy's copies in `data`, each line after
+/// it labelled with which of `sources` it came from. None when either copy is missing, or when they are of a web
+/// search or page read, which older versions saved in its place.
+pub fn prompt_diff(data: &Path, session: &str, sources: &[SourceText]) -> Option<PromptDiff> {
     let (path_in, path_out) = capture_paths(&data.join(PROMPT_CAPTURES), session);
     let (body_in, body_out) = (std::fs::read(path_in).ok()?, std::fs::read(path_out).ok()?);
     if !is_first_prompt_body(&body_in) {
         return None;
     }
-    let (text_in, text_out) = (readable_text(&body_in), readable_text(&body_out));
-    let mut out = format!(
-        "## First request, before and after trimming\n\nBefore: {} bytes · After: {} bytes · Cut: {} bytes\n\n",
-        body_in.len(),
-        body_out.len(),
-        body_in.len() as i64 - body_out.len() as i64
-    );
-    let lines = diff_lines(&text_in, &text_out);
-    if lines.is_empty() {
-        out += "Trimming changed nothing in this request.\n";
-    } else {
-        out += &fenced("diff", &lines);
-    }
-    Some(out)
+    let (before, after) = (readable_text(&body_in), readable_text(&body_out));
+    Some(PromptDiff { before_characters: before.chars().count(), after_characters: after.chars().count(), rows: diff_rows(&before, &after, sources) })
 }
 
 /// The text a person reads in a Messages request body: each `system` block, each message's text, then the tool
@@ -64,30 +86,35 @@ fn texts(content: &Value) -> Vec<&str> {
     }
 }
 
-/// The lines of a diff from `old` to `new`: `-` for a cut line, `+` for an added one, a space for context, and `…`
-/// between hunks. Empty when the two are the same.
-pub(super) fn diff_lines(old: &str, new: &str) -> Vec<String> {
-    let diff = TextDiff::from_lines(old, new);
-    let mut lines = Vec::new();
-    for (n, hunk) in diff.grouped_ops(CONTEXT_LINES).iter().enumerate() {
-        if n > 0 {
-            lines.push("…".to_string());
-        }
-        for change in hunk.iter().flat_map(|op| diff.iter_changes(op)) {
-            let sign = match change.tag() {
-                ChangeTag::Delete => '-',
-                ChangeTag::Insert => '+',
-                ChangeTag::Equal => ' ',
-            };
-            lines.push(format!("{sign}{}", change.value().trim_end_matches(['\n', '\r'])));
+/// Every line of `old` and `new` in rows, lined up: the lines they share side by side, and in a run trimming changed,
+/// its cut and added lines side by side until one side runs out. Each line of `new` is labelled from `sources`.
+pub(super) fn diff_rows(old: &str, new: &str, sources: &[SourceText]) -> Vec<DiffRow> {
+    let (old_lines, new_lines): (Vec<&str>, Vec<&str>) = (old.split_inclusive('\n').collect(), new.split_inclusive('\n').collect());
+    let diff = TextDiff::configure().diff_slices(&old_lines, &new_lines);
+    let labels = source_labels(&new_lines, sources);
+    let line = |l: &str| l.trim_end_matches(['\n', '\r']).to_string();
+    let mut rows = Vec::with_capacity(old_lines.len().max(new_lines.len()));
+    for op in diff.ops() {
+        let (mut old_run, mut new_run) = (op.old_range(), op.new_range());
+        for _ in 0..old_run.len().max(new_run.len()) {
+            let (o, n) = (old_run.next(), new_run.next());
+            rows.push(DiffRow {
+                kind: row_kind(op.tag() == DiffTag::Equal, o.is_some(), n.is_some()),
+                before: o.map(|o| line(old_lines[o])),
+                after: n.map(|n| line(new_lines[n])),
+                source: n.map(|n| labels[n].clone()),
+            });
         }
     }
-    lines
+    rows
 }
 
-/// `lines` in a fenced code block of `language`, its fence longer than any run of backticks in them.
-pub(super) fn fenced(language: &str, lines: &[String]) -> String {
-    let longest = lines.iter().map(|l| l.split(|c| c != '`').map(str::len).max().unwrap_or(0)).max().unwrap_or(0);
-    let fence = "`".repeat(longest.max(2) + 1);
-    format!("{fence}{language}\n{}\n{fence}\n", lines.join("\n"))
+/// The kind of a row with a line before trimming, after it, or both; `equal` when it is in a run trimming left alone.
+fn row_kind(equal: bool, before: bool, after: bool) -> RowKind {
+    match (before, after) {
+        _ if equal => RowKind::Same,
+        (true, true) => RowKind::Changed,
+        (true, false) => RowKind::Cut,
+        _ => RowKind::Added,
+    }
 }

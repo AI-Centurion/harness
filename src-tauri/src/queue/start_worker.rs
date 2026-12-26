@@ -70,10 +70,8 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
     std::fs::create_dir_all(report.parent().unwrap_or(&data)).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&report);
 
-    // The rules from Settings, then the project's, then the secrets rules and the worker's own.
-    let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
-    let rules = worker_rules_text(global, crate::commands::terminals::worker_rules(app, project)?, &name, item.model.as_deref());
-    let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &rules)?.ok_or("The worker has no rules.")?;
+    let parts = rules_parts(app, project, "Worker instructions", &worker_sections(&name, item.model.as_deref()))?;
+    let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &rules_text(&parts))?.ok_or("The worker has no rules.")?;
     let prompt = worker_prompt(&item, &branch, resumed, &brief(app, id)) + &bundle_prompt(&branch, &bundle, &|n| brief(app, n));
 
     let session_id = uuid::Uuid::new_v4().to_string();
@@ -81,6 +79,7 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
     let command = claude_command(app, &session_id, &rules, item.persona.as_deref(), model, false)? + &command_tail(&worktree, &prs);
 
     save_launch(&data, id, &command)?;
+    save_sources(app, AgentStart { id, rules: parts, persona: item.persona.as_deref(), folder: &folder, on_github: false, first_message: &prompt })?;
     let pane = start_session(app, &format!("queue-item-{id}"), &folder, &login, &command, &prompt)?;
     if !with_db(&db, |c| db::start_work(c, id, &pane, &session_id, &branch, &worktree))? {
         // The item left the queue (deleted, put on hold) while its worker started.

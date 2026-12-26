@@ -26,6 +26,10 @@ pub struct RemoteRun {
     pub report: PathBuf,
     /// What the runner starts `claude` with.
     pub launch: Value,
+    /// Where the copies of the session's first request, which the runner's proxy keeps, go on this Mac. A run saved
+    /// by an earlier version has none, and takes none.
+    #[serde(default)]
+    pub prompt_captures: PathBuf,
 }
 
 /// Puts agent `name` on `run`: its inbox starts afresh as a local agent's does (`start`), and the run's offsets are

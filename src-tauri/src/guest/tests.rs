@@ -138,6 +138,20 @@ fn an_item_command_reaches_only_items_of_projects_in_the_guests_chats() {
 }
 
 #[test]
+fn a_guest_reads_the_prompt_of_a_task_but_never_of_a_conversation() {
+    let w = world();
+    let task = db::add_queue_item(&w.c, &w.a, "work", &[], "t", false).unwrap().id;
+    let theirs = db::add_queue_item(&w.c, &w.b, "work", &[], "t", false).unwrap().id;
+    let conversation = db::add_conversation(&w.c, &w.a, "hello", &[], "chat").unwrap().id;
+    for command in ["raw_prompt", "prompt_size"] {
+        assert_eq!(go(&w, command, json!({ "item_id": task })), Ok(()), "{command}");
+        for refused in [json!({ "item_id": conversation }), json!({ "item_id": theirs }), json!({ "item_id": 999 }), json!({})] {
+            assert_eq!(go(&w, command, refused.clone()).unwrap_err(), OUTSIDE, "{command} {refused}");
+        }
+    }
+}
+
+#[test]
 fn a_session_command_reaches_only_sessions_of_projects_in_the_guests_chats() {
     let w = world();
     db::set_project_session(&w.c, &w.a, "linked", true).unwrap();

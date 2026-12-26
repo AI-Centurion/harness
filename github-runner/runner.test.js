@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { claudeArguments, claudeEnvironment, startClaude, transcriptPath } from "./claude.js";
+import { claudeArguments, claudeEnvironment, startClaudeThroughProxy, transcriptPath } from "./claude.js";
 import { CHUNK, runFiles } from "./files.js";
 import { wholeLines } from "./images.js";
 import { saveToken, setUpGit } from "./github.js";
@@ -43,6 +43,68 @@ describe("the run's files", () => {
     expect(files.sendNew(held, (header, body) => sent.push([header.file, header.at, body.length]))).toBe(true);
     expect(sent).toEqual([["outbox", 0, CHUNK], ["outbox", CHUNK, 5], ["errors", 4, 3]]);
     expect(files.heldAll(held)).toBe(true);
+  });
+
+  it("sends both copies of the first request in one body, once they are there and small enough for the Mac", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"));
+    const save = (copy, bytes) => writeFileSync(join(files.paths.captures, `s1.${copy}.json`), bytes);
+    mkdirSync(files.paths.captures);
+    expect(files.promptCopies("s1")).toBeNull();
+    save("in", "before");
+    expect(files.promptCopies("s1")).toBeNull();
+    save("out", "after");
+    expect(files.promptCopies("s1")).toEqual({ header: { op: "prompt", session: "s1", before: 6 }, body: Buffer.from("beforeafter") });
+    expect(files.promptCopies("s2")).toBeNull();
+    save("in", "x".repeat(4 * 1024 * 1024 + 1));
+    expect(files.promptCopies("s1")).toBeNull();
+  });
+
+  it("sends copies of exactly the most the Mac takes, and none when the copy sent on is larger", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"));
+    const save = (copy, bytes) => writeFileSync(join(files.paths.captures, `s1.${copy}.json`), bytes);
+    const most = 4 * 1024 * 1024;
+    mkdirSync(files.paths.captures);
+    save("in", "i".repeat(most));
+    save("out", "o".repeat(most));
+    expect(files.promptCopies("s1")?.header).toEqual({ op: "prompt", session: "s1", before: most });
+    expect(files.promptCopies("s1")?.body.length).toBe(2 * most);
+    save("in", "before");
+    save("out", "o".repeat(most + 1));
+    expect(files.promptCopies("s1")).toBeNull();
+  });
+
+  it("keeps the copies outside the run's folder, beside it", () => {
+    expect(runFiles("/tmp/run-1", "/tmp/session.jsonl").paths.captures).toBe("/tmp/run-1-prompt-captures");
+  });
+
+  it("sends at most 20 pieces at once, and says when it has sent everything", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"));
+    const held = { outbox: 0, errors: 0, transcript: 0 };
+    const sent = [];
+    const send = (header) => sent.push(header.at);
+    writeFileSync(files.paths.outbox, Buffer.alloc(CHUNK * 21));
+    expect(files.sendNew(held, send)).toBe(false);
+    expect(sent).toHaveLength(20);
+    expect(files.sendNew(held, send)).toBe(true);
+    expect(sent).toHaveLength(21);
+    writeFileSync(files.paths.outbox, Buffer.alloc(CHUNK * 41));
+    expect(files.sendNew(held, send)).toBe(false);
+    expect(sent).toHaveLength(41);
+    expect(files.sendNew(held, send)).toBe(true);
+    expect(sent).toHaveLength(41);
+  });
+
+  it("gives the report only once it holds something", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"));
+    expect(files.report()).toBeNull();
+    writeFileSync(files.paths.report, "");
+    expect(files.report()).toBeNull();
+    writeFileSync(files.paths.report, "# Done");
+    expect(files.report()).toEqual(Buffer.from("# Done"));
   });
 });
 
@@ -100,6 +162,13 @@ describe("the images the Mac sends", () => {
       `See [Image d4.png could not be sent: It is no longer on the Mac.] and [Image e5.png did not arrive from the Mac.], not ${mac}/../x.png or /tmp/f6.png.`,
     );
   });
+
+  it("ignores a failed image whose name is not a plain file name", () => {
+    const at = folder();
+    const files = runFiles(at, join(at, "session.jsonl"), mac);
+    files.imageFailed({ name: "a.b.png", reason: "Gone." });
+    expect(given(files, `See ${mac}/a.b.png.`)).toBe(`See ${mac}/a.b.png.`);
+  });
 });
 
 describe("claude on the runner", () => {
@@ -116,17 +185,23 @@ describe("claude on the runner", () => {
     expect(env).toEqual({ PATH: "/bin", CLAUDE_CODE_AUTO_COMPACT_WINDOW: "250000" });
     expect(claudeEnvironment({}, { PATH: "/bin" })).toEqual({ PATH: "/bin" });
   });
+
+  it("sends its requests to the proxy when there is one, over any address the runner set", () => {
+    const env = claudeEnvironment({ environment: { A: "1" } }, { PATH: "/bin", ANTHROPIC_BASE_URL: "https://elsewhere" }, "http://127.0.0.1:47817");
+    expect(env).toEqual({ PATH: "/bin", A: "1", ANTHROPIC_BASE_URL: "http://127.0.0.1:47817" });
+    expect(claudeEnvironment({}, { PATH: "/bin" }, undefined)).toEqual({ PATH: "/bin" });
+  });
 });
 
 describe("Harness's plugin on the runner", () => {
   // A `claude` that only ends, so starting it writes the run's files and runs nothing else.
-  const start = (launch) => {
+  const start = async (launch) => {
     const bin = folder();
     writeFileSync(join(bin, "claude"), "#!/bin/sh\nexit 0\n");
     chmodSync(join(bin, "claude"), 0o755);
     const run = join(folder(), "run");
     const paths = { report: join(run, "report.md"), outbox: join(run, "outbox"), errors: join(run, "errors") };
-    const claude = startClaude({ rules: "the rules", agents: "{}", session: "s1", ...launch }, paths, { PATH: `${bin}:/usr/bin:/bin` });
+    const claude = await startClaudeThroughProxy({ rules: "the rules", agents: "{}", session: "s1", ...launch }, paths, { PATH: `${bin}:/usr/bin:/bin` });
     return new Promise((resolve) => claude.on("close", () => resolve(run)));
   };
 

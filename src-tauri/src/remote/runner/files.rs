@@ -1,11 +1,13 @@
 //! The files of one run, which is all a runner can reach. It adds to four of its task's: Claude's output and errors,
-//! its session file and its report. It is sent the inbox, the images the inbox names, and the session file it resumes.
+//! its session file and its report, and it may send the copies of its session's first request. It is sent the inbox,
+//! the images the inbox names, and the session file it resumes.
 
 use std::collections::{HashMap, VecDeque};
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use harness_core::proxy::capture_paths;
 use serde_json::json;
 
 use super::*;
@@ -14,6 +16,9 @@ use crate::agent::{self, RemoteRun};
 
 /// The most of a file one message carries.
 pub(super) const CHUNK: usize = 60_000;
+
+/// The largest copy of a first request this Mac saves, as it came in or as it was sent on.
+pub(super) const MOST_PROMPT_COPY: usize = 4 * 1024 * 1024;
 
 /// How much of the files sent to the runner it has.
 #[derive(Default, serde::Deserialize)]
@@ -63,18 +68,49 @@ impl RunFiles {
         }
     }
 
-    /// How much of each file the runner writes this Mac has.
+    /// How much of each file the runner writes this Mac has, and whether it has the copies of the first request. A
+    /// runner sends the copies only when this says false: one from an earlier version, which says nothing, gets none.
     pub(super) fn held(&self) -> serde_json::Value {
         let held = |name| self.written(name).map(|(path, start)| length(&path).saturating_sub(start));
-        json!({ "outbox": held("outbox"), "errors": held("errors"), "transcript": held("transcript") })
+        json!({ "outbox": held("outbox"), "errors": held("errors"), "transcript": held("transcript"), "prompt": self.has_prompt() })
+    }
+
+    /// Whether this Mac has the copies of the run's first request, or takes none, as for a run of an earlier version.
+    fn has_prompt(&self) -> bool {
+        let session = self.run.launch["session"].as_str().unwrap_or_default();
+        self.run.prompt_captures.as_os_str().is_empty() || session.is_empty() || capture_paths(&self.run.prompt_captures, session).1.exists()
     }
 
     /// Acts on a message from the runner. An error for anything but more of one of its files, from where this Mac's
-    /// copy ends, or its whole report.
+    /// copy ends, its whole report, or the copies of its first request.
     pub(super) fn take(&self, msg: &Msg) -> Result<(), &'static str> {
-        if msg.header["op"] != "append" || self.ended() {
+        if self.ended() {
             return Err("A runner may only add to its task's files.");
         }
+        match msg.header["op"].as_str() {
+            Some("append") => self.append(msg),
+            Some("prompt") => self.save_prompt(msg),
+            _ => Err("A runner may only add to its task's files."),
+        }
+    }
+
+    /// Saves the runner's copies of its session's first request, as its proxy got it and sent it on, where this Mac's
+    /// proxy keeps its own: the body holds the first `before` bytes, then the second. Only for the run's own session,
+    /// and each copy at most MOST_PROMPT_COPY.
+    fn save_prompt(&self, msg: &Msg) -> Result<(), &'static str> {
+        let session = self.run.launch["session"].as_str().filter(|s| !s.is_empty() && msg.header["session"].as_str() == Some(s));
+        let session = session.filter(|_| !self.run.prompt_captures.as_os_str().is_empty()).ok_or("That is not this run's session.")?;
+        let before = msg.header["before"].as_u64().and_then(|n| usize::try_from(n).ok()).filter(|n| *n <= msg.body.len()).ok_or("The copies are not split.")?;
+        if before > MOST_PROMPT_COPY || msg.body.len() - before > MOST_PROMPT_COPY {
+            return Err("A copy of the first request was too large.");
+        }
+        let (body_in, body_out) = msg.body.split_at(before);
+        harness_core::proxy::save_capture(&self.run.prompt_captures, session, body_in, body_out);
+        Ok(())
+    }
+
+    /// Adds more of one of the runner's files, from where this Mac's copy ends, or saves its whole report.
+    fn append(&self, msg: &Msg) -> Result<(), &'static str> {
         let name = msg.header["file"].as_str().unwrap_or_default();
         if name == "report" {
             return save_whole(&self.run.report, &msg.body).map_err(|_| "The report could not be saved.");
@@ -84,7 +120,7 @@ impl RunFiles {
         if start.checked_add(at) != Some(length(&path)) {
             return Err("That does not follow what this Mac holds.");
         }
-        append(&path, &msg.body).map_err(|_| "The file could not be written.")
+        append_to(&path, &msg.body).map_err(|_| "The file could not be written.")
     }
 
     /// The next message for the runner, past what `has` says it has; `has` then counts it. The images a line of the
@@ -149,7 +185,7 @@ pub(super) fn read_from(path: &Path, at: u64, most: u64) -> Option<Vec<u8>> {
     (!bytes.is_empty()).then_some(bytes)
 }
 
-fn append(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+fn append_to(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(path.parent().unwrap_or(path))?;
     OpenOptions::new().create(true).append(true).open(path)?.write_all(bytes)
 }
