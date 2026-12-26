@@ -1,0 +1,1 @@
+{ "name": "direct-link-test", "private": true, "type": "module", "dependencies": { "node-datachannel": "0.33.7" } }

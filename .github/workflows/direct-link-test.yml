@@ -1,0 +1,49 @@
+name: Direct link test
+
+# A one-off test, never merged: can a GitHub runner and a Mac open a direct WebRTC link, and how fast is it?
+on:
+  push:
+    branches: [test-direct-runner-link]
+
+permissions:
+  contents: read
+
+jobs:
+  link:
+    name: Runner ${{ matrix.runner }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3, 4, 5]
+    defaults:
+      run:
+        working-directory: direct-link-test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm install --no-audit --no-fund
+      - name: Start the runner's side
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANSWERS_BRANCH: test-direct-runner-link-answers
+          ANSWER_NAME: ${{ github.run_id }}-${{ matrix.runner }}
+        run: |
+          nohup node runner.js > runner.log 2>&1 &
+          echo $! > runner.pid
+          for i in $(seq 60); do [ -f offer.txt ] && exit 0; sleep 1; done
+          cat runner.log; exit 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: offer-${{ matrix.runner }}
+          path: direct-link-test/offer.txt
+          retention-days: 1
+      - name: Wait for the test to end
+        run: |
+          while kill -0 "$(cat runner.pid)" 2>/dev/null; do sleep 2; done
+          cat runner.log
