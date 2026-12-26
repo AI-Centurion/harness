@@ -155,6 +155,7 @@ fn start_background_work(app: &mut App) {
     app.manage(usage::TokenScans::default());
     app.manage(commands::prs::PendingMerges::default());
     app.manage(remote::Remote::default());
+    app.manage(crate::server_pages::Listener::default());
     remote::watch(app.handle().clone());
     remote::own_relay::update(app.handle().clone());
     let handle = app.handle().clone();

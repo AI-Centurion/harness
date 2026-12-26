@@ -2,6 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
 import { makeServer } from "../mock/fixtures";
+import { OWNER } from "../sharing";
 import { project, row } from "./ProjectRow.helpers";
 
 const SERVERS = [makeServer(1, "p", "site", "http://127.0.0.1:8767", { branch: "landing-page" }), makeServer(2, "p", "docs", "http://localhost:4321/", { running: false })];
@@ -59,6 +60,19 @@ test("a running server opens in the browser; a stopped one cannot be opened", ()
   expect([docs.title, docs.disabled]).toEqual(["Its process has ended", true]);
   fireEvent.click(site);
   expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "open_url").map(([, a]) => a)).toEqual([{ url: "http://127.0.0.1:8767" }]);
+});
+
+test("a server on a GitHub runner says so, and its delete button stops it there", () => {
+  open([makeServer(3, "p", "site", "http://site-p.localhost:49817/", { run_id: "r", runner_address: "http://localhost:5173/", host_name: "site-p" })]);
+  expect(list()!.querySelector<HTMLButtonElement>("button.server")!.title).toBe("Open http://site-p.localhost:49817/, on a GitHub runner");
+  expect(screen.getByRole("button", { name: "Delete site" }).title).toBe("Stop this server on its GitHub runner");
+});
+
+test("a device without Full access cannot open a server", () => {
+  row({ project: project({ servers: SERVERS }) }, { ...OWNER, access: "read" });
+  fireEvent.click(button()!);
+  const site = list()!.querySelector<HTMLButtonElement>("button.server")!;
+  expect([site.disabled, site.title]).toEqual([true, "Only a phone with Full access can open servers"]);
 });
 
 test("a server's delete button stops it, and the row shows the error when that fails", async () => {

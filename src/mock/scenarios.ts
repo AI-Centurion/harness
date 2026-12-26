@@ -54,6 +54,7 @@ const projects: Project[] = [
     servers: [
       makeServer(1, "harness", "mock-preview", "http://127.0.0.1:8767", { branch: "server-list-branch-titles" }),
       makeServer(2, "harness", "docs", "http://localhost:4321/", { branch: "docs-redesign", running: false }),
+      makeServer(3, "harness", "checkout-page", "http://checkout-page-harness.localhost:49817/", { branch: "checkout-form", run_id: "r3", runner_address: "http://localhost:5173/", host_name: "checkout-page-harness" }),
     ],
   }),
   makeProject("site", "Marketing site with a name long enough to need an ellipsis in the sidebar", {

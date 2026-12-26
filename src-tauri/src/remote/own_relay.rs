@@ -1,6 +1,6 @@
 //! The relay on the owner's own Cloudflare account. Settings
-//! signs in to Cloudflare (sign_in.rs) and deploys the relay there (deploy.rs), serving this Mac's room only. Its
-//! address goes in the settings table and the Cloudflare tokens in the Keychain. When an app update carries a
+//! signs in to Cloudflare (sign_in.rs) and deploys the relay there, and the worker phones open servers at (deploy.rs), serving this Mac's room only. Its
+//! addresses go in the settings table and the Cloudflare tokens in the Keychain. When an app update carries a
 //! different relay, the app deploys it again as it starts, and tries again until it succeeds. Moving to another account changes every link to this
 //! Mac, so phones pair again.
 
@@ -40,6 +40,9 @@ const MARGIN: i64 = 5 * 60;
 #[serde(rename_all = "camelCase")]
 struct Saved {
     origin: String,
+    /// The address phones open servers at. Absent until this Mac has deployed the worker there.
+    #[serde(default)]
+    server_pages_origin: Option<String>,
     account_id: String,
     account_name: String,
     /// The hash of the relay bundle last deployed (deploy.rs `bundle`).
@@ -97,6 +100,18 @@ pub fn origin(c: &Connection) -> Option<String> {
     read(c).ok().flatten().map(|s| s.origin)
 }
 
+/// The address phones open servers at, on the second worker. HARNESS_SERVER_PAGES names one run with `wrangler dev`, as
+/// HARNESS_RELAY does the relay.
+pub fn server_pages_origin(app: &AppHandle) -> Option<String> {
+    let saved = with_db(&app.state::<Db>(), read).ok().flatten();
+    server_pages_origin_of(saved, std::env::var("HARNESS_SERVER_PAGES").ok())
+}
+
+/// The owner's own address, never `dev`'s once the relay is theirs.
+fn server_pages_origin_of(saved: Option<Saved>, dev: Option<String>) -> Option<String> {
+    saved.map_or(dev, |s| s.server_pages_origin)
+}
+
 pub fn status(c: &Connection) -> Status {
     let error = UPDATE_ERROR.lock().ok().and_then(|e| e.clone());
     Status {
@@ -115,8 +130,8 @@ pub fn set_up(app: &AppHandle) -> Result<(), String> {
     save_tokens(&tokens)?;
     let account = deploy::account(&tokens.access)?;
     let (bundle, hash) = deploy::bundle(app)?;
-    let origin = deploy::deploy(&tokens.access, &account.id, &keys(app)?.room, &bundle)?;
-    let saved = Saved { origin, account_id: account.id, account_name: account.name, bundle: hash, expires_at: expires_at(tokens.expires_in) };
+    let deployed = deploy::deploy(&tokens.access, &account.id, &keys(app)?.room, &bundle)?;
+    let saved = Saved { origin: deployed.relay, server_pages_origin: Some(deployed.server_pages), account_id: account.id, account_name: account.name, bundle: hash, expires_at: expires_at(tokens.expires_in) };
     with_db(&app.state::<Db>(), |c| save(c, &saved))?;
     set_update_error(None);
     moved(app);
@@ -154,12 +169,16 @@ fn redeploy(app: &AppHandle) -> Result<(), UpdateError> {
         return Ok(());
     }
     let token = access_token(&mut saved)?;
-    if let Err(e) = deploy::deploy(&token, &saved.account_id, &keys(app)?.room, &bundle) {
-        // In case Cloudflare no longer takes the token: the next try renews it first.
-        saved.expires_at = 1;
-        with_db(&db, |c| save(c, &saved))?;
-        return Err(format!("Your relay on Cloudflare could not be updated: {e}").into());
-    }
+    let deployed = match deploy::deploy(&token, &saved.account_id, &keys(app)?.room, &bundle) {
+        Ok(deployed) => deployed,
+        Err(e) => {
+            // In case Cloudflare no longer takes the token: the next try renews it first.
+            saved.expires_at = 1;
+            with_db(&db, |c| save(c, &saved))?;
+            return Err(format!("Your relay on Cloudflare could not be updated: {e}").into());
+        }
+    };
+    saved.server_pages_origin = Some(deployed.server_pages);
     saved.bundle = hash;
     with_db(&db, |c| save(c, &saved))?;
     set_update_error(None);

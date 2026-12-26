@@ -9,7 +9,7 @@ test("a server opens and its delete button deletes it without the list closing f
   await page.waitForLoadState("networkidle");
   // A phone shows the sidebar as a drawer.
   if (isMobile) await page.locator(".nav-open-button").click();
-  await page.getByRole("button", { name: "2 servers of Harness" }).click();
+  await page.getByRole("button", { name: "3 servers of Harness" }).click();
   const list = page.getByRole("dialog", { name: "Servers of Harness" });
   await list.getByRole("button", { name: /^server-list-branch-titles/ }).click();
   await expect(list).toBeVisible();

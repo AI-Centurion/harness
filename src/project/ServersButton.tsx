@@ -1,13 +1,14 @@
 import { useRef, useState, type RefObject } from "react";
-import { openLink, plural, type Server } from "../util";
+import { isReadOnly, useMe } from "../sharing";
+import { plural, type Server } from "../util";
 import { ServerIcon, TrashIcon } from "../icons";
 import { MenuBackdrop } from "./MenuBackdrop";
-import { serverLabel, serverTitle } from "./serverLabel";
+import { serverLabel, serverTitle, stopTitle } from "./serverLabel";
 import { useSidebarPopup } from "./useSidebarPopup";
 
-// The server icon and count on a project's heading, for the servers its agents left running (`harness server`). A click
-// lists them; each opens in the browser, and its delete button stops it and deletes its copy of the working tree.
-export function ServersButton({ project, servers, onStop }: { project: string; servers: Server[]; onStop: (id: number) => void }) {
+// The server icon and count on a project's heading, for the servers its agents left running (`harness-command server`), on
+// this Mac or on GitHub runners. A click lists them; each opens in the browser, and its delete button stops it.
+export function ServersButton({ project, servers, onOpen, onStop }: { project: string; servers: Server[]; onOpen: (s: Server) => void; onStop: (id: number) => void }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const count = plural(servers.length, "server", "servers");
@@ -25,7 +26,7 @@ export function ServersButton({ project, servers, onStop }: { project: string; s
         <ServerIcon />
         <span aria-hidden="true">{servers.length}</span>
       </button>
-      {open && <ServerList project={project} servers={servers} trigger={trigger} onStop={onStop} onClose={() => setOpen(false)} />}
+      {open && <ServerList project={project} servers={servers} trigger={trigger} onOpen={onOpen} onStop={onStop} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -36,17 +37,21 @@ function ServerList({
   project,
   servers,
   trigger,
+  onOpen,
   onStop,
   onClose,
 }: {
   project: string;
   servers: Server[];
   trigger: RefObject<HTMLButtonElement | null>;
+  onOpen: (s: Server) => void;
   onStop: (id: number) => void;
   onClose: () => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
   useSidebarPopup(list, trigger, onClose);
+  // The Mac refuses it too (remote/phone_servers.rs).
+  const mayOpen = !isReadOnly(useMe());
 
   function closeAndRefocus() {
     onClose();
@@ -77,11 +82,11 @@ function ServerList({
         <ul>
           {servers.map((s) => (
             <li key={s.id}>
-              <button className="server" disabled={!s.running} title={serverTitle(s)} onClick={() => openLink(s.url, true)}>
+              <button className="server" disabled={!s.running || !mayOpen} title={mayOpen ? serverTitle(s) : "Only a phone with Full access can open servers"} onClick={() => onOpen(s)}>
                 <span className="server-name">{serverLabel(s)}</span>
                 <span className="server-url">{s.running ? s.url : "stopped"}</span>
               </button>
-              <button className="remove" aria-label={`Delete ${serverLabel(s)}`} title="Stop this server and delete its folder" onClick={() => onStop(s.id)}>
+              <button className="remove" aria-label={`Delete ${serverLabel(s)}`} title={stopTitle(s)} onClick={() => onStop(s.id)}>
                 <TrashIcon />
               </button>
             </li>

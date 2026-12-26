@@ -38,6 +38,16 @@ pub(super) async fn answer(offer: &str) -> Result<(String, Direct), String> {
     answer_via(offer, Some(stun::SERVER)).await
 }
 
+/// The offer without its private addresses: a GitHub runner's are on a network this Mac is not on, and an offer may not
+/// have this Mac try addresses on the owner's own network.
+pub(super) fn public_only(offer: &str) -> String {
+    let public = |line: &str| match line.strip_prefix("a=candidate:") {
+        Some(candidate) => candidate.split(' ').nth(4).and_then(|a| a.parse().ok()).is_some_and(interfaces::is_public),
+        None => true,
+    };
+    offer.split_inclusive("\r\n").filter(|line| public(line)).collect()
+}
+
 /// `answer`, asking `stun` for this Mac's public address; with none, offering only its local ones.
 async fn answer_via(offer: &str, stun: Option<&str>) -> Result<(String, Direct), String> {
     let offer = SdpOffer::from_sdp_string(offer).map_err(|e| e.to_string())?;

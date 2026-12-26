@@ -4,6 +4,7 @@ use str0m::change::SdpAnswer;
 use str0m::net::{Protocol, Receive};
 use str0m::{Event, Input, Output, Rtc};
 
+use super::driver::sleeps_until;
 use super::stun::{binding_request, mapped_address, public_address};
 use super::*;
 
@@ -34,6 +35,14 @@ fn ignores_answers_to_other_requests_and_short_ones() {
     error[1] = 0x11;
     assert_eq!(mapped_address(&error, &ID), None);
     assert_eq!(mapped_address(&response(&ID)[..30], &ID), None);
+}
+
+#[test]
+fn an_open_link_sleeps_past_the_time_to_connect() {
+    let give_up = Instant::now();
+    let wake = give_up + Duration::from_secs(1);
+    assert_eq!(sleeps_until(wake, give_up, true), wake);
+    assert_eq!(sleeps_until(wake, give_up, false), give_up);
 }
 
 #[test]
@@ -141,4 +150,12 @@ fn offers_no_loopback_or_link_local_address() {
     let found = interfaces::addresses();
     assert!(!found.is_empty(), "this Mac has a network address");
     assert!(found.iter().all(|ip| !ip.is_loopback() && !ip.to_string().starts_with("169.254.")));
+}
+
+#[test]
+fn a_runners_offer_keeps_only_its_public_addresses() {
+    let candidate = |ip: &str| format!("a=candidate:1 1 UDP 2122317823 {ip} 40000 typ host\r\n");
+    let private = ["10.1.0.4", "192.168.1.20", "172.17.0.1", "127.0.0.1", "169.254.169.254", "100.64.0.1", "fe80::1", "a.local"].map(candidate).concat();
+    let offer = format!("v=0\r\n{private}{}a=end-of-candidates\r\n", candidate("20.1.2.3"));
+    assert_eq!(public_only(&offer), format!("v=0\r\n{}a=end-of-candidates\r\n", candidate("20.1.2.3")));
 }

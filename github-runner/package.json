@@ -1,0 +1,8 @@
+{
+  "name": "harness-github-runner",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "node-datachannel": "0.33.7"
+  }
+}

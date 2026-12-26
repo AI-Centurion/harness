@@ -49,7 +49,7 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 - Rules for agents: instructions given to every queue worker and conversation the app starts.
 - Notifications: a switch, on by default, for the Mac's own notifications when a worker or conversation asks a question or a pull request is ready to merge. Phones get theirs either way.
 - Limits: how many agents run in parallel and how many working trees they share, each next to the number this Mac's memory or free disk space allows for.
-- Remote work: sets up the relay your phone and the people you invite connect through. Harness signs in to Cloudflare in your browser and deploys the relay to your own free Cloudflare account. It serves only your Mac. If an update of the relay fails, Harness tries again by itself. The switch that shares Harness with the people you invite is here too.
+- Remote work: sets up the relay your phone and the people you invite connect through. Harness signs in to Cloudflare in your browser and deploys the relay, and the address your phone opens servers at, to your own free Cloudflare account. They serve only your Mac. If an update of the relay fails, Harness tries again by itself. The switch that shares Harness with the people you invite is here too.
 - GitHub runners, under Remote work: the GitHub App that lets queue items run on GitHub, and the Claude account whose token those runs use. On Automatic, Harness picks the first account below its usage limit before each run ([setting it up](tasks-on-github.md)).
 - Multiple Claude accounts: add another Claude account by pasting a token from `claude setup-token`, or remove
   one. Adding and removing work only in the window on the Mac. The main login can have a token too, created during
@@ -85,6 +85,30 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 <p>
   <img src="screenshots/phone-projects.png" width="300" alt="Harness on a phone: the project list open, with one project's pull requests and agents">
 </p>
+
+**Servers** (the servers icon on a project's row)
+- Lists the servers the project's agents started for you to look at, on this Mac and on GitHub runners, each with a
+  button to open it and one to stop it. An agent starts one with `harness-command server --user-facing`, the same way
+  in both places.
+- On the Mac, a server on a GitHub runner opens at an address of its own, `http://<server>.localhost:<port>`. Harness
+  listens on that port for this Mac only and carries the page over the runner's encrypted connection: straight to the
+  runner when the networks allow it, else through your relay, which cannot read it. Live reload, WebSockets, uploads
+  and large files work.
+- On a phone, a tap on any listed server opens it, one on the Mac included. The page opens at a second address on your
+  Cloudflare account, which Harness sets up together with the relay, and comes encrypted from the Mac to the phone.
+  Only a phone paired with full access can open servers, not one with read access nor a person you invited.
+- One server is open on a phone at a time. All of them share that one address, so the phone's browser does not keep them
+  apart as the Mac's does: opening another closes the first and clears what it saved in the browser. The page gets
+  access to its own server only, never to Harness.
+- Sign-in: a login service that accepts only a callback to plain `http://localhost:<port>` refuses a server on a
+  runner. Register the server's own address, as the browser shows it, with that service. On a phone, a sign-in that
+  leaves the page for another site and comes back does not work.
+- On a phone, a server's page cannot open a WebSocket from a web worker or have a service worker of its own, and does
+  not reach the server's other ports. What goes through the relay counts towards the 1 GB a day a phone may use.
+- A server on a runner ends with the runner, after six hours at the latest. The list then shows it as stopped until the
+  task's Claude starts it again on the next runner.
+- Keep servers that show customer data in a private repository: anyone can read the job logs of a public one. Harness
+  writes no addresses, keys or page contents to the log, but what a build or test of yours prints is up to you.
 
 **Follow me** (in the shared chat)
 - Click "Follow me" in a chat and everyone else who has that chat open sees what you are looking at: your project, item,

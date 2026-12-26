@@ -11,7 +11,7 @@ use crate::agent::{self, RemoteRun};
 const SECRET: &[u8] = b"a secret set on the repository";
 
 /// Puts agent `name` on run `id`, with its report and session file in a folder of its own.
-fn on_run(name: &str, id: &str) -> (RunFiles, PathBuf) {
+pub(super) fn on_run(name: &str, id: &str) -> (RunFiles, PathBuf) {
     static DATA: OnceLock<PathBuf> = OnceLock::new();
     let data = DATA.get_or_init(|| {
         let data = std::env::temp_dir().join(format!("harness-runner-tests-{}", std::process::id()));
@@ -27,7 +27,7 @@ fn on_run(name: &str, id: &str) -> (RunFiles, PathBuf) {
     (RunFiles::of(id).unwrap(), folder)
 }
 
-fn append(file: &str, at: u64, body: &str) -> Msg {
+pub(super) fn append(file: &str, at: u64, body: &str) -> Msg {
     Msg::new(json!({ "op": "append", "file": file, "at": at }), body)
 }
 
@@ -188,6 +188,13 @@ fn only_a_plain_file_name_counts_as_an_image() {
     for name in ["", "a", ".png", "a.", "a..png", "a.b.png", "../a.png", "a/b.png", "a b.png"] {
         assert!(!images::is_plain_name(name), "{name}");
     }
+}
+
+#[test]
+fn a_runner_asks_for_another_only_by_saying_its_ports_differ() {
+    assert!(says_ports_differ(br#"{"run":"a","portsDiffer":true}"#));
+    assert!(!says_ports_differ(br#"{"run":"a","has":{}}"#));
+    assert!(!says_ports_differ(b"portsDiffer"));
 }
 
 /// Agent `name` on run `id` of session `s1`, whose copies of the first request go to the folder also given.

@@ -18,7 +18,11 @@ portable-pty = "0.9.0"
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws", "query"] }
-tokio = { version = "1", features = ["net", "macros", "sync", "time"] }
+tokio = { version = "1", features = ["net", "macros", "sync", "time", "io-util"] }
+# Passes a page's requests on to the server it comes from (server_pages/), which may be on a GitHub runner.
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+tokio-native-tls = "0.3"
 # The Mac's link to the relay (remote/relay_link.rs): one outbound WebSocket, TLS from the system.
 tokio-tungstenite = { version = "0.29", features = ["native-tls"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
@@ -39,3 +43,7 @@ openssl = { version = "0.10", features = ["vendored"] }
 liblzma = { version = "0.4", features = ["static"] }
 similar = "3.3.0"
 
+# Asks macOS not to slow Harness while phones and GitHub runners can reach this Mac (remote/full_speed.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString"] }

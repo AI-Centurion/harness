@@ -10,6 +10,10 @@ case "$1" in
     echo "This task runs on a GitHub runner, which is given no secrets. If it cannot be done without one, say in your report what is needed and stop." >&2
     exit 1
     ;;
+  server)
+    shift
+    exec node "$(dirname "$0")/../server-command.js" "$@"
+    ;;
   *)
     echo "harness-command $1 is not available on a GitHub runner." >&2
     exit 1

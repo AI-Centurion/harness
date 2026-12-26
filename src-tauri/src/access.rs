@@ -55,6 +55,9 @@ pub struct Hello {
     pub pair: Option<String>,
     /// The code from an invite link, on the guest's first connection.
     pub invite: Option<String>,
+    /// From the page a phone opened a server at, instead of the phone page: the ticket from its address, or nothing when
+    /// it comes back (remote/phone_servers.rs).
+    pub server: Option<String>,
     /// The device's name, or the guest's.
     #[serde(default)]
     pub name: String,
@@ -238,6 +241,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("session_artifacts", Read),
     ("slack_custom_emoji", Read),
     ("stop_server", Write),
+    ("server_page_link", Write),
     ("swept_pull_requests", Read),
     ("tmux_sessions", Read),
     ("transcript_log", Read),

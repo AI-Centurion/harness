@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, vi } from "vitest";
 import { FoldingProjectRow } from "./FoldingProjectRow.helpers";
 import { defaultProjectAnswers, sampleProject } from "../test/projectFixtures";
+import { MeContext, OWNER, type Whoami } from "../sharing";
 import { phoneLayout, prCache, type Project, type Session } from "../util";
 
 type Handler = (args: any) => unknown;
@@ -53,7 +54,7 @@ export const session = (over: Partial<Session> = {}): Session => ({
 
 type Props = Parameters<typeof FoldingProjectRow>[0];
 
-export function row(over: Partial<Props> = {}) {
+export function row(over: Partial<Props> = {}, me: Whoami = OWNER) {
   const cb = {
     onSelect: vi.fn(),
     onRename: vi.fn(async (): Promise<string | null> => null),
@@ -89,9 +90,11 @@ export function row(over: Partial<Props> = {}) {
   // The events that bubble out of the row, as React hands them to the sidebar.
   const outside = { onClick: vi.fn(), onKeyDown: vi.fn(), onMouseDown: vi.fn(), onContextMenu: vi.fn() };
   const el = (o: Partial<Props>) => (
-    <ul className="sidebar" {...outside}>
-      <FoldingProjectRow {...props(o)} />
-    </ul>
+    <MeContext.Provider value={me}>
+      <ul className="sidebar" {...outside}>
+        <FoldingProjectRow {...props(o)} />
+      </ul>
+    </MeContext.Provider>
   );
   const r = render(el(over));
   return { ...cb, ...r, outside, rerender: (o: Partial<Props>) => r.rerender(el({ ...over, ...o })) };
