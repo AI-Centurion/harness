@@ -48,9 +48,9 @@ pub(super) fn unix_sockets(home: &Path) -> Vec<String> {
 
 /// Where a sandboxed command may write besides its working folder, under `home`: cargo's registry and git checkouts in
 /// `~/.cargo`, the build caches a slot's `target` links to (git `caches_root`), outside the slot, the servers' copies
-/// of working trees (`servers::servers_root`), which `harness server` makes and its server writes in, and kache's store
-/// and logs (`kache::writable_paths`).
+/// of working trees (`servers::servers_root`), which `harness server` makes and its server writes in, the agents'
+/// temporary folders (`temporary_folders::root`), and kache's store and logs (`kache::writable_paths`).
 pub(super) fn writable_paths(home: &Path) -> Vec<String> {
-    let folders = [home.join(".cargo"), crate::git::caches_root(home), crate::servers::servers_root(home)];
+    let folders = [home.join(".cargo"), crate::git::caches_root(home), crate::servers::servers_root(home), crate::temporary_folders::root(home)];
     folders.into_iter().chain(crate::kache::writable_paths(home)).map(|p| p.to_string_lossy().into_owned()).collect()
 }

@@ -1,11 +1,12 @@
-//! `harness server [--user-facing] [--wait] <name> <url> "<command>"` and `harness server stop <name>`: reads the arguments,
-//! finds the agent that ran it, and starts the server (`start`) or stops one of its project's (`stop`).
+//! `harness server [--user-facing] [--wait] [--database <name>] <name> <url> "<command>"` and
+//! `harness server stop <name>`: reads the arguments, finds the agent that ran it, and starts the server (`start`) or
+//! stops one of its project's (`stop`).
 
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
-use super::{open_in_browser, start, waiting, Started};
+use super::{open_in_browser, preview_database, start, waiting, Started};
 use crate::db;
 
 /// The longest a server's name may be.
@@ -17,18 +18,22 @@ const USER_FACING: &str = "--user-facing";
 /// The flag that makes the command return only once the server's address answers.
 const WAIT: &str = "--wait";
 
+/// The flag before the name of the database to drop with the server.
+const DATABASE: &str = "--database";
+
 /// What `harness server` starts: the server's name, its address, the shell command that runs it, whether it is for the
-/// user to look at, and whether to wait until its address answers.
+/// user to look at, whether to wait until its address answers, and the database made for it, dropped with it.
 pub struct Launch<'a> {
     pub name: &'a str,
     pub url: &'a str,
     pub command: &'a str,
     pub user_facing: bool,
     pub wait: bool,
+    pub database: Option<&'a str>,
 }
 
-/// `harness server [--user-facing] [--wait] <name> <url> "<command>"`, run by a queue worker or a conversation: starts the
-/// server (`start`) for the caller's project and item, and says where it runs, its process id, and how long it lasts.
+/// `harness server [--user-facing] [--wait] [--database <name>] <name> <url> "<command>"`, run by a queue worker or
+/// a conversation: starts the server (`start`) for the caller's project and item, and says where it runs, its process id, and how long it lasts.
 pub fn server_cli(args: &[String]) -> Result<String, String> {
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
     // Starting takes three arguments, so a server named `stop` can still be started.
@@ -61,8 +66,8 @@ pub(super) fn start_for_caller(launch: &Launch, home: &str, pane: Option<String>
 }
 
 /// Stops the server called `name` of the project of the agent in tmux pane `pane`, user-facing or not, and deletes its
-/// copy and its row (`stop`), with the app's database under home folder `home`. Names the project's servers when
-/// there is none called `name`.
+/// copy, its database and its row (`stop`), with the app's database under home folder `home`. Names the project's
+/// servers when there is none called `name`.
 pub(super) fn stop_for_caller(name: &str, home: &str, pane: Option<String>) -> Result<String, String> {
     let conn = crate::cli::app_db_in(home)?;
     let (project, _) = caller(&conn, pane)?;
@@ -72,15 +77,29 @@ pub(super) fn stop_for_caller(name: &str, home: &str, pane: Option<String>) -> R
         return Err(format!("No server is called {name}. {known}"));
     };
     super::stop(&conn, Path::new(home), &server)?;
-    Ok(format!("Stopped {name} and deleted its copy of the working tree."))
+    let dropped = server.database.map_or_else(String::new, |d| format!(" Dropped its database {d}."));
+    Ok(format!("Stopped {name} and deleted its copy of the working tree.{dropped}"))
 }
 
-/// `harness server`'s arguments: `--user-facing` and `--wait` anywhere, and the name, address and command in that order.
+/// `harness server`'s arguments: `--user-facing`, `--wait` and `--database <name>` anywhere, and the name, address and
+/// command in that order.
 pub(super) fn parse(args: &[String]) -> Result<Launch<'_>, String> {
-    let has = |flag: &str| args.iter().any(|a| a == flag);
-    let rest: Vec<&str> = args.iter().map(String::as_str).filter(|a| ![USER_FACING, WAIT].contains(a)).collect();
+    let mut rest: Vec<&str> = args.iter().map(String::as_str).collect();
+    let database = take_database(&mut rest)?;
+    let has = |flag: &str| rest.contains(&flag);
+    let (user_facing, wait) = (has(USER_FACING), has(WAIT));
+    rest.retain(|a| ![USER_FACING, WAIT].contains(a));
     let [name, url, command] = rest[..] else { return Err(crate::usage("server")) };
-    Ok(Launch { name, url, command, user_facing: has(USER_FACING), wait: has(WAIT) })
+    Ok(Launch { name, url, command, user_facing, wait, database })
+}
+
+/// Removes `--database` and the name after it from `args`, and gives the name; None when the flag is not there.
+fn take_database<'a>(args: &mut Vec<&'a str>) -> Result<Option<&'a str>, String> {
+    match args.iter().position(|a| *a == DATABASE) {
+        Some(at) if at + 1 < args.len() => Ok(args.drain(at..at + 2).nth(1)),
+        Some(_) => Err(crate::usage("server")),
+        None => Ok(None),
+    }
 }
 
 /// What `harness server` tells the agent once the server started.
@@ -93,11 +112,12 @@ pub(super) fn started_reply(started: &Started) -> String {
         format!("It is yours alone: the user does not see it, and it stops when you end. To stop it sooner, run `harness-command server stop {name}`.")
     };
     let opened = if started.opens_browser { " Harness opens it in the user's browser once it answers." } else { "" };
-    format!("{name} runs at {url} as process {pid} from a copy of this folder at {folder}, apart from you. {lasts}{opened} Its output goes to {folder}/server.log.")
+    let dropped = s.database.as_ref().map_or_else(String::new, |d| format!(" The database {d} is dropped with it."));
+    format!("{name} runs at {url} as process {pid} from a copy of this folder at {folder}, apart from you. {lasts}{dropped}{opened} Its output goes to {folder}/server.log.")
 }
 
 /// Checks `harness server`'s arguments: a name of letters, digits, `.`, `_` and `-` that does not start with `.`, an
-/// http(s) address with a host, and a command.
+/// http(s) address with a host, a command, and a database Harness may drop, if any (`preview_database::check_name`).
 pub fn check_launch(launch: &Launch) -> Result<(), String> {
     let name = launch.name;
     let allowed = name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
@@ -110,7 +130,7 @@ pub fn check_launch(launch: &Launch) -> Result<(), String> {
     if launch.command.trim().is_empty() {
         return Err("The command is empty.".into());
     }
-    Ok(())
+    launch.database.map_or(Ok(()), preview_database::check_name)
 }
 
 /// Whether `url` is an http(s) address with a host and no whitespace.

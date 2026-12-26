@@ -3,6 +3,16 @@
 use super::*;
 
 #[test]
+fn free_trees_are_cleaned_every_half_hour_below_25_gb_and_every_five_minutes_below_10() {
+    let minutes = |n: u64| Some(Duration::from_secs(n * 60));
+    let (roomy, getting_low, low) = (25_000_000_000, 24_999_999_999, 9_999_999_999);
+    assert!(!cleaning_due(roomy, None));
+    assert!(cleaning_due(getting_low, None) && cleaning_due(low, None));
+    assert!(!cleaning_due(getting_low, minutes(29)) && cleaning_due(getting_low, minutes(31)));
+    assert!(!cleaning_due(low, minutes(4)) && cleaning_due(low, minutes(6)));
+}
+
+#[test]
 fn an_agent_is_restarted_at_most_once_a_minute() {
     let mut restarted = HashMap::new();
     let start = Instant::now();

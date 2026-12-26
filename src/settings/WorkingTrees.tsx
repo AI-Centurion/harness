@@ -23,7 +23,7 @@ export function WorkingTrees({ settings, saveWhenIdle }: { settings: Settings | 
             Each queue item and each conversation that changes files works in a working tree of its own, a separate checkout of the repository.
             The recommended number is the free disk space divided by 4 GB.
           </p>
-          <p>The build caches of free working trees are cleared when less than 10 GB is free.</p>
+          <p>The build caches of free working trees are cleared when less than 25 GB is free.</p>
         </HelpTip>
       }
       end={

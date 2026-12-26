@@ -5,7 +5,7 @@ use super::*;
 /// Removes the slots that are not to stay in the pool, and the old pools of one repository each (git.rs
 /// `sweep_pools`), and empties the conversations' old pool, which goes once its last tree comes free (git.rs
 /// `retire_pool`); a slot is held as in `take_slot_for`. Items that are done and still point at a removed slot hold
-/// none after. Run at start-up and every half hour.
+/// none after. Run by `tidy_disk`.
 pub fn sweep_pools(app: &AppHandle) {
     let db = app.state::<Db>();
     let Ok(home) = home(app) else { return };
@@ -18,22 +18,6 @@ pub fn sweep_pools(app: &AppHandle) {
     removed.extend(crate::git::retire_pool(&crate::git::old_conversation_pool(&home), &held));
     removed.iter().for_each(|l| eprintln!("{l}"));
     forget_removed_slots(&db);
-}
-
-/// Points cargo at kache for builds in Harness's folder when kache is installed (kache.rs `wire`), with the app's PATH.
-/// Run with `sweep_pools`, so kache installed while the app runs is used within half an hour.
-pub fn wire_kache(app: &AppHandle) {
-    if let Ok(home) = home(app) {
-        harness_core::kache::wire(&home, &std::env::var("PATH").unwrap_or_default());
-    }
-}
-
-/// Empties Go's build cache when it is over `go_cache::LIMIT` (go_cache.rs `trim`), with the app's PATH, and logs what
-/// it did. Run with `sweep_pools`, at start-up and every half hour.
-pub fn trim_go_cache() {
-    if let Some(line) = harness_core::go_cache::trim(&std::env::var("PATH").unwrap_or_default(), harness_core::go_cache::LIMIT) {
-        eprintln!("{line}");
-    }
 }
 
 /// Clears the working tree of each item that held a slot that is now gone (see `removed_slot_holders`).

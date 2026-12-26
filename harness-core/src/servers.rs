@@ -22,6 +22,7 @@ mod browser;
 mod cli;
 mod ending;
 mod leftover_processes;
+mod preview_database;
 mod sweep;
 mod waiting;
 pub use browser::open_in_browser;
@@ -46,12 +47,15 @@ pub fn servers_root(home: &Path) -> PathBuf {
 
 /// Starts server `launch` of project `project`, for the agent of queue item `item`, from a copy of the git working tree
 /// `cwd` is in (all of `cwd` outside one), in the same folder of the copy as `cwd`, and records it. A server of the
-/// project already running under the name is stopped and deleted first. A launch that is to be waited for fails when its
-/// address still answers after that, as the wait could not tell the new server from the program that answers.
+/// project already running under the name is stopped and deleted first, but its database stays for the new one unless
+/// `launch` names another. A launch that is to be waited for fails when its address still answers after that, as the
+/// wait could not tell the new server from the program that answers.
 pub fn start(conn: &Connection, home: &Path, project: &str, item: i64, launch: &Launch, cwd: &Path) -> Result<Started, String> {
     let old = db::server_named(conn, project, launch.name)?;
     let opens_browser = browser::should_open(launch.user_facing, old.as_ref().is_some_and(|o| is_running(o.pid)));
-    if let Some(old) = old {
+    let database = preview_database::database_of_new_server(conn, launch, old.as_ref())?;
+    if let Some(mut old) = old {
+        old.database = old.database.filter(|d| Some(d) != database.as_ref());
         stop(conn, home, &old)?;
     }
     if launch.wait && waiting::answers(launch.url) {
@@ -64,7 +68,7 @@ pub fn start(conn: &Connection, home: &Path, project: &str, item: i64, launch: &
     let started = copy_and_spawn(home, &folder, launch.command, cwd);
     let pid = started.inspect_err(|_| _ = std::fs::remove_dir_all(&folder))?;
     let (folder, branch) = (folder.to_string_lossy(), branch_of(cwd));
-    let new = db::NewServer { project, item, name: launch.name, url: launch.url, user_facing: launch.user_facing, pid, folder: &folder, branch: branch.as_deref() };
+    let new = db::NewServer { project, item, name: launch.name, url: launch.url, user_facing: launch.user_facing, pid, folder: &folder, branch: branch.as_deref(), database: database.as_deref() };
     Ok(Started { server: db::add_server(conn, &new)?, opens_browser })
 }
 
@@ -214,17 +218,18 @@ pub fn is_running(pid: u32) -> bool {
     pid > 0 && unsafe { libc::getpgid(pid) } == pid
 }
 
-/// Stops `server` and deletes its folder (`end`), then its row.
+/// Stops `server` and deletes its folder and database (`end`), then its row.
 pub fn stop(conn: &Connection, home: &Path, server: &db::Server) -> Result<(), String> {
     end(home, server)?;
     db::delete_server(conn, server.id)
 }
 
-/// Stops `server` (`end_group`) and deletes its folder, leaving its row: what `stop` does without the database, for a
-/// caller that should not hold it the seconds a server may take to end.
+/// Stops `server` (`end_group`), deletes its folder and drops its database, leaving its row: what `stop` does
+/// without Harness's own database, for a caller that should not hold it the seconds a server may take to end.
 pub fn end(home: &Path, server: &db::Server) -> Result<(), String> {
     end_group(server.pid);
-    remove_folder(home, Path::new(&server.folder))
+    remove_folder(home, Path::new(&server.folder))?;
+    server.database.as_deref().map_or(Ok(()), preview_database::drop_database)
 }
 
 /// Sends SIGTERM to process group `pid`, waits up to `STOP_GRACE` for the group to empty, then sends SIGKILL to what

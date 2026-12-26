@@ -37,6 +37,7 @@ const PAST: &[&str] = &[
     prompts::text(include_str!("../../prompts/past-rules/023.md")),
     prompts::text(include_str!("../../prompts/past-rules/024.md")),
     prompts::text(include_str!("../../prompts/past-rules/025.md")),
+    prompts::text(include_str!("../../prompts/past-rules/026.md")),
 ];
 
 /// The setting holding the default the last rules conversation was opened for.

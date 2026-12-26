@@ -39,7 +39,7 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
     }
     settings["permissions"] = serde_json::json!({
         "allow": readable.iter().map(|p| format!("Read(/{}/**)", p.to_string_lossy())).collect::<Vec<_>>(),
-        "additionalDirectories": [crate::git::caches_root(&home_dir).to_string_lossy()],
+        "additionalDirectories": [crate::git::caches_root(&home_dir).to_string_lossy(), harness_core::temporary_folders::root(&home_dir).to_string_lossy()],
     });
     // The user's plugins this persona may not load are off (plugins.rs); with no persona, all of them. So are the user's
     // skills named as the harness plugin's, which `--plugin-dir` loads.

@@ -23,7 +23,7 @@ fn scratch(name: &str) -> PathBuf {
 const NO_ROOTS: Roots = Roots { owned: &[], dropped: &[] };
 
 fn launch<'a>(name: &'a str, url: &'a str, command: &'a str) -> Launch<'a> {
-    Launch { name, url, command, user_facing: true, wait: false }
+    Launch { name, url, command, user_facing: true, wait: false, database: None }
 }
 
 /// Waits up to 5 s for process `pid` to end.
@@ -91,10 +91,20 @@ fn the_wait_flag_may_come_anywhere_and_goes_with_user_facing() {
 }
 
 #[test]
+fn the_database_flag_takes_the_name_after_it() {
+    let args = strings(&["--wait", "--database", "preview_a", "s", "http://localhost:1", "x"]);
+    let launch = parse(&args).unwrap();
+    assert_eq!((launch.database, launch.wait, launch.name), (Some("preview_a"), true, "s"));
+    assert!(check_launch(&launch).is_ok());
+    assert!(check_launch(&Launch { database: Some("crm"), ..launch }).is_err());
+    assert!(parse(&strings(&["s", "http://localhost:1", "x", "--database"])).is_err());
+}
+
+#[test]
 fn the_reply_names_the_process_and_says_how_long_the_server_lasts() {
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
-    let mut new = db::NewServer { project: &p.id, item: 1, name: "s", url: "http://localhost:1", user_facing: true, pid: 42, folder: "/f/s", branch: None };
+    let mut new = db::NewServer { project: &p.id, item: 1, name: "s", url: "http://localhost:1", user_facing: true, pid: 42, folder: "/f/s", branch: None, database: None };
     let shown = started_reply(&Started { server: db::add_server(&conn, &new).unwrap(), opens_browser: true });
     assert!(shown.contains("as process 42") && shown.contains("until the user deletes it") && shown.ends_with("/f/s/server.log."), "{shown}");
     assert!(shown.contains("Harness opens it in the user's browser"), "{shown}");
@@ -244,6 +254,20 @@ fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replace
 }
 
 #[test]
+fn a_restarted_server_keeps_the_database_it_was_started_with() {
+    let home = scratch("database");
+    let conn = db::open(Path::new(":memory:")).unwrap();
+    let project = db::create_project(&conn, "p").unwrap().id;
+    let first = Launch { database: Some("preview_restart_test"), ..launch("site", "http://localhost:1", "exec sleep 30") };
+    repo(&home.join("tree"));
+    start(&conn, &home, &project, 1, &first, &home.join("tree")).unwrap();
+    let again = start(&conn, &home, &project, 1, &launch("site", "http://localhost:1", "exec sleep 30"), &home.join("tree")).unwrap().server;
+    assert_eq!(again.database.as_deref(), Some("preview_restart_test"));
+    assert!(started_reply(&Started { server: again.clone(), opens_browser: false }).contains("The database preview_restart_test is dropped with it."));
+    end(&home, &db::Server { database: None, ..again }).unwrap();
+}
+
+#[test]
 fn a_server_that_ended_is_listed_as_stopped_and_deleting_it_removes_its_folder() {
     let home = scratch("ended");
     let conn = db::open(":memory:").unwrap();
@@ -327,7 +351,7 @@ fn only_user_facing_servers_are_listed_and_an_agents_own_stop_once_it_has_none()
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
     let add = |name, item, user_facing| {
-        let new = db::NewServer { project: &p.id, item, name, url: "http://localhost", user_facing, pid: 0, folder: "/f", branch: None };
+        let new = db::NewServer { project: &p.id, item, name, url: "http://localhost", user_facing, pid: 0, folder: "/f", branch: None, database: None };
         db::add_server(&conn, &new).unwrap().id
     };
     let shown = add("shown", 1, true);
