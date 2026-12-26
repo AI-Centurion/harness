@@ -2,7 +2,7 @@
 //! (queue.rs): each a Claude Code agent definition (name, description, model, a short tool list, and instructions that
 //! replace the default system prompt), so an agent starts with a much smaller context than one with every tool. The
 //! rest have a `role` (ROLES): Harness's own agents, the triager, the context mapper, the judge, the Slack triager, the
-//! Slack voice writer and the issue reporter, whose instructions and model the user can change, but whose name and tools
+//! Slack voice writer, the issue reporter and the leftover reviewer, whose instructions and model the user can change, but whose name and tools
 //! Harness fixes, since their answers must keep the shape Harness reads. The defaults are the files in
 //! `prompts/personas/` in this repository, copied into the settings table at first start; the table holds the user's
 //! edits. The JSON for `claude --agents` is written to the
@@ -27,6 +27,7 @@ const DEFAULTS: &[&str] = &[
     include_str!("../../prompts/personas/slack-triager.md"),
     include_str!("../../prompts/personas/slack-voice.md"),
     include_str!("../../prompts/personas/issue-reporter.md"),
+    include_str!("../../prompts/personas/leftover-reviewer.md"),
 ];
 
 /// The roles of Harness's own agents, each the `role` of one shipped default.
@@ -36,7 +37,8 @@ pub const JUDGE: &str = "judge";
 pub const SLACK_TRIAGER: &str = "slack-triager";
 pub const SLACK_VOICE: &str = "slack-voice";
 pub const ISSUE_REPORTER: &str = "issue-reporter";
-pub const ROLES: &[&str] = &[TRIAGER, MAPPER, JUDGE, SLACK_TRIAGER, SLACK_VOICE, ISSUE_REPORTER];
+pub const LEFTOVER_REVIEWER: &str = "leftover-reviewer";
+pub const ROLES: &[&str] = &[TRIAGER, MAPPER, JUDGE, SLACK_TRIAGER, SLACK_VOICE, ISSUE_REPORTER, LEFTOVER_REVIEWER];
 
 /// Defaults no longer shipped: the conversation personas that `chat` replaced.
 const RETIRED: &[&str] = &["researcher", "actor"];

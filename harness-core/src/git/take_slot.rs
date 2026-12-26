@@ -28,7 +28,7 @@ pub enum Take {
 }
 
 /// Why nothing can be checked out for a repository whose default branch git does not know.
-const NO_DEFAULT_BRANCH: &str = "The repository has no `origin/HEAD`, so its default branch is unknown.";
+pub(super) const NO_DEFAULT_BRANCH: &str = "The repository has no `origin/HEAD`, so its default branch is unknown.";
 
 /// The take that waits for disk space, with `free` bytes left.
 pub(super) fn too_full(free: Option<u64>) -> Take {
