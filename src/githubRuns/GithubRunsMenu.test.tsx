@@ -66,10 +66,10 @@ test("an open run's steps update until its jobs end, without the skipped and wai
   expect(menu.getByText("Waiting for a runner…")).toBeTruthy();
   jobs = [job([step(1, "Set up job"), RUNNING, step(3, "Upload", { conclusion: "skipped" }), step(4, "Clean up", { status: "queued", conclusion: null, started_at: null, completed_at: null })])];
   await pass(5000);
-  expect(menu.getByRole("button", { name: /Set up job/ }).textContent).toContain("4s");
+  expect(menu.getByRole("button", { name: /^(?!Open).*Set up job/ }).textContent).toContain("4s");
   expect(menu.queryByText("Upload")).toBeNull();
   expect(menu.queryByText("Clean up")).toBeNull();
-  fireEvent.click(menu.getByRole("button", { name: /Run the command/ }));
+  fireEvent.click(menu.getByRole("button", { name: /^(?!Open).*Run the command/ }));
   expect(menu.getByText(/when the step ends/)).toBeTruthy();
   expect(calls("github_step_log")).toEqual([]);
   jobs = [job([step(1, "Set up job")], { status: "completed", conclusion: "success" }), job([], { id: 6, name: "ui", status: "completed", conclusion: "skipped" })];
@@ -78,6 +78,15 @@ test("an open run's steps update until its jobs end, without the skipped and wai
   const reads = calls("github_run_jobs").length;
   await pass(20000);
   expect(calls("github_run_jobs")).toHaveLength(reads);
+});
+
+test("each step has a link to its log on GitHub, while it runs and after it ends", async () => {
+  backend({ item_github_runs: () => [run()], github_run_jobs: () => [job([step(1, "Set up job"), RUNNING])] });
+  const menu = await openRun();
+  fireEvent.click(menu.getByRole("button", { name: "Open Run the command's log on GitHub" }));
+  fireEvent.click(menu.getByRole("button", { name: "Open Set up job's log on GitHub" }));
+  expect(calls("open_url")).toEqual([{ url: `${run().url}/job/5#step:2:1` }, { url: `${run().url}/job/5#step:1:1` }]);
+  expect(menu.getByRole("button", { name: /^(?!Open).*Run the command/ }).getAttribute("aria-expanded")).toBe("false");
 });
 
 test("a failed step's log is open from the start, asked for until GitHub has it, and a click shuts it", async () => {
@@ -91,7 +100,7 @@ test("a failed step's log is open from the start, asked for until GitHub has it,
   expect(calls("github_step_log")).toEqual(Array(2).fill({ itemId: 3, runId: 7, jobId: 5, step: 2 }));
   await pass(20000);
   expect(calls("github_step_log")).toHaveLength(2);
-  fireEvent.click(menu.getByRole("button", { name: /Run the command/ }));
+  fireEvent.click(menu.getByRole("button", { name: /^(?!Open).*Run the command/ }));
   expect(menu.queryByLabelText("Step log")).toBeNull();
 });
 
@@ -101,7 +110,7 @@ test("a log or steps that cannot be read say why, and an empty log says so", asy
   expect(menu.getByText("offline")).toBeTruthy();
   backend({ item_github_runs: () => [run()], github_run_jobs: () => [job([step(1, "Set up job")])], github_step_log: fail("no access") });
   await pass(5000);
-  fireEvent.click(menu.getByRole("button", { name: /Set up job/ }));
+  fireEvent.click(menu.getByRole("button", { name: /^(?!Open).*Set up job/ }));
   await settle();
   expect(menu.getByText("no access")).toBeTruthy();
   backend({ item_github_runs: () => [run()], github_run_jobs: () => [job([step(1, "Set up job")])], github_step_log: () => "" });
