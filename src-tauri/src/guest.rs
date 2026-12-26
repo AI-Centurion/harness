@@ -24,6 +24,9 @@ pub enum Scope {
     Project(&'static str),
     /// A queue item named by this argument, of a project they may read.
     Item(&'static str),
+    /// A queue item named by this argument that is no conversation, of a project they may read: a conversation's
+    /// prompt stays private.
+    Task(&'static str),
     /// A Claude Code session named by this argument, of a project they may read.
     Session(&'static str),
     /// A folder named by the `cwd` argument, inside a folder of a project they may read or one of its working trees.
@@ -63,7 +66,8 @@ pub const GUEST: &[(&str, Scope)] = &[
     ("queue_full_limits", Project("project")),
     ("queue_brief", Item("id")),
     ("queue_history", Item("id")),
-    ("raw_prompt", Item("item_id")),
+    ("raw_prompt", Task("item_id")),
+    ("prompt_size", Task("item_id")),
     ("item_github_runs", Item("item_id")),
     ("github_run_jobs", Item("item_id")),
     ("github_step_log", Item("item_id")),
@@ -133,44 +137,77 @@ pub fn scope(cmd: &str) -> Scope {
 /// Whether guest `login` may run `cmd` with `args`, from the database as it is now. `worktrees` gives a list of folders
 /// with their repositories' working trees added (commands/files.rs `with_worktrees`).
 pub fn check(c: &Connection, login: &str, cmd: &str, args: &Value, worktrees: impl Fn(Vec<String>) -> Vec<String>) -> Result<(), String> {
-    let refused = || format!("{cmd} is not open to people invited to a chat.");
-    let outside = || "That is not in any of your chats.".to_string();
-    let reach = |project: Option<String>| -> Result<(), String> {
-        let project = project.ok_or_else(outside)?;
-        let allowed = match chat_arg(args) {
-            Some(chat) => shared::guest_may_reach(c, login, chat, &project)?,
-            None => shared::guest_projects(c, login)?.contains(&project),
-        };
-        allowed.then_some(()).ok_or_else(outside)
-    };
     match scope(cmd) {
-        Refuse => Err(refused()),
+        Refuse => Err(format!("{cmd} is not open to people invited to a chat.")),
         Open | Image | List => Ok(()),
-        Chat => match chat_arg(args) {
-            Some(chat) if shared::is_guest_of(c, login, chat)? => Ok(()),
-            _ => Err(outside()),
-        },
-        Project(arg) => reach(str_arg(args, arg).map(String::from)),
-        Item(arg) => reach(match args.get(arg).and_then(Value::as_i64) {
-            Some(id) => item_project(c, id)?,
-            None => None,
-        }),
-        Session(arg) => {
-            let transcript = str_arg(args, "transcript").unwrap_or_default();
-            if transcript.contains('/') || transcript.contains("..") {
-                return Err(outside());
-            }
-            reach(match str_arg(args, arg) {
-                Some(session) => session_project(c, session)?,
-                None => None,
-            })
-        }
-        Cwd => {
-            let cwd = str_arg(args, "cwd").ok_or_else(outside)?;
-            let folders = worktrees(project_folders(c, &shared::guest_projects(c, login)?)?);
-            inside(cwd, &folders).then_some(()).ok_or_else(outside)
-        }
+        Chat => check_chat(c, login, args),
+        Project(arg) => check_project(c, login, args, str_arg(args, arg).map(String::from)),
+        Item(arg) => check_queue_item(c, login, args, arg, item_project),
+        Task(arg) => check_queue_item(c, login, args, arg, task_project),
+        Session(arg) => check_session(c, login, args, arg),
+        Cwd => check_cwd(c, login, args, worktrees),
     }
+}
+
+/// What a guest is told about anything that is not theirs to read.
+fn not_in_your_chats() -> String {
+    "That is not in any of your chats.".to_string()
+}
+
+/// Refuses a call about a chat guest `login` is not in, or about none.
+fn check_chat(c: &Connection, login: &str, args: &Value) -> Result<(), String> {
+    match chat_arg(args) {
+        Some(chat) if shared::is_guest_of(c, login, chat)? => Ok(()),
+        _ => Err(not_in_your_chats()),
+    }
+}
+
+/// Refuses a call about a `project` that is not in the chat `args` names, or in any of guest `login`'s chats when it
+/// names none; None is refused too.
+fn check_project(c: &Connection, login: &str, args: &Value, project: Option<String>) -> Result<(), String> {
+    let project = project.ok_or_else(not_in_your_chats)?;
+    let allowed = match chat_arg(args) {
+        Some(chat) => shared::guest_may_reach(c, login, chat, &project)?,
+        None => shared::guest_projects(c, login)?.contains(&project),
+    };
+    allowed.then_some(()).ok_or_else(not_in_your_chats)
+}
+
+/// Refuses a call about the queue item argument `arg` names unless guest `login` may read its project, which
+/// `find_project` looks up.
+fn check_queue_item(
+    c: &Connection,
+    login: &str,
+    args: &Value,
+    arg: &str,
+    find_project: impl Fn(&Connection, i64) -> Result<Option<String>, String>,
+) -> Result<(), String> {
+    let project = match args.get(arg).and_then(Value::as_i64) {
+        Some(id) => find_project(c, id)?,
+        None => None,
+    };
+    check_project(c, login, args, project)
+}
+
+/// Refuses a call about the session argument `arg` names unless guest `login` may read its project, and one whose
+/// `transcript` is a path rather than a file name.
+fn check_session(c: &Connection, login: &str, args: &Value, arg: &str) -> Result<(), String> {
+    let transcript = str_arg(args, "transcript").unwrap_or_default();
+    if transcript.contains('/') || transcript.contains("..") {
+        return Err(not_in_your_chats());
+    }
+    let project = match str_arg(args, arg) {
+        Some(session) => session_project(c, session)?,
+        None => None,
+    };
+    check_project(c, login, args, project)
+}
+
+/// Refuses a call about a folder outside those of guest `login`'s projects and their working trees (`worktrees`).
+fn check_cwd(c: &Connection, login: &str, args: &Value, worktrees: impl Fn(Vec<String>) -> Vec<String>) -> Result<(), String> {
+    let cwd = str_arg(args, "cwd").ok_or_else(not_in_your_chats)?;
+    let folders = worktrees(project_folders(c, &shared::guest_projects(c, login)?)?);
+    inside(cwd, &folders).then_some(()).ok_or_else(not_in_your_chats)
 }
 
 fn chat_arg(args: &Value) -> Option<i64> {
@@ -184,6 +221,11 @@ fn str_arg<'a>(args: &'a Value, name: &str) -> Option<&'a str> {
 /// The project queue item `id` belongs to.
 pub(crate) fn item_project(c: &Connection, id: i64) -> Result<Option<String>, String> {
     c.query_row("SELECT project_id FROM queue_items WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(err)
+}
+
+/// The project queue item `id` belongs to; None for a conversation.
+fn task_project(c: &Connection, id: i64) -> Result<Option<String>, String> {
+    c.query_row("SELECT project_id FROM queue_items WHERE id = ?1 AND kind IS NOT 'conversation'", [id], |r| r.get(0)).optional().map_err(err)
 }
 
 /// The project a Claude Code session belongs to: linked to the project, or run for one of its queue items.

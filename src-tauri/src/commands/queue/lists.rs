@@ -1,4 +1,4 @@
-//! Listing queues, archived items, metrics, tool counts and a new worker's prompt size.
+//! Listing queues, archived items, metrics, tool counts and the size of what an agent started with.
 
 use super::*;
 
@@ -8,11 +8,11 @@ pub(crate) async fn list_queue(app: AppHandle, project: String) -> Result<Vec<db
     tauri::async_runtime::spawn_blocking(move || queue::list(&app, &project)).await.map_err(|e| e.to_string())?
 }
 
-/// What a new queue worker of project `id` starts with, each source's name, bytes and lines (queue::prompt_size), for
-/// the project bar's donut.
+/// What queue item `item_id`'s agent started with, each source's name, characters and lines (queue::prompt_size), for
+/// the Raw prompt tab's donut.
 #[tauri::command]
-pub(crate) async fn prompt_size(app: AppHandle, id: String) -> Result<Vec<queue::PromptSource>, String> {
-    tauri::async_runtime::spawn_blocking(move || queue::prompt_size(&app, &id)).await.map_err(|e| e.to_string())?
+pub(crate) async fn prompt_size(app: AppHandle, item_id: i64) -> Result<queue::PromptSize, String> {
+    tauri::async_runtime::spawn_blocking(move || queue::prompt_size(&app, item_id)).await.map_err(|e| e.to_string())?
 }
 
 /// `limit` of the project's archived items and conversations from `offset`, newest first; discarded ones too with

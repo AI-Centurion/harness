@@ -189,3 +189,71 @@ fn only_a_plain_file_name_counts_as_an_image() {
         assert!(!images::is_plain_name(name), "{name}");
     }
 }
+
+/// Agent `name` on run `id` of session `s1`, whose copies of the first request go to the folder also given.
+fn on_run_with_captures(name: &str, id: &str) -> (RunFiles, PathBuf) {
+    let (mut files, folder) = on_run(name, id);
+    files.run.launch["session"] = "s1".into();
+    files.run.prompt_captures = folder.join("prompt-captures");
+    let captures = files.run.prompt_captures.clone();
+    (files, captures)
+}
+
+fn prompt_copies(session: &str, before: serde_json::Value, body: impl Into<Vec<u8>>) -> Msg {
+    Msg::new(json!({ "op": "prompt", "session": session, "before": before }), body)
+}
+
+#[test]
+fn a_runners_copies_of_the_first_request_are_saved_once_where_this_macs_proxy_keeps_its_own() {
+    let (files, captures) = on_run_with_captures("runner-prompt", "run-prompt");
+    assert_eq!(files.held()["prompt"], false);
+    files.take(&prompt_copies("s1", json!(6), "beforeafter")).unwrap();
+    let saved = || ["s1.in.json", "s1.out.json"].map(|name| std::fs::read_to_string(captures.join(name)).unwrap());
+    assert_eq!(saved(), ["before", "after"]);
+    assert_eq!(files.held()["prompt"], true);
+    files.take(&prompt_copies("s1", json!(1), "xy")).unwrap();
+    assert_eq!(saved(), ["before", "after"], "the first copies stay");
+}
+
+#[test]
+fn a_copy_of_the_request_as_it_came_in_alone_is_not_both_copies() {
+    let (files, captures) = on_run_with_captures("runner-prompt-half", "run-prompt-half");
+    std::fs::create_dir_all(&captures).unwrap();
+    std::fs::write(captures.join("s1.in.json"), "before").unwrap();
+    assert_eq!(files.held()["prompt"], false);
+}
+
+#[test]
+fn copies_split_at_the_very_end_are_taken() {
+    let (files, _) = on_run_with_captures("runner-prompt-end", "run-prompt-end");
+    assert_eq!(files.take(&prompt_copies("s1", json!(2), "xy")), Ok(()));
+}
+
+#[test]
+fn copies_of_another_session_badly_split_or_too_large_are_refused() {
+    let (files, captures) = on_run_with_captures("runner-prompt-refused", "run-prompt-refused");
+    let most = files::MOST_PROMPT_COPY;
+    let refused = [
+        ("another session", prompt_copies("s2", json!(1), "xy")),
+        ("a path as session", prompt_copies("../s1", json!(1), "xy")),
+        ("no session", Msg::new(json!({ "op": "prompt", "before": 1 }), "xy")),
+        ("split past the end", prompt_copies("s1", json!(3), "xy")),
+        ("a negative split", prompt_copies("s1", json!(-1), "xy")),
+        ("no split", prompt_copies("s1", json!(null), "xy")),
+        ("too large before", prompt_copies("s1", json!(most + 1), vec![b'x'; most + 2])),
+        ("too large after", prompt_copies("s1", json!(1), vec![b'x'; most + 2])),
+    ];
+    for (why, msg) in &refused {
+        assert!(files.take(msg).is_err(), "{why}");
+    }
+    assert!(!captures.exists());
+    files.take(&prompt_copies("s1", json!(most), vec![b'x'; most * 2])).unwrap();
+}
+
+#[test]
+fn a_run_saved_by_an_earlier_version_asks_for_no_copies_and_takes_none() {
+    let (mut files, _) = on_run_with_captures("runner-prompt-old", "run-prompt-old");
+    files.run.prompt_captures = PathBuf::new();
+    assert_eq!(files.held()["prompt"], true);
+    assert!(files.take(&prompt_copies("s1", json!(1), "xy")).is_err());
+}

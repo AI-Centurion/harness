@@ -1,10 +1,10 @@
 name: Release
 
-# Every push to main builds the Apple Silicon .dmg, on Linux (scripts/mac-release/), and publishes it as the next
-# version's GitHub release, tagging that commit. The version comes from the commit titles since the latest tag: a feat
-# gives a minor bump, anything else a patch; a breaking change (a "!" before the colon, or BREAKING CHANGE in a message)
-# gives a minor bump below 1.0.0 and fails the run at 1.0.0 or above, for the owner to decide: started by hand on main,
-# this workflow releases main's latest commit as the version entered.
+# Every push to main builds the Apple Silicon .dmg, on Linux (scripts/mac-release/), and harness-command for Linux, and
+# publishes both as the next version's GitHub release, tagging that commit. The version comes from the commit titles
+# since the latest tag: a feat gives a minor bump, anything else a patch; a breaking change (a "!" before the colon, or
+# BREAKING CHANGE in a message) gives a minor bump below 1.0.0 and fails the run at 1.0.0 or above, for the owner to
+# decide: started by hand on main, this workflow releases main's latest commit as the version entered.
 # The signing certificate and the key that pushes the tag are secrets of the `release` environment, which only main may
 # use, so no workflow on another branch can read them. A ruleset lets only that key and the owner create a v* tag.
 # No step needs a Mac: what only a Mac can make is committed in src-tauri/mac-built/.
@@ -29,17 +29,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    # A push whose commit is already released skips every step after Version and ends in seconds.
-    name: Build .dmg
+  version:
+    # A push whose commit is already released ends here: the builds and the release need this job, and run only when
+    # `skip` is not true.
+    name: Version
     # Never in a fork: a contributor syncing their fork's main must not build or publish a release there.
     if: github.repository == 'AI-Centurion/harness'
-    environment: release
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
+      version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
       skip: ${{ steps.version.outputs.skip }}
     steps:
@@ -90,30 +91,38 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build .dmg
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # npm ci (seconds, from the npm cache) before the Rust cache download, so a broken package-lock.json fails first.
       - uses: actions/setup-node@v7
-        if: steps.version.outputs.skip != 'true'
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-        if: steps.version.outputs.skip != 'true'
       # Installed while the steps below it compile the app, up to wait-all.
       - uses: ./.github/actions/mac-packaging-tools
-        if: steps.version.outputs.skip != 'true'
         background: true
       - uses: ./.github/actions/mac-cross-tools
-        if: steps.version.outputs.skip != 'true'
       # Only read here; check.yml saves it on main, from the same build.
       - uses: ./.github/actions/rust-cache
-        if: steps.version.outputs.skip != 'true'
         with:
           name: rust-mac-link
       - name: Build the app
-        if: steps.version.outputs.skip != 'true'
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           npm run build
           TAURI_CONFIG="{\"version\":\"$VERSION\"}" scripts/mac-release/build-on-linux.sh
@@ -124,7 +133,6 @@ jobs:
       # version as the same app and keeps the permissions given to an earlier one. A new certificate is a new app to macOS:
       # every Mac asks for its permissions again.
       - name: Sign the app
-        if: steps.version.outputs.skip != 'true'
         env:
           CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
@@ -132,25 +140,52 @@ jobs:
 
       # The name an installed Harness looks for when it updates itself ends in _aarch64.dmg (src-tauri/src/update/).
       - name: Make the .dmg
-        if: steps.version.outputs.skip != 'true'
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           mkdir dmg
           scripts/mac-release/make-dmg.sh "$RUNNER_TEMP/bundle" "dmg/Harness_${VERSION}_aarch64.dmg"
           ls -l dmg
       - uses: actions/upload-artifact@v7
-        if: steps.version.outputs.skip != 'true'
         with:
           name: dmg
           path: dmg/*.dmg
           if-no-files-found: error
           retention-days: 7
 
+  # harness-command for Linux, which a GitHub runner fetches to run the prompt-trimming proxy in front of claude
+  # (claude-worker-shared.yml). Attested, so the runner can check that this workflow built it. Outside the `release`
+  # environment: it needs none of its secrets.
+  linux-command:
+    name: Build harness-command for Linux
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cargo build --release --locked -p harness-command
+      - run: mv target/release/harness-command harness-command-linux-x86_64
+      - uses: actions/attest@v4
+        with:
+          subject-path: harness-command-linux-x86_64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-command
+          path: harness-command-linux-x86_64
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Publish release
-    needs: build
-    if: needs.build.outputs.skip != 'true'
+    # Not run when either build fails or is skipped, so every release has both.
+    needs: [version, build, linux-command]
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -164,11 +199,14 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: dmg
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-command
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "::error::A release for $TAG already exists. Nothing was changed. Delete that release first to publish it again."
@@ -226,4 +264,4 @@ jobs:
           Harness keeps its data in `~/Library/Application Support/dev.harness.desktop/`, the same place as a development build of Harness on this Mac, so both show the same projects.
           EOF
           git push origin "$GITHUB_SHA:refs/tags/$TAG"
-          gh release create "$TAG" ./*.dmg --verify-tag --title "Harness ${TAG#v}" --notes-file notes.md
+          gh release create "$TAG" ./*.dmg harness-command-linux-x86_64 --verify-tag --title "Harness ${TAG#v}" --notes-file notes.md
