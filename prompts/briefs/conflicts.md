@@ -9,6 +9,6 @@ Resolve them one at a time, in the order listed, each in the working tree named 
 
 {{merge}}
 
-Never merge a pull request whose description has a `Question for …` section, or whose worker asked the user something still unanswered in its chat: leave it open and say so in your report.
+Never merge a pull request whose description has a `Question for …` section, or whose worker asked the user something still unanswered in its chat: leave it open and say so in your report. The same goes, in a Production project, for one that changes interface files while its description has neither a picture nor a `No screenshots: …` reason.
 
 Open no new pull request; report `done` with #{{number}}, and say in the report what you did on each pull request.

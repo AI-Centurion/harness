@@ -8,6 +8,7 @@ import { CHUNK, runFiles } from "./files.js";
 import { wholeLines } from "./images.js";
 import { saveToken, setUpGit } from "./github.js";
 import { keyPair, runPrivateKey } from "./key.js";
+import { describePage, pictureArguments } from "./screenshot.js";
 
 const folder = () => mkdtempSync(join(tmpdir(), "harness-runner-"));
 
@@ -204,5 +205,42 @@ describe("the run's GitHub login", () => {
     const git = (args, input) => execFileSync("git", args, { cwd: home, env, input, encoding: "utf8" });
     expect(git(["credential", "fill"], "protocol=https\nhost=github.com\n\n")).toContain("password=newer-token");
     expect(git(["var", "GIT_COMMITTER_IDENT"])).toContain("Ada <ada@example.com>");
+  });
+});
+
+describe("harness-command on the runner", () => {
+  const url = "http://localhost:4173/mock.html";
+  const command = join(import.meta.dirname, "bin/harness-command");
+  const refusal = (...args) => {
+    try {
+      execFileSync(command, args, { encoding: "utf8", stdio: "pipe" });
+    } catch (error) {
+      return error.stderr;
+    }
+  };
+
+  it("reads a screenshot's arguments in any order, and saves in the worker's folder", () => {
+    expect(pictureArguments([url, "a.png"], "/work")).toEqual([url, "/work/a.png", "desktop"]);
+    expect(pictureArguments(["--phone", url, "--click", "Merge", "/tmp/a.jpg"], "/work")).toEqual([url, "/tmp/a.jpg", "phone", "Merge"]);
+  });
+
+  it.each([[[url]], [["page.html", "a.png"]], [[url, "a.txt"]], [[url, "a.png", "--wide"]], [[url, "a.png", "b.png"]]])("refuses a screenshot of %j", (args) => {
+    expect(() => pictureArguments(args, "/work")).toThrow("Usage: harness-command screenshot");
+  });
+
+  it("tells the page's title, an error status and its console errors, or the step that failed", () => {
+    expect(describePage({ status: 200, title: "Harness", consoleErrors: [] }, "/a.png")).toBe("Saved /a.png\nPage: Harness\nNo console errors.");
+    expect(describePage({ status: 404, title: "", consoleErrors: ["x"] }, "/a.png")).toBe(
+      "Saved /a.png\nPage: (no title)\nThe server answered with status 404, so this may be an error page.\nConsole errors (1):\n- x",
+    );
+    expect(() => describePage({ failed: "load", error: "refused" }, "/a.png")).toThrow('The screenshot failed at step "load": refused');
+    expect(describePage({ status: 400, title: "Bad", consoleErrors: [] }, "/a.png")).toContain("status 400, so this may be an error page.");
+    expect(describePage({ status: 399, title: "Moved", consoleErrors: [] }, "/a.png")).not.toContain("error page");
+  });
+
+  it("hands screenshot and publish-images to their programs, and refuses the rest", () => {
+    expect(refusal("screenshot")).toContain("Usage: harness-command screenshot");
+    expect(refusal("publish-images")).toContain("Usage: harness-command publish-images");
+    expect(refusal("queue", "add")).toContain("harness-command queue is not available on a GitHub runner.");
   });
 });

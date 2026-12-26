@@ -61,14 +61,16 @@ pub(crate) async fn pull_requests(app: AppHandle, cwd: String) -> Result<serde_j
 }
 
 /// `prs` with `readyToMerge` on each (queue.rs `mark_ready`), from the queue as it is now of the project whose folders
-/// hold `cwd`, and `agentProject` on those a Harness agent opened (queue.rs `mark_agent_projects`). `prs` is a copy of
+/// hold `cwd`, `agentProject` on those a Harness agent opened (queue.rs `mark_agent_projects`), and `lacksScreenshots` only on
+/// those of a project in Production (queue.rs `hold_only_in_production`). `prs` is a copy of
 /// git.rs's cached list, so the cache never keeps a mark that the queue has since changed.
 fn mark_folder_prs(db: &Db, cwd: &str, mut prs: serde_json::Value) -> Result<serde_json::Value, String> {
     let projects = with_db(db, |c| db::list_projects(c, true))?;
     let items = with_db(db, db::all_queue_items)?;
     let project = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == cwd)).map_or("", |p| p.id.as_str());
-    queue::mark_ready(&mut prs, &queue::busy_branches(&items, project));
     queue::mark_agent_projects_in(db, cwd, &mut prs)?;
+    queue::hold_only_in_production(&mut prs, &projects, project);
+    queue::mark_ready(&mut prs, &queue::busy_branches(&items, project));
     Ok(prs)
 }
 
@@ -99,10 +101,11 @@ pub(crate) async fn pull_request_file_diff(cwd: String, number: u32, path: Strin
     tauri::async_runtime::spawn_blocking(move || git::pull_request_file_diff(Path::new(&cwd), number, &path)).await.map_err(|e| e.to_string())?
 }
 
-/// Fetches pull request `number` in `cwd` as `git::pull_request_diff` does and saves it for `saved_pull_request_diff`.
+/// Fetches pull request `number` in `cwd` as `git::pull_request_diff` does, marked as the list is (`mark_folder_prs`), and saves it for `saved_pull_request_diff`.
 /// A failed save is logged, not returned: the fetched view is still good.
 pub(crate) fn fetch_pr_view(app: &AppHandle, cwd: &str, number: u32) -> Result<serde_json::Value, String> {
     let pr = git::pull_request_diff(Path::new(cwd), number)?;
+    let pr = mark_folder_prs(&app.state::<Db>(), cwd, serde_json::json!([pr]))?[0].take();
     if let Err(e) = with_db(&app.state::<Db>(), |c| db::save_pr_view(c, cwd, number.into(), &pr.to_string())) {
         eprintln!("pull request #{number}: could not save its view: {e}");
     }
@@ -292,22 +295,34 @@ fn log_merge_request_failure(number: u32, recorded: Result<(), String>) {
 /// What a wait to merge does with the pull request `pr` as `pull_request_diff` shows it: merge at the head commit it
 /// returns, wait (None), or stop with the reason it returns. Checks that are done leave a BLOCKED or BEHIND state as it is.
 fn merge_head(pr: &serde_json::Value, after_head: &str) -> Result<Option<String>, String> {
-    let s = |k: &str| pr[k].as_str().unwrap_or_default();
-    let head = s("headRefOid");
+    let head = pr["headRefOid"].as_str().unwrap_or_default();
     if head == after_head {
         return Ok(None);
     }
+    if let Some(why) = refuse_unmergeable(pr) {
+        return Err(why.into());
+    }
+    wait_for_github(pr, head)
+}
+
+/// Why the pull request `pr` can no longer merge at all: closed, a draft again, or in conflict; None while it can.
+fn refuse_unmergeable(pr: &serde_json::Value) -> Option<&'static str> {
+    let s = |k: &str| pr[k].as_str().unwrap_or_default();
     if s("state") != "OPEN" {
-        return Err("The pull request was closed.".into());
+        return Some("The pull request was closed.");
     }
     if pr["isDraft"] == true {
-        return Err("It was turned back into a draft.".into());
+        return Some("It was turned back into a draft.");
     }
-    if s("mergeable") == "CONFLICTING" || s("mergeStateStatus") == "DIRTY" {
-        return Err("It has conflicts.".into());
-    }
-    match (pr["checks"]["state"].as_str().unwrap_or_default(), s("mergeStateStatus")) {
+    (s("mergeable") == "CONFLICTING" || s("mergeStateStatus") == "DIRTY").then_some("It has conflicts.")
+}
+
+/// What `merge_head` does with the open, mergeable pull request `pr` at `head`, from its checks and GitHub's merge state.
+fn wait_for_github(pr: &serde_json::Value, head: &str) -> Result<Option<String>, String> {
+    match (pr["checks"]["state"].as_str().unwrap_or_default(), pr["mergeStateStatus"].as_str().unwrap_or_default()) {
         ("failed", _) => Err("Checks are failing.".into()),
+        // Its worker was told to add them (queue.rs `worker_adds_screenshots`).
+        _ if pr["lacksScreenshots"] == true => Ok(None),
         ("pending", _) | (_, "UNKNOWN") => Ok(None),
         (_, "BLOCKED") => Err(blocked_message(&pr["mergeBlock"]).into()),
         (_, "BEHIND") => Err("The base branch moved on; update the branch first.".into()),
@@ -507,6 +522,64 @@ mod tests {
         let conn = db::open(":memory:").unwrap();
         conn.execute("DROP TABLE queue_items", []).unwrap();
         assert!(mark_folder_prs(&Mutex::new(conn), "/repo-a", list()).unwrap_err().contains("no such table: queue_items"));
+    }
+
+    #[test]
+    fn missing_screenshots_hold_a_wait_until_the_description_has_them() {
+        let head = |lacks: bool, checks: &str| {
+            let pr = json!({"headRefOid": "b", "state": "OPEN", "isDraft": false, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "checks": {"state": checks}, "lacksScreenshots": lacks});
+            merge_head(&pr, "a")
+        };
+        assert_eq!(head(true, "passed"), Ok(None));
+        assert_eq!(head(false, "passed"), Ok(Some("b".into())));
+        assert_eq!(head(true, "failed"), Err("Checks are failing.".into()));
+    }
+
+    #[test]
+    fn a_wait_merges_a_new_head_once_github_is_done_and_stops_on_what_cannot_merge() {
+        let head = |change: serde_json::Value| {
+            let mut pr = json!({"headRefOid": "b", "state": "OPEN", "isDraft": false, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "checks": {"state": "passed"}});
+            pr.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+            merge_head(&pr, "a")
+        };
+        assert_eq!(head(json!({})), Ok(Some("b".into())));
+        // The head the wait started after is not merged again.
+        assert_eq!(head(json!({"headRefOid": "a", "state": "CLOSED"})), Ok(None));
+        assert_eq!(head(json!({"headRefOid": serde_json::Value::Null})), Ok(Some(String::new())));
+        assert_eq!(head(json!({"state": "CLOSED"})), Err("The pull request was closed.".into()));
+        assert_eq!(head(json!({"state": "MERGED"})), Err("The pull request was closed.".into()));
+        assert_eq!(head(json!({"isDraft": true})), Err("It was turned back into a draft.".into()));
+        assert_eq!(head(json!({"mergeable": "CONFLICTING"})), Err("It has conflicts.".into()));
+        assert_eq!(head(json!({"mergeStateStatus": "DIRTY"})), Err("It has conflicts.".into()));
+        assert_eq!(head(json!({"checks": {"state": "pending"}})), Ok(None));
+        assert_eq!(head(json!({"mergeStateStatus": "UNKNOWN"})), Ok(None));
+        assert_eq!(head(json!({"mergeStateStatus": "BEHIND"})), Err("The base branch moved on; update the branch first.".into()));
+        assert_eq!(head(json!({"mergeStateStatus": "BEHIND", "checks": {"state": "pending"}})), Ok(None));
+        assert_eq!(head(json!({"mergeStateStatus": "BLOCKED", "checks": {"state": "pending"}})), Ok(None));
+        assert_eq!(head(json!({"mergeStateStatus": "BLOCKED", "lacksScreenshots": true})), Ok(None));
+        assert_eq!(head(json!({"mergeStateStatus": "BEHIND", "checks": {"state": "failed"}})), Err("Checks are failing.".into()));
+        assert_eq!(head(json!({"checks": {}})), Ok(Some("b".into())));
+        assert_eq!(head(json!({"lacksScreenshots": false, "mergeStateStatus": "HAS_HOOKS"})), Ok(Some("b".into())));
+    }
+
+    #[test]
+    fn a_list_marks_missing_screenshots_only_in_production_and_holds_those_from_ready() {
+        let conn = db::open(":memory:").unwrap();
+        let (live, trial) = (db::create_project(&conn, "live").unwrap(), db::create_project(&conn, "trial").unwrap());
+        db::set_setting(&conn, &db::production_key(&live.id), "1").unwrap();
+        db::add_project_context(&conn, &live.id, "/live").unwrap();
+        db::add_project_context(&conn, &trial.id, "/trial").unwrap();
+        let db = Mutex::new(conn);
+        let prs = || json!([{"headRefName": "a", "checks": {"state": "passed"}, "lacksScreenshots": true}, {"headRefName": "b", "checks": {"state": "passed"}}]);
+        let shown = |folder: &str| {
+            let marked = mark_folder_prs(&db, folder, prs()).unwrap();
+            marked.as_array().unwrap().iter().map(|p| (p["lacksScreenshots"].clone(), p["readyToMerge"].clone())).collect::<Vec<_>>()
+        };
+        assert_eq!(shown("/live"), [(json!(true), json!(false)), (serde_json::Value::Null, json!(true))]);
+        assert_eq!(shown("/trial"), [(json!(false), json!(true)), (serde_json::Value::Null, json!(true))]);
+        // An archived project still holds its folders.
+        db::archive_project(&db.lock().unwrap(), &live.id).unwrap();
+        assert_eq!(shown("/live"), [(json!(true), json!(false)), (serde_json::Value::Null, json!(true))]);
     }
 
     #[test]

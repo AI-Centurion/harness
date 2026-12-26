@@ -24,6 +24,8 @@ mod merged_changes;
 mod github_blob;
 mod shallow_copy;
 mod issues;
+mod screenshots;
+mod open_question;
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")

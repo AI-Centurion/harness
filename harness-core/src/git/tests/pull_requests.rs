@@ -81,3 +81,75 @@ fn a_review_asked_of_someone_but_me_is_awaited() {
     assert!(!asked(serde_json::Value::Null));
     assert!(awaiting_review(&serde_json::json!([{ "login": "me" }]), None));
 }
+
+/// A fake `gh` listing `open` as the open pull requests and `merged` as the merged ones (shell, so `exit 1` fails it).
+fn lists(open: &str, merged: &str) -> String {
+    format!("case \"$*\" in\n\"api user\"*) echo me ;;\n*\"--state open\"*) {open} ;;\n*\"--state merged\"*) {merged} ;;\nesac\n")
+}
+
+fn echo(json: &Value) -> String {
+    // dash's echo would turn the `\n` of a body into a line break.
+    format!("printf '%s\\n' '{json}'")
+}
+
+#[test]
+fn fetch_pull_requests_marks_each_open_one_and_adds_those_merged_into_one() {
+    let dir = super::pr_diff::gh_repo("fetch-prs", &lists("echo '[]'", "exit 1"));
+    let me = super::viewer(&dir).unwrap();
+    let passed = serde_json::json!([{"__typename": "CheckRun", "name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS"}]);
+    let open = serde_json::json!([
+        {"number": 1, "body": "## Question for you\nWhich?", "headRefName": "one", "headRefOid": "h1", "state": "OPEN", "mergeStateStatus": "CLEAN",
+         "statusCheckRollup": passed, "author": {"login": me}, "reviewRequests": [{"login": "other"}], "latestReviews": [],
+         "files": [{"path": "src/App.tsx"}, {"path": "b.rs"}], "changedFiles": 2, "reviewDecision": ""},
+        {"number": 2, "headRefName": "two", "headRefOid": "h2", "state": "OPEN", "statusCheckRollup": passed, "author": {"login": "app/dependabot"},
+         "reviewRequests": [{"login": me}], "latestReviews": [], "files": [{"path": "b.rs"}], "changedFiles": 1},
+        {"number": 3, "body": "Text", "headRefName": "three", "headRefOid": "h3", "state": "OPEN", "statusCheckRollup": passed, "author": {"login": "other"},
+         "reviewRequests": [], "latestReviews": [{"author": {"login": "other"}}, {"author": {"login": me}}], "changedFiles": 0},
+        {"number": 4, "body": "Text", "headRefName": "four", "headRefOid": "h4", "state": "OPEN", "statusCheckRollup": passed, "author": {"login": "other"},
+         "reviewRequests": [], "latestReviews": [{"author": {"login": "other"}}], "files": [{"path": "README.md"}], "changedFiles": 1},
+    ]);
+    let merged = serde_json::json!([
+        {"number": 5, "headRefName": "five", "baseRefName": "one", "state": "MERGED", "author": {"login": me}},
+        {"number": 6, "headRefName": "six", "baseRefName": "main", "state": "MERGED", "author": {"login": me}},
+        {"number": 7, "headRefName": "seven", "baseRefName": "one", "state": "MERGED", "author": {"login": "app/dependabot"}},
+    ]);
+    std::fs::write(dir.join(".git/gh-ref"), lists(&echo(&open), &echo(&merged))).unwrap();
+    let prs = super::fetch_pull_requests(&dir).unwrap();
+    let marks = |k: &str| prs.as_array().unwrap().iter().map(|p| (p["number"].as_u64().unwrap(), p[k].clone())).collect::<Vec<_>>();
+    let all = |values: [Value; 6]| [1, 2, 3, 4, 5, 7].into_iter().zip(values).collect::<Vec<_>>();
+    let (t, f) = (Value::Bool(true), Value::Bool(false));
+    assert_eq!(marks("reviewer"), all([f.clone(), t.clone(), t.clone(), f.clone(), f.clone(), f.clone()]));
+    assert_eq!(marks("awaitingReview"), all([t.clone(), f.clone(), f.clone(), f.clone(), f.clone(), f.clone()]));
+    assert_eq!(marks("mine"), all([t.clone(), f.clone(), f.clone(), f.clone(), t.clone(), f.clone()]));
+    assert_eq!(marks("dependabot"), all([f.clone(), t.clone(), f.clone(), f.clone(), f.clone(), t.clone()]));
+    assert_eq!(marks("involved"), all([t.clone(), t.clone(), t.clone(), f.clone(), t.clone(), f.clone()]));
+    assert_eq!(marks("openQuestion"), all([t.clone(), t.clone(), f.clone(), f.clone(), Value::Null, Value::Null]));
+    assert_eq!(marks("lacksScreenshots"), all([t.clone(), f.clone(), f.clone(), f.clone(), Value::Null, Value::Null]));
+    assert_eq!(marks("files"), all([serde_json::json!(["src/App.tsx", "b.rs"]), serde_json::json!(["b.rs"]), serde_json::json!([]), serde_json::json!(["README.md"]), Value::Null, Value::Null]));
+    assert_eq!(prs[0]["checks"], serde_json::json!({"state": "passed", "failing": [], "running": []}));
+    assert_eq!(prs[4]["checks"], serde_json::json!({"state": "none", "failing": [], "running": []}));
+    assert_eq!(prs[0]["mergeBlock"], Value::Null);
+    for gone in ["statusCheckRollup", "author", "reviewRequests", "latestReviews", "reviewDecision", "changedFiles", "body"] {
+        assert!(prs.as_array().unwrap().iter().all(|p| p.get(gone).is_none()), "{gone}");
+    }
+}
+
+#[test]
+fn fetch_pull_requests_keeps_the_open_list_when_the_merged_one_fails() {
+    let open = serde_json::json!([{"number": 1, "body": "", "headRefName": "one", "headRefOid": "h1", "state": "OPEN", "author": {"login": "other"}}]);
+    let dir = super::pr_diff::gh_repo("fetch-prs-merged-fails", &lists(&echo(&open), "exit 1"));
+    assert_eq!(super::fetch_pull_requests(&dir).unwrap().as_array().unwrap().len(), 1);
+    std::fs::write(dir.join(".git/gh-ref"), lists(&echo(&open), "echo 'not json'")).unwrap();
+    assert_eq!(super::fetch_pull_requests(&dir).unwrap().as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn fetch_pull_requests_asks_for_no_merged_ones_without_open_ones_and_fails_with_the_list() {
+    let dir = super::pr_diff::gh_repo("fetch-prs-none", &lists("echo '[]'", "echo '[{\"number\": 9, \"baseRefName\": \"main\"}]'"));
+    assert_eq!(super::fetch_pull_requests(&dir).unwrap(), serde_json::json!([]));
+    assert!(!gh_calls(&dir).iter().any(|c| c.contains("--state merged")));
+    std::fs::write(dir.join(".git/gh-ref"), lists("echo 'not json'", "exit 1")).unwrap();
+    assert!(super::fetch_pull_requests(&dir).unwrap_err().starts_with("expected ident"));
+    std::fs::write(dir.join(".git/gh-ref"), lists("echo 'gh: no login' >&2; exit 1", "exit 1")).unwrap();
+    assert!(super::fetch_pull_requests(&dir).unwrap_err().contains("gh: no login"));
+}

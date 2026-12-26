@@ -3,7 +3,7 @@
 use super::*;
 
 /// The first message of `item`'s worker, starting with `tmux::HORSE` because Harness writes it: its number, whether it
-/// resumes an earlier worker's tree, the open pull request on `branch` it works on and the checks that failed there,
+/// resumes an earlier worker's tree, the open pull request on `branch` it works on and what that needs (failed checks, missing screenshots),
 /// then `brief`, the item's own text and its images. Its folder, branch and report file come from `harness-command
 /// worktree` (harness-core cli.rs `worker_worktree`).
 pub(super) fn worker_prompt(item: &QueueItem, branch: &str, resumed: bool, brief: &str) -> String {
@@ -17,7 +17,7 @@ pub(super) fn worker_prompt(item: &QueueItem, branch: &str, resumed: bool, brief
         prompt.push_str(&format!("\nThis item works on open pull request #{n}. Commit on top of `origin/{branch}` and push with `git push origin HEAD:{branch}`. Make no other branch and open no new pull request; report `done` with #{n}.\n"));
     }
     if let Some(failure) = &item.pr_failure {
-        prompt.push_str(&format!("\nThis item's pull request is open, and its checks failed after the last worker stopped. {failure}\nOnce pushed, report `done` with the number again.\n"));
+        prompt.push_str(&format!("\nThis item's pull request is open, and needs this since the last worker stopped. {failure}\nThen report `done` with the number again.\n"));
     }
     prompt.push_str(&format!(
         "\nThe brief:\n\nDescription: {}\n\n{}\n\nThe item as the user wrote it:\n\n{}\n",

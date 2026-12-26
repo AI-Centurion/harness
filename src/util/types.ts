@@ -159,6 +159,9 @@ export type PullRequest = {
   // Set by the backend from the queue as it was at the fetch (queue.rs `ready_to_merge`); missing from lists stored by
   // an older version of the app, which count as not ready until the next fetch.
   readyToMerge?: boolean;
+  // Whether Harness holds its merge back because it changes the interface and its description shows no picture of it and
+  // gives no valid reason (queue/screenshot_hold.rs); only in a Production project, missing from older lists.
+  lacksScreenshots?: boolean;
   // The paths it changes, at most 100; missing from merged ones and from lists stored by an older version of the app.
   files?: string[];
 };
