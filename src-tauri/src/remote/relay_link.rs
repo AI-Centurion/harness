@@ -48,6 +48,7 @@ pub fn watch(app: AppHandle) {
                 }
                 continue;
             }
+            let _full_speed = FullSpeed::begin();
             set_status(&app, raw_status(&app).connecting(Instant::now()));
             let error = tokio::select! {
                 e = connect(&app, &mut backoff) => e,

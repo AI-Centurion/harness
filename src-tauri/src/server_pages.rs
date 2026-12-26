@@ -12,13 +12,11 @@ use crate::{with_db, Db};
 
 mod address;
 mod exchange;
-mod full_speed;
 mod headers;
 mod listener;
 mod stop;
 pub(crate) use address::*;
 pub(crate) use exchange::exchange;
-use full_speed::FullSpeedConnection;
 use headers::*;
 pub(crate) use listener::{port, Listener};
 pub(crate) use stop::stop;
