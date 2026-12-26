@@ -60,7 +60,7 @@ gets new options. Before each run Harness reads it on GitHub, and starts nothing
 sends. The run uses two repository secrets, `CLAUDE_CODE_OAUTH_TOKEN` and `HARNESS_RUNNER_SECRET`. Harness saves both
 itself.
 
-When the repository's checks need more than GitHub's `ubuntu-latest` runner has, add its own preparation as
+When the repository's checks need more than GitHub's `ubuntu-24.04` runner has, add its own preparation as
 `.github/actions/claude-worker-setup/action.yml`. The shared workflow runs that file, if it exists, after checking out the
 repository and installing Node, and before installing Claude Code. Such a file cannot declare `services`, so start a
 database in a step. It hands environment variables to the worker through `$GITHUB_ENV`. For example, for Postgres and Go:
@@ -83,6 +83,10 @@ runs:
     - shell: bash
       run: go mod download
 ```
+
+Harness's own file also installs WebKit and its Linux packages, so a worker can run `npm run e2e`, and
+`npm run e2e:update`, whose changed screenshots it commits and pushes itself. The shared workflow and `e2e.yml` both run
+on `ubuntu-24.04`, because the screenshots show that version's fonts: change the two together.
 
 ### The Claude account of a run
 Just before each run, Harness saves a Claude token to the repository's secrets as `CLAUDE_CODE_OAUTH_TOKEN`. **Claude
@@ -119,8 +123,10 @@ For an App that already exists, or to create one yourself:
 - Harness holds one App, and an App made with **Set up GitHub** is private: it installs only on the account that owns it.
   So tasks run on GitHub for the repositories of one person or one organisation, not both.
 - A run keeps the token it started with. Another account counts from the next run on.
-- The runner has none of the Mac's own plugins or skills. Only a task from the Code quality menu gets some: Harness's
-  `/harness:deklonk` skill, the `clean-code` skill, and the tools `crapper`, `mutator` and `cargo llvm-cov`.
+- The runner has none of the Mac's own plugins or skills. Every task gets Harness's `/harness:deklonk` skill, the
+  `clean-code` skill, and the tools `crapper`, `mutator` and `cargo llvm-cov`.
+- `harness-command run-on-github` starts no workflow there: it tells the worker to run the commands itself, on its
+  runner.
 - Every repository runs the shared workflow and runner program on Harness's `main`, which may be newer than the installed
   app.
 - A task the triager finds cannot be completed on a runner (it needs a secret, a Mac app, or files only on the Mac) runs

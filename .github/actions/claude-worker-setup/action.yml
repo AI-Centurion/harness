@@ -6,6 +6,13 @@ runs:
   steps:
     - uses: ./.github/actions/linux-packages
     - uses: ./.github/actions/rust-cache
+    # For `npm run e2e` and `npm run e2e:update`, as e2e.yml installs it. After `npm ci`, so it is the WebKit of the
+    # lockfile's Playwright.
+    - name: Install WebKit and its Linux packages
+      shell: bash
+      run: |
+        npm ci
+        npx playwright install --with-deps webkit
     - name: Turn off incremental compilation
       shell: bash
       run: echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"

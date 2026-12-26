@@ -7,8 +7,8 @@ on:
   workflow_call:
     inputs:
       options:
-        # run_id, relay_origin, room, mac_key and code_quality (src-tauri/src/github_actions/workflow.rs). They are no
-        # secrets: only a run holding the repository's runner secret is let in by the Mac.
+        # run_id, relay_origin, room and mac_key (src-tauri/src/github_actions/workflow.rs). They are no secrets: only a
+        # run holding the repository's runner secret is let in by the Mac. Earlier apps also send code_quality, unused.
         description: What the Harness app tells the run, as JSON
         required: true
         type: string
@@ -24,7 +24,9 @@ permissions:
 jobs:
   claude:
     name: Claude
-    runs-on: ubuntu-latest
+    # The version e2e.yml runs on: its fonts are in every screenshot, so those a worker takes with `npm run e2e:update`
+    # match only when both are the same.
+    runs-on: ubuntu-24.04
     # GitHub's limit for a job; Harness then starts another run that carries on the session.
     timeout-minutes: 360
     steps:
@@ -56,17 +58,14 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code@2.1.352
-      # crapper and mutator measure Rust coverage with cargo llvm-cov.
+      # What the deklonk skill needs, for every task, also in a repository without Rust or npm. The skill itself comes from
+      # the Mac with the task (github-runner/claude.js). crapper and mutator measure Rust coverage with cargo llvm-cov.
       - name: Install cargo-llvm-cov
-        if: fromJSON(inputs.options).code_quality
         uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-llvm-cov
       - uses: AI-Centurion/harness/.github/actions/mutation-tools@main
-        if: fromJSON(inputs.options).code_quality
-      # The deklonk skill comes from the Mac with the task (github-runner/claude.js).
       - uses: AI-Centurion/harness/.github/actions/clean-code-skill@main
-        if: fromJSON(inputs.options).code_quality
       # harness-command from Harness's latest release, for the prompt-trimming proxy in front of claude
       # (github-runner/proxy.js), used only when its attestation shows that release.yml built it on main. If it cannot be
       # fetched or checked, claude goes straight to the API and the agent's errors say why.

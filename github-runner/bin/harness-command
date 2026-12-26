@@ -6,6 +6,19 @@ case "$1" in
     echo "branch: $(git branch --show-current)"
     echo "report file: $WORKER_REPORT_FILE"
     ;;
+  run-on-github)
+    shift
+    if [ "$1" = --pull-request ]; then
+      shift
+      [ $# -eq 0 ] || shift
+    fi
+    if [ $# -eq 0 ]; then
+      echo 'Usage: harness-command run-on-github [--pull-request <number>] "<command>" ["<command>" ...]' >&2
+      exit 1
+    fi
+    echo "No workflow was started: you are on a GitHub runner already. Run these commands yourself, on this runner:"
+    printf '  %s\n' "$@"
+    ;;
   secret)
     echo "This task runs on a GitHub runner, which is given no secrets. If it cannot be done without one, say in your report what is needed and stop." >&2
     exit 1

@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { claudeArguments, claudeEnvironment, transcriptPath } from "./claude.js";
+import { claudeArguments, claudeEnvironment, startClaudeThroughProxy, transcriptPath } from "./claude.js";
 import { CHUNK, runFiles } from "./files.js";
 import { wholeLines } from "./images.js";
 import { saveToken, setUpGit } from "./github.js";
@@ -190,6 +190,61 @@ describe("claude on the runner", () => {
     const env = claudeEnvironment({ environment: { A: "1" } }, { PATH: "/bin", ANTHROPIC_BASE_URL: "https://elsewhere" }, "http://127.0.0.1:47817");
     expect(env).toEqual({ PATH: "/bin", A: "1", ANTHROPIC_BASE_URL: "http://127.0.0.1:47817" });
     expect(claudeEnvironment({}, { PATH: "/bin" }, undefined)).toEqual({ PATH: "/bin" });
+  });
+});
+
+describe("Harness's plugin on the runner", () => {
+  // A `claude` that only ends, so starting it writes the run's files and runs nothing else.
+  const start = async (launch) => {
+    const bin = folder();
+    writeFileSync(join(bin, "claude"), "#!/bin/sh\nexit 0\n");
+    chmodSync(join(bin, "claude"), 0o755);
+    const run = join(folder(), "run");
+    const paths = { report: join(run, "report.md"), outbox: join(run, "outbox"), errors: join(run, "errors") };
+    const claude = await startClaudeThroughProxy({ rules: "the rules", agents: "{}", session: "s1", ...launch }, paths, { PATH: `${bin}:/usr/bin:/bin` });
+    return new Promise((resolve) => claude.on("close", () => resolve(run)));
+  };
+
+  it("writes each file the Mac sent, in folders made as needed, beside the rules", async () => {
+    const run = await start({ plugin: { "skills/deklonk/SKILL.md": "the skill", ".claude-plugin/plugin.json": "{}", "top.txt": "top" } });
+    expect(readFileSync(join(run, "rules.md"), "utf8")).toBe("the rules");
+    expect(readFileSync(join(run, "plugin", "skills/deklonk/SKILL.md"), "utf8")).toBe("the skill");
+    expect(readFileSync(join(run, "plugin", ".claude-plugin/plugin.json"), "utf8")).toBe("{}");
+    expect(readFileSync(join(run, "plugin", "top.txt"), "utf8")).toBe("top");
+    expect(readdirSync(join(run, "plugin")).sort()).toEqual([".claude-plugin", "skills", "top.txt"]);
+  });
+
+  it("writes no plugin when the Mac sent none", async () => {
+    const run = await start({});
+    expect(readdirSync(run)).toEqual(["rules.md"]);
+  });
+});
+
+describe("harness-command run-on-github on the runner", () => {
+  const runOnGithub = (...args) => {
+    const { status, stdout, stderr } = spawnSync("sh", [join(import.meta.dirname, "bin", "harness-command"), "run-on-github", ...args], { encoding: "utf8" });
+    return { status, stdout, stderr };
+  };
+  const NOT_STARTED = "No workflow was started: you are on a GitHub runner already. Run these commands yourself, on this runner:\n";
+
+  it("lists each command as given for claude to run itself, and runs none", () => {
+    const marker = join(folder(), "ran");
+    const answer = runOnGithub("npm run e2e:update", `touch ${marker}`, "echo '%s\\n' $(id)");
+    expect(answer).toEqual({ status: 0, stdout: `${NOT_STARTED}  npm run e2e:update\n  touch ${marker}\n  echo '%s\\n' $(id)\n`, stderr: "" });
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it("does not list the pull request's number as a command", () => {
+    const answer = runOnGithub("--pull-request", "41", "/harness:deklonk changed functions");
+    expect(answer).toEqual({ status: 0, stdout: `${NOT_STARTED}  /harness:deklonk changed functions\n`, stderr: "" });
+  });
+
+  it("fails with its usage when given no command", () => {
+    for (const args of [[], ["--pull-request"], ["--pull-request", "41"]]) {
+      const { status, stdout, stderr } = runOnGithub(...args);
+      expect({ status, stdout }, args.join(" ")).toEqual({ status: 1, stdout: "" });
+      expect(stderr).toContain("Usage: harness-command run-on-github");
+    }
   });
 });
 
