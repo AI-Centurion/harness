@@ -73,22 +73,18 @@ pub(super) fn worker_adds_screenshots(app: &AppHandle, projects: &[db::Project],
     }
     let db = app.state::<Db>();
     let last = with_db(&db, |c| db::last_event(c, item.id, &["screenshots_missing", "screenshots_added"]))?;
-    let event = screenshots_event(lacks_screenshots, last.as_deref());
-    if event == Some("screenshots_missing") {
+    let Some(event) = screenshots_event(lacks_screenshots, last.as_deref()) else {
+        let agent = with_db(&db, |c| Ok(agent_of(c, item.clone())))?;
+        return Ok(lacks_screenshots && worker_is_busy(app, projects, &agent, live)?);
+    };
+    if lacks_screenshots {
         let message = prompts::fill(SCREENSHOTS_MISSING, &[("number", &number.to_string())]);
         if tell_or_requeue(app, item, live, &message, item.checks_head.as_deref().unwrap_or_default())? == Told::Nobody {
             return Ok(false);
         }
     }
-    if let Some(event) = event {
-        with_db(&db, |c| db::add_event(c, item.id, event, None))?;
-        return Ok(lacks_screenshots);
-    }
-    if !lacks_screenshots {
-        return Ok(false);
-    }
-    let agent = with_db(&db, |c| Ok(agent_of(c, item.clone())))?;
-    worker_is_busy(app, projects, &agent, live)
+    with_db(&db, |c| db::add_event(c, item.id, event, None))?;
+    Ok(lacks_screenshots)
 }
 
 /// Whether the worker `agent` runs in a pane in `live` and is still at work: mid-turn, or waiting for a command of its

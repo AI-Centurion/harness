@@ -2,7 +2,8 @@
 
 use serde_json::json;
 
-use super::super::screenshots::{is_ui_file, shows_or_explains};
+use super::super::description_screenshots::shows_or_explains;
+use super::super::screenshots::is_ui_file;
 use super::pr_diff::gh_repo;
 use super::*;
 
