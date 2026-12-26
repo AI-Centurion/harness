@@ -526,6 +526,50 @@ mod tests {
     }
 
     #[test]
+    fn a_wait_merges_a_new_head_once_github_is_done_and_stops_on_what_cannot_merge() {
+        let head = |change: serde_json::Value| {
+            let mut pr = json!({"headRefOid": "b", "state": "OPEN", "isDraft": false, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "checks": {"state": "passed"}});
+            pr.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+            merge_head(&pr, "a")
+        };
+        assert_eq!(head(json!({})), Ok(Some("b".into())));
+        // The head the wait started after is not merged again.
+        assert_eq!(head(json!({"headRefOid": "a", "state": "CLOSED"})), Ok(None));
+        assert_eq!(head(json!({"headRefOid": serde_json::Value::Null})), Ok(Some(String::new())));
+        assert_eq!(head(json!({"state": "CLOSED"})), Err("The pull request was closed.".into()));
+        assert_eq!(head(json!({"state": "MERGED"})), Err("The pull request was closed.".into()));
+        assert_eq!(head(json!({"isDraft": true})), Err("It was turned back into a draft.".into()));
+        assert_eq!(head(json!({"mergeable": "CONFLICTING"})), Err("It has conflicts.".into()));
+        assert_eq!(head(json!({"mergeStateStatus": "DIRTY"})), Err("It has conflicts.".into()));
+        assert_eq!(head(json!({"checks": {"state": "pending"}})), Ok(None));
+        assert_eq!(head(json!({"mergeStateStatus": "UNKNOWN"})), Ok(None));
+        assert_eq!(head(json!({"mergeStateStatus": "BEHIND"})), Err("The base branch moved on; update the branch first.".into()));
+        assert_eq!(head(json!({"mergeStateStatus": "BEHIND", "checks": {"state": "pending"}})), Ok(None));
+        assert_eq!(head(json!({"mergeStateStatus": "BLOCKED", "checks": {"state": "pending"}})), Ok(None));
+        assert_eq!(head(json!({"mergeStateStatus": "BLOCKED", "lacksScreenshots": true})), Ok(None));
+        assert_eq!(head(json!({"mergeStateStatus": "BEHIND", "checks": {"state": "failed"}})), Err("Checks are failing.".into()));
+        assert_eq!(head(json!({"checks": {}})), Ok(Some("b".into())));
+        assert_eq!(head(json!({"lacksScreenshots": false, "mergeStateStatus": "HAS_HOOKS"})), Ok(Some("b".into())));
+    }
+
+    #[test]
+    fn a_list_marks_missing_screenshots_only_in_production_and_holds_those_from_ready() {
+        let conn = db::open(":memory:").unwrap();
+        let (live, trial) = (db::create_project(&conn, "live").unwrap(), db::create_project(&conn, "trial").unwrap());
+        db::set_setting(&conn, &db::production_key(&live.id), "1").unwrap();
+        db::add_project_context(&conn, &live.id, "/live").unwrap();
+        db::add_project_context(&conn, &trial.id, "/trial").unwrap();
+        let db = Mutex::new(conn);
+        let prs = || json!([{"headRefName": "a", "checks": {"state": "passed"}, "lacksScreenshots": true}, {"headRefName": "b", "checks": {"state": "passed"}}]);
+        let shown = |folder: &str| {
+            let marked = mark_folder_prs(&db, folder, prs()).unwrap();
+            marked.as_array().unwrap().iter().map(|p| (p["lacksScreenshots"].clone(), p["readyToMerge"].clone())).collect::<Vec<_>>()
+        };
+        assert_eq!(shown("/live"), [(json!(true), json!(false)), (serde_json::Value::Null, json!(true))]);
+        assert_eq!(shown("/trial"), [(json!(false), json!(true)), (serde_json::Value::Null, json!(true))]);
+    }
+
+    #[test]
     fn a_blocked_pull_request_stops_the_wait_with_its_reason() {
         let blocked = |reason: serde_json::Value| {
             let pr = json!({"headRefOid": "b", "state": "OPEN", "isDraft": false, "mergeable": "MERGEABLE", "mergeStateStatus": "BLOCKED", "checks": {"state": "passed"}, "mergeBlock": reason});
