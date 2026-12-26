@@ -19,7 +19,10 @@ export function openSocket(mac, cookies, path, protocols, on) {
     if (header.open) return on.open(header.protocol);
     if (header.close) return close(header.close, header.reason, true);
     taken += body.length;
-    if (taken >= TAKEN_EVERY) opened.then((s) => s.send({ taken }), (taken = 0));
+    if (taken >= TAKEN_EVERY) {
+      stream.send({ taken });
+      taken = 0;
+    }
     on.message(header.text ? new TextDecoder().decode(body) : body);
   };
   const opened = mac.stream({ op: "socket", path, protocols: protocols.join(", "), cookie: cookies.header(path) }, arrived, () => close(LOST, "", false));

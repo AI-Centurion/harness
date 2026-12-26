@@ -11,7 +11,7 @@ use crate::agent::{self, RemoteRun};
 const SECRET: &[u8] = b"a secret set on the repository";
 
 /// Puts agent `name` on run `id`, with its report and session file in a folder of its own.
-fn on_run(name: &str, id: &str) -> (RunFiles, PathBuf) {
+pub(super) fn on_run(name: &str, id: &str) -> (RunFiles, PathBuf) {
     static DATA: OnceLock<PathBuf> = OnceLock::new();
     let data = DATA.get_or_init(|| {
         let data = std::env::temp_dir().join(format!("harness-runner-tests-{}", std::process::id()));
@@ -27,7 +27,7 @@ fn on_run(name: &str, id: &str) -> (RunFiles, PathBuf) {
     (RunFiles::of(id).unwrap(), folder)
 }
 
-fn append(file: &str, at: u64, body: &str) -> Msg {
+pub(super) fn append(file: &str, at: u64, body: &str) -> Msg {
     Msg::new(json!({ "op": "append", "file": file, "at": at }), body)
 }
 

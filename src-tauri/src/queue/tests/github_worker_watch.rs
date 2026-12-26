@@ -18,6 +18,14 @@ fn a_working_item_gets_a_new_run_only_after_the_job_limit() {
 }
 
 #[test]
+fn a_run_another_runner_took_over_from_is_no_failure() {
+    let run = RemoteRun { id: "run".into(), ..RemoteRun::default() };
+    assert!(was_replaced(&run, next_runner(&run).as_ref()));
+    assert!(!was_replaced(&run, Some(&run)));
+    assert!(!was_replaced(&run, None));
+}
+
+#[test]
 fn a_run_gives_up_two_runners_at_most_and_a_later_run_may_again() {
     let first = RemoteRun { id: "run".into(), ..RemoteRun::default() };
     let second = next_runner(&first).unwrap();

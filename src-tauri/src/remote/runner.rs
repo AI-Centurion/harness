@@ -6,7 +6,7 @@
 //! The runner's handshake names its run and how much of the inbox and session file it has. This Mac answers with how
 //! much it holds of each file the runner writes, so neither side loses or repeats anything across a dropped connection,
 //! then sends what to start `claude` with, and the inbox as it grows, each image a line names ahead of the line
-//! (images.rs). The frames go over a direct link while there is one (wire.rs).
+//! (images.rs, carry.rs). The frames go over a direct link while there is one (wire.rs).
 
 use serde_json::json;
 
@@ -15,6 +15,7 @@ use super::*;
 mod files;
 mod images;
 mod access;
+mod carry;
 mod connections;
 mod keys;
 mod servers;
@@ -22,22 +23,22 @@ mod token;
 mod two_paths;
 mod wire;
 pub(crate) use access::*;
-use connections::{Connections, Leaving};
+use carry::Carry;
 use files::{Held, RunFiles};
 pub(crate) use keys::*;
-use servers::{Ask, Connected};
+use servers::Connected;
 pub(crate) use servers::{port_of, ConnectedRunners};
-use wire::{DirectEvent, Wire, CONTROL, FILES};
-
-/// How often the inbox is looked at for new messages, and the run for having ended.
-const LOOK: Duration = Duration::from_millis(300);
+use wire::Wire;
 
 pub(super) async fn run(app: AppHandle, mut device: Device) {
     if let Some((files, has, cipher)) = handshake(&app, &mut device).await {
         let tokens = token::tokens(app.clone(), files.run.repository_folder.clone());
         let wire = Wire::new(device.id, device.link.clone(), cipher);
         let (leave, leaving) = mpsc::channel(64);
-        Carry { app, inbound: device.inbound, files, wire, connections: Connections::new(leave), ports: Vec::new() }.run(has, tokens, leaving).await;
+        let (_connected, asked) = Connected::new(&app, &files.run.id);
+        let (handle, run_id) = (files.handle.clone(), files.run.id.clone());
+        let save_list = Box::new(move |listed: &[_]| servers::save(&app, &handle, &run_id, listed));
+        Carry::new(device.inbound, files, wire, leave, save_list).run(has, tokens, asked, leaving).await;
     }
     let _ = device.link.send(Out::Close(device.id)).await;
 }
@@ -87,129 +88,9 @@ fn admit(secret: &[u8], key: &[u8], payload: &[u8]) -> Result<(RunFiles, Held), 
     Err("No task of this Harness is on that run.")
 }
 
-struct Carry {
-    app: AppHandle,
-    inbound: mpsc::UnboundedReceiver<Vec<u8>>,
-    files: RunFiles,
-    wire: Wire,
-    connections: Connections,
-    /// The servers the runner lists, by port: the only ones it is asked for a connection to.
-    ports: Vec<u16>,
-}
-
-impl Carry {
-    /// Carries the files and the servers' connections until the tunnel drops, the runner sends something else, or its
-    /// run ends.
-    async fn run(mut self, mut has: Held, mut tokens: mpsc::Receiver<String>, mut leaving: mpsc::Receiver<Leaving>) {
-        let mut look = tokio::time::interval(LOOK);
-        let (_connected, mut asked) = Connected::new(&self.app, &self.files.run.id);
-        if !self.wire.send(FILES, &Msg::new(json!({ "op": "launch" }), self.files.launch()), false).await {
-            return;
-        }
-        loop {
-            let open = tokio::select! {
-                frame = self.inbound.recv() => match frame {
-                    Some(frame) => self.arrived(frame, false).await,
-                    None => false,
-                },
-                event = self.wire.direct_event() => match event {
-                    DirectEvent::Frame(frame) => self.arrived(frame, true).await,
-                    DirectEvent::Lost => self.wire.lose_direct(true).await,
-                    DirectEvent::Answered(sdp) => self.wire.send_answer(&sdp).await,
-                },
-                _ = look.tick() => self.look(&mut has).await && self.wire.confirm().await,
-                Some(token) = tokens.recv() => self.wire.send(FILES, &Msg::new(json!({ "op": "token" }), token.into_bytes()), false).await,
-                Some(ask) = asked.recv() => self.act(ask).await,
-                Some((stream, msg)) = leaving.recv() => self.leave(stream, msg).await,
-            };
-            if !open {
-                return;
-            }
-        }
-    }
-
-    async fn arrived(&mut self, frame: Vec<u8>, over_direct: bool) -> bool {
-        let Some(messages) = self.wire.open(frame, over_direct) else { return false };
-        for arrived in messages {
-            let taken = match arrived {
-                Arrived::Part => true,
-                Arrived::Message { stream: CONTROL, msg, .. } => self.controlled(&msg).await,
-                Arrived::Message { stream: FILES, msg, .. } => self.files.take(&msg).is_ok(),
-                Arrived::Message { stream, msg, end } => self.connections.arrived(stream, Some(msg), end).is_ok(),
-                Arrived::End(stream) => stream > FILES && self.connections.arrived(stream, None, true).is_ok(),
-            };
-            if !taken {
-                return false;
-            }
-        }
-        !self.wire.confirms_soon() || self.wire.confirm().await
-    }
-
-    /// Acts on one of the tunnel's own messages: all a runner can say but for its files and the servers' answers.
-    async fn controlled(&mut self, msg: &Msg) -> bool {
-        match msg.header["op"].as_str().unwrap_or_default() {
-            "servers" => self.listed(msg),
-            "rtc" => self.wire.answer(msg.header["sdp"].as_str().unwrap_or_default()).await,
-            "received" => {
-                self.wire.confirmed(msg.header["upTo"].as_u64().unwrap_or_default());
-                true
-            }
-            "direct lost" => self.wire.lose_direct(false).await,
-            _ => false,
-        }
-    }
-
-    fn listed(&mut self, msg: &Msg) -> bool {
-        let Ok(listed) = servers::read_list(&msg.header) else { return false };
-        self.ports = listed.iter().filter(|s| s.running).filter_map(|s| servers::port_of(&s.address)).collect();
-        if let Err(e) = servers::save(&self.app, &self.files.handle, &self.files.run.id, &listed) {
-            eprintln!("remote: could not list a runner's servers: {e}");
-        }
-        true
-    }
-
-    async fn act(&mut self, ask: Ask) -> bool {
-        match ask {
-            Ask::Stop { port } => self.wire.send(CONTROL, &servers::stop_message(port), false).await,
-            Ask::Connect { port, reply } if !self.ports.contains(&port) => {
-                let _ = reply.send(Err("The GitHub runner lists no server at that port.".into()));
-                true
-            }
-            Ask::Connect { port, reply } => {
-                let (stream, page) = self.connections.open();
-                let _ = reply.send(Ok(page));
-                self.wire.send(stream, &Msg::new(json!({ "op": "connect", "port": port }), []), false).await
-            }
-        }
-    }
-
-    /// Sends what a connection's tasks have for the runner, unless its stream ended meanwhile.
-    async fn leave(&mut self, stream: u32, msg: Option<Msg>) -> bool {
-        if !self.connections.sends(stream, msg.is_none()) {
-            return true;
-        }
-        match msg {
-            Some(msg) => self.wire.send(stream, &msg, false).await,
-            None => self.wire.end(stream).await,
-        }
-    }
-
-    /// Sends what the runner does not have yet; tells it to stop once its run has ended.
-    async fn look(&mut self, has: &mut Held) -> bool {
-        if self.files.ended() {
-            self.wire.send(FILES, &Msg::new(json!({ "op": "stop" }), []), false).await;
-            return false;
-        }
-        while let Some(msg) = self.files.unsent(has) {
-            if !self.wire.send(FILES, &msg, false).await {
-                return false;
-            }
-        }
-        true
-    }
-}
-
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod server_tests;
+#[cfg(test)]
+mod carry_tests;

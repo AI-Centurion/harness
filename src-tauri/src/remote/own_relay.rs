@@ -104,7 +104,12 @@ pub fn origin(c: &Connection) -> Option<String> {
 /// HARNESS_RELAY does the relay.
 pub fn server_pages_origin(app: &AppHandle) -> Option<String> {
     let saved = with_db(&app.state::<Db>(), read).ok().flatten();
-    saved.map_or_else(|| std::env::var("HARNESS_SERVER_PAGES").ok(), |s| s.server_pages_origin)
+    server_pages_origin_of(saved, std::env::var("HARNESS_SERVER_PAGES").ok())
+}
+
+/// The owner's own address, never `dev`'s once the relay is theirs.
+fn server_pages_origin_of(saved: Option<Saved>, dev: Option<String>) -> Option<String> {
+    saved.map_or(dev, |s| s.server_pages_origin)
 }
 
 pub fn status(c: &Connection) -> Status {

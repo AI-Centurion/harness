@@ -101,7 +101,9 @@ fn the_server_pages_reach_the_owners_room_on_the_owners_relay_only() {
 #[test]
 fn a_relay_set_up_before_servers_opened_on_phones_has_no_address_for_them_until_deployed_again() {
     let saved: Saved = serde_json::from_value(json!({ "origin": "https://harness-relay.x.workers.dev", "accountId": "a", "accountName": "Will", "bundle": "h", "expiresAt": 0 })).unwrap();
-    assert_eq!(saved.server_pages_origin, None);
+    let dev = || Some("http://localhost:8791".to_string());
+    assert_eq!(server_pages_origin_of(Some(saved), dev()), None);
+    assert_eq!(server_pages_origin_of(None, dev()), dev());
 }
 
 #[test]
