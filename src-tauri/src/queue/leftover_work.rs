@@ -38,21 +38,16 @@ pub(super) fn review_idle_leftovers(app: &AppHandle) {
 fn review_slot(app: &AppHandle, root: &Path, slot: &Path, held: &dyn Fn(&Path) -> Option<String>) -> Result<String, String> {
     let db = app.state::<Db>();
     let repository = crate::git::main_checkout(slot).ok_or("its repository is gone")?;
-    let projects = with_db(&db, |c| db::list_projects(c, false))?;
-    let project = match project_of_repository(projects, &repository) {
+    let project = match project_of_repository(with_db(&db, |c| db::list_projects(c, false))?, &repository) {
         Some(p) => p,
         None => with_db(&db, db::system_project)?,
     };
     let items = with_db(&db, db::all_queue_items)?;
     let item = last_item_in(&items, slot);
     let work = crate::git::read_leftover_work(slot)?;
-    let (keep, reason) = match review_message(&work, &crate::git::default_branch_changes(slot, &work)?, item) {
-        Some(message) => {
-            let title = slot.file_name().unwrap_or_default().to_string_lossy();
-            crate::system_runs::recorded(app, personas::LEFTOVER_REVIEWER, &title, |session| {
-                ask_for_verdict(app, &project, personas::LEFTOVER_REVIEWER, Path::new(&repository), &message, session)
-            })?
-        }
+    let message = review_message(&work, &crate::git::default_branch_changes(slot, &work)?, item);
+    let (keep, reason) = match message {
+        Some(message) => ask_reviewer(app, &project, &repository, slot, &message)?,
         None => (true, "It is too long to review without the user.".to_string()),
     };
     if !keep {
@@ -63,6 +58,13 @@ fn review_slot(app: &AppHandle, root: &Path, slot: &Path, held: &dyn Fn(&Path) -
     let text = conversation_text(slot, &repository, &reason, &place, item);
     start_conversation(app, &project.id, &text, &[], None, None).map_err(|e| format!("{place}, but no conversation about it could start: {e}"))?;
     Ok(format!("saved, {place}: {reason}"))
+}
+
+/// Asks the leftover reviewer `message` about the work in `slot`: whether to keep it, and why.
+fn ask_reviewer(app: &AppHandle, project: &db::Project, repository: &str, slot: &Path, message: &str) -> Result<(bool, String), String> {
+    let title = slot.file_name().unwrap_or_default().to_string_lossy();
+    let role = personas::LEFTOVER_REVIEWER;
+    crate::system_runs::recorded(app, role, &title, |session| ask_for_verdict(app, project, role, Path::new(repository), message, session))
 }
 
 /// The project of `projects` that has the repository at `repository` as a project context.
