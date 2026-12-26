@@ -72,14 +72,14 @@ class Crash extends Component<{ children: ReactNode }, { error?: Error; stack?: 
     this.setState({ stack: info.componentStack ?? undefined });
   }
   render() {
-    const { error, stack } = this.state;
+    const { error, stack = "" } = this.state;
     if (!error) return this.props.children;
     return (
       <main className="offline">
         <WindowDragStrip />
         <h1>Harness stopped showing this window</h1>
         <p>Something went wrong while drawing the page. Reload to try again; copy the text below if you report it.</p>
-        <pre style={{ userSelect: "text", whiteSpace: "pre-wrap", textAlign: "left" }}>{`${error.message}\n${stack ?? ""}`}</pre>
+        <pre style={{ userSelect: "text", whiteSpace: "pre-wrap", textAlign: "left" }}>{`${error.message}\n${stack}`}</pre>
         <button onClick={() => location.reload()}>Reload</button>
       </main>
     );
