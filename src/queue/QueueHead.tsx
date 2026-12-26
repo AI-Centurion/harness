@@ -5,7 +5,7 @@ import { PauseIcon, PlayIcon } from "../icons";
 export function QueueHead({ paused, busy, onPause, onNewItem }: { paused: boolean; busy: boolean; onPause: () => void; onNewItem: () => void }) {
   const pause = paused ? "Resume the queue" : "Pause the queue";
   return (
-    <div className="queue-head">
+    <div className="queue-head" data-tauri-drag-region>
       <h2>Queue</h2>
       <button className="queue-new" title={`Add an item to the project's queue. (${newShortcut(false)})`} onClick={onNewItem}>
         New item
