@@ -4,6 +4,7 @@ use str0m::change::SdpAnswer;
 use str0m::net::{Protocol, Receive};
 use str0m::{Event, Input, Output, Rtc};
 
+use super::driver::sleeps_until;
 use super::stun::{binding_request, mapped_address, public_address};
 use super::*;
 
@@ -34,6 +35,14 @@ fn ignores_answers_to_other_requests_and_short_ones() {
     error[1] = 0x11;
     assert_eq!(mapped_address(&error, &ID), None);
     assert_eq!(mapped_address(&response(&ID)[..30], &ID), None);
+}
+
+#[test]
+fn an_open_link_sleeps_past_the_time_to_connect() {
+    let give_up = Instant::now();
+    let wake = give_up + Duration::from_secs(1);
+    assert_eq!(sleeps_until(wake, give_up, true), wake);
+    assert_eq!(sleeps_until(wake, give_up, false), give_up);
 }
 
 #[test]
