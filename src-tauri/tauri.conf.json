@@ -13,7 +13,7 @@
     "windows": [{ "title": "Harness", "width": 1000, "height": 700, "theme": "Dark",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 14, "y": 20 } }],
+        "trafficLightPosition": { "x": 14, "y": 22 } }],
     "security": { "csp": null }
   },
   "bundle": {

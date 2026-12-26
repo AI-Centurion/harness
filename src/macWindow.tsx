@@ -12,7 +12,9 @@ const DRAG_STRIP_HEIGHT = 12;
 export const WindowDragStrip = () => <div className="window-drag-strip" data-tauri-drag-region />;
 
 // An open dialog takes every press in the window, so the empty area at the window's top is then the dialog's own.
-// Marked on pointerdown, before the mousedown on which Tauri looks for the mark.
+// Marked on pointerdown, before the mousedown on which Tauri looks for the mark. Added before dragDialog, which would
+// take the press to move the dialog.
 export function dragWindowByDialogTop(e: PointerEvent) {
-  if (e.target instanceof HTMLDialogElement) e.target.toggleAttribute(DRAG_REGION, e.clientY < DRAG_STRIP_HEIGHT);
+  if (!(e.target instanceof HTMLDialogElement)) return;
+  if (e.target.toggleAttribute(DRAG_REGION, e.clientY < DRAG_STRIP_HEIGHT)) e.stopImmediatePropagation();
 }

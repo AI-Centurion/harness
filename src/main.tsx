@@ -43,9 +43,9 @@ document.addEventListener("click", (e) => {
   pressed = null;
 });
 
-// Any dialog moves when dragged by its heading (util.tsx dragDialog).
-document.addEventListener("pointerdown", dragDialog);
+// Any dialog moves when dragged by its heading (util.tsx dragDialog), and the Mac window by its top edge.
 if (isMacWindow) document.addEventListener("pointerdown", dragWindowByDialogTop);
+document.addEventListener("pointerdown", dragDialog);
 
 // Cmd/Ctrl+Enter presses the main button (marked `data-primary`) of the topmost open dialog. Capture phase, so a
 // field's own Cmd+Enter inside the dialog does not fire as well. With no dialog open, the event goes on untouched.

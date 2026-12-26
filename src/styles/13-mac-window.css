@@ -60,10 +60,6 @@
   :root.mac-window .app.sidebar-closed .main-bar > .sidebar-open-button {
     min-height: 28px;
   }
-
-  :root.mac-window .app.sidebar-closed .window-drag-strip {
-    display: none;
-  }
 }
 
 @media (min-width: 701px) and (max-width: 1100px) {
@@ -72,15 +68,19 @@
   }
 }
 
-/* The top bar is a row at these widths, and drags the window itself. */
-@media (max-width: 1100px) {
-  :root.mac-window .app .window-drag-strip {
+/* The top bar is a row here, and drags the window itself. */
+@media (min-width: 701px) {
+  :root.mac-window .app.sidebar-closed .window-drag-strip {
     display: none;
   }
 }
 
 /* A window as narrow as a phone: the sidebar and the settings cover it. */
 @media (max-width: 700px) {
+  :root.mac-window .app .window-drag-strip {
+    display: none;
+  }
+
   :root.mac-window .main-bar {
     padding-left: var(--window-buttons-w);
   }

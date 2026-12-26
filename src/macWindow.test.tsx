@@ -1,19 +1,24 @@
 // Dragging the Mac window by its top while a dialog is open.
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { dragWindowByDialogTop } from "./macWindow";
 
 afterEach(() => document.body.replaceChildren());
 
 function press(target: Element, clientY: number) {
-  target.addEventListener("pointerdown", (e) => dragWindowByDialogTop(e as PointerEvent), { once: true });
-  target.dispatchEvent(new MouseEvent("pointerdown", { clientY }));
+  const laterListener = vi.fn();
+  const remove = new AbortController();
+  document.addEventListener("pointerdown", dragWindowByDialogTop, remove);
+  document.addEventListener("pointerdown", laterListener, remove);
+  target.dispatchEvent(new MouseEvent("pointerdown", { clientY, bubbles: true }));
+  remove.abort();
+  return laterListener;
 }
 
 test("a dialog drags the window only when pressed at the window's top", () => {
   const dialog = document.body.appendChild(document.createElement("dialog"));
-  press(dialog, 3);
+  expect(press(dialog, 3)).not.toHaveBeenCalled();
   expect(dialog.hasAttribute("data-tauri-drag-region")).toBe(true);
-  press(dialog, 200);
+  expect(press(dialog, 200)).toHaveBeenCalled();
   expect(dialog.hasAttribute("data-tauri-drag-region")).toBe(false);
 });
 
