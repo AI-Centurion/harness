@@ -38,11 +38,16 @@ fn is_file_safe(session: &str) -> bool {
 }
 
 /// Writes session `session`'s first prompt, `body_in` and `body_out`, to `captures`; nothing when it cannot, or when it
-/// has them: a compacted conversation starts again without answers, but that is not the session's first prompt.
-pub(super) fn save_capture(captures: &Path, session: &str, body_in: &[u8], body_out: &[u8]) {
+/// has them: a compacted conversation starts again without answers, but that is not the session's first prompt. Each
+/// is written under another name first, so a reader never finds half of one.
+pub fn save_capture(captures: &Path, session: &str, body_in: &[u8], body_out: &[u8]) {
     let (path_in, path_out) = capture_paths(captures, session);
     if path_out.exists() {
         return;
     }
-    let _ = std::fs::create_dir_all(captures).and_then(|_| std::fs::write(path_in, body_in)).and_then(|_| std::fs::write(path_out, body_out));
+    let whole = |path: &Path, bytes: &[u8]| {
+        let part = path.with_extension("part");
+        std::fs::write(&part, bytes).and_then(|_| std::fs::rename(part, path))
+    };
+    let _ = std::fs::create_dir_all(captures).and_then(|_| whole(&path_in, body_in)).and_then(|_| whole(&path_out, body_out));
 }

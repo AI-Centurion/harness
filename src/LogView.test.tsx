@@ -1,7 +1,9 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentType, ReactNode } from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
 import { LogView } from "./log";
+import { MeContext, OWNER } from "./sharing";
 import { dragDialog } from "./util";
 
 // `transcript_log`'s answer for a transcript with no lines.
@@ -11,7 +13,7 @@ const settle = () => act(async () => {});
 const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd);
 
 // A queue worker's page: its pane `pane`, run in a terminal (`terminal` kind) or in the background (`json:` pane).
-function view({ pane = "%7", kind = "terminal", terminal = false, conversation = false, compacting = false, agentName = null as string | null, tokens = 50_000 as number | null, contextWindow = 200_000 as number | null } = {}) {
+function view({ pane = "%7", kind = "terminal", terminal = false, conversation = false, compacting = false, agentName = null as string | null, tokens = 50_000 as number | null, contextWindow = 200_000 as number | null, wrapper = undefined as ComponentType<{ children: ReactNode }> | undefined } = {}) {
   const onTerminal = vi.fn(async () => {});
   const onTranscript = vi.fn();
   const page = (terminal: boolean) => (
@@ -27,7 +29,7 @@ function view({ pane = "%7", kind = "terminal", terminal = false, conversation =
       itemId={12}
     />
   );
-  const { rerender } = render(page(terminal));
+  const { rerender } = render(page(terminal), { wrapper });
   // What MainPane does on `onTranscript`: hides the terminal.
   const closeTerminal = () => rerender(page(false));
   return { onTerminal, onTranscript, closeTerminal };
@@ -101,17 +103,58 @@ test("Raw prompt, while the agent is in a terminal, moves it back too", async ()
   expect(screen.getByRole("tab", { name: "Raw prompt" }).getAttribute("aria-selected")).toBe("true");
 });
 
-test("Raw prompt shows its text as markdown, with the diff block's cut and added lines marked", async () => {
-  const diff = "## First request\n\n```diff\n kept\n-cut\n+added\n```";
+test("Raw prompt shows the request before and after trimming side by side, cut lines left and added lines right", async () => {
+  const rows = [
+    { kind: "same", before: "kept", after: "kept", source: "Claude Code's own" },
+    { kind: "cut", before: "cut" },
+    { kind: "added", after: "added", source: "First message" },
+  ];
+  const diff = { kind: "copies", beforeCharacters: 8, afterCharacters: 11, rows };
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "raw_prompt" ? diff : cmd === "transcript_log" ? EMPTY_LOG : undefined));
   view({ pane: "json:fix-it", kind: "json" });
   fireEvent.click(screen.getByRole("tab", { name: "Raw prompt" }));
   await settle();
   const raw = screen.getByLabelText("Raw prompt");
-  expect(raw.querySelector("h2")?.textContent).toBe("First request");
-  expect(raw.querySelector(".hljs-deletion")?.textContent).toBe("-cut");
-  expect(raw.querySelector(".hljs-addition")?.textContent).toBe("+added");
+  expect(raw.querySelector(".prompt-before.cut")?.textContent).toBe("cut");
+  expect(raw.querySelector(".prompt-after.added")?.textContent).toBe("First messageadded");
+  expect([...raw.querySelectorAll(".prompt-source")].map((s) => s.textContent)).toEqual(["Claude Code's own", "First message"]);
   vi.mocked(invoke).mockReset();
+});
+
+test("Raw prompt says why there are no copies above the rebuilt text", async () => {
+  const answer = { kind: "noCopies", reason: "It ran on GitHub.", text: "# Harness" };
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "raw_prompt" ? answer : cmd === "transcript_log" ? EMPTY_LOG : undefined));
+  view({ pane: "json:fix-it", kind: "json" });
+  fireEvent.click(screen.getByRole("tab", { name: "Raw prompt" }));
+  await settle();
+  const raw = screen.getByLabelText("Raw prompt");
+  expect(raw.querySelector(".raw-prompt-note")?.textContent).toContain("It ran on GitHub.");
+  expect(raw.querySelector("pre")?.textContent).toBe("# Harness");
+  vi.mocked(invoke).mockReset();
+});
+
+test("Raw prompt shows the error when the prompt cannot be read, and Loading until it is", async () => {
+  let fail: (e: unknown) => void = () => {};
+  vi.mocked(invoke).mockImplementation((cmd: string) => (cmd === "raw_prompt" ? new Promise((_, reject) => (fail = reject)) : Promise.resolve(cmd === "transcript_log" ? EMPTY_LOG : undefined)));
+  view({ pane: "json:fix-it", kind: "json" });
+  fireEvent.click(screen.getByRole("tab", { name: "Raw prompt" }));
+  await settle();
+  const raw = screen.getByLabelText("Raw prompt");
+  expect(raw.getAttribute("tabindex")).toBe("0");
+  expect(raw.querySelector(".muted")?.textContent).toBe("Loading…");
+  await act(async () => fail("This queue item no longer exists."));
+  expect(raw.querySelector(".error")?.textContent).toBe("This queue item no longer exists.");
+  expect(raw.querySelector(".muted")).toBeNull();
+  vi.mocked(invoke).mockReset();
+});
+
+test("Raw prompt is hidden from a guest on a conversation, and shown on a task", () => {
+  const guest = ({ children }: { children: ReactNode }) => <MeContext value={{ ...OWNER, access: "guest" }}>{children}</MeContext>;
+  view({ conversation: true, wrapper: guest });
+  expect(screen.queryByRole("tab", { name: "Raw prompt" })).toBeNull();
+  cleanup();
+  view({ wrapper: guest });
+  expect(screen.getByRole("tab", { name: "Raw prompt" })).toBeTruthy();
 });
 
 test("a failed move back keeps the terminal and shows the error", async () => {
@@ -154,6 +197,35 @@ test("the phone's drop-down runs the same handler as the tab", async () => {
   expect(calls("back_to_json")).toEqual([["back_to_json", { id: 12 }]]);
   await settle();
   expect(onTranscript).toHaveBeenCalledTimes(1);
+});
+
+test("a message that cannot be sent stays in the box, with the reason", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+    if (cmd === "transcript_log") return EMPTY_LOG;
+    if (cmd === "pane_prompting") throw "The agent's pane is gone.";
+  });
+  view();
+  await settle();
+  const box = screen.getByRole("textbox", { name: "Message to Fix it" }) as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: "Run the tests" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await settle();
+  expect(screen.getByText("Not sent: The agent's pane is gone. Your text is kept.")).toBeTruthy();
+  expect(box.value).toBe("Run the tests");
+  expect(calls("send_to_pane")).toEqual([]);
+  vi.mocked(invoke).mockReset();
+  fireEvent.change(box, { target: { value: "" } });
+});
+
+test("the Timestamps switch keeps its setting for the next agent opened", async () => {
+  view();
+  const timestamps = () => screen.getByRole("switch", { name: "Timestamps" }) as HTMLInputElement;
+  const before = timestamps().checked;
+  fireEvent.click(timestamps());
+  cleanup();
+  view();
+  expect(timestamps().checked).toBe(!before);
+  fireEvent.click(timestamps());
 });
 
 test("the context bar is as wide as the share of the context window used", () => {

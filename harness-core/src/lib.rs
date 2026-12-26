@@ -283,9 +283,11 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
             return Some(usage::run(what, Path::new(dir)));
         }
     }
-    // The app starts the prompt-trimming proxy (proxy.rs `ensure`); it is no command for agents.
-    if args == [PROXY_COMMAND] {
-        return Some(proxy::serve_cli());
+    // The app, or a GitHub runner, starts the prompt-trimming proxy (proxy.rs `ensure`); it is no command for agents.
+    if let [command, rest @ ..] = args {
+        if command == PROXY_COMMAND {
+            return Some(proxy::serve_cli(rest));
+        }
     }
     find_command(args).map(|(command, rest)| (command.run)(rest))
 }
@@ -401,6 +403,13 @@ mod tests {
         // A hook takes exactly one folder; with any other count it is no command.
         for a in [&[][..], &["bogus"], &["statusline"], &["statusline", "/tmp", "extra"], &["bogus", "/tmp"]] {
             assert_eq!(dispatch(&strings(a)), None, "{a:?}");
+        }
+    }
+
+    #[test]
+    fn dispatch_gives_the_proxy_command_the_arguments_after_it() {
+        for a in [&["proxy", "--port"][..], &["proxy", "--port", "x", "--captures", "/tmp"]] {
+            assert_eq!(dispatch(&strings(a)), Some(2), "{a:?}");
         }
     }
 

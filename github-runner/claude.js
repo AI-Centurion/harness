@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { startProxy } from "./proxy.js";
 
 const FLAGS = "-p --verbose --input-format stream-json --output-format stream-json --permission-prompt-tool stdio";
 // What Claude's sandbox lets its commands reach: GitHub, and the package registries the checks install from.
@@ -33,16 +34,28 @@ export function claudeArguments({ session, resume, model, persona, agents, plugi
   return args;
 }
 
-// The variables every agent Harness starts gets (harness-core/src/tmux/rules.rs `AGENT_ENV`), over the runner's own.
-export const claudeEnvironment = ({ environment }, env) => ({ ...env, ...environment });
+// The variables every agent Harness starts gets (harness-core/src/tmux/rules.rs `AGENT_ENV`), over the runner's own,
+// and with `proxy`, the prompt-trimming proxy's URL (proxy.js), its requests sent there.
+export const claudeEnvironment = ({ environment }, env, proxy) => ({ ...env, ...environment, ...(proxy && { ANTHROPIC_BASE_URL: proxy }) });
 
-export function startClaude(launch, paths, env) {
+// Starts claude through the prompt-trimming proxy when the Mac's Trim prompts setting is on, else, or when the proxy
+// cannot start, straight to the API. HARNESS_PROXY_BINARY is the release's harness-command, which
+// claude-worker-shared.yml fetches; claude gets the stand-in in bin/ instead. `proxyOptions` goes to startProxy.
+export async function startClaudeThroughProxy(launch, paths, { HARNESS_PROXY_BINARY, ...env }, proxyOptions) {
+  const { url, why } = await startProxy(launch, HARNESS_PROXY_BINARY, paths.captures, proxyOptions);
+  const claude = startClaude(launch, paths, env, url);
+  // In the errors the Mac keeps, not printed: the Actions log of a public repository can be read by anyone.
+  if (why && launch.trimPrompts) appendFileSync(paths.errors, `Harness: claude runs without the prompt-trimming proxy. ${why}\n`);
+  return claude;
+}
+
+function startClaude(launch, paths, env, proxy) {
   const folder = dirname(paths.report);
   const rulesFile = join(folder, "rules.md");
   mkdirSync(folder, { recursive: true });
   writeFileSync(rulesFile, launch.rules);
   if (launch.plugin) writePlugin(pluginFolder(rulesFile), launch.plugin);
-  const claude = spawn("claude", claudeArguments(launch, rulesFile), { env: claudeEnvironment(launch, env), stdio: ["pipe", "pipe", "pipe"] });
+  const claude = spawn("claude", claudeArguments(launch, rulesFile), { env: claudeEnvironment(launch, env, proxy), stdio: ["pipe", "pipe", "pipe"] });
   // Kept in files rather than printed: the Actions log of a public repository can be read by anyone.
   claude.stdout.on("data", (bytes) => appendFileSync(paths.outbox, bytes));
   claude.stderr.on("data", (bytes) => appendFileSync(paths.errors, bytes));

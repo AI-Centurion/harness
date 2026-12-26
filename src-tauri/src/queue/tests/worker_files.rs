@@ -39,3 +39,13 @@ fn first_message_takes_a_plain_or_a_block_message() {
     assert_eq!(first_message("{\"type\":\"summary\"}\n{\"type\":\"user\",\"message\":{\"content\":\"hi\"}}").as_deref(), Some("hi"));
     assert_eq!(first_message("{\"type\":\"assistant\"}"), None);
 }
+
+#[test]
+fn the_launch_command_is_saved_for_the_raw_prompt_tab() {
+    let data = std::env::temp_dir().join(format!("harness-save-launch-{}", std::process::id()));
+    assert!(save_launch(&data, 7, "exec claude").unwrap_err().starts_with("Could not save the launch command"));
+    std::fs::create_dir_all(&data).unwrap();
+    save_launch(&data, 7, "exec claude").unwrap();
+    assert_eq!(std::fs::read_to_string(data.join("launch-7.sh")).unwrap(), "exec claude\n");
+    std::fs::remove_dir_all(&data).unwrap();
+}

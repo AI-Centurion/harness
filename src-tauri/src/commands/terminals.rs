@@ -11,17 +11,6 @@ use crate::commands::settings::data_dir;
 use crate::commands::prs::pane_action;
 use crate::{accounts, agent, attachments, queue, secrets, sessions, setup, tmux};
 
-/// The project's rules for a queue worker: the project's instructions, and the Production rules when it is set to
-/// production quality. A worker gets the rules from Settings first, then these, then the secrets rules and
-/// queue::WORKER_RULES.
-pub(crate) fn worker_rules(app: &AppHandle, project: &Project) -> Result<String, String> {
-    let mut rules = project_instructions(app, project)?;
-    if project.production {
-        rules = format!("{rules}\n\n{}", tmux::PRODUCTION_RULES.trim_end());
-    }
-    Ok(rules.trim_start().to_string())
-}
-
 /// The project's own instructions under their heading, as a worker's rules hold them; empty when it has none.
 pub(crate) fn project_instructions(app: &AppHandle, project: &Project) -> Result<String, String> {
     let instructions = with_db(&app.state::<Db>(), |c| db::get_setting(c, &instructions_key(&project.id)))?.unwrap_or_default();
@@ -78,7 +67,7 @@ pub(crate) fn transcript_log(
 
 /// What queue item `item_id`'s agent was started with, for its Raw prompt tab (queue.rs `raw_prompt`).
 #[tauri::command(async)]
-pub(crate) fn raw_prompt(app: AppHandle, item_id: i64) -> Result<String, String> {
+pub(crate) fn raw_prompt(app: AppHandle, item_id: i64) -> Result<queue::RawPrompt, String> {
     queue::raw_prompt(&app, item_id)
 }
 
