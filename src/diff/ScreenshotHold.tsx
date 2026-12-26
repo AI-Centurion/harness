@@ -2,8 +2,8 @@ import { MarkIcon } from "./MarkIcon";
 
 const HOLD = "Automatic merge held: the description shows no screenshot of the interface change and gives no valid reason";
 
-// Why Harness does not merge a pull request by itself yet (harness-core git/screenshots.rs), beside its merge buttons.
-export const ScreenshotHoldNote = () => <span className="muted">{HOLD}</span>;
+// Why Harness does not merge a pull request by itself yet (harness-core git/screenshots.rs), under its buttons.
+export const ScreenshotHoldNote = () => <p className="muted">{HOLD}</p>;
 
 // The same as a mark in the list of pull requests: a camera.
 export const ScreenshotHoldMark = () => (
