@@ -44,20 +44,13 @@ pub(super) fn source_labels(lines: &[&str], sources: &[SourceText]) -> Vec<Strin
 /// Gives each run of unmatched lines between two lines of the same source that source, when the run is blank lines
 /// and at most `MOST_UNMATCHED` others.
 fn fill_gaps(matched: &mut [Option<usize>], lines: &[&str]) {
-    let mut n = 0;
-    while n < matched.len() {
-        if matched[n].is_some() {
-            n += 1;
-            continue;
+    let known: Vec<usize> = matched.iter().enumerate().filter(|(_, m)| m.is_some()).map(|(n, _)| n).collect();
+    for pair in known.windows(2) {
+        let (before, run) = (matched[pair[0]], pair[0] + 1..pair[1]);
+        let unmatched = lines[run.clone()].iter().filter(|l| !l.trim().is_empty()).count();
+        if before == matched[pair[1]] && unmatched <= MOST_UNMATCHED {
+            matched[run].fill(before);
         }
-        let end = (n..matched.len()).find(|&i| matched[i].is_some()).unwrap_or(matched.len());
-        let before = n.checked_sub(1).and_then(|i| matched[i]);
-        let after = matched.get(end).copied().flatten();
-        let unmatched = lines[n..end].iter().filter(|l| !l.trim().is_empty()).count();
-        if before.is_some() && before == after && unmatched <= MOST_UNMATCHED {
-            matched[n..end].iter_mut().for_each(|m| *m = before);
-        }
-        n = end;
     }
 }
 
