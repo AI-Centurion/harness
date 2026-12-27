@@ -186,6 +186,17 @@ fn fetch_pull_requests_asks_for_no_merged_ones_without_open_ones_and_fails_with_
 }
 
 #[test]
+fn pull_requests_answers_a_second_call_within_30_s_from_the_cache() {
+    let open = serde_json::json!([{"number": 1, "body": "", "headRefName": "one", "headRefOid": "h1", "state": "OPEN", "author": {"login": "other"}}]);
+    let dir = super::pr_diff::gh_repo("pull-requests-cached", &lists(&echo(&page(&open, None)), "exit 1"));
+    let first = super::pull_requests(&dir).unwrap();
+    assert_eq!(first.as_array().unwrap().iter().map(|p| p["number"].clone()).collect::<Vec<_>>(), [serde_json::json!(1)]);
+    let calls = gh_calls(&dir).len();
+    assert_eq!(super::pull_requests(&dir).unwrap(), first);
+    assert_eq!(gh_calls(&dir).len(), calls);
+}
+
+#[test]
 fn plain_list_error_shortens_only_the_resource_limit_error() {
     let long = "GraphQL: Resource limits for this query exceeded. (repository.pullRequests.nodes.8.number)".to_string();
     assert_eq!(plain_list_error(long), "GitHub could not load the pull requests: one of them is too large to ask for.");
