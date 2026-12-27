@@ -24,7 +24,7 @@ export function FoldedGroup({
   headRef?: Ref<HTMLButtonElement>;
   onUnfold: () => void;
 }) {
-  const label = foldedLabel(text, count, waiting?.label, dot);
+  const label = foldedGroupLabel(text, count, waiting?.label, dot);
   return (
     <>
       <button ref={headRef} className="shut" aria-label={label} title={label} aria-expanded={false} onClick={onUnfold}>
@@ -43,7 +43,7 @@ export function FoldedGroup({
 }
 
 // What the folded button says to screen readers and on hover: the group's words, then what it hides and why to open it.
-function foldedLabel(text: string, count: number | undefined, waitingLabel: string | undefined, dot: GroupDot | undefined) {
+function foldedGroupLabel(text: string, count: number | undefined, waitingLabel: string | undefined, dot: GroupDot | undefined) {
   const dotLabel = dot && (dot === "unread" ? "something here changed" : "something here is waiting for you");
   return [text, count !== undefined && `${count} hidden`, waitingLabel, dotLabel].filter(Boolean).join(", ");
 }
