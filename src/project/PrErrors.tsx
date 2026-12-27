@@ -3,7 +3,8 @@ export function PrErrors({ errors, pre }: { errors: Record<string, string>; pre:
   const entries = Object.entries(errors);
   return entries
     .filter(([cwd, error]) => entries.find(([, other]) => other === error)![0] === cwd)
-    .map(([cwd, error]) => (
-      <p key={cwd} className="muted">{`${entries.filter(([, other]) => other === error).length > 1 ? "" : pre(cwd)}${error}`}</p>
-    ));
+    .map(([cwd, error]) => {
+      const text = `${entries.filter(([, other]) => other === error).length > 1 ? "" : pre(cwd)}${error}`;
+      return <p key={cwd} className="muted error-note" title={text}>{text}</p>;
+    });
 }
