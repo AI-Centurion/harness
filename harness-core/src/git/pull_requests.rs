@@ -71,7 +71,7 @@ pub(super) fn awaiting_review(requests: &Value, me: Option<&str>) -> bool {
 }
 
 /// One plain sentence for GitHub refusing a pull request query as too large; other errors stay as they are.
-fn plain_list_error(error: String) -> String {
+pub(super) fn plain_list_error(error: String) -> String {
     if error.contains("Resource limits for this query exceeded") {
         "GitHub could not load the pull requests: the list is too large for one request.".to_string()
     } else {
