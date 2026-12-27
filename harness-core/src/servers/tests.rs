@@ -363,3 +363,16 @@ fn only_user_facing_servers_are_listed_and_an_agents_own_stop_once_it_has_none()
     assert_eq!(to_stop.iter().map(|s| s.id).collect::<Vec<_>>(), [ended, unowned]);
     assert!(!to_stop.iter().any(|s| s.id == live));
 }
+
+#[test]
+fn a_runner_server_has_nothing_to_end_here_and_runs_only_while_its_run_does() {
+    let conn = db::open(":memory:").unwrap();
+    let p = db::create_project(&conn, "p").unwrap();
+    let run = db::ListingRun { project: &p.id, item: 1, branch: None, run_id: "a run no agent is on", proxy_port: 4000 };
+    let server = db::RunnerServer { name: "web".into(), address: "http://localhost:3000".into(), path: "/".into(), running: true };
+    db::save_runner_servers(&conn, &run, &[server]).unwrap();
+    let [listed] = &super::listed(&conn).unwrap()[..] else { panic!("one server") };
+    assert!(!listed.running);
+    stop(&conn, Path::new("/nowhere"), listed).unwrap();
+    assert!(db::all_servers(&conn).unwrap().is_empty());
+}

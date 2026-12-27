@@ -21,3 +21,18 @@ fn an_agent_on_a_run_is_alive_until_it_is_stopped_and_resumes_what_reached_this_
     assert!(!alive(&handle));
     assert!(remote_run(&handle).unwrap().ended);
 }
+
+#[test]
+fn another_run_takes_over_only_from_the_one_the_agent_is_on() {
+    data();
+    let login = Login::main();
+    let handle = start_remote("swapped", &login, RemoteRun { id: "first".into(), ..Default::default() }, Some("Go.")).unwrap();
+    let inbox = std::fs::read(dir(&handle).unwrap().join("inbox.jsonl")).unwrap();
+    let second = RemoteRun { id: "second".into(), ..remote_run(&handle).unwrap() };
+    assert_eq!(replace_remote_run(&handle, "first", &second), Ok(true));
+    assert_eq!(remote_run(&handle).unwrap().id, "second");
+    assert_eq!(std::fs::read(dir(&handle).unwrap().join("inbox.jsonl")).unwrap(), inbox);
+    assert_eq!(replace_remote_run(&handle, "first", &RemoteRun::default()), Ok(false));
+    end_remote_run(&handle);
+    assert_eq!(replace_remote_run(&handle, "second", &RemoteRun::default()), Ok(false));
+}

@@ -9,6 +9,7 @@ import { ProjectMenu } from "./ProjectMenu";
 import { ProjectName } from "./ProjectName";
 import { ProjectSessions, type SharedRowProps } from "./ProjectSessions";
 import { RowNotes } from "./RowNotes";
+import { openServer } from "./openServer";
 import { ServersButton } from "./ServersButton";
 import { useFollowedState } from "../follow/screenStates";
 
@@ -95,7 +96,7 @@ export function ProjectRow({
   onRemoveProjectContext: (path: string) => Promise<string | null>;
   onAddFile: () => void;
   onRemoveFile: (path: string) => Promise<string | null>;
-  // Stops a server of the project and deletes its folder; resolves to an error message, or null.
+  // Stops a server of the project; resolves to an error message, or null.
   onStopServer: (id: number) => Promise<string | null>;
   onSettings: () => void;
   onMetrics: () => void;
@@ -164,7 +165,7 @@ export function ProjectRow({
           <NameBadges waiting={waiting} unreadCount={unread.size} queue={project.queue} productionQuality={productionQuality} accountTag={accountTag} />
         </ProjectName>
         {agents.workers + agents.conversations > 0 && <AgentBubbles {...agents} summary={runningSummary(agents)} />}
-        {project.servers.length > 0 && <ServersButton project={project.name} servers={project.servers} onStop={(id) => void showActionError(onStopServer(id))} />}
+        {project.servers.length > 0 && <ServersButton project={project.name} servers={project.servers} onOpen={(s) => void showActionError(openServer(s))} onStop={(id) => void showActionError(onStopServer(id))} />}
         <button
           ref={trigger}
           id={`actions-${project.id}`}

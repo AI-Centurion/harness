@@ -17,7 +17,7 @@ type Answered = (u32, Result<(String, rtc::Direct), String>);
 struct Tunnel<'a> {
     app: &'a AppHandle,
     device: &'a mut Device,
-    who: Who,
+    reach: Reach,
     cipher: Cipher,
     assembler: Assembler,
     /// What the page sends next on each open terminal and follow session. The tunnel's end drops them, which ends both.
@@ -27,11 +27,11 @@ struct Tunnel<'a> {
     route: Route,
 }
 
-pub(super) async fn serve(app: &AppHandle, device: &mut Device, who: Who, cipher: Cipher) {
+pub(super) async fn serve(app: &AppHandle, device: &mut Device, reach: Reach, cipher: Cipher) {
     let (replies, mut outbox) = mpsc::unbounded_channel::<Reply>();
     let (answers, mut offers) = mpsc::unbounded_channel::<Answered>();
     let mut epoch = app.state::<Remote>().epoch.subscribe();
-    let mut t = Tunnel { app, device, who, cipher, assembler: Assembler::default(), open_streams: HashMap::new(), replies, answers, route: Route::default() };
+    let mut t = Tunnel { app, device, reach, cipher, assembler: Assembler::default(), open_streams: HashMap::new(), replies, answers, route: Route::default() };
     loop {
         let alive = tokio::select! {
             frame = t.device.inbound.recv() => t.arrived(frame),
@@ -75,9 +75,18 @@ impl Tunnel<'_> {
     fn request(&mut self, stream: u32, msg: Msg) {
         if let Some(input) = self.open_streams.get(&stream) {
             let _ = input.send(msg);
-        } else if msg.header["op"] == "rtc" {
+            return;
+        }
+        if msg.header["op"] == "rtc" {
             self.offer(stream, msg);
-        } else if let Some(input) = start(self.app, &self.who, stream, msg, self.replies.clone()) {
+            return;
+        }
+        let replies = self.replies.clone();
+        let input = match &self.reach {
+            Reach::Harness(who) => start(self.app, who, stream, msg, replies),
+            Reach::Server { opening, browser } => phone_servers::start(self.app, opening, browser, stream, msg, replies),
+        };
+        if let Some(input) = input {
             self.open_streams.insert(stream, input);
         }
     }
@@ -96,7 +105,7 @@ impl Tunnel<'_> {
 
     /// Why an offer cannot be taken now, if it cannot.
     fn refusal(&self) -> Option<(StatusCode, &'static str)> {
-        if self.who.access == Access::Guest {
+        if matches!(&self.reach, Reach::Harness(who) if who.access == Access::Guest) {
             Some((StatusCode::FORBIDDEN, GUESTS_RELAYED))
         } else if !self.route.free() {
             Some((StatusCode::CONFLICT, ONE_CHANNEL))

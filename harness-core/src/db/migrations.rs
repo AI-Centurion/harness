@@ -608,4 +608,10 @@ pub(super) const MIGRATIONS: &[&str] = &[
     "ALTER TABLE queue_items ADD COLUMN merge_requested TEXT;",
     // The Postgres database dropped with the server (db/servers.rs `Server::database`).
     "ALTER TABLE servers ADD COLUMN database TEXT;",
+    // A server on a GitHub runner (db/runner_servers.rs): the run it is on, its address there, the name before
+    // `.localhost` it opens at on this Mac, and whether the runner said it runs. NULL for a server on this Mac.
+    "ALTER TABLE servers ADD COLUMN run_id TEXT;
+     ALTER TABLE servers ADD COLUMN runner_address TEXT;
+     ALTER TABLE servers ADD COLUMN host_name TEXT;
+     ALTER TABLE servers ADD COLUMN runs_on_runner INTEGER NOT NULL DEFAULT 0;",
 ];

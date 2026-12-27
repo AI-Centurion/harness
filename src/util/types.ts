@@ -52,6 +52,10 @@ export type Server = {
   user_facing: boolean;
   item_id: number | null;
   running: boolean;
+  // For a server on a GitHub runner: the run, its address there, and the name before `.localhost` it opens at on this Mac.
+  run_id: string | null;
+  runner_address: string | null;
+  host_name: string | null;
 };
 
 // A saved account signs in to Claude with a token, or to DeepSeek with an API key.

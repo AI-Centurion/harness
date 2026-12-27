@@ -15,6 +15,13 @@ interface Env {
   OWNER_ROOM?: string;
 }
 
+// No other page may show this one in a frame and have the phone's owner tap in it.
+function unframed(page: Response): Response {
+  const answer = new Response(page.body, page);
+  answer.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  return answer;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -28,7 +35,7 @@ export default {
     if (page && !servesRoom(env.OWNER_ROOM, page[1])) return new Response("No such room.", { status: 404 });
     if (page?.[2]) return Response.json(manifest(page[1]), { headers: { "Content-Type": "application/manifest+json" } });
     // Every Mac's page is the same loader.
-    if (page) return env.ASSETS.fetch(new Request(new URL("/index.html", url), request));
+    if (page) return unframed(await env.ASSETS.fetch(new Request(new URL("/index.html", url), request)));
     return env.ASSETS.fetch(request);
   },
 };

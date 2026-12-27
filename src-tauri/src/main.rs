@@ -30,6 +30,7 @@ mod queue;
 mod remote;
 mod rules;
 mod secrets;
+mod server_pages;
 mod setup;
 mod shell_path;
 mod slack;

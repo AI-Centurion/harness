@@ -46,6 +46,14 @@ describe("links", () => {
     expect(win.open).toHaveBeenCalledTimes(1);
   });
 
+  it("to a server open at the address the Mac gives this phone", async () => {
+    reply("/call/server_page_link", { status: 200, body: '"https://harness-server-pages.x.workers.dev/__harness/open#t.k"' });
+    await t.invoke("open_server", { id: 3 });
+    expect(new TextDecoder().decode(requests("/call/server_page_link")[0][1])).toBe('{"id":3}');
+    expect(tab?.location.href).toBe("https://harness-server-pages.x.workers.dev/__harness/open#t.k");
+    expect(tab?.opener).toBeNull();
+  });
+
   it("to a pull request close the tab and reject when the Mac has none", async () => {
     reply("/call/pull_request_url", { status: 404, body: '"no pull request"' });
     await expect(t.invoke("open_pull_request", {})).rejects.toBe("no pull request");

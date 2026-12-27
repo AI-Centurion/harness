@@ -195,6 +195,16 @@ describe("a GitHub runner's connection", () => {
     expect(notice).toEqual({ open: id, runner: true });
   });
 
+  it("has a rate limit of its own", async () => {
+    const r = await claimed();
+    const { runner } = openRunner(r);
+    const { device } = openDevice(r);
+    for (let i = 0; i < 1001; i++) await r.room.message(runner, new Uint8Array(1));
+    expect(runner.closedWith).toBe(CLOSE.tooFast);
+    await r.room.message(device, new Uint8Array(1));
+    expect(device.closedWith).toBeUndefined();
+  });
+
   it("cannot be turned into a phone", async () => {
     const r = await claimed();
     const { runner, id } = openRunner(r);

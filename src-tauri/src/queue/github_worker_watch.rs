@@ -50,7 +50,7 @@ pub(super) fn watch_github_workers(app: &AppHandle) {
 /// Acts on `item`'s run as GitHub lists it (`found`).
 fn follow(app: &AppHandle, item: &QueueItem, pane: &str, run: &RemoteRun, found: Option<&WorkflowRun>) -> Result<(), String> {
     let age = now().saturating_sub(run.asked_at);
-    if !run.ended && !run_is_over(found, age) {
+    if !run.ended && !run_is_over(found, age) || was_replaced(run, agent::remote_run(pane).as_ref()) {
         return Ok(());
     }
     agent::end_remote_run(pane);
@@ -71,6 +71,12 @@ fn follow(app: &AppHandle, item: &QueueItem, pane: &str, run: &RemoteRun, found:
 /// Whether a run asked for `age` seconds ago, which GitHub lists as `found`, has nothing running any more.
 pub(super) fn run_is_over(found: Option<&WorkflowRun>, age: u64) -> bool {
     found.map_or(age > APPEARS_WITHIN, WorkflowRun::is_over)
+}
+
+/// Whether another runner took over from `run` while GitHub was asked (`replace_runner`), `on_it` being the item's run
+/// now: `run` then ended with no work done.
+pub(super) fn was_replaced(run: &RemoteRun, on_it: Option<&RemoteRun>) -> bool {
+    on_it.is_some_and(|now| now.id != run.id)
 }
 
 /// Whether an item whose run is over gets another: a `working` one only after GitHub's job limit, as ending sooner

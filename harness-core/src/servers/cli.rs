@@ -76,6 +76,9 @@ pub(super) fn stop_for_caller(name: &str, home: &str, pane: Option<String>) -> R
         let known = if names.is_empty() { "This project has no servers.".to_string() } else { format!("This project's servers: {}.", names.join(", ")) };
         return Err(format!("No server is called {name}. {known}"));
     };
+    if server.run_id.is_some() {
+        return Err(format!("{name} runs on a GitHub runner. The user can stop it from the project's row, and the task that started it can stop it there."));
+    }
     super::stop(&conn, Path::new(home), &server)?;
     let dropped = server.database.map_or_else(String::new, |d| format!(" Dropped its database {d}."));
     Ok(format!("Stopped {name} and deleted its copy of the working tree.{dropped}"))

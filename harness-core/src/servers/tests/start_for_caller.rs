@@ -1,7 +1,7 @@
-//! `harness server` past its arguments: the app's database under a temporary home folder, the caller's pane, and the
+//! `harness server` and `harness server stop` past their arguments: the app's database under a temporary home folder, the caller's pane, and the
 //! folder it runs in.
 
-use super::super::cli::start_for_caller;
+use super::super::cli::{start_for_caller, stop_for_caller};
 use super::*;
 
 /// A temporary home folder holding the app's database, with item `%7`'s worker in a fresh project.
@@ -116,5 +116,19 @@ fn a_server_that_exits_while_waited_for_fails_with_its_log() {
     let e = start_for_caller(&waiting, home.to_str().unwrap(), Some("%7".into()), here(&plain), unopened).unwrap_err();
     assert!(e.starts_with("own exited before") && e.ends_with("no such script"), "{e}");
     stop(&conn, &home, &db::all_servers(&conn).unwrap()[0]).unwrap();
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn a_server_on_a_github_runner_is_not_stopped_from_this_mac_and_an_unknown_one_is_named() {
+    let (home, conn, item) = home_with_worker("caller-stop");
+    let stop = |name| stop_for_caller(name, home.to_str().unwrap(), Some("%7".into())).unwrap_err();
+    assert_eq!(stop("web"), "No server is called web. This project has no servers.");
+    let project = db::queue_item(&conn, item).unwrap().project_id;
+    let run = db::ListingRun { project: &project, item, branch: None, run_id: "run", proxy_port: 4000 };
+    let web = db::RunnerServer { name: "web".into(), address: "http://localhost:5173".into(), path: "/".into(), running: true };
+    db::save_runner_servers(&conn, &run, &[web]).unwrap();
+    assert!(stop("web").starts_with("web runs on a GitHub runner."));
+    assert_eq!(stop("other"), "No server is called other. This project's servers: web.");
     std::fs::remove_dir_all(&home).unwrap();
 }
