@@ -20,10 +20,10 @@ const CLIENT_ID: &str = "59aa90f3988e01fde037d4fc97ba1dac";
 const PORTS: [u16; 3] = [53692, 53693, 53694];
 static REDIRECT: Redirect = Redirect { service: "Cloudflare", activity: "sign-in", ports: &PORTS, path: "/cloudflare" };
 
-/// Workers Edit, for deploying the worker with its Durable Object and workers.dev address, and a refresh token so
-/// updates deploy without a new sign-in. Cloudflare's own clients take scope names like `workers_scripts:write`; a
+/// Workers Admin, for creating the workers and deploying them with their Durable Object and workers.dev addresses, and a
+/// refresh token so updates deploy without a new sign-in. Workers Editor only changes workers that exist. Cloudflare's own clients take scope names like `workers_scripts:write`; a
 /// registered client takes only the dot names its page lists.
-const SCOPES: &str = "workers-scripts.edit offline_access";
+const SCOPES: &str = "workers-scripts.admin offline_access";
 
 /// A dev build keeps its tokens apart from the installed app's, as it keeps its settings apart.
 const KEYCHAIN: Keychain = Keychain { item: if cfg!(debug_assertions) { "Harness Cloudflare (dev)" } else { "Harness Cloudflare" }, service: "Cloudflare" };
@@ -49,6 +49,16 @@ struct Saved {
     bundle: String,
     /// When the access token runs out, in seconds since 1970; 0 when it does not.
     expires_at: i64,
+    /// The `SCOPES` the sign-in asked for. Empty for one from when Harness asked for Workers Editor.
+    #[serde(default)]
+    scopes: String,
+}
+
+impl Saved {
+    /// Whether the worker phones open servers at is still to be created and the sign-in may not create one.
+    fn lacks_permission(&self) -> bool {
+        self.server_pages_origin.is_none() && self.scopes != SCOPES
+    }
 }
 
 /// What Settings shows about the own relay.
@@ -60,7 +70,8 @@ pub struct Status {
     signing_in: bool,
     /// Why the last update of the deployed relay failed.
     error: Option<String>,
-    /// Whether it failed because Cloudflare no longer takes the saved sign-in, so trying again does not help.
+    /// Whether it failed because Cloudflare no longer takes the saved sign-in, or the sign-in lacks a permission, so trying
+    /// again does not help.
     sign_in_needed: bool,
 }
 
@@ -75,6 +86,10 @@ impl From<String> for UpdateError {
     fn from(message: String) -> Self {
         UpdateError { message, sign_in_needed: false }
     }
+}
+
+fn sign_in_needed(message: &str) -> UpdateError {
+    UpdateError { message: message.into(), sign_in_needed: true }
 }
 
 /// Why the last update failed, until one succeeds.
@@ -131,7 +146,7 @@ pub fn set_up(app: &AppHandle) -> Result<(), String> {
     let account = deploy::account(&tokens.access)?;
     let (bundle, hash) = deploy::bundle(app)?;
     let deployed = deploy::deploy(&tokens.access, &account.id, &keys(app)?.room, &bundle)?;
-    let saved = Saved { origin: deployed.relay, server_pages_origin: Some(deployed.server_pages), account_id: account.id, account_name: account.name, bundle: hash, expires_at: expires_at(tokens.expires_in) };
+    let saved = Saved { origin: deployed.relay, server_pages_origin: Some(deployed.server_pages), account_id: account.id, account_name: account.name, bundle: hash, expires_at: expires_at(tokens.expires_in), scopes: SCOPES.into() };
     with_db(&app.state::<Db>(), |c| save(c, &saved))?;
     set_update_error(None);
     moved(app);
@@ -175,6 +190,9 @@ fn redeploy(app: &AppHandle) -> Result<(), UpdateError> {
             // In case Cloudflare no longer takes the token: the next try renews it first.
             saved.expires_at = 1;
             with_db(&db, |c| save(c, &saved))?;
+            if saved.lacks_permission() {
+                return Err(sign_in_needed("Harness needs one more Cloudflare permission, to set up the address your phone opens servers at. Sign in again to give it."));
+            }
             return Err(format!("Your relay on Cloudflare could not be updated: {e}").into());
         }
     };
@@ -192,7 +210,6 @@ fn access_token(saved: &mut Saved) -> Result<String, UpdateError> {
             return Ok(token);
         }
     }
-    let sign_in_needed = |message: &str| UpdateError { message: message.into(), sign_in_needed: true };
     let refresh = KEYCHAIN.read(REFRESH).ok_or_else(|| sign_in_needed("The Cloudflare sign-in is not in the Keychain."))?;
     let tokens = sign_in::refresh(&refresh)?.ok_or_else(|| sign_in_needed("Cloudflare no longer accepts the saved sign-in."))?;
     save_tokens(&tokens)?;

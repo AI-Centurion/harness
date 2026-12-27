@@ -6,7 +6,7 @@ export type RelayLink = { state: "off" | "connecting" | "connected"; error: stri
 
 // The relay on the owner's own Cloudflare account (src-tauri/src/remote/own_relay.rs). `account`: the
 // account it runs on, once it is set up; `error`: why the last update of it failed; `signInNeeded`: Cloudflare no longer
-// accepts the saved sign-in, so only the user can get updates going again.
+// accepts the saved sign-in, or it lacks a permission, so only the user can get updates going again.
 export type OwnRelay = { account: string | null; signingIn: boolean; error: string | null; signInNeeded: boolean };
 
 // Phone access and sharing as switched on this Mac, the relay link that either keeps open, and the relay's address, null

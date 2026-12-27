@@ -38,7 +38,7 @@ fn an_api_answer_gives_its_result_or_its_errors() {
 fn the_consent_page_asks_for_the_scopes_with_s256() {
     let url = sign_in::authorize_url("http://localhost:53692/cloudflare", "st", "ch");
     assert!(url.starts_with("https://dash.cloudflare.com/oauth2/auth?response_type=code&client_id="));
-    assert!(url.contains("&redirect_uri=http%3A%2F%2Flocalhost%3A53692%2Fcloudflare&scope=workers-scripts.edit%20offline_access&"));
+    assert!(url.contains("&redirect_uri=http%3A%2F%2Flocalhost%3A53692%2Fcloudflare&scope=workers-scripts.admin%20offline_access&"));
     assert!(url.ends_with("&state=st&code_challenge=ch&code_challenge_method=S256"));
 }
 
@@ -102,7 +102,11 @@ fn the_server_pages_reach_the_owners_room_on_the_owners_relay_only() {
 fn a_relay_set_up_before_servers_opened_on_phones_has_no_address_for_them_until_deployed_again() {
     let saved: Saved = serde_json::from_value(json!({ "origin": "https://harness-relay.x.workers.dev", "accountId": "a", "accountName": "Will", "bundle": "h", "expiresAt": 0 })).unwrap();
     let dev = || Some("http://localhost:8791".to_string());
-    assert_eq!(server_pages_origin_of(Some(saved), dev()), None);
+    assert_eq!(server_pages_origin_of(Some(saved.clone()), dev()), None);
+    // Its sign-in may not create that worker; a new sign-in may, and one that has the worker needs no other.
+    assert!(saved.lacks_permission());
+    assert!(!Saved { scopes: SCOPES.into(), ..saved.clone() }.lacks_permission());
+    assert!(!Saved { server_pages_origin: Some("https://harness-server-pages.x.workers.dev".into()), ..saved }.lacks_permission());
     assert_eq!(server_pages_origin_of(None, dev()), dev());
 }
 
@@ -115,7 +119,7 @@ fn a_new_subdomain_comes_from_the_account_id() {
 fn the_own_relay_is_saved_and_read_back_and_absent_until_set_up() {
     let c = db::open(":memory:").unwrap();
     assert_eq!(origin(&c), None);
-    let saved = Saved { origin: "https://harness-relay.x.workers.dev".into(), server_pages_origin: None, account_id: "a".into(), account_name: "Will".into(), bundle: "h".into(), expires_at: 0 };
+    let saved = Saved { origin: "https://harness-relay.x.workers.dev".into(), server_pages_origin: None, account_id: "a".into(), account_name: "Will".into(), bundle: "h".into(), expires_at: 0, scopes: SCOPES.into() };
     save(&c, &saved).unwrap();
     assert_eq!(read(&c).unwrap(), Some(saved.clone()));
     assert_eq!(origin(&c), Some(saved.origin));
