@@ -1,6 +1,6 @@
-// The browser checks of the UI on the mocked back end (mock.html, src/mock/): in Chromium, at a
-// desktop size and at a phone size below the phone layout's 700px (util.tsx `phoneLayout`). The Mac app's window and the
-// iPhone draw with WebKit, so a fault only WebKit has does not show here.
+// The browser checks of the UI on the mocked back end (mock.html, src/mock/): in Chromium, at a desktop
+// size and at a phone size below the phone layout's 700px (util.tsx `phoneLayout`). The Mac app's window and the iPhone
+// draw with WebKit, so a fault only WebKit has does not show here.
 import { defineConfig, devices } from "@playwright/test";
 
 // Not Tauri's 1420, so a running `npm run dev` does not answer in place of this tree's own server.
