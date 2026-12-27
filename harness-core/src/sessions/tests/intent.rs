@@ -106,7 +106,9 @@ fn call_phrase_names_each_tool_and_its_argument() {
 fn the_last_tool_is_one_line_of_a_bash_command() {
     let call = serde_json::json!({"type": "assistant", "uuid": "a", "message": {"content": [
         {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "cd /w/x\ngit add -A\ngit commit -m x"}}]}});
-    let path = transcript("last-tool-one-line", &[call]);
+    // A reply after the call holds no tool call: the call before it is still the newest.
+    let reply = serde_json::json!({"type": "assistant", "uuid": "b", "message": {"content": [{"type": "text", "text": "Committed."}]}});
+    let path = transcript("last-tool-one-line", &[call, reply]);
     let (whole, cut) = (last_tool(&path, 80), last_tool(&path, 8));
     std::fs::remove_file(&path).unwrap();
     assert_eq!(whole.as_deref(), Some("Bash git add -A"));
