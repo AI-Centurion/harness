@@ -63,6 +63,14 @@ test("in the lower half of the window it opens over the button, kept inside the 
   expect(bubble().style.left).toBe(`${innerWidth - 306}px`);
 });
 
+test("a button whose foot is at the middle of the window counts as in the lower half", () => {
+  render(<PrErrorsWarning errors={errors} />);
+  vi.spyOn(warning(), "getBoundingClientRect").mockReturnValue({ left: 20, top: innerHeight / 2 - 20, bottom: innerHeight / 2 } as DOMRect);
+  fireEvent.mouseEnter(warning());
+  expect(bubble().style.bottom).toBe(`${innerHeight / 2 + 26}px`);
+  expect(bubble().style.top).toBe("");
+});
+
 test("a bubble placed at the window's left edge keeps a gap", () => {
   render(<PrErrorsWarning errors={errors} />);
   vi.spyOn(warning(), "getBoundingClientRect").mockReturnValue({ left: -50, top: 0, bottom: 0 } as DOMRect);
