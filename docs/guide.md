@@ -58,7 +58,8 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 - GitHub runners, under Remote work: the GitHub App that lets queue items run on GitHub, and the Claude account whose token those runs use. On Automatic, Harness picks the first account below its usage limit before each run ([setting it up](tasks-on-github.md)).
 - Multiple Claude accounts: add another Claude account by pasting a token from `claude setup-token`, or remove
   one. Adding and removing work only in the window on the Mac. The main login can have a token too, created during
-  setup or under Remote work, for tasks that run on GitHub; sessions on the Mac keep its full login.
+  setup or under Remote work, for tasks that run on GitHub: Harness runs `claude setup-token` out of sight and saves
+  the token once you approve access in the browser. Sessions on the Mac keep its full login.
 - Project settings…: instructions for one project's agents, and "Move to CLAUDE.md", which adds a
   task to the queue that moves them into the repository's `CLAUDE.md` through a pull request. Also the
   project's Claude account: Main login, an added account, or Automatic, which starts each new worker
