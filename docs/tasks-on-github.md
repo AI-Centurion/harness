@@ -84,7 +84,7 @@ runs:
       run: go mod download
 ```
 
-Harness's own file also installs WebKit and its Linux packages, so a worker can run `npm run e2e`, and
+Harness's own file also installs Playwright's Chromium, so a worker can run `npm run e2e`, and
 `npm run e2e:update`, whose changed screenshots it commits and pushes itself. The shared workflow and `e2e.yml` both run
 on `ubuntu-24.04`, because the screenshots show that version's fonts: change the two together.
 

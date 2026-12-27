@@ -53,7 +53,9 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - run: npx playwright install --with-deps webkit
+      # Without --with-deps: the runner's own Chrome already brought the system libraries, and downloading packages can
+      # take 20 minutes when Ubuntu's server is slow.
+      - run: npx playwright install chromium
       # COMMAND is one of the options above, so splitting it into words is safe.
       - run: $COMMAND -- --shard=${{ matrix.part }}/8
       - name: Keep the screenshots that differ

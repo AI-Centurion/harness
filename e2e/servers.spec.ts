@@ -1,5 +1,5 @@
-// The server list on a project's heading, in WebKit, where a press does not focus the pressed button: the list stays
-// open for the click on a server and on its delete button.
+// The server list on a project's heading stays open for the click on a server and on its delete button. In WebKit, the
+// Mac app's engine, a press does not focus the pressed button; src/project/ProjectRowServers.test.tsx checks that case.
 import { expect, test } from "@playwright/test";
 import { NOW } from "../src/mock/scenarios";
 
