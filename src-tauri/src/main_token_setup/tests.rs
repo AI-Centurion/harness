@@ -148,3 +148,13 @@ fn cancel_ends_only_its_own_attempt_without_a_token() {
     assert!(matches!(until_end(&page).last(), Some(Progress::Failed { .. })));
     assert!(keychain.try_recv().is_err());
 }
+
+#[test]
+fn a_code_is_refused_when_empty_longer_than_500_characters_or_holding_a_control_character() {
+    let terms = Terminals::default();
+    let refused = Err("Paste the code the sign-in page shows.".to_string());
+    assert_eq!(send_code(&terms, "none", &"a".repeat(500)), Ok(()));
+    assert_eq!(send_code(&terms, "none", &"a".repeat(501)), refused);
+    assert_eq!(send_code(&terms, "none", "a\u{7}b"), refused);
+    assert_eq!(send_code(&terms, "none", "  "), refused);
+}
