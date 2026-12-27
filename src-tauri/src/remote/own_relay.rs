@@ -20,9 +20,10 @@ const CLIENT_ID: &str = "59aa90f3988e01fde037d4fc97ba1dac";
 const PORTS: [u16; 3] = [53692, 53693, 53694];
 static REDIRECT: Redirect = Redirect { service: "Cloudflare", activity: "sign-in", ports: &PORTS, path: "/cloudflare" };
 
-/// Workers Admin, for creating the workers and deploying them with their Durable Object and workers.dev addresses, and a
-/// refresh token so updates deploy without a new sign-in. Workers Editor only changes workers that exist. Cloudflare's own clients take scope names like `workers_scripts:write`; a
-/// registered client takes only the dot names its page lists.
+/// Workers Admin, for creating the workers and deploying them with their Durable Object and workers.dev addresses, and
+/// a refresh token so updates deploy without a new sign-in. Workers Editor only changes workers that exist.
+/// Cloudflare's own clients take scope names like `workers_scripts:write`; a registered client takes only the dot names
+/// its page lists.
 const SCOPES: &str = "workers-scripts.admin offline_access";
 
 /// A dev build keeps its tokens apart from the installed app's, as it keeps its settings apart.
@@ -56,7 +57,7 @@ struct Saved {
 
 impl Saved {
     /// Whether the worker phones open servers at is still to be created and the sign-in may not create one.
-    fn lacks_permission(&self) -> bool {
+    fn cannot_create_server_pages(&self) -> bool {
         self.server_pages_origin.is_none() && self.scopes != SCOPES
     }
 }
@@ -190,7 +191,7 @@ fn redeploy(app: &AppHandle) -> Result<(), UpdateError> {
             // In case Cloudflare no longer takes the token: the next try renews it first.
             saved.expires_at = 1;
             with_db(&db, |c| save(c, &saved))?;
-            if saved.lacks_permission() {
+            if saved.cannot_create_server_pages() {
                 return Err(sign_in_needed("Harness needs one more Cloudflare permission, to set up the address your phone opens servers at. Sign in again to give it."));
             }
             return Err(format!("Your relay on Cloudflare could not be updated: {e}").into());

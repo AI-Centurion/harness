@@ -104,9 +104,9 @@ fn a_relay_set_up_before_servers_opened_on_phones_has_no_address_for_them_until_
     let dev = || Some("http://localhost:8791".to_string());
     assert_eq!(server_pages_origin_of(Some(saved.clone()), dev()), None);
     // Its sign-in may not create that worker; a new sign-in may, and one that has the worker needs no other.
-    assert!(saved.lacks_permission());
-    assert!(!Saved { scopes: SCOPES.into(), ..saved.clone() }.lacks_permission());
-    assert!(!Saved { server_pages_origin: Some("https://harness-server-pages.x.workers.dev".into()), ..saved }.lacks_permission());
+    assert!(saved.cannot_create_server_pages());
+    assert!(!Saved { scopes: SCOPES.into(), ..saved.clone() }.cannot_create_server_pages());
+    assert!(!Saved { server_pages_origin: Some("https://harness-server-pages.x.workers.dev".into()), ..saved }.cannot_create_server_pages());
     assert_eq!(server_pages_origin_of(None, dev()), dev());
 }
 
