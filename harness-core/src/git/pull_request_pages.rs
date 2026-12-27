@@ -60,15 +60,9 @@ fn graphql(cwd: &Path, query: &str, count: &str, after: Option<&str>) -> Result<
 /// Every open pull request of the repository at `cwd`, as `gh pr list --json` with the fields `fetch_pull_requests`
 /// asks gives them, each once. A refused page is asked again smaller, down to one pull request; any other failure fails it all.
 pub(super) fn open_pull_requests(cwd: &Path) -> Result<Vec<Value>, String> {
-    let (mut prs, mut seen, mut after, mut size) = (Vec::new(), HashSet::new(), None::<String>, PAGE_SIZE);
+    let (mut prs, mut seen, mut after) = (Vec::new(), HashSet::new(), None::<String>);
     loop {
-        let answer = match graphql(cwd, &page_query(), &format!("first={size}"), after.as_deref()) {
-            Err(e) if size > 1 && PAGE_TOO_LARGE.iter().any(|t| e.contains(t)) => {
-                size /= 2;
-                continue;
-            }
-            answer => answer.map_err(plain_list_error)?,
-        };
+        let answer = page_at(cwd, after.as_deref())?;
         let page = &answer["data"]["repository"]["pullRequests"];
         for node in page["nodes"].as_array().into_iter().flatten() {
             if seen.insert(node["number"].as_u64()) {
@@ -79,7 +73,18 @@ pub(super) fn open_pull_requests(cwd: &Path) -> Result<Vec<Value>, String> {
             return Ok(prs);
         }
         after = Some(page["pageInfo"]["endCursor"].as_str().ok_or("GitHub gave no cursor for the next page.")?.to_string());
-        size = PAGE_SIZE;
+    }
+}
+
+/// The page of open pull requests at cursor `after` (the first page without one), of `PAGE_SIZE` or, while GitHub
+/// refuses it as too large, half as many each time, down to one.
+fn page_at(cwd: &Path, after: Option<&str>) -> Result<Value, String> {
+    let mut size = PAGE_SIZE;
+    loop {
+        match graphql(cwd, &page_query(), &format!("first={size}"), after) {
+            Err(e) if size > 1 && PAGE_TOO_LARGE.iter().any(|t| e.contains(t)) => size /= 2,
+            answer => return answer.map_err(plain_list_error),
+        }
     }
 }
 

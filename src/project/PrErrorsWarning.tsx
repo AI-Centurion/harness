@@ -10,14 +10,15 @@ export function PrErrorsWarning({ errors }: { errors: { repositories: string; me
   // Whether the bubble is open only because the pointer is over the button: leaving closes it, a click keeps it.
   const byHover = useRef(false);
   if (!errors.length) return null;
-  const hover = (enter: boolean) => {
-    if (enter && !bubble.current?.matches(":popover-open")) {
-      byHover.current = true;
-      bubble.current?.showPopover();
-    } else if (!enter && byHover.current) {
-      byHover.current = false;
-      bubble.current?.hidePopover();
-    }
+  const showOnHover = () => {
+    if (bubble.current?.matches(":popover-open")) return;
+    byHover.current = true;
+    bubble.current?.showPopover();
+  };
+  const hideOnLeave = () => {
+    if (!byHover.current) return;
+    byHover.current = false;
+    bubble.current?.hidePopover();
   };
   // A click on a bubble the pointer opened keeps it open, instead of the button's toggle closing it.
   const keep = (e: MouseEvent) => {
@@ -27,7 +28,7 @@ export function PrErrorsWarning({ errors }: { errors: { repositories: string; me
   };
   return (
     <>
-      <button ref={button} type="button" className="load-warning" aria-label="Pull request errors" popoverTarget={bubbleId} onMouseEnter={() => hover(true)} onMouseLeave={() => hover(false)} onClick={keep}>
+      <button ref={button} type="button" className="load-warning" aria-label="Pull request errors" popoverTarget={bubbleId} onMouseEnter={showOnHover} onMouseLeave={hideOnLeave} onClick={keep}>
         <svg className="mark failed" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d={WARNING_PATH} />
         </svg>
