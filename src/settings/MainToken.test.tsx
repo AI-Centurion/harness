@@ -79,6 +79,9 @@ test("a failure says why and Try again starts a new attempt after ending the fir
   expect(runs()[1]).not.toBe(runs()[0]);
   await waitFor(() => expect(calls("cancel_main_claude_token")).toEqual([{ run: runs()[0] }]));
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  const first = calls("create_main_claude_token")[0].onProgress as { onmessage: (p: MainTokenProgress) => void };
+  act(() => first.onmessage({ state: "failed", reason: "from the ended attempt" }));
+  expect(screen.queryByText("from the ended attempt")).toBeNull();
 });
 
 test("a Mac that cannot start claude setup-token says why", async () => {
