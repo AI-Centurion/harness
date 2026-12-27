@@ -18,8 +18,8 @@
 /* New chat, the bar's primary action: a filled blue button, the same as New item in the queue. */
 .ask-open,
 .ask-open:hover {
-  padding: 4px 14px;
-  border-radius: 6px;
+  padding: 3px 12px;
+  border-radius: 999px;
   border-color: var(--unread);
   background: var(--unread);
   color: var(--on-fill);

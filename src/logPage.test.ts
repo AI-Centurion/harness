@@ -1,7 +1,7 @@
 // How each `transcript_log` page joins the log a LogView has loaded (logPage.ts).
 import { expect, test } from "vitest";
 import type { Entry } from "./log";
-import { appendPage, openLog, prependPage, shownEntries } from "./logPage";
+import { appendPage, oneLineArgument, openLog, prependPage, shownEntries } from "./logPage";
 
 const text = (key: string): Entry => ({ key, time: null, kind: "text", text: key });
 const tool = (key: string, result?: string, name = "Read", arg = "a.rs"): Entry => ({ key, time: null, kind: "tool", name, arg, result });
@@ -46,6 +46,23 @@ test("the pane's running command shows after the log's calls once the last has i
   // Not while the pane still shows the Bash call just finished, cut short or whole.
   expect(shown([tool("a", "ok", "Bash", "npm test -- --run")], "npm test…")).toEqual(["a", "raw-0"]);
   expect(shown([tool("a", "ok", "Bash", "npm run lint")], "npm test")).toEqual(["a", running, "raw-0"]);
+  // Nor one of several lines, starting with a `cd`, that the pane shows on one line or wrapped mid-command.
+  const multiLine = tool("a", "ok", "Bash", "cd /w/x\n  git add -A\ngit commit -m x");
+  expect(shown([multiLine], "cd /w/x")).toEqual(["a", "raw-0"]);
+  expect(shown([multiLine], "cd /w/x git add -A git co…")).toEqual(["a", "raw-0"]);
+  expect(shown([multiLine], "git add -A")).toEqual(["a", "running:git add -A", "raw-0"]);
   // Another tool's argument that starts the same is not the command.
   expect(shown([tool("a", "ok", "Read", "npm test")], "npm test")).toEqual(["a", running, "raw-0"]);
+});
+
+test("a Bash command on one line is its first line that is not only a cd, cut to 200 characters", () => {
+  expect(oneLineArgument("Bash", "cd /w/x\n\n  git add -A\ngit commit")).toBe("git add -A");
+  expect(oneLineArgument("Bash", "cd /w/x && make\nls")).toBe("cd /w/x && make");
+  expect(oneLineArgument("Bash", "cd /w &&\nmake")).toBe("make");
+  expect(oneLineArgument("Bash", "\n cd /w/x \n")).toBe("cd /w/x");
+  expect(oneLineArgument("Bash", "")).toBe("");
+  expect(oneLineArgument("Bash", `cd /w\n${"é".repeat(201)}`)).toBe(`${"é".repeat(200)}…`);
+  expect(oneLineArgument("Bash", "é".repeat(200))).toBe("é".repeat(200));
+  // Another tool's argument as the back end sent it.
+  expect(oneLineArgument("Read", "cd x\ny")).toBe("cd x\ny");
 });

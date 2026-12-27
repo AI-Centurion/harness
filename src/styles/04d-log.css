@@ -27,6 +27,12 @@
   color: var(--muted);
 }
 
+/* A tool call's argument: a Bash command keeps its line breaks, and a long word breaks rather than widening the log. */
+.log-tool-argument {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* A rule either side of its words, so the turns above read as earlier than the summary the agent goes on from. */
 .log-compacted {
   display: flex;
