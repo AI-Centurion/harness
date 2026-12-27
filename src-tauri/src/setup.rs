@@ -145,7 +145,7 @@ pub fn gh_login(folder: &Path) -> Result<CommandBuilder, String> {
     Ok(cmd)
 }
 
-/// `claude setup-token` as it is, interactive: the user approves access in the browser, and it prints the token.
+/// `claude setup-token`: the user approves access in the browser, and it prints the token (main_token_setup.rs reads it).
 pub fn claude_setup_token(folder: &Path) -> Result<CommandBuilder, String> {
     let path = search_path();
     let claude = find("claude", &path).ok_or("Claude Code is not installed yet.")?;

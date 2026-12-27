@@ -294,14 +294,6 @@ test("answers the release history, the tickets closed today and the metrics from
   expect(await send("global_metrics", { project: "harness" })).toEqual(globalMetrics(busy, "harness"));
 });
 
-test("streams the canned terminal output to the setup token's terminal too", async () => {
-  vi.useFakeTimers();
-  const onmessage = vi.fn();
-  await send("open_claude_setup_token", { onOutput: { onmessage } });
-  vi.advanceTimersByTime(TERMINAL_TICK_MS);
-  expect(onmessage).toHaveBeenCalledTimes(1);
-});
-
 test("nests an item under another and takes it out again", async () => {
   const s = scenarioFrom("?scenario=busy-queue");
   const back = mockBackEnd(s);

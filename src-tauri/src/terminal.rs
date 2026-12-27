@@ -15,6 +15,17 @@ struct Term {
     child: Box<dyn Child + Send + Sync>,
 }
 
+impl Term {
+    /// The `result` of writing to or resizing this terminal, but no error once its program has exited: macOS then
+    /// refuses both with "Input/output error (os error 5)", and a key pressed on an ended terminal has nowhere to go.
+    fn unless_ended<E: ToString>(&mut self, result: Result<(), E>) -> Result<(), String> {
+        match result {
+            Err(_) if matches!(self.child.try_wait(), Ok(Some(_))) => Ok(()),
+            other => other.map_err(|e| e.to_string()),
+        }
+    }
+}
+
 /// Open terminals by the id the front end gave them.
 #[derive(Default)]
 pub struct Terminals(Mutex<HashMap<String, Term>>);
@@ -79,14 +90,20 @@ impl Terminals {
     // An unknown id is a terminal still opening or already closed (a React remount), so there is nothing to do.
     pub fn write(&self, id: &str, data: &[u8]) -> Result<(), String> {
         match self.lock()?.get_mut(id) {
-            Some(t) => t.writer.write_all(data).map_err(|e| e.to_string()),
+            Some(t) => {
+                let written = t.writer.write_all(data);
+                t.unless_ended(written)
+            }
             None => Ok(()),
         }
     }
 
     pub fn resize(&self, id: &str, rows: u16, cols: u16) -> Result<(), String> {
-        match self.lock()?.get(id) {
-            Some(t) => t.master.resize(size(rows, cols)).map_err(|e| e.to_string()),
+        match self.lock()?.get_mut(id) {
+            Some(t) => {
+                let resized = t.master.resize(size(rows, cols));
+                t.unless_ended(resized)
+            }
             None => Ok(()),
         }
     }
@@ -179,6 +196,41 @@ mod tests {
         assert!(out.contains("got=hello"), "{out:?}");
         assert!(out.contains("30 100"), "{out:?}");
         terms.close("a").unwrap();
+    }
+
+    #[test]
+    fn write_and_resize_do_nothing_once_the_program_has_exited() {
+        let terms = Terminals::default();
+        until_end(&spawn(&terms, "a", sh("exit 0")));
+        terms.write("a", b"pressed after the end\r").unwrap();
+        terms.resize("a", 30, 100).unwrap();
+        terms.close("a").unwrap();
+    }
+
+    #[test]
+    fn an_error_is_kept_while_the_program_runs_and_dropped_once_it_has_exited() {
+        let terms = Terminals::default();
+        let rx = spawn(&terms, "a", sh("read line"));
+        let mut open = terms.lock().unwrap();
+        let term = open.get_mut("a").unwrap();
+        assert_eq!(term.unless_ended(Err("broken pipe")), Err("broken pipe".to_string()));
+        assert_eq!(term.unless_ended(Ok::<(), &str>(())), Ok(()));
+        term.writer.write_all(b"done\n").unwrap();
+        drop(open);
+        until_end(&rx);
+        let mut open = terms.lock().unwrap();
+        let term = open.get_mut("a").unwrap();
+        let _ = term.child.wait();
+        assert_eq!(term.unless_ended(Err("Input/output error (os error 5)")), Ok(()));
+        drop(open);
+        terms.close("a").unwrap();
+    }
+
+    #[test]
+    fn write_and_resize_of_an_unknown_terminal_do_nothing() {
+        let terms = Terminals::default();
+        assert_eq!(terms.write("gone", b"x"), Ok(()));
+        assert_eq!(terms.resize("gone", 30, 100), Ok(()));
     }
 
     #[test]

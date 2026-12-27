@@ -18,6 +18,7 @@ mod github_actions;
 mod guest;
 mod jira;
 mod log_file;
+mod main_token_setup;
 mod merged_sync;
 mod notify;
 mod oauth;
