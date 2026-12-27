@@ -70,10 +70,19 @@ pub(super) fn awaiting_review(requests: &Value, me: Option<&str>) -> bool {
     requests.as_array().is_some_and(|a| a.iter().any(|r| me.is_none() || r["login"].as_str() != me))
 }
 
+/// One plain sentence for GitHub refusing a pull request query as too large; other errors stay as they are.
+pub(super) fn plain_list_error(error: String) -> String {
+    if error.contains("Resource limits for this query exceeded") {
+        "GitHub could not load the pull requests: the list is too large for one request.".to_string()
+    } else {
+        error
+    }
+}
+
 pub(super) fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
     let fields = "number,title,body,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews,files,changedFiles,reviewDecision";
     // shortcut: at most 200 open pull requests (35 take about 3 s and 120 KB); page if a repository has more.
-    let out = run("gh", cwd, &["pr", "list", "--state", "open", "--limit", "200", "--json", fields])?;
+    let out = run("gh", cwd, &["pr", "list", "--state", "open", "--limit", "200", "--json", fields]).map_err(plain_list_error)?;
     let mut prs: Vec<Value> = serde_json::from_str(&out).map_err(|e| e.to_string())?;
     let me = viewer(cwd).ok();
     let is_me = |v: &Value| me.is_some() && v["login"].as_str() == me.as_deref();

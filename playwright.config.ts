@@ -1,5 +1,6 @@
-// The browser checks of the UI on the mocked back end (mock.html, src/mock/): WebKit only, the engine of the Mac
-// app's window, at a desktop size and at a phone size below the phone layout's 700px (util.tsx `phoneLayout`).
+// The browser checks of the UI on the mocked back end (mock.html, src/mock/): in Chromium, at a desktop
+// size and at a phone size below the phone layout's 700px (util.tsx `phoneLayout`). The Mac app's window and the iPhone
+// draw with WebKit, so a fault only WebKit has does not show here.
 import { defineConfig, devices } from "@playwright/test";
 
 // Not Tauri's 1420, so a running `npm run dev` does not answer in place of this tree's own server.
@@ -17,9 +18,9 @@ export default defineConfig({
   // elsewhere, so other systems run every other check and compare no screenshot.
   ignoreSnapshots: process.platform !== "linux",
   // UTC, so the chat's clock times match the screenshots wherever they are taken.
-  use: { baseURL: `http://localhost:${port}/mock.html`, timezoneId: "UTC" },
+  use: { baseURL: `http://localhost:${port}/mock.html`, timezoneId: "UTC", browserName: "chromium" },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
     { name: "phone", use: { ...devices["iPhone 15"], deviceScaleFactor: 2 } },
   ],
   webServer: { command: `npx vite --port ${port} --strictPort`, url: `http://localhost:${port}/mock.html`, reuseExistingServer: false },

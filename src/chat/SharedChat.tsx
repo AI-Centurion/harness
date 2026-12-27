@@ -107,6 +107,8 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
       pictures.clear();
     }
   }
+  // After the link's own handler, not in the capture phase: closing the drawer removes the link, and Chrome then follows
+  // it out of the app, as the handler that prevents that never runs.
   function leave(e: MouseEvent) {
     if ((e.target as Element).closest("a")?.getAttribute("href")?.startsWith(QUEUE_LINK)) shared.leave("queue");
   }
@@ -175,7 +177,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           <SlackView thread={slack} messages={shared.slack.messages} unread={shared.slack.unreadAtOpen} />
         ) : (
           // Again once a message's image has loaded, as it makes the list taller.
-          <ol className="chat-messages" ref={list} onClickCapture={leave} onLoadCapture={place}>
+          <ol className="chat-messages" ref={list} onClick={leave} onLoadCapture={place}>
             {messages.map((m) => (
               <ChatLine
                 key={m.id}

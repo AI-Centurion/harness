@@ -35,6 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         part: [1, 2, 3, 4, 5, 6, 7, 8]
+    # claude-worker-shared.yml runs on the same version, as a worker there takes these screenshots too.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -52,7 +53,9 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - run: npx playwright install --with-deps webkit
+      # Without --with-deps: the runner's own Chrome already brought the system libraries, and downloading packages can
+      # take 20 minutes when Ubuntu's server is slow.
+      - run: npx playwright install chromium
       # COMMAND is one of the options above, so splitting it into words is safe.
       - run: $COMMAND -- --shard=${{ matrix.part }}/8
       - name: Keep the screenshots that differ
