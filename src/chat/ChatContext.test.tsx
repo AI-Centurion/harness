@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import { type SharedChatState } from "../chat";
 import { GUEST_ME, OWNER_ME } from "../mock/shared";
 import { type Whoami } from "../sharing";
+import { QUEUE_LINK_EVENT } from "../util";
 import { calls, button, INVITES, BILLING, SITE, WEEKLY, FULL, SHOWN, stub, empty, chat, asPhone, peopleDialog, projectsDialog, contextDialog } from "./chat.helpers";
 
 test("a guest's chat has no New chat, no project editor, no Add people, no Remove and no end button", () => {
@@ -112,10 +113,12 @@ test("a guest's All chat lists every project, and one with none says so", () => 
 test("following an item out of the chat leaves for the queue; other clicks do not", () => {
   const shared = stub();
   chat(shared);
-  const queueLink = screen.getByRole("link", { name: "T103" });
-  queueLink.addEventListener("click", (e) => e.preventDefault());
-  fireEvent.click(queueLink);
+  const opened = vi.fn();
+  addEventListener(QUEUE_LINK_EVENT, opened, { once: true });
+  fireEvent.click(screen.getByRole("link", { name: "T103" }));
   expect(shared.leave).toHaveBeenCalledWith("queue");
+  // The link's own handler runs first: leaving closes the drawer, and the browser then follows a link still unhandled.
+  expect(opened).toHaveBeenCalledBefore(vi.mocked(shared.leave));
   fireEvent.click(screen.getByText("Good, I'll ask for that test."));
   expect(shared.leave).toHaveBeenCalledTimes(1);
 });
