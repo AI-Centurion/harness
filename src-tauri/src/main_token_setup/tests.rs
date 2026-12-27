@@ -47,6 +47,22 @@ fn the_screen_text_has_no_escape_codes() {
 }
 
 #[test]
+fn other_escapes_lose_only_the_character_after_them() {
+    assert_eq!(screen_text(b"a\x1b7b\x1b8c"), "abc");
+}
+
+#[test]
+fn the_output_keeps_only_its_last_part_and_tells_only_changes() {
+    let mut output = Output { bytes: Vec::new(), told: Progress::Waiting { sign_in_link: None, code_asked: false } };
+    assert_eq!(output.add(vec![b'x'; KEPT_OUTPUT]), None);
+    let asked = output.add(b"Paste code".to_vec());
+    assert_eq!(asked, Some(Progress::Waiting { sign_in_link: None, code_asked: true }));
+    assert_eq!(output.bytes.len(), KEPT_OUTPUT);
+    assert!(output.bytes.ends_with(b"xPaste code"));
+    assert_eq!(output.add(b" ".to_vec()), None);
+}
+
+#[test]
 fn the_token_is_found_whole_and_the_last_one_wins() {
     let text = format!("Your token:\n\n{TOKEN}\n\nStore this token securely.");
     assert_eq!(find_token(&text), Some(TOKEN));

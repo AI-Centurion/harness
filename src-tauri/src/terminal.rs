@@ -208,6 +208,32 @@ mod tests {
     }
 
     #[test]
+    fn an_error_is_kept_while_the_program_runs_and_dropped_once_it_has_exited() {
+        let terms = Terminals::default();
+        let rx = spawn(&terms, "a", sh("read line"));
+        let mut open = terms.lock().unwrap();
+        let term = open.get_mut("a").unwrap();
+        assert_eq!(term.unless_ended(Err("broken pipe")), Err("broken pipe".to_string()));
+        assert_eq!(term.unless_ended(Ok::<(), &str>(())), Ok(()));
+        term.writer.write_all(b"done\n").unwrap();
+        drop(open);
+        until_end(&rx);
+        let mut open = terms.lock().unwrap();
+        let term = open.get_mut("a").unwrap();
+        let _ = term.child.wait();
+        assert_eq!(term.unless_ended(Err("Input/output error (os error 5)")), Ok(()));
+        drop(open);
+        terms.close("a").unwrap();
+    }
+
+    #[test]
+    fn write_and_resize_of_an_unknown_terminal_do_nothing() {
+        let terms = Terminals::default();
+        assert_eq!(terms.write("gone", b"x"), Ok(()));
+        assert_eq!(terms.resize("gone", 30, 100), Ok(()));
+    }
+
+    #[test]
     fn spawn_with_an_open_id_ends_the_old_terminal() {
         let terms = Terminals::default();
         let old = spawn(&terms, "a", sh("echo ready; exec sleep 30"));
