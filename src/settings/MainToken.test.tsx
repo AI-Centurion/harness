@@ -38,6 +38,7 @@ test("Settings creates the token while the user approves in the browser, then of
   expect(screen.getByRole("status").textContent).toContain("Approve access in your browser");
   expect(runs()).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "Open the sign-in page" })).toBeNull();
+  expect(screen.getByRole("status").textContent).not.toContain("If no browser opened");
   tell({ state: "saved" });
   expect(await screen.findByText("Saved")).toBeTruthy();
   expect(button("Replace the main login's token")).toBeTruthy();
@@ -48,6 +49,10 @@ test("the sign-in link opens on request and the code reaches the Mac", async () 
   render(<Row />);
   openForm();
   tell({ state: "waiting", signInLink: "https://claude.ai/oauth/authorize?x=1", codeAsked: true });
+  expect(screen.getByRole("status").textContent).toContain("If no browser opened, open the sign-in page.");
+  const codeField = screen.getByLabelText("Sign-in code");
+  expect(codeField.getAttribute("spellcheck")).toBe("false");
+  expect(document.querySelector(".main-token .error")).toBeNull();
   fireEvent.click(button("Open the sign-in page"));
   expect(calls("open_url")).toEqual([{ url: "https://claude.ai/oauth/authorize?x=1" }]);
   fireEvent.change(screen.getByLabelText("Sign-in code"), { target: { value: "abc-123" } });
@@ -98,6 +103,8 @@ test("a token pasted by hand is saved without its line breaks, and a refused one
   render(<Row />);
   openForm();
   fireEvent.click(screen.getByText("Paste a token instead"));
+  expect(screen.getByLabelText("Main login's token").getAttribute("spellcheck")).toBe("false");
+  expect(document.querySelector(".pasted-token .error")).toBeNull();
   fireEvent.click(button("Save token"));
   expect(await screen.findByText("Paste the token.")).toBeTruthy();
   answers.save_main_claude_token = () => null;
@@ -107,11 +114,19 @@ test("a token pasted by hand is saved without its line breaks, and a refused one
   expect(calls("save_main_claude_token").at(-1)).toEqual({ token: "sk-ant-oat01-abcdef" });
 });
 
+test("Save token is disabled while the token is being saved", async () => {
+  answers.save_main_claude_token = () => new Promise(() => {});
+  render(<Row />);
+  openForm();
+  fireEvent.click(button("Save token"));
+  await waitFor(() => expect((button("Save token") as HTMLButtonElement).disabled).toBe(true));
+});
+
 test("setup's last step gets the token, or is skipped", async () => {
   const onDone = vi.fn();
   render(<Setup check={ALL_FOUND} onDone={onDone} />);
   expect(await screen.findByRole("heading", { name: "Create a token for GitHub" })).toBeTruthy();
-  expect(runs()).toHaveLength(1);
+  await waitFor(() => expect(runs()).toHaveLength(1));
   tell({ state: "saved" });
   await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
   fireEvent.click(button("Skip"));

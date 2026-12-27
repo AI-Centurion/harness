@@ -26,9 +26,10 @@ test("the first attempt to finish fails after the wait and the next saves the to
   expect(back.main_claude_token_saved({})).toBe(true);
 });
 
-test("a pasted token is saved, and a code for an attempt no longer running saves nothing", () => {
+test("a pasted token is saved, and a code or cancel for an attempt no longer running does nothing", () => {
   const back = mainTokenAnswers();
   back.send_main_claude_token_code({ run: "gone", code: "abc" });
+  expect(() => back.cancel_main_claude_token({ run: "gone" })).not.toThrow();
   expect(back.main_claude_token_saved({})).toBe(false);
   back.save_main_claude_token({ token: "sk-ant-oat01-x" });
   expect(back.main_claude_token_saved({})).toBe(true);
