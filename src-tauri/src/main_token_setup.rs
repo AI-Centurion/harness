@@ -149,19 +149,21 @@ fn skip_escape(chars: &mut std::iter::Peekable<std::str::Chars>, out: &mut Strin
                 out.push(' ');
             }
         }
-        // OSC and the other strings: up to BEL or ESC \.
-        Some(']' | 'P' | 'X' | '^' | '_') => {
-            while let Some(c) = chars.next() {
-                if c == '\x07' || (c == '\x1b' && chars.next_if_eq(&'\\').is_some()) {
-                    break;
-                }
-            }
-        }
+        Some(']' | 'P' | 'X' | '^' | '_') => skip_string(chars),
         // A character set: one more character.
         Some('(' | ')') => {
             chars.next();
         }
         _ => {}
+    }
+}
+
+/// Skips the rest of an OSC or other string escape: up to BEL or ESC \.
+fn skip_string(chars: &mut std::iter::Peekable<std::str::Chars>) {
+    while let Some(c) = chars.next() {
+        if c == '\x07' || (c == '\x1b' && chars.next_if_eq(&'\\').is_some()) {
+            return;
+        }
     }
 }
 
