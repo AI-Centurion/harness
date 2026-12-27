@@ -1,14 +1,8 @@
-import { type Ref, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { type Ref, useSyncExternalStore, type ReactNode } from "react";
 import { collapsed, subscribeCollapsed, toggleCollapsed } from "../util";
-import { Dot } from "../queue";
 import { useFollowedValue } from "../follow/screenStates";
-
-// The state of a pull request's CI checks, in the agent marks' column; a blank of the same width
-// when it has none but another pull request in the list has a mark, so the titles line up.
-// The wave's timing: each letter's lightening lasts WAVE_MS (as .wave span in styles.css) and
-// starts WAVE_STEP after the one before.
-const WAVE_MS = 300;
-const WAVE_STEP = 25;
+import { FoldedGroup, type GroupDot } from "./FoldedGroup";
+import { HeadingWave, useSlowFetch } from "./headingWave";
 
 // A panel group: a heading that collapses its contents when clicked. Each fetch start bumps `fetches`,
 // which remounts the letters so they play one whole wave, lightening in turn; if the fetch is still
@@ -38,7 +32,7 @@ export function Group({
   fetches: number;
   busy: boolean;
   count: number | undefined;
-  dot?: "asking" | "blocked" | "ready" | "unread";
+  dot?: GroupDot;
   // `label` says what is counted, such as "2 timers with unread runs"; nothing shows for a count of 0.
   waiting?: { count: number; label: string };
   // A mark after the heading's words that also shows while collapsed, such as PrErrorsWarning; it renders nothing while
@@ -51,44 +45,17 @@ export function Group({
 }) {
   const key = `${project}/${text}`;
   const shut = useFollowedValue(`fold:${key}`, useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(key)), { ownerOnly: true });
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    setSlow(false);
-    if (shut || !busy) return;
-    const timer = setTimeout(() => setSlow(true), WAVE_MS + WAVE_STEP * (text.length - 1) + 2000);
-    return () => clearTimeout(timer);
-  }, [fetches, busy, shut, text]);
+  const slow = useSlowFetch(fetches, busy, shut, text);
   const shownWaiting = waiting && waiting.count > 0 ? waiting : undefined;
   if (shut) {
-    const label = [text, count !== undefined && `${count} hidden`, shownWaiting?.label, dot && (dot === "unread" ? "something here changed" : "something here is waiting for you")].filter(Boolean).join(", ");
-    return (
-      <>
-        <button ref={headRef as Ref<HTMLButtonElement>} className="shut" aria-label={label} title={label} aria-expanded={false} onClick={() => toggleCollapsed(key)}>
-          {icon}
-          {(count !== undefined || dot || shownWaiting) && (
-            <span aria-hidden="true">
-              {count}
-              {dot && <Dot kind={dot} />}
-              {shownWaiting && <span className="waiting">{shownWaiting.count}</span>}
-            </span>
-          )}
-        </button>
-        {warning && <span className="shut-warning">{warning}</span>}
-      </>
-    );
+    return <FoldedGroup text={text} icon={icon} count={count} dot={dot} waiting={shownWaiting} warning={warning} headRef={headRef as Ref<HTMLButtonElement>} onUnfold={() => toggleCollapsed(key)} />;
   }
   return (
     <>
       <h3 ref={headRef as Ref<HTMLHeadingElement>}>
         {icon}
         <button aria-label={text} aria-expanded onClick={() => toggleCollapsed(key)}>
-          <span key={fetches} className="wave" aria-hidden="true">
-            {[...text].map((c, i) => (
-              <span key={i} style={{ animationDelay: `${i * WAVE_STEP}ms` }}>
-                {c}
-              </span>
-            ))}
-          </span>
+          <HeadingWave key={fetches} text={text} />
         </button>
         {shownWaiting && (
           <span className="waiting" role="img" aria-label={shownWaiting.label} title={shownWaiting.label}>
