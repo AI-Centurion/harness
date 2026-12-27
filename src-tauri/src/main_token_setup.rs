@@ -2,8 +2,6 @@
 //! pseudo-terminal, and Harness reads the token it prints and saves it in the Keychain. The token goes nowhere else: not
 //! to the page, the log or an error. No Tauri.
 
-use std::sync::{Arc, Mutex};
-
 use portable_pty::CommandBuilder;
 use serde::Serialize;
 
@@ -45,26 +43,37 @@ pub fn start(
     save: impl Fn(&str) -> Result<(), String> + Send + 'static,
     mut on_progress: impl FnMut(Progress) + Send + 'static,
 ) -> Result<(), String> {
-    let first = Progress::Waiting { sign_in_link: None, code_asked: false };
-    on_progress(first.clone());
-    let output = Arc::new(Mutex::new((Vec::<u8>::new(), first)));
+    let mut output = Output { bytes: Vec::new(), told: Progress::Waiting { sign_in_link: None, code_asked: false } };
+    on_progress(output.told.clone());
     terms.spawn(&terminal_id(run), cmd, ROWS, COLUMNS, move |chunk| {
-        let Ok(mut guard) = output.lock() else { return };
-        let (bytes, last) = &mut *guard;
+        // An empty chunk is the end: the command has exited.
         if chunk.is_empty() {
-            on_progress(finish(&screen_text(bytes), &save));
-            return;
-        }
-        bytes.extend(chunk);
-        if bytes.len() > KEPT_OUTPUT {
-            bytes.drain(..bytes.len() - KEPT_OUTPUT);
-        }
-        let now = waiting(&screen_text(bytes));
-        if now != *last {
-            *last = now.clone();
-            on_progress(now);
+            on_progress(finish(&screen_text(&output.bytes), &save));
+        } else if let Some(progress) = output.add(chunk) {
+            on_progress(progress);
         }
     })
+}
+
+/// What `claude setup-token` has printed so far, and what the page was last told.
+struct Output {
+    bytes: Vec<u8>,
+    told: Progress,
+}
+
+impl Output {
+    /// Adds `chunk` to the output; the progress to tell the page, when it has changed.
+    fn add(&mut self, chunk: Vec<u8>) -> Option<Progress> {
+        self.bytes.extend(chunk);
+        if self.bytes.len() > KEPT_OUTPUT {
+            self.bytes.drain(..self.bytes.len() - KEPT_OUTPUT);
+        }
+        let now = waiting(&screen_text(&self.bytes));
+        (now != self.told).then(|| {
+            self.told = now.clone();
+            now
+        })
+    }
 }
 
 /// Types the code the sign-in page showed into attempt `run`'s `claude setup-token`, then Enter.
@@ -90,8 +99,9 @@ fn waiting(text: &str) -> Progress {
 /// The end once `claude setup-token` has exited, having printed `text`: its token saved, or why not.
 fn finish(text: &str, save: impl Fn(&str) -> Result<(), String>) -> Progress {
     let Some(token) = find_token(text) else {
-        let reason = String::from("`claude setup-token` ended without printing a token.");
-        return Progress::Failed { reason: last_line(text).map_or(reason.clone(), |line| format!("{reason} It said: {line}")) };
+        let ended = "`claude setup-token` ended without printing a token.";
+        let reason = last_line(text).map_or_else(|| ended.to_string(), |line| format!("{ended} It said: {line}"));
+        return Progress::Failed { reason };
     };
     match save(token) {
         Ok(()) => Progress::Saved,
@@ -113,43 +123,46 @@ fn last_line(text: &str) -> Option<&str> {
     text.lines().map(str::trim).rfind(|l| !l.is_empty()).filter(|l| !l.contains("sk-ant"))
 }
 
-/// `bytes` as text without the terminal's escape codes. A cursor move to the right becomes a space, so the words on
-/// either side stay apart.
+/// `bytes` as text without the terminal's escape codes or other control characters but line breaks.
 fn screen_text(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
-            '\x1b' => match chars.next() {
-                // CSI: parameters, then one final character from @ to ~.
-                Some('[') => {
-                    if let Some(end) = chars.by_ref().find(|c| ('@'..='~').contains(c)) {
-                        if end == 'C' {
-                            out.push(' ');
-                        }
-                    }
-                }
-                // OSC and the other strings: up to BEL or ESC \.
-                Some(']' | 'P' | 'X' | '^' | '_') => {
-                    while let Some(c) = chars.next() {
-                        if c == '\x07' || (c == '\x1b' && chars.next_if_eq(&'\\').is_some()) {
-                            break;
-                        }
-                    }
-                }
-                // A character set: one more character.
-                Some('(' | ')') => {
-                    chars.next();
-                }
-                _ => {}
-            },
+            '\x1b' => skip_escape(&mut chars, &mut out),
             '\n' => out.push('\n'),
             c if c.is_control() => {}
             c => out.push(c),
         }
     }
     out
+}
+
+/// Skips the rest of an escape code that `chars` has just started. A cursor move to the right puts a space in `out`, so
+/// the words on either side stay apart.
+fn skip_escape(chars: &mut std::iter::Peekable<std::str::Chars>, out: &mut String) {
+    match chars.next() {
+        // CSI: parameters, then one final character from @ to ~.
+        Some('[') => {
+            if chars.find(|c| ('@'..='~').contains(c)) == Some('C') {
+                out.push(' ');
+            }
+        }
+        // OSC and the other strings: up to BEL or ESC \.
+        Some(']' | 'P' | 'X' | '^' | '_') => {
+            while let Some(c) = chars.next() {
+                if c == '\x07' || (c == '\x1b' && chars.next_if_eq(&'\\').is_some()) {
+                    break;
+                }
+            }
+        }
+        // A character set: one more character.
+        Some('(' | ')') => {
+            chars.next();
+        }
+        _ => {}
+    }
 }
 
 #[cfg(test)]
