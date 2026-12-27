@@ -74,7 +74,7 @@ export function SessionPanel(props: SessionPanelProps) {
   const label = (cwd: string) => repoLabel(folderRepos, cwd);
   const pre = (cwd: string) => (multi ? `${label(cwd)} ` : "");
   const [repos, repoFetches, repoBusy] = usePolls<Repo>("git_repo", cwds, open, 5000);
-  const { repoList, repoErrors } = splitRepos(repos, cwds, pre);
+  const { repoList, repoErrors } = splitRepos(repos, cwds);
   const prs = readCachedPrs(cwds);
   // The pull request poll outlives this render; it reads the latest test through the ref, set below before any poll
   // can answer.
@@ -132,6 +132,7 @@ export function SessionPanel(props: SessionPanelProps) {
             verdicts={verdicts}
             shown={shown}
             repoErrors={repoErrors}
+            label={label}
             polls={polls}
             relevant={relevant}
             agentRow={agentRow}
@@ -148,6 +149,7 @@ export function SessionPanel(props: SessionPanelProps) {
               verdicts={verdicts}
               shown={shown}
               repoErrors={repoErrors}
+              label={label}
               polls={polls}
               relevant={relevant}
               under={under}

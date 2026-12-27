@@ -1,17 +1,32 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { prCache } from "../util";
-import { backend, folder, pr, worker, panel, prList, prButton, marks, status, settle } from "./SessionPanel.helpers";
+import { backend, folder, pr, worker, panel, prList, prButton, marks, status, settle, prErrors } from "./SessionPanel.helpers";
 
-test("shows Loading… until the folder's repository answers", async () => {
-  backend({ git_repo: () => new Promise(() => {}) });
+test("shows Loading… and no pull request until the folder's repository answers", async () => {
+  backend({ git_repo: () => new Promise(() => {}), pull_requests: () => [pr(1)] });
   panel();
   expect(screen.getByText("Loading…")).toBeTruthy();
   await settle();
   expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(screen.queryByText("#1 b1")).toBeNull();
 });
 
-test("a folder's repository error shows in place of the list, with the folder's name when there are several", async () => {
+test("Loading… goes once the folder's repository answers", async () => {
+  backend({ pull_requests: () => [pr(1)] });
+  panel();
+  await screen.findByText("#1 b1");
+  expect(screen.queryByText("Loading…")).toBeNull();
+});
+
+test("Loading… goes once the list fails, also before the folder's repository answers", async () => {
+  backend({ git_repo: () => new Promise(() => {}), pull_requests: () => Promise.reject("gh: GitHub is down") });
+  panel();
+  await waitFor(() => expect(prErrors()).toEqual(["r gh: GitHub is down"]));
+  expect(screen.queryByText("Loading…")).toBeNull();
+});
+
+test("a folder's repository error shows on the heading's warning with the folder's name, in place of Loading…", async () => {
   const [a, b] = [folder("alpha"), folder("beta")];
   backend({
     git_repo: ({ cwd }) => {
@@ -20,7 +35,7 @@ test("a folder's repository error shows in place of the list, with the folder's 
     },
   });
   panel({ cwds: [a, b] });
-  expect(await screen.findByText("beta not a git repository")).toBeTruthy();
+  await waitFor(() => expect(prErrors()).toEqual(["beta not a git repository"]));
   expect(screen.queryByText("Loading…")).toBeNull();
 });
 

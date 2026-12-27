@@ -1,7 +1,7 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { prCache } from "../util";
-import { backend, calls, folder, pr, panel, settle } from "./SessionPanel.helpers";
+import { backend, calls, folder, pr, panel, settle, prErrors } from "./SessionPanel.helpers";
 
 test("a pull request gone from the list is cleaned up after, and its note shows until dismissed", async () => {
   const [a, b] = [folder("alpha"), folder("beta")];
@@ -26,7 +26,7 @@ test("a pull request gone from the list is cleaned up after, and its note shows 
   });
   panel({ cwds: [a, b] });
   expect(await screen.findByText("alpha #1: could not delete branch b1")).toBeTruthy();
-  expect(await screen.findByText("alpha clean-up failed")).toBeTruthy();
+  await waitFor(() => expect(prErrors()).toEqual(["alpha clean-up failed"]));
   expect(calls("clean_up_merged")).toEqual([
     { cwd: a, number: 1 },
     { cwd: a, number: 5 },

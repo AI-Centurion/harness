@@ -82,19 +82,49 @@ fn a_review_asked_of_someone_but_me_is_awaited() {
     assert!(awaiting_review(&serde_json::json!([{ "login": "me" }]), None));
 }
 
-/// A fake `gh` listing `open` as the open pull requests and `merged` as the merged ones (shell, so `exit 1` fails it).
-fn lists(open: &str, merged: &str) -> String {
-    format!("case \"$*\" in\n\"api user\"*) echo me ;;\n*\"--state open\"*) {open} ;;\n*\"--state merged\"*) {merged} ;;\nesac\n")
+/// A fake `gh` answering the page query with `open` and the merged list with `merged` (shell, so `exit 1` fails it).
+pub(super) fn lists(open: &str, merged: &str) -> String {
+    format!("case \"$*\" in\n\"api user\"*) echo me ;;\n*\"api graphql\"*) {open} ;;\n*\"--state merged\"*) {merged} ;;\nesac\n")
 }
 
-fn echo(json: &Value) -> String {
+pub(super) fn echo(json: &Value) -> String {
     // dash's echo would turn the `\n` of a body into a line break.
     format!("printf '%s\\n' '{json}'")
 }
 
+/// Pull request `pr`, written as `gh pr list --json` gives it, as GitHub's GraphQL API gives it.
+fn graphql_node(pr: &Value) -> Value {
+    let mut node = pr.clone();
+    let o = node.as_object_mut().unwrap();
+    let wrap = |v: Option<Value>| serde_json::json!({ "nodes": v.unwrap_or(serde_json::json!([])) });
+    let author = |a: &Value| match a["login"].as_str().and_then(|l| l.strip_prefix("app/")) {
+        Some(bot) => serde_json::json!({ "__typename": "Bot", "login": bot }),
+        None => serde_json::json!({ "__typename": "User", "login": a["login"] }),
+    };
+    let rollup = wrap(o.remove("statusCheckRollup"));
+    o.insert("commits".into(), serde_json::json!({ "nodes": [{ "commit": { "statusCheckRollup": { "contexts": rollup } } }] }));
+    if let Some(a) = o.remove("author") {
+        o.insert("author".into(), author(&a));
+    }
+    let requests = o.remove("reviewRequests").and_then(|r| r.as_array().cloned()).unwrap_or_default();
+    o.insert("reviewRequests".into(), wrap(Some(requests.into_iter().map(|r| serde_json::json!({ "requestedReviewer": r })).collect())));
+    let reviews = o.remove("latestReviews").and_then(|r| r.as_array().cloned()).unwrap_or_default();
+    o.insert("latestReviews".into(), wrap(Some(reviews.iter().map(|r| serde_json::json!({ "author": author(&r["author"]) })).collect())));
+    let files = o.remove("files");
+    o.insert("files".into(), wrap(files));
+    node
+}
+
+/// One page of the open pull requests `prs` (gh's shape), followed by the page at cursor `next` if given.
+pub(super) fn page(prs: &Value, next: Option<&str>) -> Value {
+    let nodes: Vec<Value> = prs.as_array().unwrap().iter().map(graphql_node).collect();
+    let info = serde_json::json!({ "hasNextPage": next.is_some(), "endCursor": next });
+    serde_json::json!({ "data": { "repository": { "pullRequests": { "pageInfo": info, "nodes": nodes } } } })
+}
+
 #[test]
 fn fetch_pull_requests_marks_each_open_one_and_adds_those_merged_into_one() {
-    let dir = super::pr_diff::gh_repo("fetch-prs", &lists("echo '[]'", "exit 1"));
+    let dir = super::pr_diff::gh_repo("fetch-prs", &lists(&echo(&page(&serde_json::json!([]), None)), "exit 1"));
     let me = super::viewer(&dir).unwrap();
     let passed = serde_json::json!([{"__typename": "CheckRun", "name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS"}]);
     let open = serde_json::json!([
@@ -113,7 +143,7 @@ fn fetch_pull_requests_marks_each_open_one_and_adds_those_merged_into_one() {
         {"number": 6, "headRefName": "six", "baseRefName": "main", "state": "MERGED", "author": {"login": me}},
         {"number": 7, "headRefName": "seven", "baseRefName": "one", "state": "MERGED", "author": {"login": "app/dependabot"}},
     ]);
-    std::fs::write(dir.join(".git/gh-ref"), lists(&echo(&open), &echo(&merged))).unwrap();
+    std::fs::write(dir.join(".git/gh-ref"), lists(&echo(&page(&open, None)), &echo(&merged))).unwrap();
     let prs = super::fetch_pull_requests(&dir).unwrap();
     let marks = |k: &str| prs.as_array().unwrap().iter().map(|p| (p["number"].as_u64().unwrap(), p[k].clone())).collect::<Vec<_>>();
     let all = |values: [Value; 6]| [1, 2, 3, 4, 5, 7].into_iter().zip(values).collect::<Vec<_>>();
@@ -137,15 +167,16 @@ fn fetch_pull_requests_marks_each_open_one_and_adds_those_merged_into_one() {
 #[test]
 fn fetch_pull_requests_keeps_the_open_list_when_the_merged_one_fails() {
     let open = serde_json::json!([{"number": 1, "body": "", "headRefName": "one", "headRefOid": "h1", "state": "OPEN", "author": {"login": "other"}}]);
-    let dir = super::pr_diff::gh_repo("fetch-prs-merged-fails", &lists(&echo(&open), "exit 1"));
+    let dir = super::pr_diff::gh_repo("fetch-prs-merged-fails", &lists(&echo(&page(&open, None)), "exit 1"));
     assert_eq!(super::fetch_pull_requests(&dir).unwrap().as_array().unwrap().len(), 1);
-    std::fs::write(dir.join(".git/gh-ref"), lists(&echo(&open), "echo 'not json'")).unwrap();
+    std::fs::write(dir.join(".git/gh-ref"), lists(&echo(&page(&open, None)), "echo 'not json'")).unwrap();
     assert_eq!(super::fetch_pull_requests(&dir).unwrap().as_array().unwrap().len(), 1);
 }
 
 #[test]
 fn fetch_pull_requests_asks_for_no_merged_ones_without_open_ones_and_fails_with_the_list() {
-    let dir = super::pr_diff::gh_repo("fetch-prs-none", &lists("echo '[]'", "echo '[{\"number\": 9, \"baseRefName\": \"main\"}]'"));
+    let empty = echo(&page(&serde_json::json!([]), None));
+    let dir = super::pr_diff::gh_repo("fetch-prs-none", &lists(&empty, "echo '[{\"number\": 9, \"baseRefName\": \"main\"}]'"));
     assert_eq!(super::fetch_pull_requests(&dir).unwrap(), serde_json::json!([]));
     assert!(!gh_calls(&dir).iter().any(|c| c.contains("--state merged")));
     std::fs::write(dir.join(".git/gh-ref"), lists("echo 'not json'", "exit 1")).unwrap();
@@ -155,8 +186,20 @@ fn fetch_pull_requests_asks_for_no_merged_ones_without_open_ones_and_fails_with_
 }
 
 #[test]
+fn pull_requests_answers_a_second_call_within_30_s_from_the_cache() {
+    let open = serde_json::json!([{"number": 1, "body": "", "headRefName": "one", "headRefOid": "h1", "state": "OPEN", "author": {"login": "other"}}]);
+    let dir = super::pr_diff::gh_repo("pull-requests-cached", &lists(&echo(&page(&open, None)), "exit 1"));
+    let first = super::pull_requests(&dir).unwrap();
+    assert_eq!(first.as_array().unwrap().iter().map(|p| p["number"].clone()).collect::<Vec<_>>(), [serde_json::json!(1)]);
+    let calls = gh_calls(&dir).len();
+    assert_eq!(super::pull_requests(&dir).unwrap(), first);
+    assert_eq!(gh_calls(&dir).len(), calls);
+}
+
+#[test]
 fn plain_list_error_shortens_only_the_resource_limit_error() {
     let long = "GraphQL: Resource limits for this query exceeded. (repository.pullRequests.nodes.8.number)".to_string();
-    assert_eq!(plain_list_error(long), "GitHub could not load the pull requests: the list is too large for one request.");
+    assert_eq!(plain_list_error(long), "GitHub could not load the pull requests: one of them is too large to ask for.");
     assert_eq!(plain_list_error("gh: not logged in".to_string()), "gh: not logged in");
 }
+
