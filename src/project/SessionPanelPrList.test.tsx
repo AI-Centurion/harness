@@ -12,6 +12,20 @@ test("shows Loading… and no pull request until the folder's repository answers
   expect(screen.queryByText("#1 b1")).toBeNull();
 });
 
+test("Loading… goes once the folder's repository answers", async () => {
+  backend({ pull_requests: () => [pr(1)] });
+  panel();
+  await screen.findByText("#1 b1");
+  expect(screen.queryByText("Loading…")).toBeNull();
+});
+
+test("Loading… goes once the list fails, also before the folder's repository answers", async () => {
+  backend({ git_repo: () => new Promise(() => {}), pull_requests: () => Promise.reject("gh: GitHub is down") });
+  panel();
+  await waitFor(() => expect(prErrors()).toEqual(["r gh: GitHub is down"]));
+  expect(screen.queryByText("Loading…")).toBeNull();
+});
+
 test("a folder's repository error shows on the heading's warning with the folder's name, in place of Loading…", async () => {
   const [a, b] = [folder("alpha"), folder("beta")];
   backend({
