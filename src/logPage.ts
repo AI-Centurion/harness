@@ -52,9 +52,30 @@ export const shownEntries = (log: LoadedLog): Entry[] => log.entries.concat(runn
 // The Bash call for `command`, running in the pane, while the transcript does not have it: Claude Code writes a call
 // up to seconds after it starts, so a short one would show only once done. None while the transcript's `last` call is
 // still running, or is the pane's command just finished.
+// The pane shows a command on one screen line, cut where the line ends, so it is compared with whitespace collapsed.
 function runningRow(last: Tool | undefined, command: string | null): Entry[] {
   if (!command) return [];
-  const shown = command.replace(/…+$/, "");
-  if (last && (last.result === undefined || (last.name === "Bash" && last.arg.startsWith(shown)))) return [];
+  const shown = collapseWhitespace(command.replace(/…+$/, ""));
+  if (last && (last.result === undefined || (last.name === "Bash" && collapseWhitespace(last.arg).startsWith(shown)))) return [];
   return [{ key: `running:${command}`, time: null, kind: "tool", name: "Bash", arg: command }];
 }
+
+// `text` with each run of whitespace, line breaks included, as one space, and none at its ends.
+const collapseWhitespace = (text: string) => text.replace(/\s+/g, " ").trim();
+
+// The longest argument a one-line tool call shows.
+const ARGUMENT_LENGTH = 200;
+
+// Tool `name`'s argument `arg` on one line, for where Trail draws a call in one line: a Bash command's first line that is
+// neither blank nor only a `cd` (else its first non-blank line), cut to ARGUMENT_LENGTH characters; any other tool's
+// argument as it is, as the back end has already cut it (harness-core sessions `short_argument`).
+export function oneLineArgument(name: string, arg: string): string {
+  if (name !== "Bash") return arg;
+  const lines = arg.split("\n").map((l) => l.trim()).filter((l) => l);
+  const line = [...(lines.find((l) => !isOnlyCd(l)) ?? lines[0] ?? "")];
+  return line.length > ARGUMENT_LENGTH ? `${line.slice(0, ARGUMENT_LENGTH).join("")}…` : line.join("");
+}
+
+// Whether every part of shell `line` between its `&`, `;` and `|` is a `cd`.
+const isOnlyCd = (line: string) =>
+  line.split(/[&;|]/).map((p) => p.trim()).filter((p) => p).every((p) => p.split(/\s/)[0] === "cd");
