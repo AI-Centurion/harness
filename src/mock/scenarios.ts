@@ -1,5 +1,6 @@
 // The fixture sets the mock back end (src/mock/ipc.ts) answers from, one per scenario, picked by `?scenario=` in the
-// address of /mock.html: busy-queue (the default), empty, offline, or guest: busy-queue as someone invited to two of its chats.
+// address of /mock.html: busy-queue (the default), empty, offline, guest: busy-queue as someone invited to two of its chats,
+// or new-project: busy-queue on a project with no context yet.
 import type { Account, Project, PullRequest, QueueItem, Repo, Session } from "../util";
 import type { Entry } from "../log";
 import { SLACK_CLAUDE_LOG } from "./slack";
@@ -7,6 +8,7 @@ import { OVERFLOW_ISSUE } from "./issues";
 import { DARK_MODE_ISSUE } from "./jira";
 import { SYSTEM, SYSTEM_ITEMS, SYSTEM_LOGS } from "./system";
 import { ACCOUNTS, compactedLog, compactingLog, makeItem, makePr, makeProject, makeServer, makeSession } from "./fixtures";
+import { NEW_PROJECT_ID, newProject, newProjectPullRequests } from "./newProject";
 import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, type Shared, makeShared } from "./shared";
 
 export type Scenario = {
@@ -33,7 +35,7 @@ export type Scenario = {
   closedPerHour: number[];
 };
 
-export const SCENARIOS = ["busy-queue", "empty", "offline", "guest"] as const;
+export const SCENARIOS = ["busy-queue", "empty", "offline", "guest", "new-project"] as const;
 export type ScenarioName = (typeof SCENARIOS)[number];
 
 // The time every fixture's dates count from; the Playwright checks fix the page's clock to it, so ages do not change.
@@ -204,7 +206,16 @@ const guest: Scenario = {
   items: items.filter((i) => reach.includes(i.project_id)),
   shared: makeShared(GUEST_ME, PEOPLE, undefined, CHATS),
 };
-const byName: Record<ScenarioName, Scenario> = { "busy-queue": busy, empty, offline, guest };
+const fresh: Scenario = {
+  ...busy,
+  name: "new-project",
+  projects: [newProject(), ...projects],
+  prs: { ...prs, ...newProjectPullRequests() },
+  selected: NEW_PROJECT_ID,
+  // No shared chat is open, so the sidebar lists every project.
+  shared: makeShared(OWNER_ME, PEOPLE, DEVICES),
+};
+const byName: Record<ScenarioName, Scenario> = { "busy-queue": busy, empty, offline, guest, "new-project": fresh };
 
 // The scenario `?scenario=` names in `search` (a page address's query string); busy-queue when it names none or an
 // unknown one.

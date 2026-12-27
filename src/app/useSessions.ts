@@ -1,6 +1,6 @@
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef } from "react";
 import { invoke } from "../transport";
-import { noteCold, type Project, seedCollapsed, type Session } from "../util";
+import { noteCold, type Project, seedCollapsed, type Session, startFilling } from "../util";
 import type { Open } from "./useQueueState";
 
 export function useSessions({ setSessionsFetches, setSessions, setSessionsDone, setTmuxSessions, setProjects, setDialog, setLoadError, loadStarted, loadLanded }: {
@@ -47,7 +47,8 @@ export function useSessions({ setSessionsFetches, setSessions, setSessionsDone, 
         loadLanded(started);
         // A dialog put back by a reload, for a project deleted or archived meanwhile, does not reopen.
         setDialog((d) => (d && p.some((x) => x.id === d.id && !x.archived) ? d : null));
-        seedCollapsed(p.map((x) => x.id));
+        // A project's mark that its groups open as they fill is put on by the seeding, so filling starts after it.
+        void seedCollapsed(p.map((x) => x.id)).then(() => startFilling(p));
         setLoadError(null);
       },
       (e) => void (n === loads.current && !quiet && setLoadError(String(e))),

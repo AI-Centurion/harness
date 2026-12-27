@@ -171,3 +171,10 @@
 .item.pr-branch + .item.pr-branch {
   margin-top: 0;
 }
+
+/* A group that opened as its new project filled (useOpenAsFilled.ts animates its height): its heading and rows keep the
+   full rows they have as the panel's own children. */
+.panel > .opened-as-filled {
+  display: flex;
+  flex-direction: column;
+}

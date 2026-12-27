@@ -11,6 +11,7 @@ export { CODE_QUALITY, qualityItemOn, workOn } from "./util/branchWork";
 export { setWorktrees, worktreesOf } from "./util/worktrees";
 export { usePoll } from "./util/usePoll";
 export { AGENT_WORK_LINE_ENTRY, collapsed, collapsedError, seedCollapsed, subscribeCollapsed, toggleCollapsed } from "./util/collapsed";
+export { openedAsFilled, openFilledGroup, startFilling, toggleGroup } from "./util/groupsOpenAsTheyFill";
 export { cachePrs, forgetMergedPr, PR_CACHE_KEY, PR_MERGED_EVENT, prCache, prCacheAt } from "./util/prCache";
 export { QUEUE_ERROR_EVENT, queueConflicts, queueFix, reportQueueError } from "./util/queueErrors";
 export { coldAsk, coldListeners, coldNote, confirmCold, noteCold } from "./util/cold";

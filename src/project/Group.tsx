@@ -1,7 +1,8 @@
 import { type Ref, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { collapsed, subscribeCollapsed, toggleCollapsed } from "../util";
+import { collapsed, subscribeCollapsed, toggleGroup } from "../util";
 import { Dot } from "../queue";
 import { useFollowedValue } from "../follow/screenStates";
+import { useOpenAsFilled } from "./useOpenAsFilled";
 
 // The state of a pull request's CI checks, in the agent marks' column; a blank of the same width
 // when it has none but another pull request in the list has a mark, so the titles line up.
@@ -17,7 +18,8 @@ const WAVE_STEP = 25;
 // small button with its icon and `count`, the rows it hides (undefined while the list is not loaded yet),
 // which the panel's styles move to a row at its foot; a red or blue `dot` follows the count. `waiting`, how
 // many rows wait for the user, is a red count after the heading's words, and takes the dot's place while collapsed.
-// `headRef` gets the heading, or the small button while collapsed.
+// `headRef` gets the heading, or the small button while collapsed. A shut group of a new project opens, animated, when
+// its rows arrive after the project's first context is added (useOpenAsFilled).
 export function Group({
   project,
   text,
@@ -47,6 +49,7 @@ export function Group({
 }) {
   const key = `${project}/${text}`;
   const shut = useFollowedValue(`fold:${key}`, useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(key)), { ownerOnly: true });
+  const { opened, holder } = useOpenAsFilled(project, text, count, shut);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     setSlow(false);
@@ -58,7 +61,7 @@ export function Group({
   if (shut) {
     const label = [text, count !== undefined && `${count} hidden`, shownWaiting?.label, dot && (dot === "unread" ? "something here changed" : "something here is waiting for you")].filter(Boolean).join(", ");
     return (
-      <button ref={headRef as Ref<HTMLButtonElement>} className="shut" aria-label={label} title={label} aria-expanded={false} onClick={() => toggleCollapsed(key)}>
+      <button ref={headRef as Ref<HTMLButtonElement>} className="shut" aria-label={label} title={label} aria-expanded={false} onClick={() => toggleGroup(key)}>
         {icon}
         {(count !== undefined || dot || shownWaiting) && (
           <span aria-hidden="true">
@@ -70,11 +73,11 @@ export function Group({
       </button>
     );
   }
-  return (
+  const group = (
     <>
       <h3 ref={headRef as Ref<HTMLHeadingElement>}>
         {icon}
-        <button aria-label={text} aria-expanded onClick={() => toggleCollapsed(key)}>
+        <button aria-label={text} aria-expanded onClick={() => toggleGroup(key)}>
           <span key={fetches} className="wave" aria-hidden="true">
             {[...text].map((c, i) => (
               <span key={i} style={{ animationDelay: `${i * WAVE_STEP}ms` }}>
@@ -93,5 +96,13 @@ export function Group({
       </h3>
       {children}
     </>
+  );
+  // A group that opened as its project filled keeps its holder while open, so its rows do not remount when the opening ends.
+  return opened ? (
+    <div ref={holder} className="opened-as-filled">
+      {group}
+    </div>
+  ) : (
+    group
   );
 }

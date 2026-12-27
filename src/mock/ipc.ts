@@ -8,6 +8,7 @@ import type { Entry } from "../log";
 import type { QueueItem } from "../util";
 import type { LogPage } from "../logPage";
 import { HARNESS, NOW, type Scenario } from "./scenarios";
+import { NEW_PROJECT_ID } from "./newProject";
 import { sharedAnswers } from "./shared";
 import { followAnswers } from "./follow";
 import { globalMetrics } from "./globalMetrics";
@@ -221,7 +222,8 @@ function answers(s: Scenario): Record<string, Answer> {
     set_theme: (a) => void (settings.theme = a.theme as string),
     get_project_state: () => ({}),
     get_seen: nothing,
-    get_collapsed_groups: nothing,
+    // new-project's other projects were set up before, so only Recipe app gets a new project's groups.
+    get_collapsed_groups: () => (s.name === "new-project" ? ["/", ...s.projects.filter((p) => p.id !== NEW_PROJECT_ID).map((p) => `${p.id}/`)] : null),
     get_expanded_work_rows: none,
     get_pr_pins: () => ({ open_unpinned: [], closed_unpinned: [] }),
     setup_check: () => ({ items: [], restart: false, backup: backups.backup_status().enabled }),
