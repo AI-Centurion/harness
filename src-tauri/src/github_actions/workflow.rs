@@ -69,8 +69,6 @@ pub(crate) struct Dispatch<'a> {
     pub(crate) relay_origin: &'a str,
     pub(crate) room: &'a str,
     pub(crate) mac_key: &'a str,
-    /// Whether the run needs the tools of the code-quality items.
-    pub(crate) code_quality: bool,
 }
 
 pub(crate) fn start_run(folder: &Path, to: &Dispatch) -> Result<(), String> {

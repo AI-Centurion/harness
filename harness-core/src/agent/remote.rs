@@ -24,9 +24,6 @@ pub struct RemoteRun {
     pub transcript_start: u64,
     pub transcript: PathBuf,
     pub report: PathBuf,
-    /// Whether it runs a code-quality item, which needs more tools installed. A run saved by an earlier version has none.
-    #[serde(default)]
-    pub code_quality: bool,
     /// How many runners were given up before this one, as their network allowed no direct link to this Mac.
     #[serde(default)]
     pub runners_replaced: u32,

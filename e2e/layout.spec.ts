@@ -5,6 +5,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { NOW, SCENARIOS } from "../src/mock/scenarios";
 import { clipped } from "./clipped";
+import { openSidebarDrawer } from "./openSidebarDrawer";
+import { withinWidth } from "./withinWidth";
 
 // The panes that must never scroll sideways, and those whose rows must not clip their text.
 const PANES = ["html", "body", "#nav", "#queue", "main.main"];
@@ -36,19 +38,6 @@ const wide = (page: Page, selectors: string[]) =>
     selectors,
   );
 
-// Each of `items` is shown and lies across the viewport's width, not past its left or right edge.
-async function withinWidth(page: Page, items: Locator) {
-  const width = page.viewportSize()!.width;
-  expect(await items.count()).toBeGreaterThan(0);
-  for (const item of await items.all()) {
-    await expect(item).toBeVisible();
-    // Polled, since a drawer may still be sliding in from the left (the sidebar) or the right (the queue); a pixel
-    // of slack for sub-pixel positions.
-    await expect.poll(async () => (await item.boundingBox())!.x).toBeGreaterThanOrEqual(-1);
-    await expect.poll(async () => ((b) => b.x + b.width)((await item.boundingBox())!)).toBeLessThanOrEqual(width + 1);
-  }
-}
-
 // The lines the open project's Pull requests heading takes: the distinct rounded middles of its parts (its icon,
 // its words, the grouping dropdown). One when they all sit on one line.
 const prHeadingLines = (page: Page) =>
@@ -62,12 +51,6 @@ const prHeadingLines = (page: Page) =>
       });
       return [...new Set(middles)];
     });
-
-// Waits for the sidebar to finish sliding in: a click before then is retried, and each retry scrolls the list.
-async function openSidebarDrawer(page: Page) {
-  await page.locator(".nav-open-button").click();
-  await withinWidth(page, page.locator("#nav"));
-}
 
 async function checkLayout(page: Page) {
   expect(await wide(page, PANES)).toEqual([]);
