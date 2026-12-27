@@ -186,6 +186,9 @@ export const status = (label: string) => prButton(label).closest("li")!.querySel
 
 export const heading = (text: string) => screen.getByRole("button", { name: text, expanded: true });
 
+// The messages of the warning on the Pull requests heading (PrErrorsWarning), each after its repositories; none without it.
+export const prErrors = () => [...document.querySelectorAll(".help-bubble p")].map((p) => p.textContent);
+
 export const settle = () => act(async () => {});
 
 // A running item of the test's project in every project's queue.

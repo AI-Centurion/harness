@@ -27,6 +27,7 @@ export function Group({
   count,
   dot,
   waiting,
+  warning,
   action,
   headRef,
   children,
@@ -40,6 +41,9 @@ export function Group({
   dot?: "asking" | "blocked" | "ready" | "unread";
   // `label` says what is counted, such as "2 timers with unread runs"; nothing shows for a count of 0.
   waiting?: { count: number; label: string };
+  // A mark after the heading's words that also shows while collapsed, such as PrErrorsWarning; it renders nothing while
+  // there is nothing to warn of.
+  warning?: ReactNode;
   // A button right after the heading's words, such as Important files' +.
   action?: ReactNode;
   headRef?: Ref<HTMLElement>;
@@ -58,16 +62,19 @@ export function Group({
   if (shut) {
     const label = [text, count !== undefined && `${count} hidden`, shownWaiting?.label, dot && (dot === "unread" ? "something here changed" : "something here is waiting for you")].filter(Boolean).join(", ");
     return (
-      <button ref={headRef as Ref<HTMLButtonElement>} className="shut" aria-label={label} title={label} aria-expanded={false} onClick={() => toggleCollapsed(key)}>
-        {icon}
-        {(count !== undefined || dot || shownWaiting) && (
-          <span aria-hidden="true">
-            {count}
-            {dot && <Dot kind={dot} />}
-            {shownWaiting && <span className="waiting">{shownWaiting.count}</span>}
-          </span>
-        )}
-      </button>
+      <>
+        <button ref={headRef as Ref<HTMLButtonElement>} className="shut" aria-label={label} title={label} aria-expanded={false} onClick={() => toggleCollapsed(key)}>
+          {icon}
+          {(count !== undefined || dot || shownWaiting) && (
+            <span aria-hidden="true">
+              {count}
+              {dot && <Dot kind={dot} />}
+              {shownWaiting && <span className="waiting">{shownWaiting.count}</span>}
+            </span>
+          )}
+        </button>
+        {warning && <span className="shut-warning">{warning}</span>}
+      </>
     );
   }
   return (
@@ -88,6 +95,7 @@ export function Group({
             {shownWaiting.count}
           </span>
         )}
+        {warning}
         {action}
         {slow && <span className="spinner" role="status" aria-label={`Loading ${text.toLowerCase()}`} />}
       </h3>

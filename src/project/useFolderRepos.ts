@@ -3,16 +3,18 @@ import { invoke } from "../transport";
 import { baseName, type Repo } from "../util";
 import { type FolderRepo } from "./types";
 
-// The folders' git answers split into the repositories that loaded and the errors of those that did not.
-export function splitRepos(repos: Record<string, Repo | string>, cwds: string[], pre: (cwd: string) => string) {
+// The folders' git answers split into the repositories that loaded and the errors of those that did not, by folder.
+export function splitRepos(repos: Record<string, Repo | string>, cwds: string[]) {
   const repoList: FolderRepo[] = cwds.flatMap((cwd) => {
     const answer = repos[cwd];
     return answer && typeof answer === "object" ? [{ cwd, ...answer }] : [];
   });
-  const repoErrors = cwds.flatMap((cwd) => {
-    const answer = repos[cwd];
-    return typeof answer === "string" ? [`${pre(cwd)}${answer}`] : [];
-  });
+  const repoErrors: Record<string, string> = Object.fromEntries(
+    cwds.flatMap((cwd) => {
+      const answer = repos[cwd];
+      return typeof answer === "string" ? [[cwd, answer]] : [];
+    }),
+  );
   return { repoList, repoErrors };
 }
 

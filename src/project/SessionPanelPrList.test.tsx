@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { prCache } from "../util";
-import { backend, folder, pr, worker, panel, prList, prButton, marks, status, settle } from "./SessionPanel.helpers";
+import { backend, folder, pr, worker, panel, prList, prButton, marks, status, settle, prErrors } from "./SessionPanel.helpers";
 
 test("shows Loading… until the folder's repository answers", async () => {
   backend({ git_repo: () => new Promise(() => {}) });
@@ -11,7 +11,7 @@ test("shows Loading… until the folder's repository answers", async () => {
   expect(screen.getByText("Loading…")).toBeTruthy();
 });
 
-test("a folder's repository error shows in place of the list, with the folder's name when there are several", async () => {
+test("a folder's repository error shows on the heading's warning with the folder's name, in place of Loading…", async () => {
   const [a, b] = [folder("alpha"), folder("beta")];
   backend({
     git_repo: ({ cwd }) => {
@@ -20,7 +20,7 @@ test("a folder's repository error shows in place of the list, with the folder's 
     },
   });
   panel({ cwds: [a, b] });
-  expect(await screen.findByText("beta not a git repository")).toBeTruthy();
+  await waitFor(() => expect(prErrors()).toEqual(["beta not a git repository"]));
   expect(screen.queryByText("Loading…")).toBeNull();
 });
 
