@@ -1,5 +1,6 @@
 #!/bin/sh
 # Stands in for harness-command on the runner: the calls of a worker that make sense there, and no others.
+program=$(cd "$(dirname "$0")/../.." && pwd)
 case "$1" in
   worktree)
     echo "folder: $(git rev-parse --show-toplevel)"
@@ -12,7 +13,15 @@ case "$1" in
     ;;
   server)
     shift
-    exec node "$(dirname "$0")/../server-command.js" "$@"
+    exec node "$program/github-runner/server-command.js" "$@"
+    ;;
+  screenshot)
+    shift
+    exec node "$program/github-runner/screenshot.js" "$@"
+    ;;
+  publish-images)
+    shift
+    exec sh "$program/harness-core/src/publish_images/publish.sh" "$@"
     ;;
   *)
     echo "harness-command $1 is not available on a GitHub runner." >&2

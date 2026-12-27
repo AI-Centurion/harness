@@ -15,6 +15,7 @@ import { useIdleButtons } from "./useIdleButtons";
 import { PrHeading } from "./PrHeading";
 import { PrErrors } from "./PrErrors";
 import { MergeControls } from "./MergeControls";
+import { ScreenshotHoldNote } from "./ScreenshotHold";
 import { ReviewMenu } from "./ReviewMenu";
 import { describePrStatus } from "./describePrStatus";
 import { type FactContext } from "./facts";
@@ -68,6 +69,7 @@ export function PullRequestPage({ project, name, cwd, number, workers, multi, ch
             </div>
           </div>
           <PrErrors errors={[flow.mergeError, approval.approveError, openError, pins.error, describeRefreshError(refreshError)]} />
+          {!closed && pr.lacksScreenshots && <ScreenshotHoldNote />}
           <PinnedFacts facts={facts} unpinned={unpinned} status={describePrStatus(pr, quality)} />
         </header>
         {description && <div className="pr-description">{description}</div>}

@@ -209,6 +209,7 @@ export const makePrDiff = (pr: PullRequest, over: Partial<PullRequestDiff> = {})
   author: { login: "me" },
   reviewers: [],
   checks: pr.checks,
+  lacksScreenshots: pr.lacksScreenshots,
   body: "",
   files: [
     {
