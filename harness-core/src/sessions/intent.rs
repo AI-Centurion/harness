@@ -2,12 +2,13 @@
 
 use super::*;
 
-/// The newest tool call in a transcript, as its name and argument cut to `max` characters; the queue's triager step.
+/// The newest tool call in a transcript, as its name and one line of its argument (`short_argument`) cut to `max`
+/// characters; the queue's triager step.
 pub fn last_tool(path: &Path, max: usize) -> Option<String> {
     let lines = read_tail(path)?;
     let call = lines.iter().rev().find_map(|v| {
         log_lines(v, &HashMap::new()).into_iter().rev().find_map(|e| match e.kind {
-            Kind::Tool { name, arg, .. } => Some(format!("{name} {arg}").trim().to_string()),
+            Kind::Tool { name, arg, .. } => Some(format!("{name} {}", short_argument(&name, &arg)).trim().to_string()),
             _ => None,
         })
     })?;
@@ -101,11 +102,10 @@ pub(super) fn name_host(url: &str) -> String {
     url.split('/').nth(2).unwrap_or_default().to_string()
 }
 
-/// A shell command's program and subcommand ("cargo test", "git rebase"), from the first part of its first line that
-/// is not a `cd`, past any `NAME=value` settings; empty for an empty command.
+/// A shell command's program and subcommand ("cargo test", "git rebase"), from the first part of its `command_line`
+/// that is not a `cd`, past any `NAME=value` settings; empty for an empty command.
 pub(super) fn program(command: &str) -> String {
-    let line = command.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default();
-    let part = line.split(['&', ';', '|']).map(str::trim).find(|p| !p.is_empty() && p.split_whitespace().next() != Some("cd")).unwrap_or_default();
+    let part = command_parts(command_line(command)).find(|p| !is_cd(p)).unwrap_or_default();
     let setting = |w: &&str| w.split_once('=').is_some_and(|(k, _)| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
     let mut words = part.split_whitespace().skip_while(setting).map(|w| w.trim_matches(['\'', '"']));
     let Some(first) = words.next() else { return String::new() };
@@ -114,4 +114,22 @@ pub(super) fn program(command: &str) -> String {
         Some(sub) => format!("{first} {sub}"),
         None => first.to_string(),
     }
+}
+
+/// The line of shell `command` that says what it does: its first line that is neither blank nor only a `cd`, else its
+/// first non-blank line, trimmed; empty for a blank command. `cd x && make` is not only a `cd`.
+pub(super) fn command_line(command: &str) -> &str {
+    let mut lines = command.lines().map(str::trim).filter(|l| !l.is_empty());
+    let first = lines.clone().next().unwrap_or_default();
+    lines.find(|l| !command_parts(l).all(is_cd)).unwrap_or(first)
+}
+
+/// The non-empty parts of shell `line` between its `&`, `;` and `|`, trimmed.
+fn command_parts(line: &str) -> impl Iterator<Item = &str> {
+    line.split(['&', ';', '|']).map(str::trim).filter(|p| !p.is_empty())
+}
+
+/// Whether shell command `part` is a `cd`.
+fn is_cd(part: &str) -> bool {
+    part.split_whitespace().next() == Some("cd")
 }

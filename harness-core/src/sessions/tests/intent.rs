@@ -29,6 +29,8 @@ fn a_call_without_a_description_has_a_phrase_from_its_tool_and_argument() {
     assert_eq!(bash("cd /x && PATH=\"$HOME/.cargo/bin:$PATH\" cargo test --lib").as_deref(), Some("Running cargo test"));
     assert_eq!(bash("'/Applications/Harness.app/Contents/MacOS/harness' queue add /tmp/x").as_deref(), Some("Running harness queue"));
     assert_eq!(bash("python3 -I /tmp/sim.py a b").as_deref(), Some("Running python3"));
+    assert_eq!(bash("cd /w/x\ngit add -A").as_deref(), Some("Running git add"));
+    assert_eq!(bash("cd /w/x").as_deref(), Some("Running a command"));
     assert_eq!(bash("").as_deref(), Some("Running a command"));
 }
 
@@ -98,4 +100,15 @@ fn call_phrase_names_each_tool_and_its_argument() {
     assert_eq!(phrase("mcp__claude-artifacts__publish_files", serde_json::json!({})), "Using publish files");
     assert_eq!(phrase("Some_Tool", serde_json::json!({})), "Using Some Tool");
     assert_eq!(phrase("", serde_json::json!({})), "Using ");
+}
+
+#[test]
+fn the_last_tool_is_one_line_of_a_bash_command() {
+    let call = serde_json::json!({"type": "assistant", "uuid": "a", "message": {"content": [
+        {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "cd /w/x\ngit add -A\ngit commit -m x"}}]}});
+    let path = transcript("last-tool-one-line", &[call]);
+    let (whole, cut) = (last_tool(&path, 80), last_tool(&path, 8));
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(whole.as_deref(), Some("Bash git add -A"));
+    assert_eq!(cut.as_deref(), Some("Bash git…"));
 }

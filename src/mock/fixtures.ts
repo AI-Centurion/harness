@@ -165,6 +165,21 @@ export const compactedLog: Entry[] = [
   { key: "m2:0", time: "2026-12-01T10:50:00Z", kind: "message", text: "Checks failed: lint.\n\nYour pull request's lint job failed. Fix it on the same branch and push.", auto: true },
   { key: "boundary", time: "2026-12-01T11:20:00Z", kind: "compacted" },
   { key: "s3:0", time: "2026-12-01T11:20:10Z", kind: "text", text: "Running the tests again after the compaction." },
+  // A Bash call of several lines, starting with a line that is only a `cd` and holding a long line without spaces.
+  {
+    key: "b0:0",
+    time: "2026-12-01T11:20:11Z",
+    kind: "tool",
+    name: "Bash",
+    arg: [
+      "cd ~/harness-harness/worktrees/harness-dark-mode-toggle",
+      "git add -A",
+      'git commit -m "feat: add a dark mode switch to Settings"',
+      `curl -s https://example.invalid/theme?colors=${"0f172a,1e293b,334155,475569,64748b,".repeat(6)}end`,
+      "npm run lint -- --max-warnings 0",
+    ].join("\n"),
+    result: "ok",
+  },
   { key: "b1:0", time: "2026-12-01T11:20:12Z", kind: "tool", name: "Bash", arg: "npm test" },
 ];
 

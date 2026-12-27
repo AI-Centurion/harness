@@ -125,9 +125,35 @@ fn log_lines_shows_a_calls_first_argument_line_cut_and_relative_to_its_folder() 
     assert_eq!(call(Some(""), serde_json::json!({"file_path": "/a.rs"})), "/a.rs");
     assert_eq!(call(None, serde_json::json!({"file_path": "a.rs"})), "a.rs");
     let long = "é".repeat(201);
-    assert_eq!(call(None, serde_json::json!({"command": long})), format!("{}…", "é".repeat(200)));
+    assert_eq!(call(None, serde_json::json!({"pattern": long})), format!("{}…", "é".repeat(200)));
     let exact = "é".repeat(200);
-    assert_eq!(call(None, serde_json::json!({"command": exact.clone()})), exact);
+    assert_eq!(call(None, serde_json::json!({"pattern": exact.clone()})), exact);
+}
+
+#[test]
+fn log_lines_shows_a_bash_calls_whole_command() {
+    let call = |input: Value| {
+        let v = serde_json::json!({"type": "assistant", "uuid": "a", "cwd": "/w", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": input}]}});
+        serde_json::to_value(log_lines(&v, &HashMap::new())).unwrap()[0]["arg"].clone()
+    };
+    // Every line, uncut, with only the blank lines at its ends left out.
+    let long = "é".repeat(500);
+    let command = format!("\n \n  cd /w/x\n\n  make {long}\nmake test  \n \n");
+    assert_eq!(call(serde_json::json!({"command": command})), format!("  cd /w/x\n\n  make {long}\nmake test"));
+    assert_eq!(call(serde_json::json!({"command": "\n \n"})), "");
+    // Another argument of a Bash call keeps the one-line rule.
+    assert_eq!(call(serde_json::json!({"file_path": "/w/a.rs"})), "a.rs");
+}
+
+#[test]
+fn short_argument_gives_a_bash_commands_line_past_a_cd() {
+    assert_eq!(short_argument("Bash", "cd /w/x\n  git add -A\ngit commit"), "git add -A");
+    assert_eq!(short_argument("Bash", "cd /w/x && make\nls"), "cd /w/x && make");
+    assert_eq!(short_argument("Bash", "\n cd /w/x \n\n"), "cd /w/x");
+    assert_eq!(short_argument("Bash", "cd /w &&\nmake"), "make");
+    assert_eq!(short_argument("Bash", &format!("cd /w\n{}", "é".repeat(201))), format!("{}…", "é".repeat(200)));
+    assert_eq!(short_argument("Bash", ""), "");
+    assert_eq!(short_argument("Read", "a\nb"), "a\nb");
 }
 
 #[test]
