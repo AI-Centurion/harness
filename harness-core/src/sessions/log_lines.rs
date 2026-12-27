@@ -67,9 +67,10 @@ pub(super) fn show_call(v: &Value, b: &Value, record: Option<&Value>, key: Strin
     // Claude Code's record of what the call did, beside the result the model was given.
     let result = record.map(|r| &r["toolUseResult"]);
     let diff = diff(b, result);
-    let arg = show_argument(v, &b["input"]);
+    let name = b["name"].as_str()?;
+    let arg = show_argument(v, name, &b["input"]);
     let result = record.map(|r| tool_output(&r["message"]["content"][0]["content"]));
-    Some((key, Kind::Tool { name: b["name"].as_str()?.to_string(), arg, diff, result }))
+    Some((key, Kind::Tool { name: name.to_string(), arg, diff, result }))
 }
 
 /// The questions of AskUserQuestion call `b`, each with its answer from the user `record` holding the call's result.
@@ -86,9 +87,16 @@ pub(super) fn show_answers(b: &Value, record: &Value) -> Kind {
     Kind::Answered { questions: questions.collect() }
 }
 
-/// A tool call's argument for its log line, from the call's `input` in record `v`: the first non-blank line of its
-/// first known argument, a file inside the agent's folder by its path from there, cut to 200 characters.
-pub(super) fn show_argument(v: &Value, input: &Value) -> String {
+/// The longest argument a log line shows, but a Bash call's whole command.
+const ARGUMENT_CHARS: usize = 200;
+
+/// The argument for the log line of tool `name`'s call, from the call's `input` in record `v`: a Bash call's whole
+/// command without blank lines at its ends; else the first non-blank line of its first known argument, a file inside
+/// the agent's folder by its path from there, cut to `ARGUMENT_CHARS`.
+pub(super) fn show_argument(v: &Value, name: &str, input: &Value) -> String {
+    if let Some(command) = input["command"].as_str().filter(|_| name == "Bash") {
+        return trim_blank_lines(command).to_string();
+    }
     let arg = ["file_path", "command", "pattern", "to", "description", "prompt", "query", "url", "path", "skill"]
         .iter()
         .find_map(|k| input[k].as_str())
@@ -97,9 +105,27 @@ pub(super) fn show_argument(v: &Value, input: &Value) -> String {
         .trim();
     let cwd = v["cwd"].as_str().unwrap_or_default();
     let arg = arg.strip_prefix(cwd).and_then(|a| a.strip_prefix('/')).filter(|_| !cwd.is_empty()).unwrap_or(arg);
-    match arg.char_indices().nth(200) {
-        Some((i, _)) => format!("{}…", &arg[..i]),
-        None => arg.to_string(),
+    cut(arg, ARGUMENT_CHARS)
+}
+
+/// One line of tool `name`'s log argument `arg` (`show_argument`), for where a call must take one line: a Bash
+/// command's `command_line` cut to `ARGUMENT_CHARS`, any other argument as it is.
+pub(super) fn short_argument(name: &str, arg: &str) -> String {
+    if name == "Bash" { cut(command_line(arg), ARGUMENT_CHARS) } else { arg.to_string() }
+}
+
+/// `text` without its leading blank lines and trailing white space.
+fn trim_blank_lines(text: &str) -> &str {
+    let text = text.trim_end();
+    let blank = text.len() - text.trim_start().len();
+    &text[text[..blank].rfind('\n').map_or(0, |i| i + 1)..]
+}
+
+/// `text` cut to `max` characters, with `…` where it was cut.
+pub(super) fn cut(text: &str, max: usize) -> String {
+    match text.char_indices().nth(max) {
+        Some((i, _)) => format!("{}…", &text[..i]),
+        None => text.to_string(),
     }
 }
 
