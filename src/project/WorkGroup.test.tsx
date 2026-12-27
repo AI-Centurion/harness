@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { backend, panel, pr, prList, worker } from "./SessionPanel.helpers";
 import { setWorkView } from "./workView";
@@ -22,7 +22,8 @@ test("while the pull requests are still on their way, the agents are listed and 
   panel({ workers: [worker(1), worker(2)] });
   expect(await screen.findByText("Worker 1")).toBeTruthy();
   expect(screen.getByText("Worker 2")).toBeTruthy();
-  expect(screen.queryByText("Loading…")).toBeNull();
+  // "Loading…" shows only until the folders' repositories are read, not until their pull requests come.
+  await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Work", expanded: true }));
   expect((await screen.findByRole("button", { name: /^Work/, expanded: false })).getAttribute("aria-label")).toBe("Work, 2 hidden");
 });
