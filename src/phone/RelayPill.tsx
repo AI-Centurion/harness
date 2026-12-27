@@ -23,7 +23,7 @@ export function RelayPill({ status }: { status: RemoteStatus }) {
 }
 
 function RelayState({ status: { relay, ownRelay } }: { status: RemoteStatus }) {
-  if (ownRelay.signInNeeded) return <StatusPill tone="error">Sign-in expired</StatusPill>;
+  if (ownRelay.signInNeeded) return <StatusPill tone="error">Sign-in needed</StatusPill>;
   if (relay.state === "connected") return <StatusPill tone="ok">Connected</StatusPill>;
   if (relay.state === "off") return <StatusPill tone="muted">Off</StatusPill>;
   return relay.error ? <StatusPill tone="error">Reconnecting</StatusPill> : <StatusPill tone="muted">Connecting</StatusPill>;

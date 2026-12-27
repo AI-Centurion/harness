@@ -77,7 +77,7 @@ test("an update that fails is tried again without a Sign in button", async () =>
 
 test("Sign in shows only when Cloudflare wants a new sign-in", async () => {
   await show({ remote_access: () => ({ ...made, ownRelay: own("Will's Account", { error: "Sign in again.", signInNeeded: true }) }), set_up_own_relay: () => made });
-  expect(screen.getByRole("status").textContent).toBe("Sign-in expired");
+  expect(screen.getByRole("status").textContent).toBe("Sign-in needed");
   await click("Sign in");
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("set_up_own_relay");
   expect(screen.getByRole("status").textContent).toBe("Connected");
