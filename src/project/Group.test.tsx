@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { backend, panel } from "./SessionPanel.helpers";
 import { Group } from "./Group";
+import { statesOnScreen } from "../follow/screenStates";
 
 type GroupProps = Parameters<typeof Group>[0];
 let n = 0;
@@ -75,6 +76,66 @@ test("a fetch still running 2 s after the heading's wave shows a spinner on the 
       await vi.advanceTimersByTimeAsync(1000);
     });
     expect(screen.getByRole("status", { name: "Loading pull requests" })).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a waiting count of 1 shows", () => {
+  backend();
+  group({ waiting: { count: 1, label: "1 waiting" } });
+  expect(screen.getByRole("img", { name: "1 waiting" }).textContent).toBe("1");
+});
+
+test("each letter of the heading's wave starts 25 ms after the one before", () => {
+  backend();
+  group();
+  const delays = [...head().querySelectorAll(".wave span")].map((s) => (s as HTMLElement).style.animationDelay);
+  expect(delays).toEqual(["0ms", "25ms", "50ms", "75ms", "100ms", "125ms"]);
+});
+
+test("whether the group is folded is published to followers of the owner only", () => {
+  backend();
+  group();
+  expect(statesOnScreen().get(`fold:g${n}/Things`)).toEqual({ value: { value: false }, project: "" });
+});
+
+test("a busy fetch shows the spinner 2 s after the whole wave of the heading's letters, and never on the first render", async () => {
+  backend();
+  // A spinner shown on the first render would be taken away right after it: React adds the heading in one piece.
+  const removed: string[] = [];
+  const note = (records: MutationRecord[]) => records.forEach((r) => r.removedNodes.forEach((node) => removed.push((node as Element).className)));
+  const observer = new MutationObserver(note);
+  observer.observe(document.body, { childList: true, subtree: true });
+  vi.useFakeTimers();
+  try {
+    group({ busy: true });
+    note(observer.takeRecords());
+    expect(removed).toEqual([]);
+    // The wave of "Things": 300 ms for each letter, the last starting 5 × 25 ms after the first.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2424);
+    });
+    expect(screen.queryByRole("status", { name: "Loading things" })).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(screen.getByRole("status", { name: "Loading things" })).toBeTruthy();
+  } finally {
+    observer.disconnect();
+    vi.useRealTimers();
+  }
+});
+
+test("a group that is not busy shows no spinner", async () => {
+  backend();
+  vi.useFakeTimers();
+  try {
+    group();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(screen.queryByRole("status", { name: "Loading things" })).toBeNull();
   } finally {
     vi.useRealTimers();
   }

@@ -3,12 +3,13 @@ import { expect, test } from "vitest";
 import { prCache } from "../util";
 import { backend, folder, pr, worker, panel, prList, prButton, marks, status, settle, prErrors } from "./SessionPanel.helpers";
 
-test("shows Loading… until the folder's repository answers", async () => {
-  backend({ git_repo: () => new Promise(() => {}) });
+test("shows Loading… and no pull request until the folder's repository answers", async () => {
+  backend({ git_repo: () => new Promise(() => {}), pull_requests: () => [pr(1)] });
   panel();
   expect(screen.getByText("Loading…")).toBeTruthy();
   await settle();
   expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(screen.queryByText("#1 b1")).toBeNull();
 });
 
 test("a folder's repository error shows on the heading's warning with the folder's name, in place of Loading…", async () => {
