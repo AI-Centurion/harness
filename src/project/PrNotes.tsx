@@ -8,7 +8,7 @@ export function PrNotes({ loaded, repoErrors, polls, pre }: { loaded: boolean; r
     <>
       {!loaded && !repoErrors.length && <p className="muted">Loading…</p>}
       {repoErrors.map((e) => (
-        <p key={e} className="muted">{e}</p>
+        <p key={e} className="muted error-note" title={e}>{e}</p>
       ))}
       {loaded && <PrErrors errors={polls.prsErrors} pre={pre} />}
       <MergeNotes notes={polls.mergeNotes} onDismiss={polls.dismissNote} />

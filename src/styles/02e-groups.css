@@ -135,6 +135,14 @@
   padding: 3px 16px 3px 11px;
 }
 
+.panel .error-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
 .item {
   display: flex;
   align-items: center;

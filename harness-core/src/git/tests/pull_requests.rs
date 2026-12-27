@@ -153,3 +153,10 @@ fn fetch_pull_requests_asks_for_no_merged_ones_without_open_ones_and_fails_with_
     std::fs::write(dir.join(".git/gh-ref"), lists("echo 'gh: no login' >&2; exit 1", "exit 1")).unwrap();
     assert!(super::fetch_pull_requests(&dir).unwrap_err().contains("gh: no login"));
 }
+
+#[test]
+fn plain_list_error_shortens_only_the_resource_limit_error() {
+    let long = "GraphQL: Resource limits for this query exceeded. (repository.pullRequests.nodes.8.number)".to_string();
+    assert_eq!(plain_list_error(long), "GitHub could not load the pull requests: the list is too large for one request.");
+    assert_eq!(plain_list_error("gh: not logged in".to_string()), "gh: not logged in");
+}
