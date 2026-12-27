@@ -51,8 +51,8 @@ export const shownEntries = (log: LoadedLog): Entry[] => log.entries.concat(runn
 
 // The Bash call for `command`, running in the pane, while the transcript does not have it: Claude Code writes a call
 // up to seconds after it starts, so a short one would show only once done. None while the transcript's `last` call is
-// still running, or is the pane's command just finished.
-// The pane shows a command on one screen line, cut where the line ends, so it is compared with whitespace collapsed.
+// still running, or is the pane's command just finished: the pane shows a command on one screen line, cut where that
+// line ends, so the two are compared with whitespace collapsed.
 function runningRow(last: Tool | undefined, command: string | null): Entry[] {
   if (!command) return [];
   const shown = collapseWhitespace(command.replace(/…+$/, ""));

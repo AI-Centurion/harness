@@ -12,10 +12,7 @@ pub fn last_tool(path: &Path, max: usize) -> Option<String> {
             _ => None,
         })
     })?;
-    Some(match call.char_indices().nth(max) {
-        Some((i, _)) => format!("{}…", &call[..i]),
-        None => call,
-    })
+    Some(cut(&call, max))
 }
 
 /// What a queue worker or conversation is doing now, for the grey line under its name: its newest tool call, by the
