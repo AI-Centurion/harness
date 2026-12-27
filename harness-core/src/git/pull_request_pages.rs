@@ -114,9 +114,8 @@ fn list_entry(cwd: &Path, node: &Value) -> Result<Value, String> {
     pr["reviewRequests"] = nodes(&node["reviewRequests"]).into_iter().map(|r| r["requestedReviewer"].clone()).collect();
     pr["latestReviews"] = nodes(&node["latestReviews"]).into_iter().map(|r| serde_json::json!({ "author": { "login": gh_login(&r["author"]) }, "state": r["state"] })).collect();
     pr["files"] = nodes(&node["files"]).into();
-    if let Some(o) = pr.as_object_mut() {
-        o.remove("commits");
-    }
+    // Always an object: the assignments above would have panicked on anything else.
+    pr.as_object_mut().into_iter().for_each(|o| drop(o.remove("commits")));
     Ok(pr)
 }
 
