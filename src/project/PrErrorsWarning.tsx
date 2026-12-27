@@ -6,19 +6,19 @@ import { useBubble } from "../useBubble";
 // loaded, or a clean-up after a merge failed. Hovering shows the messages, each after its repositories; a click or tap
 // keeps them open until a click elsewhere. Nothing while there are none.
 export function PrErrorsWarning({ errors }: { errors: { repositories: string; message: string }[] }) {
-  const { bubbleId, button, bubble, bubbleProps } = useBubble();
+  const { bubbleId, button, bubble, open, bubbleProps } = useBubble();
   // Whether the bubble is open only because the pointer is over the button: leaving closes it, a click keeps it.
   const byHover = useRef(false);
   if (!errors.length) return null;
   const showOnHover = () => {
-    if (bubble.current?.matches(":popover-open")) return;
+    if (open) return;
     byHover.current = true;
-    bubble.current?.showPopover();
+    bubble.current!.showPopover();
   };
   const hideOnLeave = () => {
     if (!byHover.current) return;
     byHover.current = false;
-    bubble.current?.hidePopover();
+    bubble.current!.hidePopover();
   };
   // A click on a bubble the pointer opened keeps it open, instead of the button's toggle closing it.
   const keep = (e: MouseEvent) => {

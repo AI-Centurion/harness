@@ -20,7 +20,8 @@ export function useBubble() {
   const [place, setPlace] = useState<CSSProperties>({});
   useEffect(() => {
     if (!open) return;
-    const close = (e: Event) => !bubble.current?.contains(e.target as Node) && bubble.current?.hidePopover();
+    // The bubble is mounted while it is open.
+    const close = (e: Event) => !bubble.current!.contains(e.target as Node) && bubble.current!.hidePopover();
     document.addEventListener("scroll", close, true);
     return () => document.removeEventListener("scroll", close, true);
   }, [open]);
@@ -30,8 +31,9 @@ export function useBubble() {
     popover: "auto" as const,
     className: "help-bubble",
     style: { width: WIDTH, ...place },
-    onBeforeToggle: (e: { newState: string }) => e.newState === "open" && button.current && setPlace(placeBy(button.current)),
+    // The button is mounted with the bubble.
+    onBeforeToggle: (e: { newState: string }) => e.newState === "open" && setPlace(placeBy(button.current!)),
     onToggle: (e: { newState: string }) => setOpen(e.newState === "open"),
   };
-  return { bubbleId, button, bubble, bubbleProps };
+  return { bubbleId, button, bubble, open, bubbleProps };
 }
