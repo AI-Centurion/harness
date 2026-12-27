@@ -18,6 +18,15 @@ pub(super) fn addresses() -> Vec<IpAddr> {
     found
 }
 
+/// Whether `ip` is an address on the internet, rather than on a private network or this Mac.
+pub(super) fn is_public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => reachable(&ip) && !ip.is_private() && !ip.is_multicast() && !ip.is_broadcast() && !(ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64),
+        // This Mac answers on IPv4 only.
+        IpAddr::V6(_) => false,
+    }
+}
+
 fn reachable(ip: &Ipv4Addr) -> bool {
     !ip.is_loopback() && !ip.is_link_local() && !ip.is_unspecified()
 }

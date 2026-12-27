@@ -226,7 +226,11 @@ pub fn stop(conn: &Connection, home: &Path, server: &db::Server) -> Result<(), S
 
 /// Stops `server` (`end_group`), deletes its folder and drops its database, leaving its row: what `stop` does
 /// without Harness's own database, for a caller that should not hold it the seconds a server may take to end.
+/// Nothing for a server on a GitHub runner, which has neither here: src-tauri/src/remote/runner stops it there.
 pub fn end(home: &Path, server: &db::Server) -> Result<(), String> {
+    if server.run_id.is_some() {
+        return Ok(());
+    }
     end_group(server.pid);
     remove_folder(home, Path::new(&server.folder))?;
     server.database.as_deref().map_or(Ok(()), preview_database::drop_database)
@@ -280,13 +284,23 @@ fn remove_folder(home: &Path, folder: &Path) -> Result<(), String> {
     }
 }
 
-/// Every user-facing server, each with whether it still runs (`is_running`), for the projects' rows.
+/// Every user-facing server, each with whether it still runs, for the projects' rows: its process (`is_running`), or
+/// on a GitHub runner what the runner last said, as long as its run is not over.
 pub fn listed(conn: &Connection) -> Result<Vec<db::Server>, String> {
     let mut servers = db::user_facing_servers(conn)?;
+    let runs = if servers.iter().any(|s| s.run_id.is_some()) { runs_in_progress() } else { Vec::new() };
     for s in &mut servers {
-        s.running = is_running(s.pid);
+        s.running = match &s.run_id {
+            Some(run) => s.running && runs.contains(run),
+            None => is_running(s.pid),
+        };
     }
     Ok(servers)
+}
+
+/// The ids of the GitHub runs an agent is on now.
+fn runs_in_progress() -> Vec<String> {
+    crate::agent::remote_agents().into_iter().filter(|(_, _, run)| !run.ended).map(|(_, _, run)| run.id).collect()
 }
 
 #[cfg(test)]

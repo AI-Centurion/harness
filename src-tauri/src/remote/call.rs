@@ -25,6 +25,9 @@ pub(super) async fn call(app: &AppHandle, who: &Who, cmd: &str, body: &[u8]) -> 
     }
 }
 
+/// The command that opens a server on the phone that runs it (commands/projects.rs).
+const SERVER_PAGE_LINK: &str = "server_page_link";
+
 /// What `call` does with a command before running it.
 #[derive(Debug, PartialEq)]
 pub(super) enum Prepared {
@@ -46,6 +49,10 @@ pub(super) fn prepare_call(c: &Connection, who: &Who, cmd: &str, body: &[u8], wo
     name_caller(&mut args, who).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     if who.access == Access::Guest {
         crate::guest::check(c, &guest_login(who), cmd, &args, worktrees).map_err(|e| (StatusCode::FORBIDDEN, e))?;
+    }
+    // The link opens the server for the phone that asked and no other.
+    if cmd == SERVER_PAGE_LINK {
+        args["phone"] = who.peer.key.clone().into();
     }
     Ok(Prepared::Run(args))
 }

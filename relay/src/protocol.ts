@@ -77,6 +77,8 @@ export async function verifyClaim(room: string, challenge: string, signature: st
 
 export class Room {
   private limits: RoomLimits;
+  // Each runner's own, by connection id: a server's large file does not use up what the phones may send.
+  private runnerLimits = new Map<string, RoomLimits>();
   private daily: DailyBytes;
 
   constructor(
@@ -85,6 +87,13 @@ export class Room {
   ) {
     this.limits = new RoomLimits(host.now());
     this.daily = new DailyBytes(host.storage);
+  }
+
+  private limitsOf({ id, runner }: DeviceRole) {
+    if (!runner) return this.limits;
+    const limits = this.runnerLimits.get(id) ?? new RoomLimits(this.host.now());
+    this.runnerLimits.set(id, limits);
+    return limits;
   }
 
   private with(role: Role["role"]) {
@@ -163,7 +172,7 @@ export class Room {
   private async fromDevice(peer: Peer, role: DeviceRole, data: string | Uint8Array) {
     if (typeof data === "string") return;
     if (data.length > MAX_FRAME) return peer.close(CLOSE.tooBig, "That frame is too large.");
-    if (!this.limits.allow(data.length, this.host.now())) return peer.close(CLOSE.tooFast, "Too much traffic for this room.");
+    if (!this.limitsOf(role).allow(data.length, this.host.now())) return peer.close(CLOSE.tooFast, "Too much traffic for this room.");
     const mac = this.mac();
     if (!mac) return peer.close(CLOSE.macGone, "The Mac is not connected to the relay.");
     if (!(await this.counted(peer, data.length))) return;
@@ -175,7 +184,10 @@ export class Room {
 
   closed(peer: Peer) {
     const role = peer.role();
-    if (role?.role === "device") this.mac()?.send(JSON.stringify({ closed: role.id }));
+    if (role?.role === "device") {
+      this.runnerLimits.delete(role.id);
+      this.mac()?.send(JSON.stringify({ closed: role.id }));
+    }
     if (role?.role === "mac") for (const d of this.with("device")) d.close(CLOSE.macGone, "The Mac left the relay.");
   }
 }

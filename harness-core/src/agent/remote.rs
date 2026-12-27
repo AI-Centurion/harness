@@ -24,6 +24,9 @@ pub struct RemoteRun {
     pub transcript_start: u64,
     pub transcript: PathBuf,
     pub report: PathBuf,
+    /// How many runners were given up before this one, as their network allowed no direct link to this Mac.
+    #[serde(default)]
+    pub runners_replaced: u32,
     /// What the runner starts `claude` with.
     pub launch: Value,
     /// Where the copies of the session's first request, which the runner's proxy keeps, go on this Mac. A run saved
@@ -68,6 +71,15 @@ fn save_remote_run(handle: &str, run: &RemoteRun) -> Result<(), String> {
     let folder = dir(handle)?;
     let json = serde_json::to_vec(run).map_err(|e| e.to_string())?;
     std::fs::write(folder.join(FILE), json).map_err(|e| e.to_string())
+}
+
+/// Puts agent `handle` on `run`, which takes over from run `replaced` before that did any work, so its inbox and the
+/// run's offsets stay. False when the agent is no longer on that run.
+pub fn replace_remote_run(handle: &str, replaced: &str, run: &RemoteRun) -> Result<bool, String> {
+    if !remote_run(handle).is_some_and(|now| !now.ended && now.id == replaced) {
+        return Ok(false);
+    }
+    save_remote_run(handle, run).map(|()| true)
 }
 
 pub fn end_remote_run(handle: &str) {

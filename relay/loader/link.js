@@ -6,6 +6,7 @@
 import { Assembler, frames } from "./frames.js";
 import { CONTROL, isOpen, MOVED, moving } from "./move.js";
 import { initiate } from "./noise.js";
+import { RelayPace } from "./pace.js";
 
 // Why a link could not open: the Mac refused it, is asking its owner, or was not reachable.
 export class Refused extends Error {
@@ -27,8 +28,9 @@ export class Link {
   // Whether the Mac moved onto the channel, and the channel's frames that came before it said so.
   reading = false;
   held = [];
+  pace = new RelayPace();
 
-  // Opens the tunnel: gives the link and the Mac's answer, `{ access }`. `ws` is the relay socket, still connecting.
+  // Opens the tunnel: gives the link, its access and the Mac's whole answer. `ws` is the relay socket, still connecting.
   static async open(ws, device, macKey, hello) {
     ws.binaryType = "arraybuffer";
     await new Promise((resolve, reject) => {
@@ -44,7 +46,7 @@ export class Link {
     const { payload, cipher } = await finish(second);
     const answer = json(payload);
     if (!answer.access) throw (ws.close(), new Refused(answer));
-    return { link: new Link(ws, cipher), access: answer.access };
+    return { link: new Link(ws, cipher), access: answer.access, answer };
   }
 
   constructor(ws, cipher) {
@@ -77,7 +79,11 @@ export class Link {
 
   async sendNow(stream, message, end) {
     const out = this.out;
-    for (const plain of frames(stream, message, end)) if (isOpen(out)) out.send(await this.cipher.seal(plain));
+    for (const plain of frames(stream, message, end)) {
+      const wait = out === this.ws ? this.pace.wait(plain.length) : 0;
+      if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+      if (isOpen(out)) out.send(await this.cipher.seal(plain));
+    }
   }
 
   // A stream: `onMessage(header, body)` for each message the Mac sends on it, `onEnd()` once it ends either way.

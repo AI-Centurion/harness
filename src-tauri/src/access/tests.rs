@@ -7,7 +7,7 @@ fn memory_db() -> Connection {
 
 /// The hash is the code itself here: what matters is that the same one is used to keep and to take a code.
 fn admit_with(c: &Connection, key: &str, pair: Option<&str>, invite: Option<&str>, name: &str) -> Admitted {
-    let hello = Hello { pair: pair.map(Into::into), invite: invite.map(Into::into), name: name.into() };
+    let hello = Hello { pair: pair.map(Into::into), invite: invite.map(Into::into), name: name.into(), ..Default::default() };
     admit(c, key, &hello, |code| code.to_string()).unwrap()
 }
 
@@ -118,7 +118,7 @@ fn a_guest_runs_only_what_has_a_guest_rule() {
         assert_eq!(verdict(cmd, Access::Guest), Run, "{cmd}");
     }
     // Read commands that name folders or files anywhere, and every Own, Write and Private command.
-    for cmd in ["folder_repos", "browse_files", "checkout_folder", "read_file", "tmux_sessions", "save_seen", "add_queue_item", "get_settings", "new_chat", "create_invite_link", "end_chat"] {
+    for cmd in ["folder_repos", "browse_files", "checkout_folder", "read_file", "tmux_sessions", "save_seen", "add_queue_item", "get_settings", "new_chat", "create_invite_link", "end_chat", "server_page_link"] {
         assert!(refused(verdict(cmd, Access::Guest)), "{cmd}");
     }
     assert!(refused(verdict("open_url", Access::Guest)));

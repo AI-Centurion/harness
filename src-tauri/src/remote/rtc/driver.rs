@@ -65,12 +65,17 @@ pub(super) async fn run(rtc: Rtc, sockets: Vec<(UdpSocket, SocketAddr)>, ends: E
                 }
                 continue;
             }
-            _ = tokio::time::sleep_until(wake.min(give_up).into()) => Input::Timeout(Instant::now()),
+            _ = tokio::time::sleep_until(sleeps_until(wake, give_up, peer.channel.is_some()).into()) => Input::Timeout(Instant::now()),
         };
         if peer.rtc.handle_input(input).is_err() {
             return;
         }
     }
+}
+
+/// When the loop goes on by itself: at the peer's own timeout, or at `give_up` while no channel has `opened`.
+pub(super) fn sleeps_until(wake: Instant, give_up: Instant, opened: bool) -> Instant {
+    if opened { wake } else { wake.min(give_up) }
 }
 
 /// The next datagram on any of `sockets`: its length in `buf`, who sent it, and the address it came to.

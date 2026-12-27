@@ -24,6 +24,10 @@ case "$1" in
     echo "This task runs on a GitHub runner, which is given no secrets. If it cannot be done without one, say in your report what is needed and stop." >&2
     exit 1
     ;;
+  server)
+    shift
+    exec node "$program/github-runner/server-command.js" "$@"
+    ;;
   screenshot)
     shift
     exec node "$program/github-runner/screenshot.js" "$@"

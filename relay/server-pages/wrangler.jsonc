@@ -1,0 +1,8 @@
+// The address a phone opens servers at. Harness deploys it itself (src-tauri/src/remote/own_relay/deploy.rs); this file
+// is for `wrangler dev` with HARNESS_SERVER_PAGES, which needs `--var OWNER_ROOM:<room> --var RELAY_ORIGIN:<relay>`.
+{
+  "name": "harness-server-pages",
+  "main": "worker.ts",
+  "compatibility_date": "2026-06-01",
+  "assets": { "directory": "../dist-server-pages", "binding": "ASSETS", "html_handling": "none", "run_worker_first": true }
+}

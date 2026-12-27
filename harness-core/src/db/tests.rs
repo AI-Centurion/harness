@@ -16,6 +16,7 @@ mod system_runs;
 mod worker_state;
 mod migrations;
 mod harness_items;
+mod runner_servers;
 mod servers;
 mod global_days;
 mod merged_prs;

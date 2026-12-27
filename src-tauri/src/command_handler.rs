@@ -14,6 +14,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         commands::projects::reorder_projects,
         commands::projects::archive_project,
         commands::projects::stop_server,
+        commands::projects::server_page_link,
         commands::projects::unarchive_project,
         commands::projects::delete_project,
         commands::projects::set_project_session,
