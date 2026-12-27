@@ -9,9 +9,9 @@ export type MainTokenProgress =
 
 const STARTING: MainTokenProgress = { state: "waiting", signInLink: null, codeAsked: false };
 
-// Runs `claude setup-token` hidden on the Mac while mounted, again for each new `attempt`. The Mac reads and saves the
+// Runs `claude setup-token` hidden on the Mac while mounted, again for each new `attempt` object. The Mac reads and saves the
 // token it prints and tells only how it goes. Unmounting or a new attempt ends the one running.
-export function useMainTokenCreation(attempt: number) {
+export function useMainTokenCreation(attempt: object) {
   const [progress, setProgress] = useState(STARTING);
   // Each attempt's own id, so ending one on the Mac cannot end the next.
   const run = useRef("");

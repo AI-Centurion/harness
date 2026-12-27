@@ -8,8 +8,8 @@ import { type MainTokenProgress, useMainTokenCreation } from "./useMainTokenCrea
 // runs `claude setup-token` out of sight and saves the token it prints, while this shows how it goes. A token can
 // also be pasted by hand. `cancelLabel` names the button that leaves without a token.
 export function MainTokenForm({ cancelLabel, onSaved, onCancel }: { cancelLabel: string; onSaved: () => void; onCancel: () => void }) {
-  // A new attempt number starts `claude setup-token` again.
-  const [attempt, setAttempt] = useState(0);
+  // A new attempt object starts `claude setup-token` again.
+  const [attempt, setAttempt] = useState<object>(() => ({}));
   const { progress, sendCode } = useMainTokenCreation(attempt);
   useEffect(() => void (progress.state === "saved" && onSaved()), [progress.state]);
 
@@ -24,7 +24,7 @@ export function MainTokenForm({ cancelLabel, onSaved, onCancel }: { cancelLabel:
           </button>
         )}
         {progress.state === "failed" && (
-          <button className="close" data-primary onClick={() => setAttempt((a) => a + 1)}>
+          <button className="close" data-primary onClick={() => setAttempt({})}>
             Try again
           </button>
         )}
