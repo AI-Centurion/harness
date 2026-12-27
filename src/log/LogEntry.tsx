@@ -3,6 +3,7 @@ import { AttachmentImage, Markdown, splitImages } from "../markdown";
 import { type Entry } from "./types";
 import { LogDiff } from "./LogDiff";
 import { TOOL_FAMILY, toolName } from "./toolFamily";
+import { oneLineArgument } from "../logPage";
 
 const SUMMARY_LENGTH = 80;
 
@@ -40,8 +41,9 @@ function MessageEntry({ e }: { e: Extract<Entry, { kind: "task" | "message" }> }
 
 // An entry is a new object only when its row changes (logPage.ts), so a refresh re-parses only those. `newest`: the log's last
 // tool call, the only one whose edit shows its diff; earlier edits stay one line. `agentName`: the agent's own name,
-// shown above each of its replies when it has one.
-export const LogEntry = memo(function LogEntry({ e, newest, agentName }: { e: Entry; newest?: boolean; agentName?: string | null }) {
+// shown above each of its replies when it has one. `oneLine`: Trail is on, so a Bash call shows one line of its command
+// (`oneLineArgument`), not the whole of it.
+export const LogEntry = memo(function LogEntry({ e, newest, agentName, oneLine }: { e: Entry; newest?: boolean; agentName?: string | null; oneLine?: boolean }) {
   switch (e.kind) {
     case "task":
     case "message":
@@ -56,7 +58,8 @@ export const LogEntry = memo(function LogEntry({ e, newest, agentName }: { e: En
     case "tool":
       return (
         <div className="log-tool">
-          <span className={`tool-name ${TOOL_FAMILY[e.name] ?? ""}`}>{toolName(e.name)}</span> {e.arg}
+          <span className={`tool-name ${TOOL_FAMILY[e.name] ?? ""}`}>{toolName(e.name)}</span>{" "}
+          <span className="log-tool-argument">{oneLine ? oneLineArgument(e.name, e.arg) : e.arg}</span>
           {newest && e.diff && <LogDiff path={e.arg} hunks={e.diff} />}
         </div>
       );
@@ -77,4 +80,4 @@ export const LogEntry = memo(function LogEntry({ e, newest, agentName }: { e: En
     case "compacted":
       return <div className="log-gap log-compacted">Conversation compacted</div>;
   }
-}, (a, b) => a.e === b.e && a.newest === b.newest && a.agentName === b.agentName);
+}, (a, b) => a.e === b.e && a.newest === b.newest && a.agentName === b.agentName && a.oneLine === b.oneLine);

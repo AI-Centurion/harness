@@ -56,7 +56,7 @@ impl Entry {
         match &self.kind {
             Kind::Task { text, auto } | Kind::Message { text, auto } => Some(format!("{}: {text}", if *auto { "Harness" } else { "User" })),
             Kind::Text { text } => Some(format!("Claude: {text}")),
-            Kind::Tool { name, arg, .. } => Some(format!("Tool: {name} {arg}")),
+            Kind::Tool { name, arg, .. } => Some(format!("Tool: {name} {}", short_argument(name, arg))),
             Kind::Answered { questions } => {
                 Some(questions.iter().map(|q| format!("Asked: {}\nAnswer: {}", q.question, q.answer)).collect::<Vec<_>>().join("\n"))
             }

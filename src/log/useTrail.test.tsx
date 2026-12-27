@@ -99,3 +99,15 @@ test("with a project, a setting that arrives after the log has gone is dropped",
   await settle();
   expect(calls("get_project_state")).toContainEqual({ id: "p1" });
 });
+
+test("Trail shows a Bash call's command as one line past its cd, and with Trail off the whole command", async () => {
+  const bash = (key: string, arg: string) => ({ key, time: null, kind: "tool", name: "Bash", arg, result: "ok" });
+  const first = "cd /w/x\ngit add -A\ngit commit -m x";
+  backend({ transcript_log: transcriptLog(() => [bash("a", first), bash("b", "cd /w/x\n\nnpm test")]) });
+  render(<LogView sessionId="s1" transcript="s1" agent={{ name: "Fix it", working: true, pane: "%7" }} project={null} />);
+  await settle();
+  expect([...document.querySelectorAll(".step")].map((s) => s.getAttribute("title"))).toEqual(["Bash git add -A"]);
+  expect([...document.querySelectorAll(".log-tool-argument")].map((a) => a.textContent)).toEqual(["npm test"]);
+  fireEvent.click(trailSwitch());
+  expect([...document.querySelectorAll(".log-tool-argument")].map((a) => a.textContent)).toEqual([first, "cd /w/x\n\nnpm test"]);
+});
