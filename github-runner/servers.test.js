@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { mkdtempSync, openSync } from "node:fs";
+import { mkdirSync, mkdtempSync, openSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -92,5 +92,13 @@ describe("a runner's server", () => {
     expect(text).toContain("--ro-bind / /");
     expect(text.indexOf("--bind /work/app /work/app")).toBeLessThan(text.indexOf("--ro-bind-try /work/app/.git/hooks"));
     expect(text).toMatch(/-- bash -c npm run dev$/);
+  });
+
+  it("cannot read the logins in the home folder, also where Claude's sandbox left a file for a missing folder", () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "home-")));
+    mkdirSync(join(home, ".claude"));
+    writeFileSync(join(home, ".ssh"), "");
+    const text = sandboxed("true", home, "/work/app").join(" ");
+    expect(text).toContain(`--tmpfs ${home}/.claude --ro-bind /dev/null ${home}/.ssh --chdir`);
   });
 });
