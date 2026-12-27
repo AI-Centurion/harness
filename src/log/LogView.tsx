@@ -9,7 +9,7 @@ import { isReadOnly, useMe } from "../sharing";
 import { ReadOnlyNote } from "../readonly";
 import { MicButton, useDictation } from "../dictation";
 import { logKey, useShowPane } from "../chat";
-import { appendPage, type LoadedLog, type LogPage, openLog, prependPage, shownEntries } from "../logPage";
+import { appendPage, type LoadedLog, type LogPage, oneLineArgument, openLog, prependPage, shownEntries } from "../logPage";
 import { type Entry, type LogAgent } from "./types";
 import { GitHubJobTimeLeft } from "./GitHubJobTimeLeft";
 import { TOOL_FAMILY, toolMark, toolName } from "./toolFamily";
@@ -432,7 +432,7 @@ export function LogView({
                       <span className="log-steps">
                         <span className="log-steps-label">Tool calls:</span>
                         {e.map((t) => (
-                          <span key={t.key} className={`step ${TOOL_FAMILY[t.name] ?? ""}`} title={`${toolName(t.name)} ${t.arg}`}>
+                          <span key={t.key} className={`step ${TOOL_FAMILY[t.name] ?? ""}`} title={`${toolName(t.name)} ${oneLineArgument(t.name, t.arg)}`}>
                             {toolMark(t.name)}
                           </span>
                         ))}
@@ -449,7 +449,7 @@ export function LogView({
                   <div key={e.key} data-anchor={e.key} className="log-row">
                     {times && e.time && <Time iso={e.time} />}
                     <CopyBox text={copy} sendable={e.kind === "text" && !e.text.includes("```")}>
-                      {research && i === 0 && atStart && e.kind === "task" ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} agentName={agent.agentName} />}
+                      {research && i === 0 && atStart && e.kind === "task" ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} agentName={agent.agentName} oneLine={trail} />}
                     </CopyBox>
                   </div>
                 );
