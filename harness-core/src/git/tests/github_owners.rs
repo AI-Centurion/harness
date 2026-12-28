@@ -96,3 +96,9 @@ fn create_github_repo_creates_a_private_repository_and_gives_its_full_name() {
     let dir = gh_repo("create-repo-taken", "echo 'name already exists' >&2; exit 1\n");
     assert!(create_github_repo(&dir, "acme", "taken").unwrap_err().contains("name already exists"));
 }
+
+#[test]
+fn rank_owners_skips_a_search_line_that_names_no_owner() {
+    let owners = rank_owners("will", ["acme"].into_iter(), ["noslash", "acme/x"].into_iter());
+    assert_eq!(owners.iter().map(|o| (o.login.as_str(), o.recent_pull_requests)).collect::<Vec<_>>(), [("acme", 1), ("will", 0)]);
+}
