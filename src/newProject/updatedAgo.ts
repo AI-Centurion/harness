@@ -10,7 +10,8 @@ const format = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
 // How long before `now` the ISO time `at` was, in the largest whole unit: "2 hours ago", "yesterday", "last week".
 export function updatedAgo(at: string, now: number) {
-  const seconds = Math.max(0, (now - Date.parse(at)) / 1000);
-  const [unit, size] = UNITS.find(([, size]) => seconds >= size) ?? ["minute", 60];
-  return format.format(-Math.floor(seconds / size), unit);
+  const seconds = (now - Date.parse(at)) / 1000;
+  // Minutes are the smallest unit, so anything shorter, or in the future, reads "this minute".
+  const [unit, size] = UNITS.find(([unit, size]) => seconds >= size || unit === "minute") as [Intl.RelativeTimeFormatUnit, number];
+  return format.format(-Math.max(0, Math.floor(seconds / size)), unit);
 }
