@@ -313,6 +313,7 @@ describe("NewProjectPage", () => {
     const add = await screen.findByRole("button", { name: "Add acme/widgets" });
     const row = add.closest("li")!;
     expect(row.className).toBe("");
+    expect(screen.queryByRole("status")).toBeNull();
     expect(row.querySelector("small")?.textContent).toBeTruthy();
     const folder = (await screen.findByRole("button", { name: "Add /src/a" })).closest("li")!;
     expect(folder.querySelector("small")).toBeNull();
@@ -371,5 +372,16 @@ describe("NewProjectPage", () => {
     expect(create).toHaveProperty("disabled", true);
     fireEvent.change(within(place).getByRole("textbox", { name: "New folder in /src" }), { target: { value: "c" } });
     expect(create).toHaveProperty("disabled", false);
+  });
+
+  test("showing a second other account keeps the first one shown and saved", async () => {
+    serve({ github_owners: () => [...OWNERS, { login: "extra", personal: false, recent_pull_requests: 0 }], owner_repos: () => [] });
+    page();
+    const menu = await screen.findByRole("combobox", { name: "Show another organisation" });
+    fireEvent.change(menu, { target: { value: "labs" } });
+    fireEvent.change(await screen.findByRole("combobox", { name: "Show another organisation" }), { target: { value: "extra" } });
+    expect(await screen.findByRole("region", { name: "extra" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "labs" })).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("newProjectOwners")!)).toEqual(["labs", "extra"]);
   });
 });
