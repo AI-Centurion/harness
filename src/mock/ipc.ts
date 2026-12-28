@@ -208,7 +208,11 @@ function answers(s: Scenario): Record<string, Answer> {
     reorder_projects: (a) => reorderProjects(s, a),
     stop_server: (a) => void (s.projects = s.projects.map((p) => ({ ...p, servers: p.servers.filter((v) => v.id !== a.id) }))),
     swept_pull_requests: (a) => entryOr(s.prs, a.cwd, []),
-    pull_requests: (a) => entryOr(s.prs, a.cwd, []),
+    // `?prsError` makes the harness folder's list fail, as when GitHub is down.
+    pull_requests: (a) => {
+      if (a.cwd === HARNESS && new URLSearchParams(location.search).has("prsError")) throw "HTTP 503: GitHub is unavailable.";
+      return entryOr(s.prs, a.cwd, []);
+    },
     git_repo: (a) => ({ worktrees: entryOr(s.trees, a.cwd, [{ path: a.cwd as string, branch: "main" }]), branches: [{ name: "main" }] }),
     origin_url: nothing,
     markdown_files: none,

@@ -1,6 +1,6 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { backend, id, folder, pr, panel, prList, heading } from "./SessionPanel.helpers";
+import { backend, id, folder, pr, panel, prList, heading, prErrors } from "./SessionPanel.helpers";
 
 test("the grouping is chosen on the heading, saved per project, and read back", async () => {
   const [a, b] = [folder("alpha"), folder("beta")];
@@ -55,7 +55,7 @@ test("a pull request hidden by only mine makes no file shared", async () => {
   expect(prList()).toEqual(["[No shared files]", "#3 b3", "[Shared files]", "#1 b1", "#2 b2"]);
 });
 
-test("a pull request error shows once when every folder gives it, else with its folder's name", async () => {
+test("the heading's warning names the folders that gave each pull request error", async () => {
   const [a, b, c] = [folder("alpha"), folder("beta"), folder("gamma")];
   backend({
     pull_requests: ({ cwd }) => {
@@ -63,13 +63,12 @@ test("a pull request error shows once when every folder gives it, else with its 
     },
   });
   panel({ cwds: [a, b, c] });
-  expect(await screen.findByText("rate limit")).toBeTruthy();
-  expect(screen.getByText("gamma gh failed")).toBeTruthy();
-  expect(screen.queryByText("alpha rate limit")).toBeNull();
-  expect(screen.getAllByText(/rate limit/)).toHaveLength(1);
+  await waitFor(() => expect(prErrors()).toEqual(["alpha, beta rate limit", "gamma gh failed"]));
+  expect(screen.getByRole("button", { name: "Pull request errors" })).toBeTruthy();
+  expect(screen.queryByText("Loading…")).toBeNull();
 });
 
-test("an error clears once the folder answers", async () => {
+test("the heading's warning goes once the folder answers", async () => {
   let fail = true;
   backend({
     pull_requests: () => {
@@ -80,13 +79,14 @@ test("an error clears once the folder answers", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
     panel();
-    expect(await screen.findByText("offline")).toBeTruthy();
+    await waitFor(() => expect(prErrors()).toEqual(["r offline"]));
     fail = false;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
     await screen.findByText("#1 b1");
-    expect(screen.queryByText("offline")).toBeNull();
+    expect(prErrors()).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Pull request errors" })).toBeNull();
   } finally {
     vi.useRealTimers();
   }

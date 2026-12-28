@@ -8,6 +8,8 @@ import { type PullRequestPolls } from "./usePullRequestPolls";
 import { GroupingSelect } from "./GroupingSelect";
 import { PrList } from "./PrList";
 import { PrNotes } from "./PrNotes";
+import { PrErrorsWarning } from "./PrErrorsWarning";
+import { listPrErrors } from "./prErrorList";
 import { PrListFoot } from "./PrListFoot";
 import { type ShownPrs } from "./useShownPrs";
 import { PrAgentIcons } from "./PrAgentIcons";
@@ -29,7 +31,10 @@ type WorkGroupProps = {
   repoList: FolderRepo[];
   verdicts: Verdicts;
   shown: ShownPrs;
-  repoErrors: string[];
+  // Each folder's failure to read its repository, by folder.
+  repoErrors: Record<string, string>;
+  // A folder's repository name.
+  label: (cwd: string) => string;
   polls: PullRequestPolls;
   relevant: (p: FolderPr) => boolean;
   agentRow: AgentRowProps;
@@ -39,8 +44,9 @@ type WorkGroupProps = {
 // pull requests, each with an icon per agent on it (conversations among them) at the right of its row, which show the
 // agents under it; then the workers with no pull request, and the conversations with none. An agent's tree icon shows
 // its working tree under it.
-export function WorkGroup({ project, shown, polls, running, repoList, agentRow, ...props }: WorkGroupProps) {
+export function WorkGroup({ project, shown, polls, running, repoList, agentRow, repoErrors, label, ...props }: WorkGroupProps) {
   const { arranged, loaded, grouping } = shown;
+  const errors = listPrErrors(repoErrors, polls.prsErrors, label);
   const { under, loose, talks } = placeWork(running, loaded ? (arranged.visible?.map((r) => r.pr) ?? []) : [], repoList);
   const count = (arranged.count ?? 0) + running.length;
   const agentsOn = (p: FolderPr) => under.get(prKey(p)) ?? [];
@@ -62,11 +68,12 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
       busy={polls.prsBusy}
       count={loaded ? count : undefined}
       dot={pickAgentsDot(running, agentRow.unread) ?? arranged.dot}
+      warning={<PrErrorsWarning errors={errors} />}
       action={<GroupingSelect grouping={grouping} onChoose={shown.setGrouping} />}
     >
       <div className="work">
         {error && <p className="error" role="alert">{error}</p>}
-        <PrNotes loaded={loaded} repoErrors={props.repoErrors} polls={polls} pre={props.pre} />
+        <PrNotes loading={!loaded && !errors.length} polls={polls} />
         {loaded && arranged.visible && (
           <PrList
             {...props}

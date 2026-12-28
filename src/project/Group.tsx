@@ -1,15 +1,9 @@
-import { type Ref, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { type Ref, useSyncExternalStore, type ReactNode } from "react";
 import { collapsed, subscribeCollapsed, toggleGroup } from "../util";
-import { Dot } from "../queue";
 import { useFollowedValue } from "../follow/screenStates";
+import { FoldedGroup, type GroupDot } from "./FoldedGroup";
+import { HeadingWave, useSlowFetch } from "./headingWave";
 import { useOpenAsFilled } from "./useOpenAsFilled";
-
-// The state of a pull request's CI checks, in the agent marks' column; a blank of the same width
-// when it has none but another pull request in the list has a mark, so the titles line up.
-// The wave's timing: each letter's lightening lasts WAVE_MS (as .wave span in styles.css) and
-// starts WAVE_STEP after the one before.
-const WAVE_MS = 300;
-const WAVE_STEP = 25;
 
 // A panel group: a heading that collapses its contents when clicked. Each fetch start bumps `fetches`,
 // which remounts the letters so they play one whole wave, lightening in turn; if the fetch is still
@@ -18,8 +12,7 @@ const WAVE_STEP = 25;
 // small button with its icon and `count`, the rows it hides (undefined while the list is not loaded yet),
 // which the panel's styles move to a row at its foot; a red or blue `dot` follows the count. `waiting`, how
 // many rows wait for the user, is a red count after the heading's words, and takes the dot's place while collapsed.
-// `headRef` gets the heading, or the small button while collapsed. A shut group of a new project opens, animated, when
-// its rows arrive after the project's first context is added (useOpenAsFilled).
+// `headRef` gets the heading, or the small button while collapsed.
 export function Group({
   project,
   text,
@@ -29,6 +22,7 @@ export function Group({
   count,
   dot,
   waiting,
+  warning,
   action,
   headRef,
   children,
@@ -39,9 +33,12 @@ export function Group({
   fetches: number;
   busy: boolean;
   count: number | undefined;
-  dot?: "asking" | "blocked" | "ready" | "unread";
+  dot?: GroupDot;
   // `label` says what is counted, such as "2 timers with unread runs"; nothing shows for a count of 0.
   waiting?: { count: number; label: string };
+  // A mark after the heading's words that also shows while collapsed, such as PrErrorsWarning; it renders nothing while
+  // there is nothing to warn of.
+  warning?: ReactNode;
   // A button right after the heading's words, such as Important files' +.
   action?: ReactNode;
   headRef?: Ref<HTMLElement>;
@@ -50,47 +47,24 @@ export function Group({
   const key = `${project}/${text}`;
   const shut = useFollowedValue(`fold:${key}`, useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(key)), { ownerOnly: true });
   const { opened, holder } = useOpenAsFilled(project, text, count, shut);
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    setSlow(false);
-    if (shut || !busy) return;
-    const timer = setTimeout(() => setSlow(true), WAVE_MS + WAVE_STEP * (text.length - 1) + 2000);
-    return () => clearTimeout(timer);
-  }, [fetches, busy, shut, text]);
+  const slow = useSlowFetch(fetches, busy, shut, text);
   const shownWaiting = waiting && waiting.count > 0 ? waiting : undefined;
   if (shut) {
-    const label = [text, count !== undefined && `${count} hidden`, shownWaiting?.label, dot && (dot === "unread" ? "something here changed" : "something here is waiting for you")].filter(Boolean).join(", ");
-    return (
-      <button ref={headRef as Ref<HTMLButtonElement>} className="shut" aria-label={label} title={label} aria-expanded={false} onClick={() => toggleGroup(key)}>
-        {icon}
-        {(count !== undefined || dot || shownWaiting) && (
-          <span aria-hidden="true">
-            {count}
-            {dot && <Dot kind={dot} />}
-            {shownWaiting && <span className="waiting">{shownWaiting.count}</span>}
-          </span>
-        )}
-      </button>
-    );
+    return <FoldedGroup text={text} icon={icon} count={count} dot={dot} waiting={shownWaiting} warning={warning} headRef={headRef as Ref<HTMLButtonElement>} onUnfold={() => toggleGroup(key)} />;
   }
   const group = (
     <>
       <h3 ref={headRef as Ref<HTMLHeadingElement>}>
         {icon}
         <button aria-label={text} aria-expanded onClick={() => toggleGroup(key)}>
-          <span key={fetches} className="wave" aria-hidden="true">
-            {[...text].map((c, i) => (
-              <span key={i} style={{ animationDelay: `${i * WAVE_STEP}ms` }}>
-                {c}
-              </span>
-            ))}
-          </span>
+          <HeadingWave key={fetches} text={text} />
         </button>
         {shownWaiting && (
           <span className="waiting" role="img" aria-label={shownWaiting.label} title={shownWaiting.label}>
             {shownWaiting.count}
           </span>
         )}
+        {warning}
         {action}
         {slow && <span className="spinner" role="status" aria-label={`Loading ${text.toLowerCase()}`} />}
       </h3>

@@ -11,7 +11,7 @@
 }
 
 /* Specific enough to beat .panel h3's margin. */
-.panel > :not(.shut) {
+.panel > :not(.shut, .shut-warning) {
   flex: 0 0 calc(100% + 4px);
   margin-left: -4px;
   min-width: 0;
@@ -49,7 +49,7 @@
 }
 
 /* A margin, not padding, so it stays inside the clip and the shut panel has no height. */
-.panel > :last-child:not(.shut) {
+.panel > :last-child:not(.shut, .shut-warning) {
   margin-bottom: 4px;
 }
 
@@ -135,12 +135,25 @@
   padding: 3px 16px 3px 11px;
 }
 
-.panel .error-note {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  overflow-wrap: anywhere;
+/* The warning that a folder's pull requests could not be loaded or cleaned up after (PrErrorsWarning.tsx), on the heading and beside its folded group. */
+.panel .load-warning {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  margin: -4px 0;
+  padding: 4px;
+  border: 0;
+}
+
+.panel > .shut-warning {
+  flex: none;
+  order: 1;
+  display: flex;
+  margin: 6px 14px 0 -14px;
+}
+
+.panel > .shut-warning:empty {
+  display: none;
 }
 
 .item {

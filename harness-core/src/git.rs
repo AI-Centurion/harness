@@ -12,6 +12,7 @@ use serde_json::Value;
 
 mod repo;
 mod pull_requests;
+mod pull_request_pages;
 mod checks;
 mod merge_block;
 mod fetch_cache;
@@ -54,6 +55,7 @@ use description_screenshots::shows_or_explains;
 pub use open_question::*;
 pub use screenshots::*;
 use fetch_cache::*;
+use pull_request_pages::*;
 use rate_limit::*;
 pub use rate_limit::hourly_limit_used_up;
 pub use run::*;
