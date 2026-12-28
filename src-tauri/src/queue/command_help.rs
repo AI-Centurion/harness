@@ -17,9 +17,11 @@ pub(super) fn command_help_on_github() -> String {
 
 /// The section for a conversation that runs as `persona`: empty when the persona's tools leave out Bash, as the issue
 /// reporter's do.
-pub(super) fn conversation_command_help(persona: Option<&personas::Persona>) -> String {
-    let tools = persona.map(personas::Persona::tool_flag).unwrap_or_default();
-    if tools.is_empty() || tools.split(',').any(|t| t == "Bash") { command_help() } else { String::new() }
+pub(super) fn conversation_command_help(conn: &rusqlite::Connection, persona: Option<&str>) -> Result<String, String> {
+    let personas = personas::load(conn)?.personas;
+    let tools = personas.iter().find(|p| Some(p.name.as_str()) == persona).map(personas::Persona::tool_flag).unwrap_or_default();
+    let has_bash = tools.is_empty() || tools.split(',').any(|t| t == "Bash");
+    Ok(if has_bash { command_help() } else { String::new() })
 }
 
 fn section(help: &str) -> String {

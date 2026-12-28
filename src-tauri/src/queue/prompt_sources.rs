@@ -27,16 +27,18 @@ pub(super) fn rules_parts(app: &AppHandle, project: &db::Project, commands: Stri
     let settings_rules = with_db(&app.state::<Db>(), crate::commands::settings::read_settings)?.rules;
     let production = if project.production { tmux::PRODUCTION_RULES.to_string() } else { String::new() };
     let own = joined(sections.iter().map(String::as_str));
-    Ok([
+    Ok(source_texts([
         ("Harness commands", commands),
         ("Rules from Settings", settings_rules),
         ("Project instructions", crate::commands::terminals::project_instructions(app, project)?),
         ("Production rules", production),
         (own_name, own),
-    ]
-    .into_iter()
-    .map(|(name, text)| SourceText { name: name.into(), text })
-    .collect())
+    ]))
+}
+
+/// Each name and text of `parts`, in order.
+pub(super) fn source_texts<const N: usize>(parts: [(&str, String); N]) -> Vec<SourceText> {
+    parts.into_iter().map(|(name, text)| SourceText { name: name.into(), text }).collect()
 }
 
 /// An agent's rules file: its `parts` (`rules_parts`) in order.

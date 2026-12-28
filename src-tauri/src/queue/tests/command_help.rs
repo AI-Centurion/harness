@@ -15,7 +15,9 @@ fn a_worker_on_github_gets_the_runners_help() {
 
 #[test]
 fn a_conversation_without_bash_gets_no_help() {
-    let help = |name: &str| conversation_command_help(personas::defaults().iter().find(|p| p.name == name));
+    let c = db::open(Path::new(":memory:")).unwrap();
+    personas::sync(&c).unwrap();
+    let help = |name: &str| conversation_command_help(&c, Some(name)).unwrap();
     assert_eq!(help("chat"), command_help());
     assert_eq!(help("no such persona"), command_help());
     assert_eq!(help(personas::ISSUE_REPORTER), "");

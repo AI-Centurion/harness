@@ -400,7 +400,7 @@ mod tests {
             assert_eq!(fails(name, &[]), 2, "{name}");
             assert_eq!(fails(name, &["a", "b"]), 2, "{name}");
         }
-        for name in ["queue add", "queue cleanup", "item tick", "message", "server", "timer add", "timer remove", "timer finding", "run-on-github", "publish-images"] {
+        for name in ["queue add", "queue cleanup", "item tick", "message", "server", "timer add", "timer remove", "timer finding", "run-on-github", "publish-images", "queue move", "item show", "screenshot"] {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
         assert_eq!(fails("pr", &["--now"]), 1);

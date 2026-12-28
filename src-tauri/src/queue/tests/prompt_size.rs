@@ -47,7 +47,12 @@ fn worker_sections_match_what_a_worker_is_started_with() {
 
 #[test]
 fn a_rules_file_holds_its_parts_in_order_without_the_empty_ones() {
-    let part = |name: &str, text: &str| SourceText { name: name.into(), text: text.into() };
-    let parts = [part("Rules from Settings", "  settings\n"), part("Project instructions", ""), part("Production rules", "\nproduction\n"), part("Worker instructions", "own")];
-    assert_eq!(rules_text(&parts), "settings\n\nproduction\n\nown\n");
+    let parts = source_texts([
+        ("Harness commands", "commands\n".into()),
+        ("Rules from Settings", "  settings\n".into()),
+        ("Project instructions", String::new()),
+        ("Production rules", "\nproduction\n".into()),
+        ("Worker instructions", "own".into()),
+    ]);
+    assert_eq!(rules_text(&parts), "commands\n\nsettings\n\nproduction\n\nown\n");
 }

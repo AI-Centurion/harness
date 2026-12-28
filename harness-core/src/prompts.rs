@@ -109,6 +109,12 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "A prompt has an unclosed {{.")]
+    fn fill_fails_on_a_placeholder_without_an_end() {
+        fill("{{a}} {{b", &[("a", "x")]);
+    }
+
+    #[test]
     #[should_panic(expected = "no value for {{b}}")]
     fn fill_fails_on_a_placeholder_left_unfilled() {
         fill("{{a}} {{b}}", &[("a", "x")]);
