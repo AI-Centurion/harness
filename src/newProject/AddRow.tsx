@@ -6,7 +6,7 @@ const ACTION: Record<AddState["state"], string> = { adding: "Adding…", added: 
 // A repository or folder on the page: its name and details, and a button that adds it to the project, which shows
 // how the adding goes; the button's label names it in full, `label`. A failed one shows its error under it.
 export function AddRow({ name, label: fullName, detail, state, cloning, onAdd }: { name: string; label: string; detail: ReactNode; state: AddState | undefined; cloning?: boolean; onAdd: () => void }) {
-  const action = actionLabel(state, cloning);
+  const action = chooseButtonLabel(state, cloning);
   const status = state?.state;
   return (
     <li className={status === "added" ? "added" : undefined}>
@@ -22,7 +22,7 @@ export function AddRow({ name, label: fullName, detail, state, cloning, onAdd }:
   );
 }
 
-function actionLabel(state: AddState | undefined, cloning: boolean | undefined) {
+function chooseButtonLabel(state: AddState | undefined, cloning: boolean | undefined) {
   if (!state) return "Add";
   return state.state === "adding" && cloning ? "Cloning…" : ACTION[state.state];
 }
