@@ -14,3 +14,8 @@ test("a time under a minute ago, or in the future, is this minute", () => {
   expect(updatedAgo("2026-12-01T11:59:30Z", NOW)).toBe("this minute");
   expect(updatedAgo("2026-12-01T13:00:00Z", NOW)).toBe("this minute");
 });
+
+test("exactly one of a unit ago counts in that unit", () => {
+  expect(updatedAgo("2026-12-01T11:00:00Z", NOW)).toBe("1 hour ago");
+  expect(updatedAgo("2026-12-01T11:59:00Z", NOW)).toBe("1 minute ago");
+});

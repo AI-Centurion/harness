@@ -384,4 +384,12 @@ describe("NewProjectPage", () => {
     expect(screen.getByRole("region", { name: "labs" })).toBeTruthy();
     expect(JSON.parse(localStorage.getItem("newProjectOwners")!)).toEqual(["labs", "extra"]);
   });
+
+  test("the forms for a new repository and a new folder start closed", async () => {
+    page();
+    await screen.findByRole("region", { name: "/src" });
+    await screen.findByRole("button", { name: "Add acme/widgets" });
+    expect(screen.queryByRole("textbox", { name: "New folder in /src" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "New repository in acme" })).toBeNull();
+  });
 });
