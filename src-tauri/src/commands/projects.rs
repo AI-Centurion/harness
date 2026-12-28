@@ -164,7 +164,7 @@ pub(crate) struct FolderOptions {
 }
 
 #[derive(serde::Serialize)]
-struct FolderOption {
+pub(crate) struct FolderOption {
     name: String,
     path: String,
 }
@@ -184,30 +184,36 @@ pub(crate) async fn folder_options(app: AppHandle, db: State<'_, Db>) -> Result<
     let location = with_db(&db, folders_location)?;
     let home = home(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = workspace::location(&home, &location);
-        let entries = std::fs::read_dir(&dir).map_err(|e| {
-            // macOS guards Documents, Desktop and Downloads; a refused prompt gives "Operation not permitted".
-            let allow = if e.kind() == std::io::ErrorKind::PermissionDenied {
-                " On the Mac, allow it in System Settings > Privacy & Security > Files and Folders > Harness."
-            } else {
-                ""
-            };
-            format!("Could not read {location}: {e}.{allow} The folders location is set in Settings.")
-        })?;
-        let mut folders: Vec<FolderOption> = entries
-            .flatten()
-            .filter_map(|e| {
-                let name = e.file_name().into_string().ok()?;
-                // fs::metadata follows symlinks, so a link to a folder counts as one.
-                let dir = !name.starts_with('.') && std::fs::metadata(e.path()).ok()?.is_dir();
-                dir.then(|| FolderOption { name, path: e.path().to_string_lossy().into_owned() })
-            })
-            .collect();
-        folders.sort_by_key(|f| f.name.to_lowercase());
-        Ok(FolderOptions { location, folders })
+        let folders = list_folders(&home, &location).map_err(|e| format!("{e} The folders location is set in Settings."))?;
+        Ok(FolderOptions { folders, location })
     })
-    .await
-    .map_err(|e| e.to_string())?
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The folders directly inside `location` (`~` not expanded), by name, hidden ones left out.
+pub(crate) fn list_folders(home: &Path, location: &str) -> Result<Vec<FolderOption>, String> {
+    let dir = workspace::location(home, location);
+    let entries = std::fs::read_dir(&dir).map_err(|e| {
+        // macOS guards Documents, Desktop and Downloads; a refused prompt gives "Operation not permitted".
+        let allow = if e.kind() == std::io::ErrorKind::PermissionDenied {
+            " On the Mac, allow it in System Settings > Privacy & Security > Files and Folders > Harness."
+        } else {
+            ""
+        };
+        format!("Could not read {location}: {e}.{allow}")
+    })?;
+    let mut folders: Vec<FolderOption> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            // fs::metadata follows symlinks, so a link to a folder counts as one.
+            let dir = !name.starts_with('.') && std::fs::metadata(e.path()).ok()?.is_dir();
+            dir.then(|| FolderOption { name, path: e.path().to_string_lossy().into_owned() })
+        })
+        .collect();
+    folders.sort_by_key(|f| f.name.to_lowercase());
+    Ok(folders)
 }
 
 /// Turns the project's production quality switch on or off; queue workers start with the Production rules when on.
