@@ -7,6 +7,8 @@ import { flushSync } from "react-dom";
 // hides the projects below the agent work line.
 // Kept only in the database's settings table, so the Mac's window and the phone show the same groups shut.
 export const AGENT_WORK_LINE_ENTRY = "/Agent work line";
+// After `<project id>/`, marks a new project whose groups have not yet opened as they fill (groupsOpenAsTheyFill.ts).
+export const NEW_PROJECT_MARK = ":new project";
 export let collapsed: string[] = [];
 const collapsedListeners = new Set<() => void>();
 // The last failed load or save, shown above the project list until the next save works.
@@ -46,8 +48,22 @@ export async function toggleCollapsed(name: string) {
   else change();
   saveCollapsed();
 }
-// A new project shows its Pull requests, Agents and Project context; its other groups start collapsed.
-const NEW_PROJECT_SHUT = ["Important files", "Artifacts", "Branches", "Working trees"];
+// A new project shows only its Project context; its other groups start collapsed, and open as they fill once its first
+// context is added (groupsOpenAsTheyFill.ts), which NEW_PROJECT_MARK waits for.
+const NEW_PROJECT_SHUT = [
+  "Work",
+  "Pull requests",
+  "Agents",
+  "GH Issues",
+  "Jira",
+  "Timers",
+  "Runs",
+  "Important files",
+  "Artifacts",
+  "Branches",
+  "Working trees",
+  NEW_PROJECT_MARK,
+];
 // Sets up the groups of projects not seen before: the first time, every project keeps the names an older version
 // shared between projects; after that, a project is new and gets NEW_PROJECT_SHUT.
 // shortcut: a deleted project's entries stay (a few dozen bytes each); prune them if that grows.
@@ -64,6 +80,12 @@ export async function seedCollapsed(ids: string[]) {
     ...(migrated ? [] : ["/"]),
     ...fresh.flatMap((id) => [`${id}/`, ...names.map((n) => `${id}/${n}`)]),
   ]);
+  saveCollapsed();
+}
+// Puts `next` in place of the list and saves it, once the database's list has loaded.
+export async function replaceCollapsed(next: (list: string[]) => string[]) {
+  if (!(await collapsedReady)) return;
+  setCollapsed(next(collapsed));
   saveCollapsed();
 }
 export function subscribeCollapsed(l: () => void) {

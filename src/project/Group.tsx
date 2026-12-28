@@ -1,8 +1,9 @@
 import { type Ref, useSyncExternalStore, type ReactNode } from "react";
-import { collapsed, subscribeCollapsed, toggleCollapsed } from "../util";
+import { collapsed, subscribeCollapsed, toggleGroup } from "../util";
 import { useFollowedValue } from "../follow/screenStates";
 import { FoldedGroup, type GroupDot } from "./FoldedGroup";
 import { HeadingWave, useSlowFetch } from "./headingWave";
+import { useOpenAsFilled } from "./useOpenAsFilled";
 
 // A panel group: a heading that collapses its contents when clicked. Each fetch start bumps `fetches`,
 // which remounts the letters so they play one whole wave, lightening in turn; if the fetch is still
@@ -45,16 +46,17 @@ export function Group({
 }) {
   const key = `${project}/${text}`;
   const shut = useFollowedValue(`fold:${key}`, useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(key)), { ownerOnly: true });
+  const { opened, holder } = useOpenAsFilled(project, text, count, shut);
   const slow = useSlowFetch(fetches, busy, shut, text);
   const shownWaiting = waiting && waiting.count > 0 ? waiting : undefined;
   if (shut) {
-    return <FoldedGroup text={text} icon={icon} count={count} dot={dot} waiting={shownWaiting} warning={warning} headRef={headRef as Ref<HTMLButtonElement>} onUnfold={() => toggleCollapsed(key)} />;
+    return <FoldedGroup text={text} icon={icon} count={count} dot={dot} waiting={shownWaiting} warning={warning} headRef={headRef as Ref<HTMLButtonElement>} onUnfold={() => toggleGroup(key)} />;
   }
-  return (
+  const group = (
     <>
       <h3 ref={headRef as Ref<HTMLHeadingElement>}>
         {icon}
-        <button aria-label={text} aria-expanded onClick={() => toggleCollapsed(key)}>
+        <button aria-label={text} aria-expanded onClick={() => toggleGroup(key)}>
           <HeadingWave key={fetches} text={text} />
         </button>
         {shownWaiting && (
@@ -68,5 +70,13 @@ export function Group({
       </h3>
       {children}
     </>
+  );
+  // A group that opened as its project filled keeps its holder while open, so its rows do not remount when the opening ends.
+  return opened ? (
+    <div ref={holder} className="opened-as-filled">
+      {group}
+    </div>
+  ) : (
+    group
   );
 }

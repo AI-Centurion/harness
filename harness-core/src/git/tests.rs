@@ -16,6 +16,7 @@ mod merge_block;
 mod branch_cleanup;
 mod cleanup_trees;
 mod repo_search;
+mod github_owners;
 mod diff_parse;
 mod pr_files;
 mod file_image;
