@@ -3,26 +3,14 @@ import { useRankedRepos } from "../dialogs/useRankedRepos";
 import { OwnerCard, RepoRow } from "./OwnerCard";
 import type { OwnerRepo } from "./types";
 import type { Adding } from "./useAdding";
-import { useGithubOwners } from "./useGithubOwners";
+import { type OwnerRepos, useGithubOwners } from "./useGithubOwners";
 
 // The GitHub half of the new project page: a card for each shown account, a menu that shows another of the person's
 // organisations, a search across the shown accounts' repositories, and a field for any repository.
 export function GitHubColumn({ adding }: { adding: Adding }) {
   const { owners, error, shown, hidden, repos, show, reload } = useGithubOwners();
   const [query, setQuery] = useState("");
-  const [typed, setTyped] = useState("");
-  const listed = useMemo(() => shown.flatMap((login) => (Array.isArray(repos[login]) ? (repos[login] as OwnerRepo[]) : [])), [shown, repos]);
-  const byName = useMemo(() => new Map(listed.map((r) => [r.nameWithOwner, r])), [listed]);
-  const names = useMemo(() => [...byName.keys()], [byName]);
-  const found = useRankedRepos(!!query.trim(), query.trim(), names).flatMap((name) => {
-    const repo = byName.get(name);
-    return repo ? [repo] : [];
-  });
-  function addTyped() {
-    if (!typed.trim()) return;
-    void adding.add({ kind: "repo", value: typed.trim() });
-    setTyped("");
-  }
+  const found = useFoundRepos(shown, repos, query.trim());
   return (
     <section className="source-column" aria-labelledby="github-heading">
       <header>
@@ -44,13 +32,37 @@ export function GitHubColumn({ adding }: { adding: Adding }) {
       ) : (
         shown.map((login) => <OwnerCard key={login} owner={owners!.find((o) => o.login === login)!} repos={repos[login]} adding={adding} onCreated={() => void reload(login)} />)
       )}
-      <form className="add-by-name" onSubmit={(e) => (e.preventDefault(), addTyped())}>
-        <input aria-label="Any repository" placeholder="owner/repo or link" value={typed} onChange={(e) => setTyped(e.target.value)} />
-        <button type="submit" disabled={!typed.trim()}>
-          Clone
-        </button>
-      </form>
+      <AddByNameForm adding={adding} />
     </section>
+  );
+}
+
+// The listed repositories of the `shown` accounts that the search `query` matches, best first.
+function useFoundRepos(shown: string[], repos: OwnerRepos, query: string) {
+  const listed = useMemo(() => shown.flatMap((login) => (Array.isArray(repos[login]) ? (repos[login] as OwnerRepo[]) : [])), [shown, repos]);
+  const byName = useMemo(() => new Map(listed.map((r) => [r.nameWithOwner, r])), [listed]);
+  const names = useMemo(() => [...byName.keys()], [byName]);
+  return useRankedRepos(!!query, query, names).flatMap((name) => {
+    const repo = byName.get(name);
+    return repo ? [repo] : [];
+  });
+}
+
+// A field that clones any repository, typed as owner/repo or a link.
+function AddByNameForm({ adding }: { adding: Adding }) {
+  const [typed, setTyped] = useState("");
+  function addTyped() {
+    if (!typed.trim()) return;
+    void adding.add({ kind: "repo", value: typed.trim() });
+    setTyped("");
+  }
+  return (
+    <form className="add-by-name" onSubmit={(e) => (e.preventDefault(), addTyped())}>
+      <input aria-label="Any repository" placeholder="owner/repo or link" value={typed} onChange={(e) => setTyped(e.target.value)} />
+      <button type="submit" disabled={!typed.trim()}>
+        Clone
+      </button>
+    </form>
   );
 }
 
