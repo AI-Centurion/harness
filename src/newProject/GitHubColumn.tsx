@@ -41,7 +41,7 @@ export function GitHubColumn({ adding }: { adding: Adding }) {
         shown.map((login) => <OwnerCard key={login} owner={owners!.find((o) => o.login === login)!} repos={repos[login]} adding={adding} onCreated={() => void reload(login)} />)
       )}
       <form className="add-by-name" onSubmit={(e) => (e.preventDefault(), addTyped())}>
-        <input aria-label="Any repository" placeholder="Any repository: owner/repo or a GitHub link" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <input aria-label="Any repository" placeholder="owner/repo or a GitHub link" value={typed} onChange={(e) => setTyped(e.target.value)} />
         <button type="submit" disabled={!typed.trim()}>
           Clone
         </button>
