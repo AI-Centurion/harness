@@ -103,3 +103,12 @@ fn a_place_refused_by_its_permissions_says_where_to_allow_it() {
     std::fs::set_permissions(&place, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(error.ends_with(" On the Mac, allow it in System Settings > Privacy & Security > Files and Folders > Harness."), "{error}");
 }
+
+#[test]
+fn an_added_place_outlives_a_change_of_the_folders_location() {
+    let other = scratch("kept").to_string_lossy().into_owned();
+    let c = memory_db("~/src");
+    save_place(&c, &other).unwrap();
+    db::set_setting(&c, "folders_location", "~/code").unwrap();
+    assert_eq!(places(&c).unwrap(), vec!["~/code".to_string(), other]);
+}
