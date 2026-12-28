@@ -74,29 +74,41 @@ pub(crate) async fn folder_places(app: AppHandle, db: State<'_, Db>) -> Result<V
 /// Adds `path`, a folder the Mac's picker gave, to the places folders are added from.
 #[tauri::command(async)]
 pub(crate) fn add_folder_place(db: State<Db>, path: String) -> Result<(), String> {
-    if !Path::new(&path).is_dir() {
+    with_db(&db, |c| save_place(c, &path))
+}
+
+/// Saves folder `path` as a place, after the folders location and the places saved before, unless it is one already.
+fn save_place(c: &Connection, path: &str) -> Result<(), String> {
+    if !Path::new(path).is_dir() {
         return Err(format!("{path} is not a folder."));
     }
-    with_db(&db, |c| {
-        let mut list = places(c)?;
-        if list.contains(&path) {
-            return Ok(());
-        }
-        list.push(path);
-        db::set_setting(c, FOLDER_PLACES, &serde_json::to_string(&list[1..]).map_err(|e| e.to_string())?)
-    })
+    let mut list = places(c)?;
+    if list.iter().any(|p| p == path) {
+        return Ok(());
+    }
+    list.push(path.to_string());
+    db::set_setting(c, FOLDER_PLACES, &serde_json::to_string(&list[1..]).map_err(|e| e.to_string())?)
 }
 
 /// Creates folder `name` directly inside `location`, one of the places, and gives its path.
 #[tauri::command(async)]
 pub(crate) fn create_folder(app: AppHandle, db: State<Db>, location: String, name: String) -> Result<String, String> {
-    if !with_db(&db, places)?.contains(&location) {
+    let places = with_db(&db, places)?;
+    new_folder(&home(&app)?, &places, &location, &name)
+}
+
+/// Folder `name` directly inside `location`, created unless it is there already, when `location` is one of `places`.
+fn new_folder(home: &Path, places: &[String], location: &str, name: &str) -> Result<String, String> {
+    if !places.iter().any(|p| p == location) {
         return Err(format!("{location} is not one of the places folders are added from."));
     }
     let name = name.trim();
     if name.contains('/') {
         return Err(format!("\"{name}\" cannot be a new folder's name: it must not hold a /."));
     }
-    let path = workspace::folder(&home(&app)?, &location, name)?;
+    let path = workspace::folder(home, location, name)?;
     Ok(path.to_string_lossy().into_owned())
 }
+
+#[cfg(test)]
+mod tests;
