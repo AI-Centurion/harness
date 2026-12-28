@@ -83,3 +83,37 @@ test("an opening cut short, as when the group unmounts, leaves the group hidden 
   await new Promise((r) => setTimeout(r, 0));
   expect(holder.style.overflow).toBe("hidden");
 });
+
+test("where the browser cannot animate, the group opens without growing", async () => {
+  delete (Element.prototype as { animate?: unknown }).animate;
+  const { rerender, container } = render(things(0));
+  rerender(things(3));
+  await screen.findByRole("button", { name: "Things", expanded: true });
+  expect((container.querySelector(".opened-as-filled") as HTMLElement).style.overflow).toBe("");
+});
+
+test("a group that opened exactly a second ago still grows when it mounts anew", async () => {
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  const { rerender, unmount } = render(things(0));
+  rerender(things(3));
+  await screen.findByRole("button", { name: "Things", expanded: true });
+  unmount();
+  animate.mockClear();
+  vi.spyOn(Date, "now").mockReturnValue(now + 1000);
+  render(things(3));
+  expect(animate).toHaveBeenCalledTimes(1);
+});
+
+test("a second group opening with the first starts growing 90 ms after it", async () => {
+  await replaceCollapsed((list) => [...list, `${project}/Others`]);
+  const group = (text: string, count: number) => (
+    <Group key={text} project={project} text={text} icon={<svg className="icon" />} fetches={0} busy={false} count={count}>
+      <p>inside</p>
+    </Group>
+  );
+  const { rerender } = render([group("Things", 0), group("Others", 0)]);
+  rerender([group("Things", 3), group("Others", 2)]);
+  await screen.findByRole("button", { name: "Others", expanded: true });
+  expect(animate.mock.calls.map((call) => (call as unknown as [unknown, { delay: number }])[1].delay)).toEqual([0, 90]);
+});
