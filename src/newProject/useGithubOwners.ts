@@ -9,7 +9,8 @@ const CHOSEN_KEY = "newProjectOwners";
 
 const chosenOwners = (): string[] => {
   try {
-    const saved = JSON.parse(localStorage.getItem(CHOSEN_KEY) ?? "[]");
+    // No saved choice parses as null, which is no list.
+    const saved: unknown = JSON.parse(String(localStorage.getItem(CHOSEN_KEY)));
     return Array.isArray(saved) ? saved.filter((s) => typeof s === "string") : [];
   } catch {
     return [];
@@ -28,7 +29,7 @@ export function useGithubOwners() {
   const [chosen, setChosen] = useState(chosenOwners);
   const [repos, setRepos] = useState<OwnerRepos>({});
   useEffect(() => void invoke<GithubOwner[]>("github_owners").then(setOwners, (e) => setError(String(e))), []);
-  const logins = useMemo(() => owners?.map((o) => o.login) ?? [], [owners]);
+  const logins = useMemo(() => (owners ? owners.map((o) => o.login) : []), [owners]);
   // Kept the same between renders, as the search lists again whenever it changes.
   const shown = useMemo(
     () => (owners ? [...logins.slice(0, SHOWN_AT_FIRST), ...chosen.filter((c) => logins.indexOf(c) >= SHOWN_AT_FIRST)] : []),
