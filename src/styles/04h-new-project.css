@@ -1,0 +1,250 @@
+/* The page of a project with no code yet (src/newProject): GitHub and the Mac's folders side by side, one below the
+   other where the pane is narrow, as on a phone. */
+.new-project {
+  padding: 20px 32px 40px;
+  max-width: 980px;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.new-project h1 {
+  margin: 4px 0 14px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.source-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.source-column > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.source-column h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.source-column select {
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 12px;
+}
+
+.new-project .source-search,
+.add-by-name input,
+.new-name input {
+  padding: 7px 10px;
+  border-radius: 6px;
+}
+
+.new-project .source-search {
+  margin-bottom: 10px;
+}
+
+.new-project .link {
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.new-project .link:hover {
+  background: none;
+  text-decoration: underline;
+}
+
+/* One GitHub account or one place on the Mac. */
+.source-card {
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.source-card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--quiet);
+  font-size: 13px;
+}
+
+.source-card > header b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.source-card > header .link {
+  margin-left: auto;
+}
+
+.source-card > header small {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.source-card > p {
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.add-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A place can hold many folders: its list scrolls past about ten. */
+.add-list.scrolls {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.add-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 2px 12px;
+  font-size: 13px;
+}
+
+.add-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.add-list li.added {
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+}
+
+.add-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 3px 0;
+}
+
+.add-row-name,
+.add-row-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-row-name {
+  font-weight: 500;
+}
+
+.add-row-text small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.add-list button {
+  min-width: 64px;
+  color: var(--accent);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.add-list li.added button {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.add-list button:disabled {
+  cursor: default;
+}
+
+.add-list .error,
+.new-name .error {
+  flex-basis: 100%;
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.add-by-name,
+.new-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.new-name {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.add-by-name input,
+.new-name input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+/* The name takes the whole line, so its placeholder reads in a narrow card; Create and Cancel go under it. */
+.new-name input {
+  flex-basis: 100%;
+}
+
+.add-by-name button,
+.new-name button {
+  border-color: var(--border);
+}
+
+/* What was added, and the next step. */
+.added-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--ok) 50%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ok) 8%, transparent);
+  font-size: 13px;
+}
+
+.added-banner > span:nth-child(2) {
+  flex: 1;
+  min-width: 160px;
+}
+
+.added-banner .tick {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.added-banner button {
+  border-color: var(--border);
+  white-space: nowrap;
+}
+
+.added-banner button[data-primary] {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}

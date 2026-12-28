@@ -1,0 +1,45 @@
+import type { ContextProgress, ContextToAdd } from "../dialogs";
+import { stagedName } from "../dialogs/staged";
+import { isReadOnly, useMe } from "../sharing";
+import { FoldersColumn } from "./FoldersColumn";
+import { GitHubColumn } from "./GitHubColumn";
+import { useAdding } from "./useAdding";
+
+// The page of a project with no code yet: the person's GitHub repositories and the folders on the Mac, each added to
+// the project with one click. Once one is in, a banner says so and offers the next step. Someone who cannot change
+// the project reads only that it has no code yet.
+export function NewProjectPage({ name, onAdd, onChat, onNewItem }: { name: string; onAdd: (items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>; onChat: () => void; onNewItem: () => void }) {
+  const readOnly = isReadOnly(useMe());
+  const adding = useAdding(onAdd);
+  if (readOnly)
+    return (
+      <div className="new-project">
+        <p className="muted">This project has no code yet. Only its owner can add a repository or folder.</p>
+      </div>
+    );
+  return (
+    <div className="new-project">
+      <h1>Add code to {name}</h1>
+      {adding.added.length > 0 && (
+        <div className="added-banner" role="status">
+          <span className="tick" aria-hidden="true">
+            ✓
+          </span>
+          <span>
+            <b>{adding.added.map(stagedName).join(", ")}</b> {adding.added.length === 1 ? "is" : "are"} in {name}.
+          </span>
+          <button type="button" data-primary onClick={onChat}>
+            Start a chat
+          </button>
+          <button type="button" onClick={onNewItem}>
+            New item…
+          </button>
+        </div>
+      )}
+      <div className="source-columns">
+        <GitHubColumn adding={adding} />
+        <FoldersColumn adding={adding} />
+      </div>
+    </div>
+  );
+}

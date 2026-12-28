@@ -9,11 +9,13 @@ import { BackupOffer, Setup } from "../../settings";
 import { PhoneWelcome } from "../../phone";
 import { ArchivedItemView, MetricsPane } from "../../metrics";
 import { GlobalMetricsPane } from "../../globalMetrics";
+import { NewProjectPage } from "../../newProject";
+import { useNewProjectPage } from "./useNewProjectPage";
 import { BriefView, TALK_HINT } from "../../queue";
 import { newShortcut } from "../newShortcut";
 import { AddContextsDialog, ArchiveDialog, type ContextProgress, type ContextToAdd, DeleteDialog, FileDialog, ProjectSettingsDialog } from "../../dialogs";
 import { ArtifactView, FileView } from "../../files";
-import type { Adds, Mutate, Setter } from "../types";
+import type { Mutate, Setter } from "../types";
 import type { Open, useQueueState } from "../useQueueState";
 import { queueLayout, type usePhoneDrawers } from "../usePhoneDrawers";
 import type { useNotificationTargets } from "../useNotificationTargets";
@@ -38,7 +40,7 @@ export type N = ReturnType<typeof useNotificationTargets>;
 type S = ReturnType<typeof useSessions>;
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, drawers, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupCheck, projectCommands, projectDialog, adds, paneTerminal, setPaneTerminal, showPane, agentPage, queue, personas, startConversation }: {
+export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, drawers, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupCheck, projectCommands, projectDialog, paneTerminal, setPaneTerminal, showPane, agentPage, queue, personas, startConversation }: {
   // Questions and pull requests waiting for the user across all projects, shown on the buttons that open the sidebar.
   waitingTotal: number;
   // Collaborations with unread messages, on the queue button while they show under the queue.
@@ -74,7 +76,6 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
     addContexts: (p: Project, items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>;
     deleteProject: (id: string) => Promise<string | null>;
   };
-  adds: Adds;
   paneTerminal: string | null;
   setPaneTerminal: Setter<string | null>;
   showPane: (pane: string) => Promise<void>;
@@ -104,6 +105,10 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
   const startChat = (text: string) => startConversation(selected!, text, []);
   // The project a queue item belongs to, which an archived item opened from the all-projects metrics may not be.
   const itemProject = (projectId: string) => projects.find((p) => p.id === projectId) ?? selected!;
+
+  // Nothing in it: no folder and no session running.
+  const empty = !!selected && !selected.project_contexts.length && projectRows(selected).every((r) => r.project);
+  const newProjectPage = useNewProjectPage(selected, empty, view);
 
   function paneContent() {
     // A working item shows its worker's page instead of its brief; an open brief switches when the worker starts.
@@ -168,18 +173,16 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
       );
     if (selected && view?.ticketIssue !== undefined)
       return <IssuePane key={`ticket${view.ticketIssue}`} project={selected.id} ticket={view.ticketIssue} onChat={startChat} />;
-    // Nothing in it: no folder and no session running.
-    if (selected && !selected.project_contexts.length && projectRows(selected).every((r) => r.project)) {
-      const a = adds(selected);
+    if (selected && newProjectPage.shown)
       return (
-        <div className="start">
-          <p className="muted">This project is empty.</p>
-          <div>
-            <button onClick={() => a.onAddContexts()}>Add a repository or local folder…</button>
-          </div>
-        </div>
+        <NewProjectPage
+          key={selected.id}
+          name={selected.name}
+          onAdd={(items, onProgress) => (newProjectPage.keep(), addContexts(selected, items, onProgress))}
+          onChat={openTalk}
+          onNewItem={openNewItem}
+        />
       );
-    }
     if (!viewRow) return <p className="muted">Select a session or agent to show it here.</p>;
     // Only from the view that asked, so a late reply does not move a user who has gone elsewhere.
     const showTerminal = () =>

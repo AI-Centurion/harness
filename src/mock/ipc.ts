@@ -8,7 +8,7 @@ import type { Entry } from "../log";
 import type { QueueItem } from "../util";
 import type { LogPage } from "../logPage";
 import { HARNESS, NOW, type Scenario } from "./scenarios";
-import { NEW_PROJECT_ID } from "./newProject";
+import { NEW_PROJECT_ID, newProjectAnswers } from "./newProject";
 import { sharedAnswers } from "./shared";
 import { followAnswers } from "./follow";
 import { globalMetrics } from "./globalMetrics";
@@ -275,6 +275,7 @@ function answers(s: Scenario): Record<string, Answer> {
     pick_folder: () => PICKED_FOLDER,
     clone_repo: (a) => `${settings.folders_location}/${(a.repo as string).split("/").pop()}`,
     add_project_context: (a) => addProjectContext(s, a),
+    ...newProjectAnswers(() => settings.folders_location),
     ...queueAnswers(s),
     ...itemAnswers(s),
     ...qualityAnswers(),
