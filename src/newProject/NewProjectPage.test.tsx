@@ -360,4 +360,16 @@ describe("NewProjectPage", () => {
     await screen.findByRole("button", { name: "Add me/notes" });
     expect(screen.queryByRole("combobox", { name: "Show another organisation" })).toBeNull();
   });
+
+  test("Create stays off until the new name has a letter", async () => {
+    page();
+    const place = await screen.findByRole("region", { name: "/src" });
+    fireEvent.click(within(place).getByRole("button", { name: "+ New folder" }));
+    const create = within(place).getByRole("button", { name: "Create" });
+    expect(create).toHaveProperty("disabled", true);
+    fireEvent.change(within(place).getByRole("textbox", { name: "New folder in /src" }), { target: { value: "  " } });
+    expect(create).toHaveProperty("disabled", true);
+    fireEvent.change(within(place).getByRole("textbox", { name: "New folder in /src" }), { target: { value: "c" } });
+    expect(create).toHaveProperty("disabled", false);
+  });
 });
