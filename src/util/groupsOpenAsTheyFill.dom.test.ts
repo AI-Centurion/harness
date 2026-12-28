@@ -74,4 +74,19 @@ describe("groups that open as a new project fills", () => {
     expect(g.list()).toEqual([]);
     expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "save_collapsed_groups")).toBe(false);
   });
+
+  test("two groups 400 ms apart open on their own, and a group still opens at the very end of the filling", async () => {
+    const g = await load(["/", "p1/", "p1/Branches", "p1/Pull requests", "p1/Agents", `p1/${NEW_PROJECT_MARK}`]);
+    const start = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(start);
+    g.startFilling([project("p1", 1)]);
+    g.openFilledGroup("p1", "Branches");
+    now.mockReturnValue(start + 400);
+    g.openFilledGroup("p1", "Pull requests");
+    now.mockReturnValue(start + 120_000);
+    g.openFilledGroup("p1", "Agents");
+    now.mockRestore();
+    expect(g.openedAsFilled.get("p1/Pull requests")?.place).toBe(0);
+    expect(g.openedAsFilled.get("p1/Agents")?.place).toBe(0);
+  });
 });

@@ -54,3 +54,17 @@ test("a load that answers after a newer one is dropped, and the sessions and tmu
   expect(setters.setSessions).toHaveBeenCalledWith(["s"]);
   expect(setters.setTmuxSessions).toHaveBeenCalledWith(["s"]);
 });
+
+test("a reload keeps a dialog open only for a project that is still there and not archived", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "list_projects" ? [{ id: "live", archived: false, project_contexts: [] }, { id: "shelved", archived: true, project_contexts: [] }] : []));
+  const setDialog = vi.fn();
+  const setters = { setSessionsFetches: vi.fn(), setSessions: vi.fn(), setSessionsDone: vi.fn(), setTmuxSessions: vi.fn(), setProjects: vi.fn(), setDialog, setLoadError: vi.fn() };
+  renderHook(() => useSessions({ ...setters, loadStarted: () => 0, loadLanded: () => {} }));
+  await act(async () => {});
+  const keep = setDialog.mock.calls[0][0] as (d: { id: string } | null) => { id: string } | null;
+  const live = { id: "live" };
+  expect(keep(live)).toBe(live);
+  expect(keep({ id: "shelved" })).toBeNull();
+  expect(keep({ id: "gone" })).toBeNull();
+  expect(keep(null)).toBeNull();
+});
