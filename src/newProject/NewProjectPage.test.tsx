@@ -307,4 +307,57 @@ describe("NewProjectPage", () => {
     fireEvent.keyDown(field, { key: "Escape" });
     expect(within(place).queryByRole("textbox", { name: "New folder in /src" })).toBeNull();
   });
+
+  test("a row is marked added only once added, and a repository row shows its details under its name where a folder row shows none", async () => {
+    page();
+    const add = await screen.findByRole("button", { name: "Add acme/widgets" });
+    const row = add.closest("li")!;
+    expect(row.className).toBe("");
+    expect(row.querySelector("small")?.textContent).toBeTruthy();
+    const folder = (await screen.findByRole("button", { name: "Add /src/a" })).closest("li")!;
+    expect(folder.querySelector("small")).toBeNull();
+    await act(async () => fireEvent.click(add));
+    expect(row.className).toBe("added");
+    expect(folder.className).toBe("");
+  });
+
+  test("each column says it is loading until its list arrives, and shows an error only when there is one", async () => {
+    page();
+    const github = screen.getByRole("region", { name: "GitHub" });
+    const folders = screen.getByRole("region", { name: "Folders on this Mac" });
+    expect(within(github).getByText("Loading your GitHub accounts…")).toBeTruthy();
+    expect(within(folders).getByText("Loading…")).toBeTruthy();
+    await within(folders).findByRole("region", { name: "/src" });
+    await within(github).findByRole("button", { name: "Add acme/widgets" });
+    expect(within(github).queryByText("Loading your GitHub accounts…")).toBeNull();
+    expect(within(folders).queryByText("Loading…")).toBeNull();
+    expect(github.querySelector("p.error")).toBeNull();
+    expect(folders.querySelector("p.error")).toBeNull();
+  });
+
+  test("a column whose list fails shows the error in its own line and no loading line", async () => {
+    serve({
+      github_owners: () => {
+        throw "gh is not signed in";
+      },
+      folder_places: () => {
+        throw "database locked";
+      },
+    });
+    page();
+    const folders = screen.getByRole("region", { name: "Folders on this Mac" });
+    const github = screen.getByRole("region", { name: "GitHub" });
+    await within(folders).findByText("database locked");
+    await within(github).findByText("gh is not signed in");
+    expect(folders.querySelector("p.error")?.textContent).toBe("database locked");
+    expect(github.querySelector("p.error")?.textContent).toBe("gh is not signed in");
+    expect(within(folders).queryByText("Loading…")).toBeNull();
+  });
+
+  test("with every account shown there is no menu of other accounts", async () => {
+    serve({ github_owners: () => OWNERS.slice(0, 2) });
+    page();
+    await screen.findByRole("button", { name: "Add me/notes" });
+    expect(screen.queryByRole("combobox", { name: "Show another organisation" })).toBeNull();
+  });
 });
