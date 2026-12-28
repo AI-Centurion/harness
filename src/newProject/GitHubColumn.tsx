@@ -12,8 +12,9 @@ export function GitHubColumn({ adding }: { adding: Adding }) {
   const [query, setQuery] = useState("");
   const [typed, setTyped] = useState("");
   const listed = useMemo(() => shown.flatMap((login) => (Array.isArray(repos[login]) ? (repos[login] as OwnerRepo[]) : [])), [shown, repos]);
-  const names = useMemo(() => listed.map((r) => r.nameWithOwner), [listed]);
-  const found = useRankedRepos(!!query.trim(), query.trim(), names);
+  const byName = useMemo(() => new Map(listed.map((r) => [r.nameWithOwner, r])), [listed]);
+  const names = useMemo(() => [...byName.keys()], [byName]);
+  const found = useRankedRepos(!!query.trim(), query.trim(), names).flatMap((name) => byName.get(name) ?? []);
   function addTyped() {
     if (!typed.trim()) return;
     void adding.add({ kind: "repo", value: typed.trim() });
@@ -36,12 +37,12 @@ export function GitHubColumn({ adding }: { adding: Adding }) {
       {error && <p className="error">{error}</p>}
       {!owners && !error && <p className="muted">Loading your GitHub accounts…</p>}
       {query.trim() ? (
-        <SearchResults found={found.map((name) => listed.find((r) => r.nameWithOwner === name)!)} adding={adding} />
+        <SearchResults found={found} adding={adding} />
       ) : (
         shown.map((login) => <OwnerCard key={login} owner={owners!.find((o) => o.login === login)!} repos={repos[login]} adding={adding} onCreated={() => void reload(login)} />)
       )}
       <form className="add-by-name" onSubmit={(e) => (e.preventDefault(), addTyped())}>
-        <input aria-label="Any repository" placeholder="owner/repo or a GitHub link" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <input aria-label="Any repository" placeholder="owner/repo or link" value={typed} onChange={(e) => setTyped(e.target.value)} />
         <button type="submit" disabled={!typed.trim()}>
           Clone
         </button>

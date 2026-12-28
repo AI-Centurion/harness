@@ -39,6 +39,7 @@ export function useGithubOwners() {
       (list) => setRepos((r) => ({ ...r, [login]: list })),
       (e) => setRepos((r) => ({ ...r, [login]: { error: String(e) } })),
     );
+  // As text, so the effect runs when the accounts without a list change, not on every render.
   const missing = shown.filter((login) => !(login in repos)).join("\n");
   useEffect(() => {
     if (missing) missing.split("\n").forEach((login) => void reload(login));
