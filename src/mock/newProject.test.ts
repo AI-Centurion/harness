@@ -38,3 +38,21 @@ test("every folder the mock offers has two open pull requests, so the groups fil
   expect(Object.keys(prs)).toContain("/Users/me/workspace/widgets");
   expect(Object.values(prs).every((list) => list.length === 2)).toBe(true);
 });
+
+test("the mock's repositories say when they were updated and which are private, and a new one is updated now", () => {
+  const answers = newProjectAnswers(() => "/w") as Answers;
+  type Repo = { nameWithOwner: string; updatedAt: string; isPrivate: boolean };
+  const acme = (name: string) => (answers.owner_repos({ owner: "acme" }) as Repo[]).find((r) => r.nameWithOwner === name);
+  expect(acme("acme/widgets")).toEqual({ nameWithOwner: "acme/widgets", updatedAt: "2026-12-01T10:00:00.000Z", isPrivate: true });
+  expect(acme("acme/harness")).toEqual({ nameWithOwner: "acme/harness", updatedAt: "2026-11-28T12:00:00.000Z", isPrivate: false });
+  answers.create_github_repo({ owner: "acme", name: "brand-new" });
+  expect(acme("acme/brand-new")?.updatedAt).toBe("2026-12-01T12:00:00.000Z");
+});
+
+test("a repository cloned into the folders location has pull requests 1, ready, and 2, not ready", () => {
+  const prs = newProjectPullRequests()["/Users/me/workspace/design-system"];
+  expect(prs.map((p) => [p.number, p.readyToMerge, p.url])).toEqual([
+    [1, true, "https://github.com/acme/design-system/pull/1"],
+    [2, false, "https://github.com/acme/design-system/pull/2"],
+  ]);
+});
