@@ -27,7 +27,8 @@ export function startFilling(projects: Project[]) {
 export function openFilledGroup(project: string, name: string) {
   const key = `${project}/${name}`;
   const now = Date.now();
-  if ((fillingUntil.get(project) ?? 0) < now || leftByHand.has(key) || !collapsed.includes(key)) return;
+  const until = fillingUntil.get(project);
+  if (until === undefined || until < now || leftByHand.has(key) || !collapsed.includes(key)) return;
   const together = [...openedAsFilled].filter(([k, o]) => k.startsWith(`${project}/`) && now - o.at < TOGETHER_MS);
   openedAsFilled.set(key, { at: now, place: together.length });
   void replaceCollapsed((list) => list.filter((n) => n !== key));

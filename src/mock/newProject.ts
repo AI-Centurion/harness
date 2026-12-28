@@ -57,13 +57,13 @@ export function newProjectAnswers(location: () => string) {
   const folders = structuredClone(FOLDERS);
   return {
     github_owners: () => OWNERS,
-    owner_repos: (a: Record<string, unknown>) => REPOS[a.owner as string] ?? [],
+    owner_repos: (a: Record<string, unknown>) => REPOS[a.owner as string] || [],
     create_github_repo: (a: Record<string, unknown>) => {
       const created = repo(a.owner as string, a.name as string, 0, true);
       (REPOS[a.owner as string] ??= []).unshift(created);
       return created.nameWithOwner;
     },
-    folder_places: () => places.map((p) => ({ location: p, folders: (folders[p] ?? []).map((name) => ({ name, path: `${p}/${name}` })), error: null })),
+    folder_places: () => places.map((p) => ({ location: p, folders: (folders[p] || []).map((name) => ({ name, path: `${p}/${name}` })), error: null })),
     add_folder_place: (a: Record<string, unknown>) => void (places.includes(a.path as string) || places.push(a.path as string)),
     create_folder: (a: Record<string, unknown>) => {
       (folders[a.location as string] ??= []).push(a.name as string);
