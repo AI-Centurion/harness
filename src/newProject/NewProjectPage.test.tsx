@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ContextProgress, ContextToAdd } from "../dialogs";
 import { MeContext, OWNER } from "../sharing";
@@ -150,5 +150,161 @@ describe("NewProjectPage", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "+ Add a place" })));
     await waitFor(() => expect(screen.getByRole("region", { name: "/other" })).toBeTruthy());
     expect(within(screen.getByRole("region", { name: "/other" })).getByText("No folders here yet.")).toBeTruthy();
+  });
+
+  test("an account list that fails to load shows why", async () => {
+    serve({
+      github_owners: () => {
+        throw "gh is not signed in";
+      },
+    });
+    page();
+    expect(await screen.findByText("gh is not signed in")).toBeTruthy();
+    expect(screen.queryByText("Loading your GitHub accounts…")).toBeNull();
+  });
+
+  test("each account card says when its repositories cannot be listed or there are none", async () => {
+    serve({
+      owner_repos: ({ owner }) => {
+        if (owner === "acme") throw "rate limited";
+        return [];
+      },
+    });
+    page();
+    expect(await within(await screen.findByRole("region", { name: "acme" })).findByText("rate limited")).toBeTruthy();
+    expect(await within(screen.getByRole("region", { name: "me" })).findByText("No repositories yet.")).toBeTruthy();
+  });
+
+  test("a search answer naming a repository no shown account has is left out", async () => {
+    serve({ rank_repos: () => ["ghost/repo", "acme/widgets"] });
+    page();
+    await screen.findByRole("button", { name: "Add acme/widgets" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search repositories" }), { target: { value: "w" } });
+    const found = await screen.findByRole("region", { name: "Matching repositories" });
+    expect(within(found).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Add acme/widgets"]);
+  });
+
+  test("a blank repository or name adds and creates nothing, and a repository being added or added is not added again", async () => {
+    let finish = () => {};
+    const onAdd = vi.fn(
+      (_items: ContextToAdd[], onProgress: ContextProgress) =>
+        new Promise<void>((resolve) => {
+          finish = () => (onProgress(0, null), resolve());
+        }),
+    );
+    render(<NewProjectPage name="Alpha" onAdd={onAdd} onChat={() => {}} onNewItem={() => {}} />);
+    const any = screen.getByRole("textbox", { name: "Any repository" });
+    fireEvent.submit(any.closest("form")!);
+    const place = await screen.findByRole("region", { name: "/src" });
+    fireEvent.click(within(place).getByRole("button", { name: "+ New folder" }));
+    fireEvent.submit(within(place).getByRole("textbox", { name: "New folder in /src" }).closest("form")!);
+    expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "create_folder")).toBe(false);
+    for (let i = 0; i < 2; i++) {
+      fireEvent.change(any, { target: { value: "acme/one" } });
+      fireEvent.click(screen.getByRole("button", { name: "Clone" }));
+    }
+    await act(async () => finish());
+    fireEvent.change(any, { target: { value: "acme/one" } });
+    fireEvent.click(screen.getByRole("button", { name: "Clone" }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  test("a name submitted twice while it is being created is created once", async () => {
+    let created = () => {};
+    serve({ create_folder: () => new Promise((resolve) => (created = () => resolve("/src/c"))) });
+    page();
+    const place = await screen.findByRole("region", { name: "/src" });
+    fireEvent.click(within(place).getByRole("button", { name: "+ New folder" }));
+    const form = within(place).getByRole("textbox", { name: "New folder in /src" }).closest("form")!;
+    fireEvent.change(within(place).getByRole("textbox", { name: "New folder in /src" }), { target: { value: "c" } });
+    fireEvent.submit(form);
+    expect(within(place).getByRole("button", { name: "Creating…" })).toBeTruthy();
+    fireEvent.submit(form);
+    await act(async () => created());
+    expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "create_folder")).toHaveLength(1);
+  });
+
+  test("two added say they are in the project", async () => {
+    page();
+    const widgets = await screen.findByRole("button", { name: "Add acme/widgets" });
+    await act(async () => fireEvent.click(widgets));
+    await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Add /src/a" })));
+    expect(screen.getByRole("status").textContent).toContain("widgets, a are in Alpha.");
+  });
+
+  test("places that cannot be listed, a place that cannot be read, and a search no folder matches", async () => {
+    serve({
+      folder_places: () => {
+        throw "database locked";
+      },
+    });
+    page();
+    expect(await screen.findByText("database locked")).toBeTruthy();
+    cleanup();
+    serve({ folder_places: () => [{ location: "/gone", folders: [], error: "No such folder" }, { location: "/src", folders: [{ name: "a", path: "/src/a" }], error: null }] });
+    page();
+    expect(await within(await screen.findByRole("region", { name: "/gone" })).findByText("No such folder")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search folders" }), { target: { value: "zzz" } });
+    expect(screen.queryByRole("region", { name: "/src" })).toBeNull();
+  });
+
+  test("a folder that cannot be created keeps the form open with the error", async () => {
+    serve({
+      create_folder: () => {
+        throw "already exists";
+      },
+    });
+    page();
+    const place = await screen.findByRole("region", { name: "/src" });
+    fireEvent.click(within(place).getByRole("button", { name: "+ New folder" }));
+    fireEvent.change(within(place).getByRole("textbox", { name: "New folder in /src" }), { target: { value: "a" } });
+    await act(async () => fireEvent.click(within(place).getByRole("button", { name: "Create" })));
+    expect(within(place).getByRole("alert").textContent).toBe("already exists");
+  });
+
+  test("Add a place does nothing when the picker is cancelled, and says why when the place cannot be added", async () => {
+    serve({ pick_folder: () => null });
+    page();
+    await screen.findByRole("region", { name: "/src" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "+ Add a place" })));
+    expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "add_folder_place")).toBe(false);
+    cleanup();
+    serve({
+      add_folder_place: () => {
+        throw "not a folder";
+      },
+    });
+    page();
+    await screen.findByRole("region", { name: "/src" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "+ Add a place" })));
+    expect(await screen.findByText("not a folder")).toBeTruthy();
+  });
+
+  test("a saved choice of accounts that is not a list, or not JSON, shows the two most used only", async () => {
+    for (const saved of ['"labs"', "{oops", "[3]"]) {
+      localStorage.setItem("newProjectOwners", saved);
+      page();
+      await screen.findByRole("region", { name: "me" });
+      expect(screen.queryByRole("region", { name: "labs" })).toBeNull();
+      cleanup();
+    }
+  });
+
+  test("a saved choice keeps only the names of accounts below the two most used", async () => {
+    localStorage.setItem("newProjectOwners", JSON.stringify([3, "labs", "acme"]));
+    page();
+    await screen.findByRole("region", { name: "labs" });
+    expect(screen.getAllByRole("region", { name: "acme" })).toHaveLength(1);
+  });
+
+  test("Escape closes a new name's form", async () => {
+    page();
+    const place = await screen.findByRole("region", { name: "/src" });
+    fireEvent.click(within(place).getByRole("button", { name: "+ New folder" }));
+    const field = within(place).getByRole("textbox", { name: "New folder in /src" });
+    fireEvent.keyDown(field, { key: "a" });
+    expect(within(place).getByRole("textbox", { name: "New folder in /src" })).toBeTruthy();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(within(place).queryByRole("textbox", { name: "New folder in /src" })).toBeNull();
   });
 });

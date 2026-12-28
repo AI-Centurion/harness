@@ -7,9 +7,13 @@ import type { Project } from "./types";
 const project = (id: string, contexts: number) => ({ id, project_contexts: Array.from({ length: contexts }, (_, i) => ({ path: `/src/${i}` })) }) as unknown as Project;
 
 // Loads the two modules afresh on a saved list of collapsed groups, as the app does at start.
-async function load(saved: string[]) {
+async function load(saved: string[] | Error) {
   vi.resetModules();
-  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "get_collapsed_groups" ? saved : null));
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+    if (cmd !== "get_collapsed_groups") return null;
+    if (saved instanceof Error) throw saved;
+    return saved;
+  });
   const collapsedModule = await import("./collapsed");
   const filling = await import("./groupsOpenAsTheyFill");
   await collapsedModule.replaceCollapsed((list) => list);
@@ -63,5 +67,11 @@ describe("groups that open as a new project fills", () => {
     await g.replaceCollapsed((list) => list);
     expect(g.list()).toContain("p1/Branches");
   });
-});
 
+  test("while the saved list could not be loaded, nothing replaces it or is saved", async () => {
+    const g = await load(new Error("database locked"));
+    await g.replaceCollapsed(() => ["p1/Branches"]);
+    expect(g.list()).toEqual([]);
+    expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "save_collapsed_groups")).toBe(false);
+  });
+});
