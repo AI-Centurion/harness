@@ -56,3 +56,50 @@ fn a_new_folder_needs_a_listed_place_and_a_name_without_a_slash() {
     assert_eq!(new_folder(&home, &places, "/elsewhere", "x"), Err("/elsewhere is not one of the places folders are added from.".into()));
     assert_eq!(new_folder(&home, &places, "/src", "a/b"), Err("\"a/b\" cannot be a new folder's name: it must not hold a /.".into()));
 }
+
+#[test]
+fn a_saved_list_that_repeats_the_folders_location_lists_it_once() {
+    let c = memory_db("~/src");
+    db::set_setting(&c, FOLDER_PLACES, r#"["~/src","/work"]"#).unwrap();
+    assert_eq!(places(&c).unwrap(), vec!["~/src".to_string(), "/work".to_string()]);
+}
+
+#[test]
+fn a_place_lists_its_visible_folders_by_name_and_no_files() {
+    let home = scratch("listing");
+    let place = home.join("src");
+    for folder in ["beta", "Alpha", ".hidden"] {
+        std::fs::create_dir_all(place.join(folder)).unwrap();
+    }
+    std::fs::write(place.join("notes.txt"), "").unwrap();
+    let folders = serde_json::to_value(list_folders(&home, "~/src").unwrap()).unwrap();
+    let place = place.to_string_lossy();
+    assert_eq!(
+        folders,
+        serde_json::json!([
+            { "name": "Alpha", "path": format!("{place}/Alpha") },
+            { "name": "beta", "path": format!("{place}/beta") },
+        ])
+    );
+}
+
+#[test]
+fn a_place_that_cannot_be_read_says_which() {
+    let home = scratch("missing");
+    let error = list_folders(&home, "~/gone").err().unwrap();
+    assert!(error.starts_with("Could not read ~/gone: "), "{error}");
+    assert!(!error.contains("System Settings"), "{error}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_place_refused_by_its_permissions_says_where_to_allow_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = scratch("refused");
+    let place = home.join("locked");
+    std::fs::create_dir(&place).unwrap();
+    std::fs::set_permissions(&place, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let error = list_folders(&home, "~/locked").err().unwrap();
+    std::fs::set_permissions(&place, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(error.ends_with(" On the Mac, allow it in System Settings > Privacy & Security > Files and Folders > Harness."), "{error}");
+}
