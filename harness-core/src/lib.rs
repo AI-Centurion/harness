@@ -159,7 +159,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "check",
         usage: "check [--rust | --ui] [--all]",
-        about: "Run this working tree's checks from .github/workflows/check.yml at once, plus cargo clippy when that file does not run it, after npm ci when node_modules is out of date. Prints one line per step and the error lines of each failed one; --rust or --ui runs one side only. Where `npm test` is `vitest run`, only the tests that import a file changed since the default branch run; --all runs every test. For an agent, a step that a GitHub workflow accepts runs there, not here, on the pushed commit, so commit and push first: the check starts it as run-on-github does, and says so when it could not. One working tree on this Mac runs its checks at a time: another waits up to 5 minutes for its turn, then stops without checking anything and says to run it again.",
+        about: "Run this working tree's checks from .github/workflows/check.yml at once, plus cargo clippy when that file does not run it, after npm ci when node_modules is out of date. Prints one line per step and the error lines of each failed one; --rust or --ui runs one side only. Where `npm test` is `vitest run`, only the tests that import a file changed since the default branch run; --all runs every test. For an agent, a step that a GitHub workflow accepts runs there, not here, on the pushed commit, so commit and push first: the check starts it as run-on-github does, and says so when it could not. One working tree on this Mac runs its checks at a time: another waits up to 5 minutes for its turn, then stops without checking anything and says to run it again. Do not pipe it to tail, which hides its progress.",
         run: check::run_cli,
     },
     HarnessCommand {
@@ -254,19 +254,24 @@ pub fn usage(name: &str) -> String {
     format!("Usage: harness-command {line}")
 }
 
+/// What an agent needs to know about running the commands that no single command's text says.
+const COMMAND_NOTES: &str = "\
+Give worktree, check and secret request a Bash timeout of 10 minutes. Run pr --wait and workflow-run --wait with run_in_background, end your turn, and go on when they end.
+If a command says \"Could not open\" or cannot reach the Harness app, run it again with the Bash sandbox turned off.";
+
 /// What `--help` prints: every command in `HARNESS_COMMANDS` with what it does. `opens_app` says whether the binary
-/// opens the Harness app when given no command, as the app does and `harness-command` does not.
+/// opens the Harness app when given no command, as the app does and `harness-command` does not. Agents get the help of
+/// `harness-command` in their prompt (queue/command_help.rs), so it has notes for them and leaves out the hooks.
 pub fn help(opens_app: bool) -> String {
-    let commands: Vec<(String, &str)> =
-        HARNESS_COMMANDS.iter().map(|c| (c.usage.to_string(), c.about)).chain([("-h, --help".to_string(), "Show this text.")]).collect();
-    let hooks: Vec<(String, &str)> = HOOK_COMMANDS.iter().map(|(name, about)| (format!("{name} <dir>"), *about)).collect();
-    let width = commands.iter().chain(&hooks).map(|(u, _)| u.chars().count()).max().unwrap_or(0) + 3;
-    let lines = |rows: &[(String, &str)]| -> String { rows.iter().map(|(u, a)| format!("  {u:<width$}{a}\n")).collect() };
+    let line = |usage: &str, about: &str| format!("  {usage}\n      {about}\n");
+    let commands: String = HARNESS_COMMANDS.iter().map(|c| line(c.usage, c.about)).collect();
+    let commands = commands + &line("-h, --help", "Show this text.");
+    if !opens_app {
+        return format!("Usage: harness-command <command>\n\n{COMMAND_NOTES}\n\nCommands:\n{commands}");
+    }
+    let hooks: String = HOOK_COMMANDS.iter().map(|(name, about)| line(&format!("{name} <dir>"), about)).collect();
     format!(
-        "Usage: harness [command]\n\n{}Commands:\n{}\nRun by Claude Code as a session's status line and hooks, not by hand:\n{}",
-        if opens_app { "With no command, opens the Harness app. " } else { "" },
-        lines(&commands),
-        lines(&hooks)
+        "Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n{commands}\nRun by Claude Code as a session's status line and hooks, not by hand:\n{hooks}"
     )
 }
 
@@ -346,27 +351,25 @@ mod tests {
     }
 
     #[test]
-    fn help_lists_every_command_with_what_it_does_in_one_column() {
-        let text = help(false);
-        assert!(text.starts_with("Usage: harness [command]\n\nCommands:\n"));
-        let column = text.lines().find_map(|l| l.find("Show this text.")).unwrap();
-        for c in HARNESS_COMMANDS {
-            let line = text.lines().find(|l| l.starts_with(&format!("  {} ", c.usage))).unwrap_or_else(|| panic!("{}", c.usage));
-            assert_eq!(line.find(c.about), Some(column), "{line}");
-        }
-        assert!(text.contains("  -h, --help "));
-        assert!(text.contains("Run it again with the same <name> to restart the server:"));
-        let (_, hooks) = text.split_once("Run by Claude Code as a session's status line and hooks, not by hand:\n").unwrap();
-        for (name, about) in HOOK_COMMANDS {
-            let line = hooks.lines().find(|l| l.starts_with(&format!("  {name} <dir> "))).unwrap_or_else(|| panic!("{name}"));
-            assert_eq!(line.find(about), Some(column), "{line}");
+    fn help_lists_every_command_with_what_it_does_on_the_next_line() {
+        for text in [help(false), help(true)] {
+            for c in HARNESS_COMMANDS {
+                assert!(text.contains(&format!("\n  {}\n      {}\n", c.usage, c.about)), "{}", c.usage);
+            }
+            assert!(text.contains("\n  -h, --help\n      Show this text.\n"));
         }
     }
 
     #[test]
-    fn only_the_apps_help_says_it_opens_the_app_with_no_command() {
-        assert!(help(true).starts_with("Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n"));
-        assert!(!help(false).contains("opens the Harness app"));
+    fn only_the_agents_help_has_notes_and_only_the_apps_lists_the_hooks() {
+        let (agents, app) = (help(false), help(true));
+        assert!(agents.starts_with("Usage: harness-command <command>\n\nGive worktree, check"));
+        assert!(app.starts_with("Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n"));
+        assert!(!app.contains(COMMAND_NOTES) && !agents.contains("opens the Harness app"));
+        for (name, about) in HOOK_COMMANDS {
+            let line = format!("\n  {name} <dir>\n      {about}\n");
+            assert!(app.contains(&line) && !agents.contains(&line), "{name}");
+        }
     }
 
     #[test]

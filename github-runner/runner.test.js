@@ -293,6 +293,12 @@ describe("harness-command on the runner", () => {
     expect(describePage({ status: 399, title: "Moved", consoleErrors: [] }, "/a.png")).not.toContain("error page");
   });
 
+  it("prints a help that lists every command it runs", () => {
+    const help = execFileSync(command, ["--help"], { encoding: "utf8" });
+    for (const name of ["worktree", "run-on-github", "server", "screenshot", "publish-images"]) expect(help).toContain(`\n  ${name}`);
+    expect(execFileSync(command, ["-h"], { encoding: "utf8" })).toBe(help);
+  });
+
   it("hands screenshot and publish-images to their programs, and refuses the rest", () => {
     expect(refusal("screenshot")).toContain("Usage: harness-command screenshot");
     expect(refusal("publish-images")).toContain("Usage: harness-command publish-images");

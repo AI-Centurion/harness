@@ -31,7 +31,7 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
     with_db(&db, |c| db::nested_items(c, item.id)?.iter().try_for_each(|n| db::unnest_item(c, n.id)))?;
     let data = data_dir(app)?;
     let session_id = uuid::Uuid::new_v4().to_string();
-    let parts = rules_parts(app, project, "Worker instructions", &github_sections(agent_name))?;
+    let parts = rules_parts(app, project, command_help_on_github(), "Worker instructions", &github_sections(agent_name))?;
     let rules = rules_text(&parts);
     let rules_file = tmux::write_rules(&data, &format!("worker-rules-{}.md", item.id), &rules)?.ok_or("The worker has no rules.")?;
     let model = item.model.as_deref().filter(|m| tmux::MODELS.contains(m));

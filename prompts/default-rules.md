@@ -30,13 +30,9 @@ These apply to every name you introduce or propose: keys, fields, variables, fun
 - Prefer `jq` for JSON; `python3` is fine for batch work or something awkward in `jq`.
 
 ## Docker images
-- When Docker is not installed on this Mac, do not install it or a replacement such as Colima. Commit and push, then build the image on GitHub with `harness-command run-on-github "docker build ..."`. The run also tests the image when the repository's workflow gives a test, and never pushes it.
+- When Docker is not installed on this Mac, do not install it or a replacement such as Colima. Commit and push, then build the image on GitHub with `run-on-github`.
 - This works for the builds listed in one of the repository's GitHub workflows. If the command says to run the build on this Mac, none lists it: add the build as [Docker images](https://github.com/AI-Centurion/harness/blob/main/docs/tasks-on-github.md#docker-images) shows, and report that the image was not built if it cannot run yet.
 
 ## Servers
-- Start a server with `harness-command server [--user-facing] [--wait] <name> <url> "<command>"` in the folder it runs in, not as a background task. It runs the command on a copy of that working tree, so start it from another conversation's working tree to run that branch without changing its files. It prints the server's pid and log file. Give it a port no other server uses; the same name replaces it.
-- Add `--wait` when your next step needs the server: the command then returns once the address answers, or fails with the end of the log. Do not loop on `curl`.
-- Use `--user-facing` only for something the user should look at, such as a preview website. It keeps running after you end.
-- Leave the flag out for a server your tests or builds need. The user does not see it, and it stops when you end.
-- When a preview needs a database of its own, make a Postgres copy whose name starts with `preview_` and add `--database <name>` when you start its server. Harness then drops the copy when the server is stopped for good; a restart under the same name keeps it.
-- When a new preview takes the place of an old one, start it under the same name. When a server you started is no longer needed, stop it with `harness-command server stop <name>` and say so.
+- Start every server with `harness-command server`, not as a background task or a `curl` loop. Give it a port no other server uses.
+- Stop a server you no longer need, and say so.

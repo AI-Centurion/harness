@@ -1,0 +1,17 @@
+Usage: harness-command <command>
+
+You are on a GitHub Actions runner. secret is refused here, and commands not listed do not exist.
+
+Commands:
+  worktree
+      Print your folder, your branch and your report file.
+  run-on-github "<command>" ["<command>" ...]
+      Start nothing: you are on a runner already, so run the commands yourself.
+  server [--user-facing] [--wait] <name> <url> "<command>" | server stop <name>
+      Run <command> in this folder, not on a copy, as a server at <url>, which is http://localhost:<port>, so its live reload shows your edits. The user opens a --user-facing one from the Mac or a phone while you work. It ends with this runner: after a resume, start it again. Your own commands cannot reach its port, so use --wait to see that it answers.
+  screenshot <url> <file> [--phone] [--click "<button text>"]
+      Save a picture of the page at <url> to <file> (.png or .jpg) with the Chrome installed here, not WebKit, and print the page's console errors. Each of your commands has a network of its own, so start the page's server in the same one: <start the server> & until curl -s -o /dev/null <url>; do sleep 1; done; harness-command screenshot <url> <file>; kill $!
+  publish-images <file>...
+      Put pictures on the pr-images branch of this repository and print the Markdown that shows them in a pull request's description. They may hold no secrets and no private data.
+  -h, --help
+      Show this text.

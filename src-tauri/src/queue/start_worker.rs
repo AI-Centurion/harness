@@ -70,7 +70,7 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
     std::fs::create_dir_all(report.parent().unwrap_or(&data)).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&report);
 
-    let parts = rules_parts(app, project, "Worker instructions", &worker_sections(&name, item.model.as_deref()))?;
+    let parts = rules_parts(app, project, command_help(), "Worker instructions", &worker_sections(&name, item.model.as_deref()))?;
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &rules_text(&parts))?.ok_or("The worker has no rules.")?;
     let prompt = worker_prompt(&item, &branch, resumed, &brief(app, id)) + &bundle_prompt(&branch, &bundle, &|n| brief(app, n));
 

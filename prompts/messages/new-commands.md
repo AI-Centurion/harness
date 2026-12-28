@@ -5,4 +5,4 @@ Harness has been updated. It now has these commands, which your rules did not li
 
 {{commands}}
 
-Use them where they help, as you use the other `harness-command` commands in your rules. Go on with what you were doing; if you were waiting for the user, keep waiting.
+Use them where they help. Go on with what you were doing; if you were waiting for the user, keep waiting.

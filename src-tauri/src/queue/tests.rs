@@ -38,6 +38,7 @@ mod github_worker;
 mod github_worker_watch;
 mod blocked;
 mod conversations;
+mod command_help;
 mod delivery;
 mod terminal_switch;
 mod github_runs;
