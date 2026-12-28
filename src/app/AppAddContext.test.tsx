@@ -15,13 +15,18 @@ describe("Add project context", () => {
     };
   });
 
-  // An empty project, whose page offers the Add button; cloning acme/bad fails, and adding /src/locked fails.
+  // An empty project, whose page lists acme's repositories and the folders in /src; cloning acme/bad fails, and adding
+  // /src/locked fails.
   function emptyProject() {
     const contexts: { path: string; tmux_session: null }[] = [];
     serve({
       projects: [project("p1", "Alpha", { project_contexts: contexts })],
       more: {
         repo_suggestions: () => [],
+        save_collapsed_groups: () => null,
+        github_owners: () => [{ login: "acme", personal: false, recent_pull_requests: 3 }],
+        owner_repos: () => [{ nameWithOwner: "acme/good", updatedAt: "2026-12-01T00:00:00Z", isPrivate: false }],
+        folder_places: () => [{ location: "/src", folders: [{ name: "a", path: "/src/a" }], error: null }],
         folder_options: () => ({ location: "/src", folders: [{ name: "a", path: "/src/a" }, { name: "locked", path: "/src/locked" }] }),
         clone_repo: ({ repo }) => {
           if (repo === "acme/bad") throw "clone failed";
@@ -40,16 +45,26 @@ describe("Add project context", () => {
   const lists = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === "list_projects").length;
   const tab = (name: string) => screen.getByRole("tab", { name }).getAttribute("aria-selected");
 
-  test("an empty project's Add a repository or local folder… opens the dialog on Repo, as the + does", async () => {
+  test("an empty project's page clones a listed repository into the project, then offers a chat", async () => {
     emptyProject();
-    fireEvent.click(await screen.findByRole("button", { name: "Add a repository or local folder…" }));
-    expect(tab("Repo")).toBe("true");
-    expect(screen.getByRole("heading", { name: "Add project context" })).toBeTruthy();
+    const add = await screen.findByRole("button", { name: "Add acme/good" });
+    await act(async () => fireEvent.click(add));
+    await screen.findByRole("button", { name: "✓ Added acme/good" });
+    const order = vi.mocked(invoke).mock.calls.filter(([c]) => c === "clone_repo" || c === "add_project_context").map(([c, a]) => [c, a]);
+    expect(order).toEqual([
+      ["clone_repo", { id: "p1", repo: "acme/good" }],
+      ["add_project_context", { id: "p1", path: "/src/good" }],
+    ]);
+    expect(screen.getByRole("status").textContent).toContain("good is in Alpha.");
+    expect(screen.getByRole("button", { name: "Start a chat" })).toBeTruthy();
   });
 
-  test("an empty project offers no button for adding a Remote Control or cloud session", async () => {
+  test("an empty project's page adds a folder from a place, and offers no Remote Control or cloud session", async () => {
     emptyProject();
-    await screen.findByRole("button", { name: "Add a repository or local folder…" });
+    const add = await screen.findByRole("button", { name: "Add /src/a" });
+    await act(async () => fireEvent.click(add));
+    await screen.findByRole("button", { name: "✓ Added /src/a" });
+    expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "add_project_context").map(([, a]) => a)).toEqual([{ id: "p1", path: "/src/a" }]);
     expect(screen.queryByRole("button", { name: /Remote Control session/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /cloud session/ })).toBeNull();
   });
@@ -65,7 +80,7 @@ describe("Add project context", () => {
 
   test("Add to project clones each repository, adds each item in order, and loads the projects once at the end", async () => {
     emptyProject();
-    fireEvent.click(await screen.findByRole("button", { name: "Add a repository or local folder…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add project context" }));
     const field = screen.getByRole("combobox", { name: "Repository" });
     for (const repo of ["acme/good", "acme/bad"]) {
       fireEvent.change(field, { target: { value: repo } });

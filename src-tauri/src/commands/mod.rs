@@ -5,6 +5,7 @@ pub(crate) mod github_runs;
 pub(crate) mod issues;
 pub(crate) mod jira;
 pub(crate) mod main_token_setup;
+pub(crate) mod new_project;
 pub(crate) mod projects;
 pub(crate) mod prs;
 pub(crate) mod quality;
