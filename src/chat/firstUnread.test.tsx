@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { SLACK_THREADS } from "../mock/slack";
 import { SlackView } from "../slack/SlackView";
@@ -63,4 +63,25 @@ test("a Slack conversation shown again after it landed on its first unread messa
   unmount();
   render(<SlackView thread={thread} messages={messages} firstUnreadTs={null} onMute={() => {}} />);
   expect(list().scrollTop).toBe(1000);
+});
+
+test("a Slack conversation the user scrolled after it landed stays where they left it as messages come", () => {
+  const thread = { ...SLACK_THREADS[0], id: 952 };
+  const messages = [0, 1, 2].map((i) => ({ ts: `176590000${i}.0001`, user: "U1", name: "ann", text: `line ${i}`, mention: false, files: [], forwarded: [] }));
+  const { rerender } = render(<SlackView thread={thread} messages={messages} firstUnreadTs={messages[1].ts} onMute={() => {}} />);
+  expect(list().scrollTop).toBe(250);
+  fireEvent.wheel(list());
+  list().scrollTop = 100;
+  fireEvent.scroll(list());
+  rerender(<SlackView thread={thread} messages={[...messages, { ...messages[0], ts: "1765900009.0001", text: "line 9" }]} firstUnreadTs={messages[1].ts} onMute={() => {}} />);
+  expect(list().scrollTop).toBe(100);
+});
+
+test("a landed Slack conversation whose first unread line goes keeps where it landed", () => {
+  const thread = { ...SLACK_THREADS[0], id: 953 };
+  const messages = [0, 1, 2].map((i) => ({ ts: `176590000${i}.0001`, user: "U1", name: "ann", text: `line ${i}`, mention: false, files: [], forwarded: [] }));
+  const { rerender } = render(<SlackView thread={thread} messages={messages} firstUnreadTs={messages[1].ts} onMute={() => {}} />);
+  expect(list().scrollTop).toBe(250);
+  rerender(<SlackView thread={thread} messages={messages} firstUnreadTs={null} onMute={() => {}} />);
+  expect(list().scrollTop).toBe(250);
 });

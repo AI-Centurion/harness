@@ -100,3 +100,14 @@ test("a list that grows taller goes to its new end", () => {
   observed.forEach((changed) => changed());
   expect(list.scrollTop).toBe(1500);
 });
+
+test("a tab picked while the last one's messages still show finds its first unread message in its own messages", async () => {
+  backend(slackAnswers(true));
+  const { result, rerender } = renderHook(({ showing }) => useSlackThreads(true, showing, true, []), { initialProps: { showing: false } });
+  await waitFor(() => expect(result.current.current?.id).toBe(1));
+  act(() => result.current.pick(2));
+  rerender({ showing: true });
+  await waitFor(() => expect(result.current.firstUnreadTs).toBeNull());
+  act(() => result.current.pick(1));
+  await waitFor(() => expect(result.current.firstUnreadTs).toBe("1765900120.000300"));
+});
