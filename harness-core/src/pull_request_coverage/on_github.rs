@@ -23,11 +23,14 @@ pub fn measure(root: &Path, commands: &[&str], pull_request: Option<i64>, folder
     measure_with(root, commands, pull_request, folder, &github)
 }
 
+/// Starts one command: the repository's root, the workflow file that accepts it, the branch, and its inputs.
+type StartRun<'a> = &'a dyn Fn(&Path, &str, &str, WorkflowInputs) -> Result<StartedGithubRun, StartFailure>;
+
 /// What `measure` asks of git and GitHub, and how long it waits for them.
 struct Github<'a> {
     pushed_commit: &'a dyn Fn(&Path) -> Result<PushedCommit, String>,
     repository: &'a dyn Fn(&Path) -> Option<String>,
-    start: &'a dyn Fn(&Path, &str, &str, WorkflowInputs) -> Result<StartedGithubRun, StartFailure>,
+    start: StartRun<'a>,
     gh: &'a dyn Fn(&[&str]) -> Result<String, String>,
     limit: Duration,
     interval: Duration,
@@ -67,7 +70,7 @@ fn measure_with(root: &Path, commands: &[&str], pull_request: Option<i64>, folde
 
 /// Starts each of `accepted` (command, workflow) on `branch`, and gives the runs that started; one that failed to start
 /// is noted in `results`, and one the repository cannot run on GitHub is left out, for the script to run here.
-fn start_all(root: &Path, accepted: &[(String, String)], branch: &str, pull_request: Option<i64>, start: &dyn Fn(&Path, &str, &str, WorkflowInputs) -> Result<StartedGithubRun, StartFailure>, results: &mut Results) -> Vec<StartedGithubRun> {
+fn start_all(root: &Path, accepted: &[(String, String)], branch: &str, pull_request: Option<i64>, start: StartRun, results: &mut Results) -> Vec<StartedGithubRun> {
     let mut runs = vec![];
     for (command, workflow) in accepted {
         let inputs = WorkflowInputs { command, pull_request: pull_request.filter(|_| takes_pull_request(root, workflow)) };

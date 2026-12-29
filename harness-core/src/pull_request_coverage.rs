@@ -7,6 +7,7 @@ mod on_github;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::Value;
 
@@ -42,7 +43,10 @@ struct ScriptFolder(PathBuf);
 
 impl ScriptFolder {
     fn write() -> Result<ScriptFolder, String> {
-        let folder = std::env::temp_dir().join(format!("harness-coverage-script-{}", std::process::id()));
+        // Numbered, as tests write several at once in one process.
+        static WRITTEN: AtomicUsize = AtomicUsize::new(0);
+        let number = WRITTEN.fetch_add(1, Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("harness-coverage-script-{}-{number}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
         let script = ScriptFolder(folder);
