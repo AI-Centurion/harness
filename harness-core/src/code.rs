@@ -42,6 +42,8 @@ fn with_one_arg(args: &[String], name: &str, run: fn(&Path, &str) -> Result<Stri
 }
 
 #[cfg(test)]
+mod kinds_tests;
+#[cfg(test)]
 mod language_tests;
 #[cfg(test)]
 mod tests;

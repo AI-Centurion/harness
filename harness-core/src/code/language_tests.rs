@@ -124,3 +124,25 @@ fn the_commands_help_names_every_language() {
         assert!(command.about.contains(&languages), "{name}: {}", command.about);
     }
 }
+
+#[test]
+fn def_finds_a_method_on_a_generic_go_type() {
+    let dir = repo_with("languages-generic", &[("box.go", "package app\n\nfunc (b Box[T]) Take() T { return b.v }\n")]);
+    assert_eq!(def(&dir, "Box.Take").unwrap(), "box.go:3-3\n3  func (b Box[T]) Take() T { return b.v }");
+}
+
+#[test]
+fn refs_lists_a_line_once_and_reads_php_names() {
+    let dir = repo_with("languages-php", &[("app.php", "<?php\nfunction take($n) { return $n; }\necho take(take(1));\n")]);
+    assert_eq!(refs(&dir, "take").unwrap(), "app.php:3  -  echo take(take(1));");
+    assert_eq!(
+        refs(&dir, "missing").unwrap_err(),
+        format!("No uses of missing in the {} files under {}.", source::language_names("and"), dir.display())
+    );
+}
+
+#[test]
+fn outline_of_a_file_without_definitions_fails() {
+    let dir = repo_with("languages-empty", &[("run.sh", "echo hi\n")]);
+    assert_eq!(outline(&dir, "run.sh").unwrap_err(), "run.sh has no definitions.");
+}
