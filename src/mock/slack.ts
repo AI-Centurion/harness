@@ -34,10 +34,11 @@ const SLACK_CLAUDE = 117;
 const LAUNCH_CLAUDE = 300;
 
 // #billing is read in Slack up to bob's mention, so it opens at the two messages after it; ann's direct message is
-// read to its end, so it opens at the bottom; Slack gives #launch no marker, so it opens at the bottom.
+// read past its newest message Harness holds, so it opens at the bottom; Slack gives #launch no marker, so it opens
+// at the bottom.
 export const SLACK_THREADS: SlackThread[] = [
   thread({ unread: 2, projects: ["api"], read_ts: "1765900060.000200" }),
-  thread({ id: 2, channel: "D2", channel_name: "ann", thread_ts: "1765903600.000200", reply_to: "channel", in_thread: false, direct: true, permalink: "https://acme.slack.com/archives/D2/p1765903600000200", triaged: false, read_ts: "1765903660.000300" }),
+  thread({ id: 2, channel: "D2", channel_name: "ann", thread_ts: "1765903600.000200", reply_to: "channel", in_thread: false, direct: true, permalink: "https://acme.slack.com/archives/D2/p1765903600000200", triaged: false, read_ts: "1765903720.000000" }),
   thread({ id: 3, channel: "C3", channel_name: "#launch", thread_ts: "1765907200.000300", permalink: "https://acme.slack.com/archives/C3/p1765907200000300", agent_item: LAUNCH_CLAUDE, seen_ts: "1765907200.000300" }),
 ];
 
@@ -85,8 +86,7 @@ function markSeen(threads: SlackThread[], id: number, messages: SlackMessage[], 
 
 // `t` with its `messages` read: nothing unread, and read to the newest while Slack gives it a marker (db/slack_read.rs).
 function readToEnd(t: SlackThread, messages: SlackMessage[]): SlackThread {
-  const newest = messages.at(-1)?.ts ?? "";
-  return { ...t, unread: 0, read_ts: t.read_ts === null ? null : t.read_ts > newest ? t.read_ts : newest };
+  return { ...t, unread: 0, read_ts: t.read_ts && messages.reduce((latest, m) => (m.ts > latest ? m.ts : latest), t.read_ts) };
 }
 
 // The emoji's name in `typed`, as the back end keeps it (slack/store.rs `reaction_name`).

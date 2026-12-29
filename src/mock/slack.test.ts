@@ -61,6 +61,16 @@ test("reading, ending and updating a conversation, and switching mentions, chang
   expect(slack.slack_thread_messages({ id: 1 })).toEqual([]);
 });
 
+test("reading a conversation moves its read position to its newest message, never back, and only while Slack gives one", () => {
+  const slack = slackAnswers(true);
+  [1, 2, 3].forEach((id) => slack.read_slack_thread({ id }));
+  expect(slack.slack_threads().map((t) => [t.unread, t.read_ts])).toEqual([
+    [0, "1765900180.000400"],
+    [0, "1765903720.000000"],
+    [0, null],
+  ]);
+});
+
 test("reading a conversation from Slack again answers nothing and leaves its messages as they were", () => {
   const slack = slackAnswers(true);
   const before = slack.slack_thread_messages({ id: 1 });
