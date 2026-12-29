@@ -75,7 +75,7 @@ test("a failure keeps the dialog open with only the failed items, each showing i
   expect(options()).toEqual(["widgets", "wonders"]);
   fireEvent.click(button("Remove acme/nope from the list"));
   onAdd.mockImplementation(addAll);
-  fireEvent.click(screen.getByRole("checkbox", { name: "Show Dependabot pull requests" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Show Dependabot pull requests from gadgets" }));
   await act(async () => fireEvent.click(button("Add to project")));
   expect(onAdd.mock.calls[1][0]).toEqual([{ kind: "folder", value: `${LOCATION}/gadgets`, dependabot: false }]);
   expect(onClose).toHaveBeenCalledTimes(1);

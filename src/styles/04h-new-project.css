@@ -13,8 +13,18 @@
   font-weight: 600;
 }
 
-.new-project .dependabot-checkbox {
+/* Whether the project shows Dependabot's pull requests for the next repository or folder added on this page. */
+.dependabot-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0 0 16px;
+}
+
+.dependabot-checkbox input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  margin: 0;
 }
 
 .source-columns {

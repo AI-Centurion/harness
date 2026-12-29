@@ -1,6 +1,6 @@
 import type { ContextProgress, ContextToAdd } from "../dialogs";
 import { stagedName } from "../dialogs/staged";
-import { DependabotCheckbox } from "../dialogs/DependabotCheckbox";
+import { DependabotCheckbox } from "./DependabotCheckbox";
 import { isReadOnly, useMe } from "../sharing";
 import { FoldersColumn } from "./FoldersColumn";
 import { GitHubColumn } from "./GitHubColumn";
