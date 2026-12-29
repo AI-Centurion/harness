@@ -23,7 +23,7 @@ export function rowClass(item: QueueItem, movable: boolean, drag: QueueDrag | nu
 
 export function tileTitle(item: QueueItem, unread: Set<string>) {
   const kind = item.category && CATEGORY_LABEL[item.category];
-  return [`T${item.id}`, item.agent_blocked || (asksUser(item) && DOT_LABELS.asking), isUnreadItem(item, unread) && "Unread", QUEUE_LABEL[item.state], kind, item.model, item.persona, item.size].filter(Boolean).join(", ");
+  return [`T${item.id}`, item.agent_blocked || (asksUser(item) && DOT_LABELS.asking), isUnreadItem(item, unread) && "Unread", QUEUE_LABEL[item.state], kind, item.model, item.persona, item.size, item.automerge_stop_reason && `Automerge stopped: ${item.automerge_stop_reason}`].filter(Boolean).join(", ");
 }
 
 // An item's pull request: in Harness when its folder, or another folder that is a checkout of its repository, is on

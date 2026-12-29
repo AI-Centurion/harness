@@ -2,7 +2,7 @@
 # Stands in for harness-command on the runner: the calls of a worker that make sense there, and no others.
 program=$(cd "$(dirname "$0")/../.." && pwd)
 case "$1" in
-  -h | --help)
+  "" | -h | --help)
     cat "$program/github-runner/help.txt"
     ;;
   worktree)
@@ -34,6 +34,10 @@ case "$1" in
   screenshot)
     shift
     exec node "$program/github-runner/screenshot.js" "$@"
+    ;;
+  automerge)
+    shift
+    exec node "$program/github-runner/automerge-command.js" "$@"
     ;;
   publish-images)
     shift

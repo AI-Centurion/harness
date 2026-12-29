@@ -13,5 +13,7 @@ Commands:
       Save a picture of the page at <url> to <file> (.png or .jpg) with the Chrome installed here, not WebKit, and print the page's console errors. Each of your commands has a network of its own, so start the page's server in the same one: <start the server> & until curl -s -o /dev/null <url>; do sleep 1; done; harness-command screenshot <url> <file>; kill $!
   publish-images <file>...
       Put pictures on the pr-images branch of this repository and print the Markdown that shows them in a pull request's description. They may hold no secrets and no private data.
+  automerge stop "<why>"
+      Turn off automerge for the item you work on, and GitHub's auto-merge on its pull request, when you have a new question for the user: the queue shows <why> with the item, and only the user turns automerge on again. Asks the Mac, so it fails when the Mac cannot be reached.
   -h, --help
       Show this text.
