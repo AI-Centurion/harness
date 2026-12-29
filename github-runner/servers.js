@@ -1,11 +1,12 @@
 // The servers Claude starts on this runner with `harness-command server` (server-command.js), as on the Mac
 // (harness-core/src/servers.rs). Claude's commands run in a sandbox without a network the runner shares, so the command
-// leaves a request in a file and this process, outside the sandbox, starts the server and answers in another.
+// leaves a request in a file and this process, outside the sandbox, starts the server and answers in another (requests.js).
 // A server runs in the checkout itself, so its live reload sees each edit.
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { answers } from "./server-answers.js";
+import { takeRequests } from "./requests.js";
 import { sandboxed } from "./server-sandbox.js";
 
 export const REQUESTS = "server-requests";
@@ -93,24 +94,6 @@ async function stopServer(servers, name) {
   return true;
 }
 
-function takeRequests(requests, act) {
-  for (const file of readdirSync(requests).filter((f) => f.endsWith(".request"))) {
-    const path = join(requests, file);
-    const text = readFileSync(path, "utf8");
-    rmSync(path);
-    const answer = (body) => writeAnswer(path, body);
-    Promise.resolve()
-      .then(() => act(JSON.parse(text)))
-      .then((said) => answer({ said }), (error) => answer({ failed: error.message }));
-  }
-}
-
-function writeAnswer(requestPath, body) {
-  const answered = requestPath.replace(/request$/, "answer");
-  writeFileSync(`${answered}.part`, JSON.stringify(body));
-  renameSync(`${answered}.part`, answered);
-}
-
 const listUserFacing = (servers) => [...servers.values()].filter((s) => s.userFacing).map(({ name, address, path, running }) => ({ name, address, path, running }));
 
 const findRunningAt = (servers, port) => [...servers.values()].find((s) => s.userFacing && s.running && s.port === port);
@@ -130,7 +113,7 @@ async function untilItAnswers(server) {
 
 const endOf = (log) => `--- end of ${log} ---\n${existsSync(log) ? readFileSync(log, "utf8").trimEnd().split("\n").slice(-LOG_LINES).join("\n") : ""}`;
 
-function startSandboxed(command, log) {
+export function startSandboxed(command, log) {
   const output = openSync(log, "w");
   try {
     const [program, ...args] = sandboxed(command);

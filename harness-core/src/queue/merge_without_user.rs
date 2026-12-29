@@ -13,20 +13,18 @@ pub const GITHUB_AUTO_MERGE: &str = "github_auto_merge";
 pub const GITHUB_AUTO_MERGE_HELD: &str = "github_auto_merge_held";
 
 /// Whether Harness merges `item`'s pull request once its checks pass: automerge is on, or it is a code-quality item
-/// whose pull requests do not wait for the user (`no_automerge`).
+/// whose pull requests do not wait for the user (`no_automerge`); never once its worker stopped automerge
+/// (`automerge_stop_reason`).
 pub fn harness_merges(item: &QueueItem) -> bool {
-    item.automerge || (is_code_quality(item.kind.as_deref()) && !item.no_automerge)
+    item.automerge_stop_reason.is_none() && (item.automerge || (is_code_quality(item.kind.as_deref()) && !item.no_automerge))
 }
 
 /// Why `item`'s pull request merges, or merged, with nothing more from the user: `automerge`, `code_quality`,
 /// `harness_wait` or `github_auto_merge`; None when the user still has to merge it. Unlike `merges_itself` it does
 /// not ask whether the pull request is open, so the reason stays once it has merged.
 pub fn merge_without_user_reason(item: &QueueItem) -> Option<&'static str> {
-    if item.automerge {
-        return Some("automerge");
-    }
     if harness_merges(item) {
-        return Some("code_quality");
+        return Some(if item.automerge { "automerge" } else { "code_quality" });
     }
     match item.merge_requested.as_deref() {
         Some(HARNESS_WAIT) => Some(HARNESS_WAIT),
@@ -47,6 +45,14 @@ mod tests {
     fn automerge_wins_over_every_other_reason() {
         let on = QueueItem { automerge: true, merge_requested: Some(HARNESS_WAIT.into()), ..item(Some("deklonk")) };
         assert_eq!(merge_without_user_reason(&on), Some("automerge"));
+    }
+
+    #[test]
+    fn a_stopped_item_merges_only_when_the_user_pressed_merge() {
+        let stopped = QueueItem { automerge_stop_reason: Some("A question".into()), ..item(Some("deklonk")) };
+        assert!(!harness_merges(&stopped));
+        assert_eq!(merge_without_user_reason(&stopped), None);
+        assert_eq!(merge_without_user_reason(&QueueItem { merge_requested: Some(HARNESS_WAIT.into()), ..stopped }), Some(HARNESS_WAIT));
     }
 
     #[test]
