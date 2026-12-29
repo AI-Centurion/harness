@@ -140,7 +140,7 @@ The phone reaches your Mac through a relay on your own free Cloudflare account. 
 ## Before you run it
 
 - **Agents act without asking about every step.** They run in Claude Code's `auto` permission mode, on your Mac, as you.
-- **Some small tasks can merge by themselves.** Write `Automerge: no` in a task to always merge it yourself.
+- **Some small tasks can merge by themselves.** Write `Automerge: no` in a task to always merge it yourself. Significant interface changes wait for you anyway.
 - **It uses your own plans and API keys.** Several agents at once reach a usage limit sooner than one.
 - **Your data stays on your Mac**, apart from what goes to the services you use: GitHub, the models you choose, and Cloudflare, Slack
   or Jira if you connect them. Harness has no server of its own and collects no usage data.
