@@ -30,6 +30,14 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   reasons: `No screenshots: nothing on screen changed.`, or `No screenshots: the attempt failed.` with a `Command:` and
   an `Error:` line. The pull request's page and a camera in the list say so, its worker is told once, and GitHub's
   auto-merge is off meanwhile. Editing the description ends the hold, and pressing Merge merges at once.
+  `harness-command coverage` writes a Coverage section into the description of the branch's pull request: a table
+  `File | Before | After | Change` of the files it changed, measured on the branch and on the commit it starts from.
+  It runs the coverage commands the project's CLAUDE.md names, `cargo llvm-cov --workspace` in a Cargo project and
+  `npm run coverage` where package.json has a `coverage` script, each only when its kind of file changed: on GitHub
+  where a workflow of the repository accepts the command, as `harness-command run-on-github` does, and otherwise on
+  this computer, in a temporary working tree for the starting commit. It replaces the section when there is one,
+  adds it after the rest otherwise, and leaves the rest of the description alone. It installs no tool: when none
+  works, the section says coverage was not measured and why. Workers on GitHub runners have it too.
   The triager ends each brief with a step to run `/harness:deklonk` on the files the work changed (left out when the item is itself a `/harness:deklonk` run or a clean-up). Once the work
   itself is done and its tests and lint pass, the worker marks the pull request ready for review, then runs
   the skill in the same pull request and adds its "Before and after" table to the description. The
