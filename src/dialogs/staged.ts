@@ -1,8 +1,9 @@
 import { baseName } from "../util";
 
 export type ContextTab = "repo" | "folder";
-// A context the Add project context dialog adds: a repository to clone, or a folder's path.
-export type ContextToAdd = { kind: ContextTab; value: string };
+// A context the Add project context dialog adds: a repository to clone, or a folder's path. `dependabot`, when set,
+// is whether the project shows Dependabot's pull requests for it.
+export type ContextToAdd = { kind: ContextTab; value: string; dependabot?: boolean };
 // Runs while the dialog's list is added, after each item with its index and its error, or null once it is in.
 export type ContextProgress = (index: number, error: string | null) => void;
 // An item on the dialog's list: while adding, `state` says whether it is being added or is in; after, a failed one

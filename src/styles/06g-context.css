@@ -107,3 +107,18 @@
 .repo-field:has(.spinner) input {
   padding-right: 32px;
 }
+
+/* Whether the project shows Dependabot's pull requests for what is being added, in the Add project context dialog and
+   on the page of a project with no code yet. */
+.dependabot-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.dependabot-checkbox input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  margin: 0;
+}

@@ -75,7 +75,7 @@ describe("NewProjectPage", () => {
     const { onAdd, onChat } = page();
     const add = await screen.findByRole("button", { name: "Add acme/widgets" });
     await act(async () => fireEvent.click(add));
-    expect(onAdd).toHaveBeenCalledWith([{ kind: "repo", value: "acme/widgets" }], expect.any(Function));
+    expect(onAdd).toHaveBeenCalledWith([{ kind: "repo", value: "acme/widgets", dependabot: true }], expect.any(Function));
     expect(screen.getByRole("button", { name: "✓ Added acme/widgets" })).toHaveProperty("disabled", true);
     expect(screen.getByRole("status").textContent).toContain("widgets is in Alpha.");
     fireEvent.click(screen.getByRole("button", { name: "Start a chat" }));
@@ -100,7 +100,7 @@ describe("NewProjectPage", () => {
     const { onAdd } = page();
     fireEvent.change(screen.getByRole("textbox", { name: "Any repository" }), { target: { value: " someone/thing " } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Clone" })));
-    expect(onAdd).toHaveBeenCalledWith([{ kind: "repo", value: "someone/thing" }], expect.any(Function));
+    expect(onAdd).toHaveBeenCalledWith([{ kind: "repo", value: "someone/thing", dependabot: true }], expect.any(Function));
   });
 
   test("New repository creates a private repository in the account and adds it", async () => {
@@ -110,7 +110,7 @@ describe("NewProjectPage", () => {
     fireEvent.change(within(acme).getByRole("textbox", { name: "New repository in acme" }), { target: { value: "fresh" } });
     await act(async () => fireEvent.click(within(acme).getByRole("button", { name: "Create" })));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("create_github_repo", { owner: "acme", name: "fresh" });
-    expect(onAdd).toHaveBeenCalledWith([{ kind: "repo", value: "acme/fresh" }], expect.any(Function));
+    expect(onAdd).toHaveBeenCalledWith([{ kind: "repo", value: "acme/fresh", dependabot: true }], expect.any(Function));
     await within(acme).findByText("fresh");
   });
 
@@ -140,7 +140,7 @@ describe("NewProjectPage", () => {
     fireEvent.click(within(place).getByRole("button", { name: "+ New folder" }));
     fireEvent.change(within(place).getByRole("textbox", { name: "New folder in /src" }), { target: { value: "c" } });
     await act(async () => fireEvent.click(within(place).getByRole("button", { name: "Create" })));
-    expect(onAdd).toHaveBeenCalledWith([{ kind: "folder", value: "/src/c" }], expect.any(Function));
+    expect(onAdd).toHaveBeenCalledWith([{ kind: "folder", value: "/src/c", dependabot: true }], expect.any(Function));
     await within(place).findByRole("button", { name: "✓ Added /src/c" });
   });
 

@@ -9,6 +9,7 @@ import { ContextTabs } from "./ContextTabs";
 import { RepoTab } from "./RepoTab";
 import { FolderTab } from "./FolderTab";
 import { StagedList } from "./StagedList";
+import { DependabotCheckbox } from "./DependabotCheckbox";
 import { useFolderOptions } from "./useFolderOptions";
 import { useFollowedState } from "../follow/screenStates";
 import { showDialog } from "../follow/showDialog";
@@ -39,6 +40,7 @@ export function AddContextsDialog({
   const [tab, setTab] = useFollowedState("add-context-tab", startTab);
   const [staged, setStaged] = useState<Staged[]>([]);
   const [adding, setAdding] = useState(false);
+  const [dependabot, setDependabot] = useState(true);
   const [repo, setRepo] = useState("");
   const { repos, note, loading } = useRepoSuggestions();
   const combobox = useRepoCombobox(repo, setRepo, adding, repos);
@@ -74,7 +76,7 @@ export function AddContextsDialog({
   const excluded = [...contexts, ...staged.filter((s) => s.kind === "folder").map((s) => s.value)];
 
   async function submit() {
-    const items = staged.map(({ kind, value }) => ({ kind, value }));
+    const items = staged.map(({ kind, value }) => ({ kind, value, dependabot }));
     setAdding(true);
     setStaged(items.map((s, i) => (i === 0 ? { ...s, state: "adding" } : s)));
     const failed: Staged[] = [];
@@ -115,6 +117,7 @@ export function AddContextsDialog({
         )}
       </div>
       <StagedList staged={staged} adding={adding} onRemove={unstage} />
+      <DependabotCheckbox checked={dependabot} disabled={adding} onChange={setDependabot} />
       <div className="settings-row settings-actions">
         <CancelButton dialog={dialog} disabled={adding} />
         <button type="button" className="close" data-primary disabled={!staged.length || adding} onClick={submit}>
