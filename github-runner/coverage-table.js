@@ -9,8 +9,8 @@ export function measure(commit, texts, root) {
   for (const record of texts.flatMap((text) => text.split("end_of_record"))) {
     const file = record.match(/^SF:(.*)$/m)?.[1].replace(`${root}/`, "");
     if (!file) continue;
-    const lines = files.get(file) ?? new Map();
-    files.set(file, lines);
+    if (!files.has(file)) files.set(file, new Map());
+    const lines = files.get(file);
     for (const [, line, count] of record.matchAll(/^DA:(\d+),(\d+)/gm)) lines.set(line, lines.get(line) || Number(count) > 0);
   }
   const counts = [...files].map(([file, lines]) => [file, { covered: [...lines.values()].filter(Boolean).length, lines: lines.size }]);
