@@ -36,6 +36,36 @@ case "$1" in
     shift
     exec sh "$program/harness-core/src/publish_images/publish.sh" "$@"
     ;;
+  coverage)
+    shift
+    if [ $# -ne 0 ]; then
+      echo 'Usage: harness-command coverage' >&2
+      exit 1
+    fi
+    exec node "$program/github-runner/coverage.js"
+    ;;
+  -h|--help|"")
+    cat <<'HELP'
+Usage: harness-command <command>
+
+Commands on a GitHub runner:
+  worktree                Print this folder, its branch and the report file.
+  run-on-github "<command>" ...
+                          Print the commands for you to run yourself, as this is GitHub already.
+  server [--user-facing] [--wait] <name> <url> "<command>" | server stop <name>
+                          Run <command> as a server at <url>.
+  screenshot <url> <file> [--phone] [--click "<button text>"]
+                          Save a picture of the page at <url> to <file>, in a headless browser.
+  publish-images <file>...
+                          Put pictures on the pr-images branch and print the Markdown that shows them.
+  coverage                Measure the coverage of the files this branch's pull request changed, on the branch
+                          and on the commit it starts from, and write it as a Coverage section with a
+                          File | Before | After | Change table into the pull request's description, in place of
+                          that section or after the rest. It installs no tool: without one, the section says
+                          why coverage was not measured. Commit and push first; run it in the background.
+  -h, --help              Show this text.
+HELP
+    ;;
   *)
     echo "harness-command $1 is not available on a GitHub runner." >&2
     exit 1
