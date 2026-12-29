@@ -77,6 +77,8 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         commands::settings::backup_key,
         commands::settings::set_slack_mentions,
         commands::settings::set_slack_reaction,
+        commands::settings::mute_slack_sender,
+        commands::settings::unmute_slack_sender,
         commands::settings::slack_reaction_uses,
         commands::settings::slack_custom_emoji,
         commands::settings::slack_voice,

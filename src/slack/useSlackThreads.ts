@@ -26,11 +26,15 @@ export function useSlackThreads(owner: boolean, showing: boolean, first: boolean
   useEffect(() => {
     if (current && unread > 0) invoke("read_slack_thread", { id: current.id }).then(() => setTick((t) => t + 1), () => {});
   }, [current, unread]);
-  const end = async (id: number) => {
-    await invoke("end_slack_thread", { id });
+  // Runs `command`, which closes the tab `id`, then reads the threads again.
+  const close = async (command: string, id: number) => {
+    await invoke(command, { id });
     if (id === picked) setPicked(null);
     setTick((t) => t + 1);
   };
+  const end = (id: number) => close("end_slack_thread", id);
+  // Stops the tab's sender from opening tabs, and ends the tab.
+  const muteSender = (id: number) => close("mute_slack_sender", id);
   // Runs a command that changes a thread and returns it, then reads the threads again.
   const changed = async (command: string, args: Record<string, unknown>) => {
     const thread = await invoke<SlackThread>(command, args);
@@ -47,7 +51,7 @@ export function useSlackThreads(owner: boolean, showing: boolean, first: boolean
   // Reads the threads and the picked one's messages again now, as after the user's reply is sent.
   const refresh = () => setTick((t) => t + 1);
   const setProjects = (id: number, projects: string[]) => changed("set_slack_projects", { id, projects });
-  return { threads, current, waiting, anyWaiting: waiting.size > 0, messages: current ? (read ?? []) : [], unreadAtOpen: atOpen.unread, pick: setPicked, end, bringIn, update, setProjects, refresh };
+  return { threads, current, waiting, anyWaiting: waiting.size > 0, messages: current ? (read ?? []) : [], unreadAtOpen: atOpen.unread, pick: setPicked, end, muteSender, bringIn, update, setProjects, refresh };
 }
 
 export type SlackThreadsState = ReturnType<typeof useSlackThreads>;
