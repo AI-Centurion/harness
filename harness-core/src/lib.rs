@@ -262,8 +262,8 @@ pub fn usage(name: &str) -> String {
 
 /// What an agent needs to know about running the commands that no single command's text says.
 const COMMAND_NOTES: &str = "\
-Give worktree, check and secret request a Bash timeout of 10 minutes. Run pr --wait and workflow-run --wait with run_in_background, end your turn, and go on when they end.
-If a command says \"Could not open\" or cannot reach the Harness app, run it again with the Bash sandbox turned off.";
+Give worktree, check and secret request a 10-minute Bash timeout. Run pr --wait and workflow-run --wait with run_in_background and end your turn.
+If a command says \"Could not open\" or cannot reach the Harness app, retry it with the Bash sandbox off.";
 
 /// What `--help` prints: every command in `HARNESS_COMMANDS` with what it does. `opens_app` says whether the binary
 /// opens the Harness app when given no command, as the app does and `harness-command` does not. Agents get the help of
