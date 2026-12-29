@@ -10,8 +10,8 @@ export type BackgroundCommand = { task_id: string; description: string; command:
 const LIST_MS = 3000;
 const OUTPUT_MS = 2000;
 
-// The commands the agent of session `sessionId` (its transcript `transcript`) left running in the background on this
-// Mac: a button, there while one runs, that drops down the list of them. A click on one opens its latest output.
+// The commands the agent of session `sessionId` (its transcript `transcript`) left running in the background:
+// a button, there while one runs, that drops down the list of them. A click on one opens its latest output.
 export function BackgroundCommandsMenu({ sessionId, transcript }: { sessionId: string; transcript: string }) {
   const agent = { sessionId, transcript };
   const commands = useRepeatedCommand<BackgroundCommand[]>("background_commands", agent, LIST_MS).answer ?? [];
@@ -19,11 +19,11 @@ export function BackgroundCommandsMenu({ sessionId, transcript }: { sessionId: s
   const button = (
     <>
       <StateMark conclusion={null} />
-      {commands.length} <span className="runs-dropdown-state">running</span> on this Mac ▾
+      {commands.length} <span className="runs-dropdown-state">running</span> in the background ▾
     </>
   );
   return (
-    <RunsDropdown followKey={`background-commands:${sessionId}`} label={`${commands.length} running on this Mac`} panelLabel="Running on this Mac" button={button}>
+    <RunsDropdown followKey={`background-commands:${sessionId}`} label={`${commands.length} running in the background`} panelLabel="Running in the background" button={button}>
       {commands.map((command) => (
         <CommandEntry key={command.task_id} agent={agent} command={command} />
       ))}

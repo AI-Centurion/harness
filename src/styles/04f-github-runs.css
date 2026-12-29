@@ -1,4 +1,4 @@
-/* The commands an agent started on GitHub (githubRuns/GithubRunsMenu.tsx) and those it left running on this Mac
+/* The commands an agent started on GitHub (githubRuns/GithubRunsMenu.tsx) and those it left running in the background
    (backgroundCommands/BackgroundCommandsMenu.tsx): each a button at the left of Timestamps and Trail, and the list
    that drops from it across the row, over the log (githubRuns/RunsDropdown.tsx). */
 .log-toggles {
