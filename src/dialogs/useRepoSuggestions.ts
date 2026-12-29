@@ -9,7 +9,7 @@ export function useRepoSuggestions() {
   const [repos, setRepos] = useState(repoCache);
   const [note, setNote] = useState<string | null>(null);
   // Silent behind a cached list, because suggestions already show.
-  const [loading, setLoading] = useState(repoCache.length === 0);
+  const [loading, setLoading] = useState(() => repoCache.length === 0);
 
   useEffect(() => {
     invoke<string[]>("repo_suggestions").then(
