@@ -44,6 +44,12 @@ pub struct SlackThread {
     pub mention_only: bool,
     /// How many of its messages call on the user; a new one chimes.
     pub mentions: i64,
+    /// How far the user has read it (db/slack_read.rs): the later of Slack's marker and the newest message they have
+    /// had open in Harness; None while Slack gives no marker.
+    pub read_ts: Option<String>,
+    /// It is not a thread's tab and holds replies in the thread at its first message.
+    #[serde(skip)]
+    pub holds_thread_replies: bool,
 }
 
 /// What a new thread starts from.
@@ -58,7 +64,8 @@ pub struct NewSlackThread<'a> {
 
 const COLUMNS: &str = "id, channel, channel_name, thread_ts, reply_to, in_thread, direct, permalink, triaged, triage_error, unread,
     (SELECT q.id FROM queue_items q WHERE q.id = slack_threads.agent_item AND q.archived_at IS NULL AND q.state = 'talking'), seen_ts, mention_only,
-    (SELECT COUNT(*) FROM slack_messages m WHERE m.thread_id = slack_threads.id AND m.mention = 1)";
+    (SELECT COUNT(*) FROM slack_messages m WHERE m.thread_id = slack_threads.id AND m.mention = 1),
+    MAX(slack_read_ts, COALESCE(harness_read_ts, '')), holds_thread_replies";
 
 fn thread_row(r: &Row) -> rusqlite::Result<SlackThread> {
     Ok(SlackThread {
@@ -78,6 +85,8 @@ fn thread_row(r: &Row) -> rusqlite::Result<SlackThread> {
         seen_ts: r.get(12)?,
         mention_only: r.get(13)?,
         mentions: r.get(14)?,
+        read_ts: r.get(15)?,
+        holds_thread_replies: r.get(16)?,
     })
 }
 
@@ -157,10 +166,6 @@ pub fn reopen_slack_thread(conn: &Connection, id: i64) -> Result<(), String> {
 
 pub fn end_slack_thread(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute(&format!("UPDATE slack_threads SET ended_at = {NOW}, unread = 0 WHERE id = ?1"), [id]).map(|_| ()).map_err(err)
-}
-
-pub fn read_slack_thread(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute("UPDATE slack_threads SET unread = 0 WHERE id = ?1", [id]).map(|_| ()).map_err(err)
 }
 
 /// Saves the triager's answer: the thread's projects, in order, where replies go, and whether it found them from the

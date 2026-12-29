@@ -1,6 +1,7 @@
 //! Every 45 seconds while signed in with mentions on: searches for what calls on the user, reads the direct messages
 //! apps sent them and lists the messages they reacted to with Harness's emoji, opens a tab for each new conversation
-//! (or adds to the one it belongs to), reads the newer messages of every open tab, and triages new tabs. A tab whose
+//! (or adds to the one it belongs to), reads the newer messages of every open tab and Slack's marker of how far the user
+//! has read it (read_marker.rs), and triages new tabs. A tab whose
 //! reply box has focus is also caught up on its own every few seconds (`refresh`), between these polls.
 //!
 //! Only mentions newer than when mentions were first polled count, less ten minutes, since search can lag behind;
@@ -8,6 +9,7 @@
 //! message counts whatever its age, once: it is noted as handled when it is in its tab. A mention from a muted
 //! sender (`muted_senders`) opens no tab, but one they react to still does.
 
+use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -17,7 +19,8 @@ use tauri::{AppHandle, Manager};
 use super::message::{self, Me};
 use super::reactions::{self, Reacted};
 use super::search::{self, Hit};
-use super::{app_messages, muted_senders, people, read, store, token, triage};
+use super::read::Newer;
+use super::{app_messages, muted_senders, people, read, read_marker, store, token, triage};
 use crate::db::{self, NewSlackThread, SlackThread};
 use crate::{with_db, Db};
 
@@ -56,8 +59,10 @@ fn once(app: &AppHandle) -> Result<(), String> {
         with_db(&db, |c| db::set_setting(c, SEEN_KEY, newest))?;
     }
     take_reacted(&db, &token, &me, &status.reaction)?;
-    for thread in with_db(&db, db::open_slack_threads)? {
-        catch_up(&db, &token, &me, &thread)?;
+    let threads = with_db(&db, db::open_slack_threads)?;
+    let markers = read_marker::channel_markers(&token, &with_db(&db, |c| channels_wanting_markers(c, &threads))?);
+    for thread in &threads {
+        catch_up(&db, &token, &me, thread, &markers)?;
     }
     triage::pending(app, &token)
 }
@@ -90,7 +95,18 @@ pub fn refresh(db: &Db, id: i64) -> Result<(), String> {
 /// posted shows at once. Messages are saved once per (thread, ts), so the next poll does not add the reply again.
 pub fn catch_up_now(db: &Db, token: &str, thread: &SlackThread) -> Result<(), String> {
     let Some(workspace) = with_db(db, store::status)?.workspace else { return Ok(()) };
-    catch_up(db, token, &last_me(token, workspace.user_id)?, thread)
+    catch_up(db, token, &last_me(token, workspace.user_id)?, thread, &HashMap::new())
+}
+
+/// The channels whose marker the tabs in `threads` take (read_marker.rs `wants_channel_marker`).
+pub(super) fn channels_wanting_markers(c: &Connection, threads: &[SlackThread]) -> Result<Vec<String>, String> {
+    let mut channels = Vec::new();
+    for t in threads {
+        if read_marker::wants_channel_marker(t, follows_conversation(c, t)?) {
+            channels.push(t.channel.clone());
+        }
+    }
+    Ok(channels)
 }
 
 /// Every search's hits and the direct messages from apps since `seen`, less the overlap, oldest first, each once.
@@ -163,10 +179,13 @@ pub(super) fn find_tab(c: &Connection, hit: &Hit) -> Result<Option<SlackThread>,
 }
 
 /// Opens `thread` if ended, brings it up to date, and adds `hit`, which a channel's history leaves out when it is a
-/// thread reply.
-fn add_to(db: &Db, token: &str, me: &Me, thread: &SlackThread, hit: &Hit) -> Result<(), String> {
+/// thread reply; the tab then holds thread replies, unless it is the thread's own.
+pub(super) fn add_to(db: &Db, token: &str, me: &Me, thread: &SlackThread, hit: &Hit) -> Result<(), String> {
     with_db(db, |c| db::reopen_slack_thread(c, thread.id))?;
-    catch_up(db, token, me, thread)?;
+    catch_up(db, token, me, thread, &HashMap::new())?;
+    if hit.in_thread && !thread.in_thread {
+        with_db(db, |c| db::set_slack_thread_replies(c, thread.id))?;
+    }
     let found = message::read(&hit.raw, token, me, hit.direct);
     with_db(db, |c| db::add_slack_messages(c, thread.id, &me.id, found.as_slice())).map(|_| ())
 }
@@ -187,12 +206,16 @@ fn open(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
     })
 }
 
-/// Saves the messages `thread` gained since its newest saved one, and the forwarded messages it is missing.
-fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread) -> Result<(), String> {
+/// Saves the messages `thread` gained since its newest saved one, Slack's marker of how far the user has read it,
+/// from its thread's answer or `channel_markers`, and the forwarded messages it is missing.
+pub(super) fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread, channel_markers: &HashMap<String, String>) -> Result<(), String> {
     let after = with_db(db, |c| db::latest_slack_ts(c, thread.id))?.unwrap_or_else(|| thread.thread_ts.clone());
     let follows = with_db(db, |c| follows_conversation(c, thread))?;
-    let messages = read::newer(token, me, thread, &after, follows)?;
-    with_db(db, |c| db::add_slack_messages(c, thread.id, &me.id, &messages))?;
+    let newer = read::newer(token, me, thread, &after, follows)?;
+    with_db(db, |c| db::add_slack_messages(c, thread.id, &me.id, &newer.messages))?;
+    if let Err(e) = with_db(db, |c| keep_marker(c, &me.id, thread, follows, &newer, channel_markers)) {
+        eprintln!("Slack: the read marker of {}: {e}", thread.channel_name);
+    }
     if with_db(db, |c| db::slack_forwards_missing(c, thread.id))? {
         // Tried again at the next check; the thread is up to date either way.
         if let Err(e) = add_missing_forwards(db, token, me, thread, follows) {
@@ -200,6 +223,19 @@ fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread) -> Result<(), S
         }
     }
     Ok(())
+}
+
+/// Saves the marker `read_marker::tab_marker` picks for `thread`, after noting the thread replies `newer` shows it
+/// holds; a tab Slack gave no marker for keeps the one it had. A thread whose replies were just noted needs no
+/// fresh copy of the tab: `tab_marker` gives a tab with thread replies no channel marker either way.
+pub(super) fn keep_marker(c: &Connection, me: &str, thread: &SlackThread, follows: bool, newer: &Newer, channel_markers: &HashMap<String, String>) -> Result<(), String> {
+    if !thread.in_thread && !thread.holds_thread_replies && newer.thread.as_ref().is_some_and(|t| t.has_replies) {
+        db::set_slack_thread_replies(c, thread.id)?;
+    }
+    match read_marker::tab_marker(thread, follows, newer.thread.as_ref(), channel_markers) {
+        Some(ts) => db::set_slack_read_marker(c, thread.id, &ts, me),
+        None => Ok(()),
+    }
 }
 
 /// Reads `thread`, saved before Harness kept forwarded messages, once more for those among its messages.

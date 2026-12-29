@@ -23,6 +23,7 @@ mod global_days;
 mod merged_prs;
 mod quality;
 mod slack;
+mod slack_read;
 mod agent_prs;
 mod bundles;
 mod open;

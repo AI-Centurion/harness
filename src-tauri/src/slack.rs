@@ -24,6 +24,7 @@ mod poll;
 mod post;
 mod reactions;
 mod read;
+mod read_marker;
 mod search;
 mod store;
 mod token;
