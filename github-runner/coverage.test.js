@@ -119,7 +119,7 @@ function stage() {
 }
 
 describe("harness-command coverage", () => {
-  it("measures the branch and its base here, writes the table into the description, and leaves no working tree", () => {
+  it("measures the branch and its base here, writes the table into the description, and leaves the repository as it was", () => {
     const { root, work, git } = stage();
     const path = process.env.PATH;
     process.env.PATH = `${join(root, "bin")}:${path}`;
@@ -131,6 +131,7 @@ describe("harness-command coverage", () => {
       coverage(["--table", "npm run coverage", join(root, "table.md")], work);
       expect(readFileSync(join(root, "body.md"), "utf8")).toBe(`Fixes it.\n\n## Question for Ada\n\nWhich?\n\n${coverageSection([TABLE], [])}`);
       expect(git("worktree", "list").toString().trim().split("\n")).toHaveLength(1);
+      expect(git("status", "--porcelain").toString()).toBe("");
       expect(existsSync(join(work, "coverage"))).toBe(false);
     } finally {
       process.env.PATH = path;

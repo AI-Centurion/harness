@@ -7,7 +7,7 @@
 //                                  measures each other command here and writes the section; the tables and reasons
 //                                  given are those of commands run elsewhere
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { coverageCommands, lcovRun } from "./coverage-commands.js";
@@ -36,27 +36,27 @@ export function pullRequestChanges(root) {
   return { number: pr.number, head, base, changed };
 }
 
-/** The table of `command` for the `changed` files, measured on `head` in `root` and on `base` in a working tree that is
- * removed after. Throws with the reason when it could not be measured. */
+/** The table of `command` for the `changed` files, measured on `head` in `root` and on `base` in a copy of its files
+ * in a temporary folder: a copy, not a git worktree, so the repository's .git is left alone. Throws with the reason when
+ * it could not be measured. */
 export function measureHere(command, root, { head, base, changed }) {
   const scratch = mkdtempSync(join(tmpdir(), "harness-coverage-"));
   try {
-    const after = measureIn(command, root, head, join(scratch, "after"));
     const tree = join(scratch, "base");
-    run("git", ["worktree", "add", "-q", "--detach", tree, base], root);
-    try {
-      if (existsSync(join(root, "node_modules")) && !existsSync(join(tree, "node_modules"))) symlinkSync(join(root, "node_modules"), join(tree, "node_modules"));
-      const before = measureIn(command, tree, base, join(scratch, "before"), root);
-      return compare(before, after, base, changed);
-    } finally {
-      spawnSync("git", ["worktree", "remove", "--force", tree], { cwd: root, stdio: "ignore" });
-      rmSync(tree, { recursive: true, force: true });
-      spawnSync("git", ["worktree", "prune"], { cwd: root, stdio: "ignore" });
-    }
+    mkdirSync(tree);
+    const copied = spawnSync("sh", ["-c", 'git archive "$1" | tar -x -C "$2"', "sh", base, tree], { cwd: root, encoding: "utf8", stdio: ["ignore", "ignore", "pipe"] });
+    if (copied.status !== 0) throw new Error(`the files of ${base.slice(0, 8)} could not be copied: ${oneLine(copied.stderr)}`);
+    if (existsSync(join(root, "node_modules"))) symlinkSync(join(root, "node_modules"), join(tree, "node_modules"));
+    const after = measureIn(command, root, head, join(scratch, "after"));
+    const before = measureIn(command, tree, base, join(scratch, "before"), root);
+    return compare(before, after, base, changed);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 }
+
+/** `text`'s lines joined, to fit on one line of the section. */
+const oneLine = (text) => (text ?? "").trim().split("\n").map((line) => line.trim()).filter(Boolean).join(" / ");
 
 /** The coverage `command` measures in `folder` at `commit`. Rust compiles into `root`'s target folder, so the base
  * commit compiles only what changed. */
@@ -66,7 +66,7 @@ function measureIn(command, folder, commit, output, root = folder) {
   const env = { ...process.env, CI: "1", npm_config_yes: "false", CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? join(root, "target") };
   const ran = spawnSync("sh", ["-c", shell], { cwd: folder, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 << 20 });
   if (ran.status !== 0 || !existsSync(file)) {
-    const end = `${ran.stdout ?? ""}${ran.stderr ?? ""}`.trim().split("\n").slice(-5).join(" / ");
+    const end = oneLine(`${ran.stdout ?? ""}${ran.stderr ?? ""}`.trim().split("\n").slice(-5).join("\n"));
     throw new Error(`it failed at ${commit.slice(0, 8)}${end ? `: ${end}` : "."}`);
   }
   return measure(commit, [readFileSync(file, "utf8")], folder);
@@ -81,6 +81,15 @@ export function writeSection(root, number, section) {
     run("gh", ["pr", "edit", String(number), "--body-file", join(scratch, "body.md")], root);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/** The table `command` gives here, or why it gave none. */
+function measuredHere(command, root, changes) {
+  try {
+    return { table: measureHere(command, root, changes) };
+  } catch (error) {
+    return { reason: oneLine(error.message) };
   }
 }
 
@@ -101,20 +110,9 @@ export function coverage(args, root = run("git", ["rev-parse", "--show-toplevel"
   const plan = coverageCommands(root, changes.changed);
   if (args[0] === "commands") return JSON.stringify({ pullRequest: changes.number, ...plan });
   const given = givenResults(args);
-  const tables = [];
-  const notMeasured = [];
-  for (const { command } of plan.commands) {
-    let result = given.get(command);
-    if (!result) {
-      try {
-        result = { table: measureHere(command, root, changes) };
-      } catch (error) {
-        result = { reason: error.message };
-      }
-    }
-    if (result.table !== undefined) tables.push(result.table.trim().startsWith("|") ? result.table : `\`${command}\`: ${result.table.replace(/^Coverage: /, "")}`);
-    else notMeasured.push({ command, reason: result.reason });
-  }
+  const results = plan.commands.map(({ command }) => ({ command, ...(given.get(command) ?? measuredHere(command, root, changes)) }));
+  const tables = results.filter((r) => r.table !== undefined).map(({ command, table }) => (table.trim().startsWith("|") ? table : `\`${command}\`: ${table.replace(/^Coverage: /, "")}`));
+  const notMeasured = results.filter((r) => r.table === undefined);
   const section = coverageSection(tables, notMeasured, plan.reason);
   writeSection(root, changes.number, section);
   return `${section}\nWritten into the description of pull request #${changes.number}.`;

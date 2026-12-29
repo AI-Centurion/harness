@@ -31,15 +31,7 @@ pub fn measure(root: &Path, commands: &[&str], pull_request: Option<i64>, folder
         }
     };
     let repository = git::origin_owner_name(root).ok_or(git::NO_GITHUB_REMOTE)?;
-    let mut runs = vec![];
-    for (command, workflow) in &accepted {
-        let inputs = WorkflowInputs { command, pull_request: pull_request.filter(|_| takes_pull_request(root, workflow)) };
-        match start_run(root, workflow, &commit.branch, inputs) {
-            Ok(run) => runs.push(run),
-            Err(StartFailure::NotAvailable) => {}
-            Err(StartFailure::Failed(reason)) => results.not_measured(command, &format!("it could not start on GitHub: {reason}")),
-        }
-    }
+    let runs = start_all(root, &accepted, &commit.branch, pull_request, &mut results);
     let gh = |args: &[&str]| git::run("gh", root, args);
     let conclusions = wait_for(&runs, &repository, &gh, RUNS_TIME_LIMIT, POLL_INTERVAL);
     for (run, conclusion) in runs.iter().zip(conclusions) {
@@ -54,6 +46,21 @@ pub fn measure(root: &Path, commands: &[&str], pull_request: Option<i64>, folder
         }
     }
     Ok(results.0)
+}
+
+/// Starts each of `accepted` (command, workflow) on `branch`, and gives the runs that started; one that failed to start
+/// is noted in `results`, and one the repository cannot run on GitHub is left out, for the script to run here.
+fn start_all(root: &Path, accepted: &[(String, String)], branch: &str, pull_request: Option<i64>, results: &mut Results) -> Vec<StartedGithubRun> {
+    let mut runs = vec![];
+    for (command, workflow) in accepted {
+        let inputs = WorkflowInputs { command, pull_request: pull_request.filter(|_| takes_pull_request(root, workflow)) };
+        match start_run(root, workflow, branch, inputs) {
+            Ok(run) => runs.push(run),
+            Err(StartFailure::NotAvailable) => {}
+            Err(StartFailure::Failed(reason)) => results.not_measured(command, &format!("it could not start on GitHub: {reason}")),
+        }
+    }
+    runs
 }
 
 /// The coverage script's arguments.
