@@ -197,6 +197,16 @@ fn a_runner_asks_for_another_only_by_saying_its_ports_differ() {
     assert!(!says_ports_differ(b"portsDiffer"));
 }
 
+#[test]
+fn the_handshake_tells_an_admitted_runner_what_this_mac_holds_and_does_for_it() {
+    let (files, _) = on_run("handshake-answer", "run-handshake-answer");
+    let held = files.held();
+    let admitted: Result<(RunFiles, Held), &str> = Ok((files, Held::default()));
+    assert_eq!(handshake_answer(&admitted, false), json!({ "held": held, "servers": true, "automerge": true }));
+    assert_eq!(handshake_answer(&admitted, true), json!({ "replaced": true }));
+    assert_eq!(handshake_answer(&Err("No task."), false), json!({ "refused": "No task." }));
+}
+
 /// Agent `name` on run `id` of session `s1`, whose copies of the first request go to the folder also given.
 fn on_run_with_captures(name: &str, id: &str) -> (RunFiles, PathBuf) {
     let (mut files, folder) = on_run(name, id);

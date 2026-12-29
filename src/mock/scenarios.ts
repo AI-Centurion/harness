@@ -102,7 +102,7 @@ const items: QueueItem[] = [
     worker_pane: "%4",
     worktree: "/Users/me/harness-harness/worktrees/wt-2",
   }),
-  item({ state: "review", name: "retry-on-timeout", description: "Retry GitHub calls that time out", branch: "retry-on-timeout", pr_number: 41, pr_url: "https://github.com/me/harness/pull/41", pr_folder: HARNESS }),
+  item({ state: "review", name: "retry-on-timeout", description: "Retry GitHub calls that time out", branch: "retry-on-timeout", pr_number: 41, pr_url: "https://github.com/me/harness/pull/41", pr_folder: HARNESS, automerge_stop_reason: "Should a merge that times out be retried too, or only reads?" }),
   item({ state: "queued", kind: "deklonk", name: "deklonk-retry-on-timeout", description: "Deklonk pull request #41", branch: "retry-on-timeout", pr_number: 41, pr_folder: HARNESS, merge_without_user_reason: "code_quality" }),
   item({ state: "review", name: "queue-search", description: "Search the queue by ticket text", branch: "queue-search", pr_number: 43, pr_url: "https://github.com/me/harness/pull/43", pr_folder: HARNESS, merge_without_user_reason: "harness_wait" }),
   item({ state: "review", name: "copy-branch-name", description: "Copy a ticket's branch name from its menu", branch: "copy-branch-name", pr_number: 40, pr_url: "https://github.com/me/harness/pull/40", pr_folder: HARNESS, pr_merged: true, merge_without_user_reason: "github_auto_merge" }),

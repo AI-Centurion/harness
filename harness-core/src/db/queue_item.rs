@@ -75,6 +75,9 @@ pub struct QueueItem {
     /// `automerge_reason` says why. Harness then merges it once its checks pass (queue.rs `merges_itself`).
     pub automerge: bool,
     pub automerge_reason: Option<String>,
+    /// Why its worker stopped its automerge (`stop_automerge`), shown with the item; None while it was not stopped,
+    /// or once the user turned automerge on again. While set, Harness never merges it by itself.
+    pub automerge_stop_reason: Option<String>,
     /// Why the triager found that its work cannot be completed on a GitHub runner, so its worker runs only on the
     /// Mac; None when it can.
     pub github_blocker: Option<String>,

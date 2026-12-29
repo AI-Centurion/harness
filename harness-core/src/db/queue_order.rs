@@ -34,9 +34,17 @@ pub fn set_queue_paused(conn: &Connection, id: i64, on: bool) -> Result<(), Stri
 }
 
 /// Turns item `id`'s automerge on or off: on, Harness merges its pull request once the checks pass and its worker has
-/// finished (src-tauri pr_events.rs `merges_itself`).
+/// finished (src-tauri pr_events.rs `merges_itself`). Turning it on clears why its worker stopped it (`stop_automerge`).
 pub fn set_automerge(conn: &Connection, id: i64, on: bool) -> Result<(), String> {
-    conn.execute(&format!("UPDATE queue_items SET automerge = ?2, updated_at = {NOW} WHERE id = ?1"), params![id, on]).map(|_| ()).map_err(err)
+    let sql = format!("UPDATE queue_items SET automerge = ?2, automerge_stop_reason = CASE WHEN ?2 THEN NULL ELSE automerge_stop_reason END, updated_at = {NOW} WHERE id = ?1");
+    conn.execute(&sql, params![id, on]).map(|_| ()).map_err(err)
+}
+
+/// Turns item `id`'s automerge off for its worker, with `reason`, the question it has for the user: Harness then
+/// never merges its pull request by itself until the user turns automerge on again (`set_automerge`).
+pub fn stop_automerge(conn: &Connection, id: i64, reason: &str) -> Result<(), String> {
+    let sql = format!("UPDATE queue_items SET automerge = 0, automerge_stop_reason = ?2, updated_at = {NOW} WHERE id = ?1");
+    conn.execute(&sql, params![id, reason]).map(|_| ()).map_err(err)
 }
 
 pub fn set_queue_overnight(conn: &Connection, id: i64, on: bool) -> Result<(), String> {
