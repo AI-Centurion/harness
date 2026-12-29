@@ -1,5 +1,6 @@
 import type { ContextProgress, ContextToAdd } from "../dialogs";
 import { stagedName } from "../dialogs/staged";
+import { DependabotCheckbox } from "./DependabotCheckbox";
 import { isReadOnly, useMe } from "../sharing";
 import { FoldersColumn } from "./FoldersColumn";
 import { GitHubColumn } from "./GitHubColumn";
@@ -36,6 +37,7 @@ export function NewProjectPage({ name, onAdd, onChat, onNewItem }: { name: strin
           </button>
         </div>
       )}
+      <DependabotCheckbox checked={adding.dependabot} onChange={adding.setDependabot} />
       <div className="source-columns">
         <GitHubColumn adding={adding} />
         <FoldersColumn adding={adding} />

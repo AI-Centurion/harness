@@ -227,7 +227,7 @@ export default function App() {
   async function addContext(p: Project, item: ContextToAdd): Promise<string | null> {
     try {
       const path = item.kind === "repo" ? await invoke<string>("clone_repo", { id: p.id, repo: item.value }) : item.value;
-      await invoke<boolean>("add_project_context", { id: p.id, path });
+      await invoke<boolean>("add_project_context", { id: p.id, path, dependabot: item.dependabot });
       return null;
     } catch (e) {
       return String(e);

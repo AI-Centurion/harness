@@ -46,8 +46,8 @@ pub(super) fn read_project_settings(conn: &Connection, project: &mut Project) ->
     project.account_kind = project.account.as_deref().map_or(Ok(crate::accounts::Kind::Claude), |a| crate::accounts::kind(conn, a))?;
     project.automatic = is_automatic(conn, id)?;
     project.production = get_setting(conn, &production_key(id))?.as_deref() == Some("1");
-    project.dependabot_prs = get_setting(conn, &dependabot_prs_key(id))?.as_deref() != Some("0");
-    project.dependabot_overrides = get_setting(conn, &dependabot_overrides_key(id))?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+    project.dependabot_prs = dependabot_prs(conn, id)?;
+    project.dependabot_overrides = dependabot_overrides(conn, id)?;
     project.pr_visibility = get_setting(conn, &pr_visibility_key(id))?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
     Ok(())
 }
