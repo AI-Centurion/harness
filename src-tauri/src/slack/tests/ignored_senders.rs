@@ -58,7 +58,7 @@ fn a_channel_tab_offers_the_sender_of_its_first_message_that_calls_on_the_user()
 #[test]
 fn only_a_direct_message_with_one_app_or_person_is_one_to_one() {
     let c = db::open(":memory:").unwrap();
-    let mut tab = |channel: &str, direct: bool| {
+    let tab = |channel: &str, direct: bool| {
         let new = NewSlackThread { channel, channel_name: "x", thread_ts: "1.0", in_thread: false, direct, permalink: "" };
         let id = db::add_slack_thread(&c, &new).unwrap();
         is_one_to_one(&db::slack_thread(&c, id).unwrap())
