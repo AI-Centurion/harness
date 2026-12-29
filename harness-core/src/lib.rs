@@ -207,19 +207,19 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "code def",
         usage: "code def <name>",
-        about: "Print each definition of <name> (a function, method, type, impl block's method or component; Foo::bar for bar in Foo) in the Rust, TypeScript and TSX files under this folder: its path and line range, then its doc comments and whole body with line numbers.",
+        about: "Print each definition of <name> (a function, method, type, constant or component; Foo::bar or Foo.bar for bar in Foo or defined on Foo) in the Rust, TypeScript, TSX, JavaScript, Python, Go, Java, Kotlin, C, C++, C#, Ruby, PHP, Swift and shell files under this folder: its path and line range, then its doc comments and whole body with line numbers.",
         run: code::def_cli,
     },
     HarnessCommand {
         name: "code refs",
         usage: "code refs <name>",
-        about: "List each line under this folder that uses <name>, other than its definitions: path:line, the definition it is in, and the line.",
+        about: "List each line in the Rust, TypeScript, TSX, JavaScript, Python, Go, Java, Kotlin, C, C++, C#, Ruby, PHP, Swift and shell files under this folder that uses <name>, other than its definitions: path:line, the definition it is in, and the line.",
         run: code::refs_cli,
     },
     HarnessCommand {
         name: "code outline",
         usage: "code outline <file>",
-        about: "List the definitions in <file>, nested, with their line ranges.",
+        about: "List the definitions in <file>, nested, with their line ranges. It reads Rust, TypeScript, TSX, JavaScript, Python, Go, Java, Kotlin, C, C++, C#, Ruby, PHP, Swift and shell files.",
         run: code::outline_cli,
     },
 ];
