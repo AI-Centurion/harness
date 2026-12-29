@@ -14,4 +14,5 @@ test("elsewhere the sender of the first message that calls on the user, named by
   expect(senderToIgnore(BILLING_THREAD, messages)).toBe("bob");
   expect(senderToIgnore({ ...ANN_DM, channel: "G1", channel_name: "ann, bob" }, messages)).toBe("bob");
   expect(senderToIgnore(BILLING_THREAD, [message("U1", "ann", false)])).toBeNull();
+  expect(senderToIgnore(BILLING_THREAD, [message("U3", "", true)]), "no button named only Ignore").toBeNull();
 });
