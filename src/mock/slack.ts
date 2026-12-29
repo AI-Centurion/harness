@@ -4,10 +4,13 @@
 // its Claude, which has then seen every message. The busy queue's sign-in is from before Send to Slack, so it needs
 // signing in again; until then Send to Slack and the reply box fail as the Mac would. After it, Send to Slack answers
 // after a second and the reply box at once, adding the reply to its conversation. The message images show from fixtures
-// either way. The workspace has one custom emoji, the default reaction :reindeer-harness:.
+// either way. The workspace has one custom emoji, the default reaction :reindeer-harness:. Google Calendar is a muted
+// sender; Mute on a tab adds the sender the tab names and ends the tab.
 import type { SlackStatus } from "../settings/SlackSettings";
+import type { MutedSender } from "../settings/SlackMutedSenders";
 import type { SlackVoice } from "../settings/SlackVoice";
 import type { SlackMessage, SlackThread } from "../slack/types";
+import { senderToMute } from "../slack/senderToMute";
 import type { Entry } from "../log/types";
 
 export const SLACK_WORKSPACE = { team_id: "T0ACME", team: "Acme", url: "https://acme.slack.com/", user_id: "U0ME", user: "me", expires_at: 0 };
@@ -72,7 +75,8 @@ const LEARNED_VOICE: SlackVoice = {
   learned_at: 1765900000,
 };
 
-const SIGNED_OUT: SlackStatus = { workspace: null, mentions: false, needs_resign_in: false, reaction: "reindeer-harness" };
+const SIGNED_OUT: SlackStatus = { workspace: null, mentions: false, needs_resign_in: false, reaction: "reindeer-harness", muted_senders: [] };
+const GOOGLE_CALENDAR = { user_id: "U0CALENDAR", name: "Google Calendar" };
 
 // `threads` with thread `id` changed by `over`, and Claude given every one of its `messages`.
 function markSeen(threads: SlackThread[], id: number, messages: SlackMessage[], over: Partial<SlackThread>) {
@@ -101,6 +105,19 @@ function withReply(messages: SlackMessage[], text: string): SlackMessage[] {
   return [...messages, { ts, user: SLACK_WORKSPACE.user_id, name: SLACK_WORKSPACE.user, text: text.trim(), mention: false, files: [], forwarded: [] }];
 }
 
+// The sender of the tab `id` among `threads`, as Mute picks it, under a made-up user ID: the back end asks Slack
+// for the real one.
+export function senderOfTab(threads: SlackThread[], messages: Record<number, SlackMessage[]>, id: number): MutedSender {
+  const thread = threads.find((t) => t.id === id);
+  const name = thread && senderToMute(thread, messages[id] || []);
+  if (!name) throw "No message here calls on you, so there is no sender to mute.";
+  return { user_id: `U-${name}`, name };
+}
+
+const withMutedSender = (status: SlackStatus, sender: MutedSender): SlackStatus => ({ ...status, muted_senders: [...status.muted_senders, sender] });
+
+const withoutMutedSender = (status: SlackStatus, userId: string): SlackStatus => ({ ...status, muted_senders: status.muted_senders.filter((s) => s.user_id !== userId) });
+
 export function slackAnswers(signedIn: boolean) {
   let threads = signedIn ? SLACK_THREADS.map((t) => ({ ...t })) : [];
   const find = (a: Record<string, unknown>) => threads.find((t) => t.id === a.id);
@@ -110,12 +127,17 @@ export function slackAnswers(signedIn: boolean) {
     threads = markSeen(threads, id, messages[id] ?? [], over);
     return threads.find((t) => t.id === id);
   };
-  let status: SlackStatus = signedIn ? { ...SIGNED_OUT, workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: true } : SIGNED_OUT;
+  let status: SlackStatus = signedIn ? { ...SIGNED_OUT, workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: true, muted_senders: [GOOGLE_CALENDAR] } : SIGNED_OUT;
   return {
     slack_status: () => status,
     slack_sign_in: () => (status = { ...status, workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: false }),
     slack_cancel_sign_in: () => null,
     slack_sign_out: () => (status = { ...SIGNED_OUT, reaction: status.reaction }),
+    mute_slack_sender: (a: Record<string, unknown>) => {
+      status = withMutedSender(status, senderOfTab(threads, messages, a.id as number));
+      threads = threads.filter((t) => t.id !== a.id);
+    },
+    unmute_slack_sender: (a: Record<string, unknown>) => (status = withoutMutedSender(status, a.userId as string)).muted_senders,
     set_slack_mentions: (a: Record<string, unknown>) => void (status = { ...status, mentions: a.on as boolean }),
     slack_reaction_uses: (a: Record<string, unknown>) => (a.emoji === "reindeer-harness" ? 0 : 16089),
     set_slack_reaction: (a: Record<string, unknown>) => (status = { ...status, reaction: reactionName(a.emoji as string) }).reaction,

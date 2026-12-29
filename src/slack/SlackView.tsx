@@ -3,6 +3,7 @@ import { openLink } from "../util";
 import { ForwardedMessage } from "./ForwardedMessage";
 import { SlackImages } from "./SlackImages";
 import { SlackText } from "./SlackText";
+import { senderToMute } from "./senderToMute";
 import { slackTime } from "./slackTime";
 import { type SlackMessage, type SlackThread } from "./types";
 import { unseenFrom } from "./unseen";
@@ -14,17 +15,23 @@ import { useSlackScroll } from "./useSlackScroll";
 // the messages Claude has not been given start. Open in Slack opens the message's link in the browser, which hands it
 // to the Slack app. `firstUnreadTs`: the first message that was unread when the conversation showed (undefined until
 // known); the list starts there, or at the newest message when there is none, then stays at the newest message unless
-// the user scrolled up.
-export function SlackView({ thread, messages, firstUnreadTs }: { thread: SlackThread; messages: SlackMessage[]; firstUnreadTs: string | null | undefined }) {
+// the user scrolled up. Mute <sender> (`onMute`) stops that sender's messages from opening tabs and ends this one.
+export function SlackView({ thread, messages, firstUnreadTs, onMute }: { thread: SlackThread; messages: SlackMessage[]; firstUnreadTs: string | null | undefined; onMute: () => void }) {
   const list = useRef<HTMLOListElement>(null);
   const line = thread.agent_item === null ? null : unseenFrom(messages, thread.seen_ts);
   const scroll = useSlackScroll(list, thread.id, Boolean(firstUnreadTs), [messages.length, line]);
+  const sender = senderToMute(thread, messages);
   return (
     <>
       <p className="slack-about muted">
         <a href={thread.permalink} onClick={(e) => (e.preventDefault(), openLink(thread.permalink, true))}>
           Open in Slack
         </a>
+        {sender && (
+          <button className="slack-mute" title={`Open no tab for messages from ${sender}, and end this one`} onClick={onMute}>
+            Mute {sender}
+          </button>
+        )}
       </p>
       <ol className="chat-messages slack-messages" ref={list} {...scroll}>
         {messages.map((m, i) => (

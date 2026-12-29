@@ -48,9 +48,9 @@ test("a chat with every line seen starts at its end", () => {
 test("a Slack conversation shown with unread messages starts at the first of them, and keeps there as more come", () => {
   const thread = { ...SLACK_THREADS[0], id: 950 };
   const messages = [0, 1, 2, 3].map((i) => ({ ts: `176590000${i}.0001`, user: "U1", name: "ann", text: `line ${i}`, mention: false, files: [], forwarded: [] }));
-  const { rerender } = render(<SlackView thread={thread} messages={messages} firstUnreadTs={messages[2].ts} />);
+  const { rerender } = render(<SlackView thread={thread} messages={messages} firstUnreadTs={messages[2].ts} onMute={() => {}} />);
   expect(marked()[0].textContent).toContain("line 2");
   expect(list().scrollTop).toBe(250);
-  rerender(<SlackView thread={thread} messages={[...messages, { ...messages[0], ts: "1765900009.0001", text: "line 9" }]} firstUnreadTs={messages[2].ts} />);
+  rerender(<SlackView thread={thread} messages={[...messages, { ...messages[0], ts: "1765900009.0001", text: "line 9" }]} firstUnreadTs={messages[2].ts} onMute={() => {}} />);
   expect(list().scrollTop).toBe(250);
 });

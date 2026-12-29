@@ -1,9 +1,11 @@
 //! What Harness keeps about the Slack sign-in in its settings table: the workspace and the user, never a token,
-//! whether new mentions are processed, the emoji that pulls a thread into Harness, and the guide to the user's voice, which signing out keeps.
+//! whether new mentions are processed, the emoji that pulls a thread into Harness, the senders whose messages open no
+//! tab (`muted_senders`), and the guide to the user's voice, which signing out keeps.
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
+use super::muted_senders::{self, MutedSender};
 use super::NEEDED_SCOPES;
 use crate::db;
 
@@ -33,13 +35,14 @@ pub struct Workspace {
 
 /// What the Slack tab shows. `mentions` is only true while signed in; `needs_resign_in` while the signed-in token
 /// lacks one of the scopes added since the first sign-ins (`NEEDED_SCOPES`). `reaction`: the emoji's name,
-/// without colons.
+/// without colons. `muted_senders`: the signed-in workspace's senders whose messages open no tab.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Status {
     pub workspace: Option<Workspace>,
     pub mentions: bool,
     pub needs_resign_in: bool,
     pub reaction: String,
+    pub muted_senders: Vec<MutedSender>,
 }
 
 pub fn status(c: &Connection) -> Result<Status, String> {
@@ -47,7 +50,11 @@ pub fn status(c: &Connection) -> Result<Status, String> {
     let mentions = workspace.is_some() && db::get_setting(c, MENTIONS_KEY)?.as_deref() != Some("false");
     let needs_resign_in = workspace.as_ref().is_some_and(|w: &Workspace| NEEDED_SCOPES.iter().any(|n| !w.scopes.iter().any(|s| s == n)));
     let reaction = db::get_setting(c, REACTION_KEY)?.unwrap_or_else(|| DEFAULT_REACTION.into());
-    Ok(Status { workspace, mentions, needs_resign_in, reaction })
+    let muted_senders = match &workspace {
+        Some(w) => muted_senders::list(c, &w.team_id)?,
+        None => Vec::new(),
+    };
+    Ok(Status { workspace, mentions, needs_resign_in, reaction, muted_senders })
 }
 
 /// Keeps `workspace` after a sign-in, with mentions switched on.
@@ -67,6 +74,12 @@ pub fn renewed(c: &Connection, expires_at: i64) -> Result<(), String> {
 pub fn clear(c: &Connection) -> Result<Status, String> {
     c.execute("DELETE FROM settings WHERE key IN (?1, ?2)", [WORKSPACE_KEY, MENTIONS_KEY]).map_err(|e| e.to_string())?;
     status(c)
+}
+
+/// Takes the sender `user_id` off the signed-in workspace's muted senders; returns those left.
+pub fn unmute(c: &Connection, user_id: &str) -> Result<Vec<MutedSender>, String> {
+    let Some(workspace) = status(c)?.workspace else { return Err("Sign in to Slack first.".into()) };
+    muted_senders::remove(c, &workspace.team_id, user_id)
 }
 
 pub fn set_mentions(c: &Connection, on: bool) -> Result<(), String> {

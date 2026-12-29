@@ -72,12 +72,12 @@ fn workspace() -> Workspace {
 #[test]
 fn signing_in_switches_mentions_on_and_signing_out_forgets_both() {
     let c = crate::db::open(":memory:").unwrap();
-    assert_eq!(store::status(&c).unwrap(), store::Status { workspace: None, mentions: false, needs_resign_in: false, reaction: "reindeer-harness".into() });
+    assert_eq!(store::status(&c).unwrap(), store::Status { workspace: None, mentions: false, needs_resign_in: false, reaction: "reindeer-harness".into(), muted_senders: vec![] });
     assert!(store::set_mentions(&c, true).is_err());
-    assert_eq!(store::save(&c, &workspace()).unwrap(), store::Status { workspace: Some(workspace()), mentions: true, needs_resign_in: false, reaction: "reindeer-harness".into() });
+    assert_eq!(store::save(&c, &workspace()).unwrap(), store::Status { workspace: Some(workspace()), mentions: true, needs_resign_in: false, reaction: "reindeer-harness".into(), muted_senders: vec![] });
     store::set_mentions(&c, false).unwrap();
     assert!(!store::status(&c).unwrap().mentions);
-    assert_eq!(store::clear(&c).unwrap(), store::Status { workspace: None, mentions: false, needs_resign_in: false, reaction: "reindeer-harness".into() });
+    assert_eq!(store::clear(&c).unwrap(), store::Status { workspace: None, mentions: false, needs_resign_in: false, reaction: "reindeer-harness".into(), muted_senders: vec![] });
 }
 
 #[test]
@@ -103,6 +103,7 @@ mod emoji;
 mod files;
 mod format;
 mod forwarded;
+mod muted_senders;
 mod mentions;
 mod message_text;
 mod reactions;
