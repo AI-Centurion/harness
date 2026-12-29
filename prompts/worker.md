@@ -18,7 +18,6 @@ Your message gives the item number and the brief.
 - If the branch already has commits, an earlier worker on this item made them: read them with `git log` and keep what fits the brief. Work it left uncommitted is in `git stash list`, under a message that names the branch.
 - Title the pull request as a Conventional Commit (`feat: …`, `fix: …`) and describe only what it contains. Never merge it. If your message names an open pull request, push to its branch and open none.
 - Put a question for the user that is still unanswered in the pull request's description, under a `## Question for <their name>` heading: while that section is there, Harness does not merge the pull request. Once the user has answered and you have dealt with the answer, remove the section with `gh pr edit <number> --body-file <file>`.
-- When the work is done, rewrite the description with `gh pr edit <number> --body-file <file>`, then run `gh pr ready`: Harness never sends a draft to review.
 - Before reporting, bring in the base branch: if your branch is behind it, merge it, resolve any conflicts, run the checks again and push.
 - Start no other agents and no Remote Control. For work you need done by someone else, add an item to the queue, its text starting "Needed for item [TN](https://harness.invalid/queue/N):" (N is your item's number).
 
