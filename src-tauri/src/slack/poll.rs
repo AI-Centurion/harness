@@ -99,7 +99,7 @@ pub fn catch_up_now(db: &Db, token: &str, thread: &SlackThread) -> Result<(), St
 }
 
 /// The channels whose marker the tabs in `threads` take (read_marker.rs `wants_channel_marker`).
-fn channels_wanting_markers(c: &Connection, threads: &[SlackThread]) -> Result<Vec<String>, String> {
+pub(super) fn channels_wanting_markers(c: &Connection, threads: &[SlackThread]) -> Result<Vec<String>, String> {
     let mut channels = Vec::new();
     for t in threads {
         if read_marker::wants_channel_marker(t, follows_conversation(c, t)?) {
@@ -180,7 +180,7 @@ pub(super) fn find_tab(c: &Connection, hit: &Hit) -> Result<Option<SlackThread>,
 
 /// Opens `thread` if ended, brings it up to date, and adds `hit`, which a channel's history leaves out when it is a
 /// thread reply; the tab then holds thread replies, unless it is the thread's own.
-fn add_to(db: &Db, token: &str, me: &Me, thread: &SlackThread, hit: &Hit) -> Result<(), String> {
+pub(super) fn add_to(db: &Db, token: &str, me: &Me, thread: &SlackThread, hit: &Hit) -> Result<(), String> {
     with_db(db, |c| db::reopen_slack_thread(c, thread.id))?;
     catch_up(db, token, me, thread, &HashMap::new())?;
     if hit.in_thread && !thread.in_thread {
@@ -208,7 +208,7 @@ fn open(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
 
 /// Saves the messages `thread` gained since its newest saved one, Slack's marker of how far the user has read it,
 /// from its thread's answer or `channel_markers`, and the forwarded messages it is missing.
-fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread, channel_markers: &HashMap<String, String>) -> Result<(), String> {
+pub(super) fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread, channel_markers: &HashMap<String, String>) -> Result<(), String> {
     let after = with_db(db, |c| db::latest_slack_ts(c, thread.id))?.unwrap_or_else(|| thread.thread_ts.clone());
     let follows = with_db(db, |c| follows_conversation(c, thread))?;
     let newer = read::newer(token, me, thread, &after, follows)?;
@@ -227,7 +227,7 @@ fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread, channel_markers
 
 /// Saves the marker `read_marker::tab_marker` picks for `thread`, after noting the thread replies `newer` shows it
 /// holds; a tab Slack gave no marker for keeps the one it had.
-fn keep_marker(c: &Connection, me: &str, thread: &SlackThread, follows: bool, newer: &Newer, channel_markers: &HashMap<String, String>) -> Result<(), String> {
+pub(super) fn keep_marker(c: &Connection, me: &str, thread: &SlackThread, follows: bool, newer: &Newer, channel_markers: &HashMap<String, String>) -> Result<(), String> {
     let mut tab = thread.clone();
     if !tab.in_thread && !tab.holds_thread_replies && newer.thread.as_ref().is_some_and(|t| t.has_replies) {
         db::set_slack_thread_replies(c, tab.id)?;
