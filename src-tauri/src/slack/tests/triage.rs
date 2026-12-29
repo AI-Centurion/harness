@@ -26,6 +26,8 @@ fn thread(in_thread: bool) -> SlackThread {
         seen_ts: None,
         mention_only: false,
         mentions: 0,
+        read_ts: None,
+        holds_thread_replies: false,
     }
 }
 

@@ -614,4 +614,13 @@ pub(super) const MIGRATIONS: &[&str] = &[
      ALTER TABLE servers ADD COLUMN runner_address TEXT;
      ALTER TABLE servers ADD COLUMN host_name TEXT;
      ALTER TABLE servers ADD COLUMN runs_on_runner INTEGER NOT NULL DEFAULT 0;",
+    // How far the user has read each Slack tab (db/slack_read.rs): Slack's own marker, and the newest message they
+    // have had open in Harness, which is each tab's newest saved message when it had nothing unread. Whether a tab that
+    // is not a thread's holds replies in the thread at its first message, which its channel's marker says nothing
+    // about; not known for the tabs that follow a channel before, so they count as holding some.
+    "ALTER TABLE slack_threads ADD COLUMN slack_read_ts TEXT;
+     ALTER TABLE slack_threads ADD COLUMN harness_read_ts TEXT;
+     ALTER TABLE slack_threads ADD COLUMN holds_thread_replies INTEGER NOT NULL DEFAULT 0;
+     UPDATE slack_threads SET harness_read_ts = (SELECT MAX(ts) FROM slack_messages m WHERE m.thread_id = slack_threads.id) WHERE unread = 0;
+     UPDATE slack_threads SET holds_thread_replies = 1 WHERE direct = 0 AND in_thread = 0 AND reply_to = 'channel';",
 ];
