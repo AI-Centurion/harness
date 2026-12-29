@@ -62,6 +62,7 @@ const oneLine = (text) => text.trim().split("\n").map((line) => line.trim()).fil
  * commit compiles only what changed. */
 function measureIn(command, folder, commit, output, root = folder) {
   const { shell, file } = lcovRun(command, folder, output);
+  mkdirSync(output, { recursive: true });
   process.stderr.write(`Measuring \`${command}\` at ${commit.slice(0, 8)}…\n`);
   const env = { ...process.env, CI: "1", npm_config_yes: "false", CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? join(root, "target") };
   const ran = spawnSync("sh", ["-c", shell], { cwd: folder, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 << 20 });
