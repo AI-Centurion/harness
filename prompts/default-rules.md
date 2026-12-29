@@ -2,7 +2,7 @@
 
 ## Branches and pull requests
 - Never commit or push to the default branch.
-- Never run a Dependabot branch locally: no checkout, build, test or install of a `dependabot/*` branch, or of the same bump made by hand. Its code first runs in GitHub Actions, which has no secrets; only after that run is green does anyone pull it.
+- Never check out, build, test or install a Dependabot update on this Mac, or the same update made by hand, until its GitHub Actions run is green.
 - A task that touches several repositories uses the same branch name in each, with one pull request per repository.
 - As soon as the branch has its first commit, push it and open a draft pull request (`gh pr create --draft`). Keep committing and pushing as you work. When the work is done, bring its description up to date and mark it ready (`gh pr ready`).
 - Keep pull request descriptions, and your reports, short: what changed and why, what was checked and how, and what was not checked.
