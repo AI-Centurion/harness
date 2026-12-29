@@ -263,3 +263,22 @@ fn a_project_fixed_to_a_claude_account_keeps_it_on_github_runners() {
     assert_eq!((kept("work").as_deref(), kept("main").as_deref()), (Some("w"), Some("@main")));
     assert_eq!((kept("deepseek"), kept("automatic"), kept("never-set")), (None, None, None));
 }
+
+#[test]
+fn slack_tabs_with_nothing_unread_count_as_read_in_harness_and_channel_tabs_as_holding_thread_replies() {
+    let mut conn = migrated_until("ADD COLUMN slack_read_ts");
+    conn.execute_batch(
+        "INSERT INTO slack_threads (id, channel, channel_name, thread_ts, reply_to, in_thread, direct, permalink, created_at, unread) VALUES
+             (1, 'C1', 'a', '1.0', 'thread', 1, 0, '', 'x', 0),
+             (2, 'C2', 'b', '1.0', 'channel', 0, 0, '', 'x', 2),
+             (3, 'C3', 'c', '1.0', 'thread', 0, 0, '', 'x', 0);
+         INSERT INTO slack_messages (thread_id, ts, user, name, text) VALUES (1, '1.0', 'U1', 'ann', 'a'), (1, '2.0', 'U1', 'ann', 'b'),
+             (2, '3.0', 'U1', 'ann', 'c');",
+    )
+    .unwrap();
+    migrate(&mut conn).unwrap();
+    let harness_read = |id: i64| -> Option<String> { conn.query_row("SELECT harness_read_ts FROM slack_threads WHERE id = ?1", [id], |r| r.get(0)).unwrap() };
+    assert_eq!((harness_read(1).as_deref(), harness_read(2), harness_read(3)), (Some("2.0"), None, None));
+    let holds = |id: i64| slack_thread(&conn, id).unwrap().holds_thread_replies;
+    assert_eq!((holds(1), holds(2), holds(3)), (false, true, false));
+}

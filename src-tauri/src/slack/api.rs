@@ -133,8 +133,21 @@ pub fn config(method: &str, token: Option<&str>, fields: &[(&str, &str)]) -> Str
     config
 }
 
+/// What tests answer in place of Slack, given the config curl would have been run with; none answers from Slack.
+#[cfg(test)]
+type FakeSlack = Box<dyn Fn(&str) -> Result<Vec<u8>, String>>;
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static FAKE_SLACK: std::cell::RefCell<Option<FakeSlack>> = const { std::cell::RefCell::new(None) };
+}
+
 /// Runs curl with `config` on its standard input; what it wrote out.
 pub(super) fn curl(config: &str) -> Result<Vec<u8>, String> {
+    #[cfg(test)]
+    if let Some(answer) = FAKE_SLACK.with_borrow(|fake| fake.as_ref().map(|answer| answer(config))) {
+        return answer;
+    }
     let out = harness_core::curl::run(config)?;
     if !out.status.success() {
         return Err("Could not reach Slack.".into());

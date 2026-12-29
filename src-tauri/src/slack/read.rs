@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::api;
 use super::message::{self, Me};
+use super::read_marker::{self, ThreadRead};
 use super::search::Hit;
 use crate::db::{SlackMessage, SlackThread};
 
@@ -60,13 +61,20 @@ fn between(token: &str, me: &Me, channel: &str, first: &str, last: &str, direct:
     }
 }
 
+/// What a tab gained: its messages after a ts, and when it keeps to its thread, what Slack says of that thread.
+pub struct Newer {
+    pub messages: Vec<SlackMessage>,
+    pub thread: Option<ThreadRead>,
+}
+
 /// The messages after `after`: the whole conversation's when the tab follows it, the thread's otherwise.
-pub fn newer(token: &str, me: &Me, thread: &SlackThread, after: &str, follows: bool) -> Result<Vec<SlackMessage>, String> {
+pub fn newer(token: &str, me: &Me, thread: &SlackThread, after: &str, follows: bool) -> Result<Newer, String> {
     if follows {
         let v = api::call("conversations.history", Some(token), &[("channel", &thread.channel), ("oldest", after), ("limit", "100")])?;
-        return Ok(history(&v, token, me, thread.direct));
+        return Ok(Newer { messages: history(&v, token, me, thread.direct), thread: None });
     }
-    replies(token, me, &thread.channel, &thread.thread_ts, Some(after), thread.direct)
+    let v = replies_answer(token, &thread.channel, &thread.thread_ts, Some(after))?;
+    Ok(Newer { messages: message::from_answer(&v, token, me, thread.direct), thread: Some(read_marker::thread_read(&v, &thread.thread_ts)) })
 }
 
 /// The messages of a `conversations.history` answer. Read for a direct or group message, it is for the main tab, which
@@ -89,8 +97,12 @@ pub fn is_thread_reply(m: &Value) -> bool {
 }
 
 fn replies(token: &str, me: &Me, channel: &str, thread_ts: &str, after: Option<&str>, direct: bool) -> Result<Vec<SlackMessage>, String> {
+    Ok(message::from_answer(&replies_answer(token, channel, thread_ts, after)?, token, me, direct))
+}
+
+/// Slack's `conversations.replies` answer for the thread at `thread_ts`, from after `after` when given.
+fn replies_answer(token: &str, channel: &str, thread_ts: &str, after: Option<&str>) -> Result<Value, String> {
     let mut fields = vec![("channel", channel), ("ts", thread_ts), ("limit", "200")];
     fields.extend(after.map(|a| ("oldest", a)));
-    let v = api::call("conversations.replies", Some(token), &fields)?;
-    Ok(message::from_answer(&v, token, me, direct))
+    Ok(api::call("conversations.replies", Some(token), &fields)?)
 }

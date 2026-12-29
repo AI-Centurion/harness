@@ -37,8 +37,8 @@ pub struct ForwardedSlackMessage {
     pub text: String,
 }
 
-/// Saves the messages not saved yet, counting each new one as unread unless the user `me` sent it; returns how many
-/// were new.
+/// Saves the messages not saved yet, counting each new one as unread unless the user `me` sent it, or from Slack's
+/// marker while the thread has one (db/slack_read.rs); returns how many were new.
 pub fn add_slack_messages(conn: &Connection, thread: i64, me: &str, messages: &[SlackMessage]) -> Result<usize, String> {
     let tx = conn.unchecked_transaction().map_err(err)?;
     let (mut added, mut unread) = (0, 0);
@@ -50,6 +50,7 @@ pub fn add_slack_messages(conn: &Connection, thread: i64, me: &str, messages: &[
         }
     }
     tx.execute("UPDATE slack_threads SET unread = unread + ?2 WHERE id = ?1", params![thread, unread as i64]).map_err(err)?;
+    count_slack_unread(&tx, thread, me)?;
     tx.commit().map_err(err)?;
     Ok(added)
 }
