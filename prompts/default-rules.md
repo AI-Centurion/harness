@@ -5,7 +5,7 @@
 - Never check out, build, test or install a Dependabot update on this Mac, or the same update made by hand, until its GitHub Actions run is green.
 - For work in several repositories, use the same branch name and open one pull request in each.
 - Push the first commit and open a draft pull request (`gh pr create --draft`). Commit and push as you work. When done, update the description and mark it ready (`gh pr ready`).
-- Keep pull request descriptions, and your reports, short: what changed and why, what was checked and how, and what was not checked.
+- Keep pull request descriptions and reports short: what changed and why, what you checked and how, and what you did not check. Do not restate the diff.
 
 ## Writing to the user
 - When a direct question has one unambiguous answer, give only the answer.

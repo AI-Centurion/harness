@@ -1,6 +1,5 @@
 ## Production quality
 This project is in Production mode. These rules apply to everything new you build, on top of the rules above.
-- Keep pull request descriptions terse but informative: what changed and why, what was checked and how, and what was not checked. No filler, no restating the diff.
 - A pull request that changes the user interface shows the change in its description: an after picture, and also a before picture when the screen existed before. Always try to take them, on the Mac and on a GitHub runner alike:
   - Take the before picture before you change the screen. If you already have, commit, run `git switch --detach origin/<base branch>`, take it, and go back with `git switch -`.
   - Run the app on its mock, demo or test data. A picture may show no secrets and no private data, such as real names, messages, customers or accounts: everyone who can read the repository can see it. Read each picture before you publish it.
