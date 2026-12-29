@@ -21,7 +21,7 @@ export function coverageSection(tables, notMeasured, reason) {
 /** `body` with `section` in place of its Coverage section, from that heading to the next one of the same or a higher
  * level, or after its end when it has none. Every other byte stays as it was; headings in code blocks do not count. */
 export function withCoverageSection(body, section) {
-  const lines = body.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const lines = body.split(/(?<=\n)/);
   const headings = headingsOutsideCode(lines);
   const start = headings.find((h) => h.title.toLowerCase() === "coverage");
   if (!start) return body.trim() ? `${body.replace(/\s+$/, "")}\n\n${section}` : section;
@@ -39,7 +39,8 @@ function headingsOutsideCode(lines) {
     const line = raw.replace(/\r?\n$/, "");
     const opening = line.match(FENCE)?.[1];
     if (fence) {
-      if (opening && opening[0] === fence[0] && opening.length >= fence.length && !line.trim().slice(opening.length).trim()) fence = null;
+      // A fence is one character repeated, so a closing one of the same character and at least as long starts with it.
+      if (opening?.startsWith(fence) && line.trim() === opening) fence = null;
       return;
     }
     if (opening) return void (fence = opening);

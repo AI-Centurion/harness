@@ -51,7 +51,7 @@ export function measureHere(command, root, { head, base, changed }) {
     const before = measureIn(command, tree, base, join(scratch, "before"), root);
     return compare(before, after, base, changed);
   } finally {
-    rmSync(scratch, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true });
   }
 }
 
@@ -62,9 +62,9 @@ const oneLine = (text) => text.trim().split("\n").map((line) => line.trim()).fil
  * commit compiles only what changed. */
 function measureIn(command, folder, commit, output, root = folder) {
   const { shell, file } = lcovRun(command, folder, output);
-  mkdirSync(output, { recursive: true });
+  mkdirSync(output);
   process.stderr.write(`Measuring \`${command}\` at ${commit.slice(0, 8)}…\n`);
-  const env = { ...process.env, CI: "1", npm_config_yes: "false", CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? join(root, "target") };
+  const env = { ...process.env, CI: "1", npm_config_yes: "false", CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR || join(root, "target") };
   const ran = spawnSync("sh", ["-c", shell], { cwd: folder, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 << 20 });
   if (ran.status !== 0 || !existsSync(file)) {
     const end = oneLine(`${ran.stdout}${ran.stderr}`.trim().split("\n").slice(-5).join("\n"));
@@ -81,7 +81,7 @@ export function writeSection(root, number, section) {
     writeFileSync(join(scratch, "body.md"), withCoverageSection(body, section));
     run("gh", ["pr", "edit", String(number), "--body-file", join(scratch, "body.md")], root);
   } finally {
-    rmSync(scratch, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true });
   }
 }
 
@@ -111,7 +111,7 @@ export function coverage(args, root = run("git", ["rev-parse", "--show-toplevel"
   const plan = coverageCommands(root, changes.changed);
   if (args[0] === "commands") return JSON.stringify({ pullRequest: changes.number, ...plan });
   const given = givenResults(args);
-  const results = plan.commands.map(({ command }) => ({ command, ...(given.get(command) ?? measuredHere(command, root, changes)) }));
+  const results = plan.commands.map(({ command }) => ({ command, ...(given.has(command) ? given.get(command) : measuredHere(command, root, changes)) }));
   const tables = results.filter((r) => r.table !== undefined).map(({ command, table }) => (table.trim().startsWith("|") ? table : `\`${command}\`: ${table.replace(/^Coverage: /, "")}`));
   const notMeasured = results.filter((r) => r.table === undefined);
   const section = coverageSection(tables, notMeasured, plan.reason);

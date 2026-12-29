@@ -40,7 +40,8 @@ function claudeMdCommands(root) {
 
 function packageScripts(folder) {
   try {
-    return JSON.parse(readFileSync(join(folder, "package.json"), "utf8")).scripts ?? {};
+    const { scripts = {} } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
+    return scripts;
   } catch {
     return {};
   }
@@ -55,7 +56,8 @@ export function lcovRun(command, folder, output) {
     return { shell: `${command} --lcov --output-path ${quoted(file)}`, file };
   }
   const script = command.match(/^(?:npm|pnpm|yarn|bun) run (\S+)$/)?.[1];
-  const runs = script ? packageScripts(folder)[script] ?? "" : command;
+  // A script package.json does not have reads as "undefined", which runs nothing Harness knows.
+  const runs = String(script ? packageScripts(folder)[script] : command);
   const extra = script && !command.startsWith("yarn") ? " --" : "";
   if (/\bvitest\b/.test(runs)) {
     requireNodePackages(folder, ["vitest"], /^coverage-/, "@vitest");
