@@ -25,7 +25,8 @@ export function useSlackScroll(list: RefObject<HTMLElement | null>, thread: numb
   const place = () => {
     const el = list.current;
     if (!el) return;
-    if (landing.current === thread && scrollToFirstUnread(el)) {
+    // Landed, it keeps the line at the top as the list changes height, until the user scrolls.
+    if ((landing.current === thread || scrollSpots.get(thread)?.landed) && scrollToFirstUnread(el)) {
       landing.current = null;
       scrollSpots.set(thread, { pinned: false, top: el.scrollTop, landed: true });
       return;
