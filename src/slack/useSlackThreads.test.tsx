@@ -111,3 +111,10 @@ test("a tab picked while the last one's messages still show finds its first unre
   act(() => result.current.pick(1));
   await waitFor(() => expect(result.current.firstUnreadTs).toBe("1765900120.000300"));
 });
+
+test("a shown tab with one unread message is marked read", async () => {
+  const answers = slackAnswers(true);
+  backend({ ...answers, slack_threads: () => answers.slack_threads().map((t) => ({ ...t, unread: Math.min(t.unread, 1) })) });
+  renderHook(() => useSlackThreads(true, true, true, []));
+  await waitFor(() => expect(calls("read_slack_thread")).toEqual([{ id: 1 }]));
+});
