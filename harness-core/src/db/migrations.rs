@@ -614,6 +614,9 @@ pub(super) const MIGRATIONS: &[&str] = &[
      ALTER TABLE servers ADD COLUMN runner_address TEXT;
      ALTER TABLE servers ADD COLUMN host_name TEXT;
      ALTER TABLE servers ADD COLUMN runs_on_runner INTEGER NOT NULL DEFAULT 0;",
+    // Why the item's worker stopped its automerge (`harness-command automerge stop`, cli/automerge.rs); NULL while it
+    // was not stopped, or once the user turned automerge on again.
+    "ALTER TABLE queue_items ADD COLUMN automerge_stop_reason TEXT;",
     // How far the user has read each Slack tab (db/slack_read.rs): Slack's own marker, and the newest message they
     // have had open in Harness, which is each tab's newest saved message when it had nothing unread. Whether a tab that
     // is not a thread's holds replies in the thread at its first message, which its channel's marker says nothing

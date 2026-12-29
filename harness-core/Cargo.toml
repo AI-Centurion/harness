@@ -19,10 +19,25 @@ claude-codes = { version = "=2.1.346", default-features = false, features = ["ty
 # TLS for the prompt-trimming proxy (proxy.rs); the app already builds it for web-push. Vendored, as a Mac has no
 # OpenSSL library to link to.
 openssl = { version = "0.10", features = ["vendored"] }
-# Parsing Rust, TypeScript and TSX for `harness code def|refs|outline` (code.rs). Plain tree-sitter, not ast-grep:
-# the commands look for nodes by kind and name, which needs no pattern language.
+# Parsing source files for `harness code def|refs|outline` (code.rs), one grammar a language (code/source.rs). Plain
+# tree-sitter, not ast-grep: the commands look for nodes by kind and name, which needs no pattern language. Kotlin's is
+# the tree-sitter-grammars one (kotlin-ng), as tree-sitter-kotlin has had no release since 2024.
 tree-sitter = { version = "0.27", default-features = false }
+# The type of a grammar crate's LANGUAGE, for source.rs's table of languages.
+tree-sitter-language = "0.1"
+tree-sitter-bash = "0.25"
+tree-sitter-c = "0.24"
+tree-sitter-c-sharp = "0.25"
+tree-sitter-cpp = "0.23"
+tree-sitter-go = "0.25"
+tree-sitter-java = "0.23"
+tree-sitter-javascript = "0.25"
+tree-sitter-kotlin-ng = "1.2"
+tree-sitter-php = "0.26"
+tree-sitter-python = "0.25"
+tree-sitter-ruby = "0.23"
 tree-sitter-rust = "0.24"
+tree-sitter-swift = "0.7"
 tree-sitter-typescript = "0.23"
 # Timers (timers.rs): croner reads the 5-field cron strings people write (`0 * * * *`) and finds a pattern's next time;
 # chrono gives it local time.
