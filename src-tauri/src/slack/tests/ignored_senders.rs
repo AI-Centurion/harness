@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use super::super::ignore::{first_caller, is_one_to_one};
+use super::super::ignore::{add_sender_of_tab, first_caller, is_one_to_one, other_user};
 use super::super::ignored_senders::{self, sent_by_any, IgnoredSender};
 use super::super::search::Hit;
 use super::super::store::{self, Workspace};
@@ -66,4 +66,55 @@ fn only_a_direct_message_with_one_app_or_person_is_one_to_one() {
     assert!(tab("D1", true));
     assert!(!tab("G1", true), "a group message");
     assert!(!tab("C1", false));
+}
+
+fn signed_in_db() -> crate::Db {
+    let c = db::open(":memory:").unwrap();
+    store::save(&c, &workspace("T1")).unwrap();
+    std::sync::Mutex::new(c)
+}
+
+fn add_tab(db: &crate::Db, channel: &str, name: &str, direct: bool, messages: &[SlackMessage]) -> i64 {
+    let c = db.lock().unwrap();
+    let id = db::add_slack_thread(&c, &NewSlackThread { channel, channel_name: name, thread_ts: "1.0", in_thread: false, direct, permalink: "" }).unwrap();
+    db::add_slack_messages(&c, id, "U1", messages).unwrap();
+    id
+}
+
+fn ignored(db: &crate::Db) -> Vec<IgnoredSender> {
+    ignored_senders::list(&db.lock().unwrap(), "T1").unwrap()
+}
+
+#[test]
+fn ignoring_a_direct_messages_tab_ignores_whom_slack_says_it_is_with() {
+    let db = signed_in_db();
+    let id = add_tab(&db, "D9", "Google Calendar", true, &[]);
+    let mut asked = Vec::new();
+    add_sender_of_tab(&db, id, &mut |channel| (asked.push(channel.to_string()), Ok("UCAL".to_string())).1).unwrap();
+    assert_eq!(asked, ["D9"]);
+    assert_eq!(ignored(&db), vec![sender("UCAL", "Google Calendar")]);
+    let failing = add_sender_of_tab(&db, id, &mut |_| Err("Slack is down.".into()));
+    assert_eq!(failing, Err("Slack is down.".into()));
+}
+
+#[test]
+fn ignoring_a_channels_tab_ignores_who_called_on_the_user_or_says_no_one_did() {
+    let db = signed_in_db();
+    let id = add_tab(&db, "C1", "#billing", false, &[message("UBOB", "bob", true)]);
+    add_sender_of_tab(&db, id, &mut |_| panic!("a channel has no one it is with")).unwrap();
+    assert_eq!(ignored(&db), vec![sender("UBOB", "bob")]);
+    let quiet = add_tab(&db, "C2", "#general", false, &[message("UANN", "ann", false)]);
+    assert_eq!(add_sender_of_tab(&db, quiet, &mut |_| unreachable!()), Err("No message here calls on you, so there is no sender to ignore.".into()));
+}
+
+#[test]
+fn signed_out_no_tab_sender_is_ignored() {
+    let db = std::sync::Mutex::new(db::open(":memory:").unwrap());
+    assert_eq!(add_sender_of_tab(&db, 1, &mut |_| unreachable!()), Err("Sign in to Slack first.".into()));
+}
+
+#[test]
+fn whom_a_direct_message_is_with_comes_from_its_channel() {
+    assert_eq!(other_user(&json!({ "channel": { "id": "D9", "user": "UCAL" } })), Ok("UCAL".into()));
+    assert_eq!(other_user(&json!({ "channel": { "id": "D9" } })), Err("Slack did not say who this direct message is with.".into()));
 }
