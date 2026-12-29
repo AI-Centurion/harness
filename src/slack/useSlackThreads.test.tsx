@@ -52,3 +52,51 @@ test("with no list on screen, placing and scrolling do nothing", () => {
   result.current.onLoadCapture();
   unmount();
 });
+
+test("signed out of Slack, the tab still shows its first unread message", async () => {
+  const answers = slackAnswers(true);
+  backend({ ...answers, slack_status: () => ({ ...answers.slack_status(), workspace: null }) });
+  const { result } = renderHook(() => useSlackThreads(true, true, true, []));
+  await waitFor(() => expect(result.current.firstUnreadTs).toBe("1765900120.000300"));
+});
+
+// A list 200px high holding `height` px of messages, with no line marked unread.
+const fakeList = (height: number) => ({ scrollTop: 0, scrollHeight: height, clientHeight: 200, querySelector: () => null }) as unknown as HTMLElement;
+// Shows the thread `id` in `list`, gives it to the user's wheel and scrolls it to `top`, then shows another and it again.
+function scrollAndReturn(id: number, list: HTMLElement, top: number, byUser: boolean) {
+  const { result, rerender } = renderHook(({ thread }) => useSlackScroll({ current: list }, thread, false, []), { initialProps: { thread: id } });
+  if (byUser) result.current.onWheel();
+  list.scrollTop = top;
+  result.current.onScroll();
+  rerender({ thread: id + 1 });
+  rerender({ thread: id });
+  return list.scrollTop;
+}
+
+test("a scroll the user did not make leaves the list at its end", () => {
+  expect(scrollAndReturn(960, fakeList(1000), 300, false)).toBe(1000);
+  expect(scrollAndReturn(962, fakeList(1000), 300, true)).toBe(300);
+});
+
+test("a list scrolled to just under 24px from its end follows the newest message, and at 24px stays put", () => {
+  expect(scrollAndReturn(964, fakeList(1000), 777, true)).toBe(1000);
+  expect(scrollAndReturn(966, fakeList(1000), 776, true)).toBe(776);
+});
+
+test("a list that grows taller goes to its new end", () => {
+  const observed: (() => void)[] = [];
+  const Real = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(changed: () => void) {
+      observed.push(changed);
+    }
+    observe() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  const list = fakeList(1000);
+  renderHook(() => useSlackScroll({ current: list }, 968, false, []));
+  globalThis.ResizeObserver = Real;
+  (list as { scrollHeight: number }).scrollHeight = 1500;
+  observed.forEach((changed) => changed());
+  expect(list.scrollTop).toBe(1500);
+});
