@@ -56,7 +56,7 @@ export function measureHere(command, root, { head, base, changed }) {
 }
 
 /** `text`'s lines joined, to fit on one line of the section. */
-const oneLine = (text) => (text ?? "").trim().split("\n").map((line) => line.trim()).filter(Boolean).join(" / ");
+const oneLine = (text) => text.trim().split("\n").map((line) => line.trim()).filter(Boolean).join(" / ");
 
 /** The coverage `command` measures in `folder` at `commit`. Rust compiles into `root`'s target folder, so the base
  * commit compiles only what changed. */
@@ -66,7 +66,7 @@ function measureIn(command, folder, commit, output, root = folder) {
   const env = { ...process.env, CI: "1", npm_config_yes: "false", CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? join(root, "target") };
   const ran = spawnSync("sh", ["-c", shell], { cwd: folder, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 << 20 });
   if (ran.status !== 0 || !existsSync(file)) {
-    const end = oneLine(`${ran.stdout ?? ""}${ran.stderr ?? ""}`.trim().split("\n").slice(-5).join("\n"));
+    const end = oneLine(`${ran.stdout}${ran.stderr}`.trim().split("\n").slice(-5).join("\n"));
     throw new Error(`it failed at ${commit.slice(0, 8)}${end ? `: ${end}` : "."}`);
   }
   return measure(commit, [readFileSync(file, "utf8")], folder);
@@ -74,7 +74,7 @@ function measureIn(command, folder, commit, output, root = folder) {
 
 /** Puts `section` in pull request `number`'s description as it is now, and leaves the rest of it alone. */
 export function writeSection(root, number, section) {
-  const body = JSON.parse(run("gh", ["pr", "view", String(number), "--json", "body"], root)).body ?? "";
+  const body = JSON.parse(run("gh", ["pr", "view", String(number), "--json", "body"], root)).body;
   const scratch = mkdtempSync(join(tmpdir(), "harness-coverage-body-"));
   try {
     writeFileSync(join(scratch, "body.md"), withCoverageSection(body, section));
