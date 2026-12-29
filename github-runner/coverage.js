@@ -1,5 +1,5 @@
 // `harness-command coverage`: measures the coverage of the files the branch's pull request changed, before and after,
-// and writes it into the pull request's description. On the Mac, harness-core/src/coverage.rs runs it after starting
+// and writes it into the pull request's description. On the Mac, harness-core/src/pull_request_coverage.rs runs it after starting
 // on GitHub each command a workflow accepts; on a runner, github-runner/bin/harness-command runs it alone.
 //   node coverage.js commands      prints the pull request and the coverage commands to run, as JSON:
 //                                  {"pullRequest": 12, "commands": [{"command": ..., "kind": ...}], "reason": ...}
