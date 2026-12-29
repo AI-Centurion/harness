@@ -32,9 +32,33 @@ case "$1" in
     shift
     exec node "$program/github-runner/screenshot.js" "$@"
     ;;
+  automerge)
+    shift
+    exec node "$program/github-runner/automerge-command.js" "$@"
+    ;;
   publish-images)
     shift
     exec sh "$program/harness-core/src/publish_images/publish.sh" "$@"
+    ;;
+  ""|-h|--help)
+    cat <<'HELP'
+Usage: harness-command [command]
+
+The commands a worker has on a GitHub runner:
+  worktree                    Print this run's folder, branch and report file.
+  run-on-github [--pull-request <number>] "<command>" ["<command>" ...]
+                              Print the commands to run yourself: you are on a GitHub runner already.
+  server [--user-facing] [--wait] <name> <url> "<command>" | server stop <name>
+                              Run <command> as a server at <url> on this runner, or stop it.
+  screenshot <url> <file> [--phone] [--click "<button text>"]
+                              Save a picture of the page at <url> to <file>.
+  publish-images <file>...    Put pictures on the pr-images branch and print the Markdown that shows them.
+  automerge stop "<why>"      Turn off automerge for the item you work on, and GitHub's auto-merge on its pull
+                              request, when you have a new question for the user: the queue shows <why> with the
+                              item, and only the user turns automerge on again. Asks the Mac, so it fails when the
+                              Mac cannot be reached.
+  -h, --help                  Show this text.
+HELP
     ;;
   *)
     echo "harness-command $1 is not available on a GitHub runner." >&2

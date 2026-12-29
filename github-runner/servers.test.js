@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, openSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, openSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "./server-command.js";
 import { sandboxed } from "./server-sandbox.js";
-import { readAddress, runnerServers, withoutSecrets } from "./servers.js";
+import { readAddress, runnerServers, startSandboxed, withoutSecrets } from "./servers.js";
 
 const command = join(import.meta.dirname, "bin/harness-command");
 const stopping = [];
@@ -92,6 +92,15 @@ describe("a runner's server", () => {
     expect(text).toContain("--ro-bind / /");
     expect(text.indexOf("--bind /work/app /work/app")).toBeLessThan(text.indexOf("--ro-bind-try /work/app/.git/hooks"));
     expect(text).toMatch(/-- bash -c npm run dev$/);
+  });
+
+  it("starts in the sandbox with its output going to its log", async () => {
+    const log = join(mkdtempSync(join(tmpdir(), "harness-sandboxed-")), "web.log");
+    const child = startSandboxed("true", log);
+    // Where the sandbox is not installed, as on a Mac, the child fails to start, after its log was opened all the same.
+    await new Promise((resolve) => child.on("error", resolve).on("close", resolve));
+    expect(existsSync(log)).toBe(true);
+    expect(child.spawnargs[0]).toBe("bwrap");
   });
 
   it("cannot read the logins in the home folder, also where Claude's sandbox left a file for a missing folder", () => {

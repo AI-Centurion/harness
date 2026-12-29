@@ -27,6 +27,9 @@ export type QueueItem = {
   // Harness then merges it once its checks pass.
   automerge: boolean;
   automerge_reason: string | null;
+  // Why its worker stopped its automerge (`harness-command automerge stop`), shown with the item; null while it was
+  // not stopped, or once the user turned automerge on again.
+  automerge_stop_reason: string | null;
   // Why its pull request merges, or merged, with nothing more from the user, shown as a 🔥 (queue.rs
   // `merge_without_user_reason`): automerge is on, it is a code-quality ticket, the user pressed merge and Harness
   // waits for the checks, or the user turned on GitHub's auto-merge. Null when the user still merges it.
