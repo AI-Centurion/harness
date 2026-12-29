@@ -7,14 +7,15 @@ import { MeContext } from "../sharing";
 import { SharedChat, type SharedChatState } from "../chat";
 import { chat, FULL, stub } from "./chat.helpers";
 
-// A list whose first unread line sits 250px below its top; jsdom lays nothing out and keeps no scroll position.
+// A list whose first unread line sits 250px below its top before it scrolls; jsdom lays nothing out and keeps no
+// scroll position.
 const tops = new WeakMap<Element, number>();
 const proto = HTMLOListElement.prototype;
 beforeEach(() => {
   Object.defineProperty(proto, "scrollHeight", { configurable: true, get: () => 1000 });
   Object.defineProperty(proto, "scrollTop", { configurable: true, get() { return tops.get(this) ?? 0; }, set(v: number) { tops.set(this, v); } });
   Object.defineProperty(proto, "scrollTo", { configurable: true, value(this: HTMLElement, _x: number, y: number) { this.scrollTop = y; } });
-  Object.defineProperty(HTMLLIElement.prototype, "getBoundingClientRect", { configurable: true, value(this: HTMLElement) { return { top: this.hasAttribute("data-first-unread") ? 250 : 0 } as DOMRect; } });
+  Object.defineProperty(HTMLLIElement.prototype, "getBoundingClientRect", { configurable: true, value(this: HTMLElement) { return { top: this.hasAttribute("data-first-unread") ? 250 - (this.parentElement?.scrollTop ?? 0) : 0 } as DOMRect; } });
 });
 afterEach(() => {
   for (const key of ["scrollHeight", "scrollTop", "scrollTo"]) delete (proto as unknown as Record<string, unknown>)[key];
