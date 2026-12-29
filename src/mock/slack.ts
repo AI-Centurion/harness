@@ -101,7 +101,7 @@ function withReply(messages: SlackMessage[], text: string): SlackMessage[] {
 // for the real one.
 export function senderOfTab(threads: SlackThread[], messages: Record<number, SlackMessage[]>, id: number): IgnoredSender {
   const thread = threads.find((t) => t.id === id);
-  const name = thread && senderToIgnore(thread, messages[id] ?? []);
+  const name = thread && senderToIgnore(thread, messages[id] || []);
   if (!name) throw "No message here calls on you, so there is no sender to ignore.";
   return { user_id: `U-${name}`, name };
 }
