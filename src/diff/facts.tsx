@@ -36,11 +36,14 @@ const RepositoryFact = ({ repo }: { repo: string }) => (
   </span>
 );
 
-const BranchesFact = ({ pr }: { pr: PullRequestDiff }) => (
-  <span>
-    <span className="muted">Branch</span> <code className="pr-branch">{pr.baseRefName}</code> <span aria-label="from">←</span> <code className="pr-branch">{pr.headRefName}</code>
-  </span>
-);
+const BranchesFact = ({ pr }: { pr: PullRequestDiff }) => {
+  const org = repoOf(pr)?.split("/")[0];
+  return (
+    <span>
+      <span className="muted">Branch</span> <code className="pr-branch">{org ? `${org}/${pr.baseRefName}` : pr.baseRefName}</code> <span aria-label="from">←</span> <code className="pr-branch">{pr.headRefName}</code>
+    </span>
+  );
+};
 
 const FilesFact = ({ files }: { files: DiffFile[] }) => (
   <span>
