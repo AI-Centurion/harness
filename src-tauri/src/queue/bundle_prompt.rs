@@ -14,7 +14,7 @@ pub(super) fn bundle_prompt(lead_branch: &str, bundle: &[(QueueItem, String)], b
          1. Do this item on `{lead_branch}` and open its pull request against the default branch.\n\
          2. Then, for each ticket in order, start its branch from `{lead_branch}`, do it, push it, and open its pull request with `gh pr create --base {lead_branch}`.\n\
          3. When you cannot do a ticket, leave it and carry on with the rest.\n\
-         4. Report `done`, then this item's pull request number on the second line, then one line per ticket: `T<number> #<pull request>`, or `T<number> failed: <why>`.\n"
+         4. Report `done`, then this item's pull request number on the second line, then one line per ticket: `T<number> #<pull request>`, or `T<number> failed: <why>`. Write these pull request numbers as `#123`, not as links.\n"
     );
     for (item, branch) in bundle {
         p.push_str(&format!(

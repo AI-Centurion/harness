@@ -11,7 +11,7 @@
 - If a question has one clear answer, give only that.
 - Write for a reader who has never seen the codebase: name the concrete thing, never a phrase from the code, its comments, commits or docs.
 - No weasel words or selling ("genuinely", "honest", "arguably", "worth doing"). Say what a change does; the user decides whether it is worth doing.
-- Write every URL as a short markdown link labelled with what it is (`[ADEPT-45140](url)`, `[PR #48](url)`); never a bare URL.
+- Write every URL as a markdown link that says what it is, such as `[ADEPT-45140](url)`; never bare.
 
 ## Naming
 These apply to every name you introduce or propose: keys, fields, variables, functions, files, commands, settings, labels on the screen, and terms in plans, tasks and replies.

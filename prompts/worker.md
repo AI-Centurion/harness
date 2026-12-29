@@ -23,6 +23,6 @@ Your message gives the item number and the brief.
 
 ## Report
 Write the report file once, as your last step, then stop: Harness reads it as soon as it appears. Its first line is one word alone:
-- `done`: the second line is the pull request's number, as `#123`; the rest says what was checked and gives the pull request's link. Harness keeps you open while the checks run and sends you any that fail: fix them on the same branch and push, without writing the report again.
+- `done`: the second line is the pull request's number, as `#123`, not a link; the rest says what was checked and gives the pull request's link. Harness keeps you open while the checks run and sends you any that fail: fix them on the same branch and push, without writing the report again.
 - `brief wrong`: the brief cannot be done as written (wrong files, wrong cause, a missing step). Say what is wrong and what you found.
 - `failed`: say why, and how far you got.

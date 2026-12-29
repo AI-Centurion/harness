@@ -179,7 +179,8 @@ const STEP_CHARS: usize = 60;
 /// click. It stays http(s) because the terminal drops links in other schemes.
 pub(crate) const QUEUE_LINK: &str = "https://harness.invalid/queue/";
 
-/// The rule every queue worker and conversation gets: queue item numbers are links that open the item in Harness.
+/// The rule every queue worker and conversation gets: queue item and pull request numbers are links, and a
+/// queue item's opens it in Harness.
 fn queue_link_rules() -> String {
     prompts::fill(prompts::text(include_str!("../../prompts/queue-links.md")), &[("queue", QUEUE_LINK)])
 }
