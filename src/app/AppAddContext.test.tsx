@@ -26,8 +26,8 @@ describe("Add project context", () => {
         save_collapsed_groups: () => null,
         github_owners: () => [{ login: "acme", personal: false, recent_pull_requests: 3 }],
         owner_repos: () => [{ nameWithOwner: "acme/good", updatedAt: "2026-12-01T00:00:00Z", isPrivate: false }],
-        folder_places: () => [{ location: "/src", folders: [{ name: "a", path: "/src/a" }], error: null }],
-        folder_options: () => ({ location: "/src", folders: [{ name: "a", path: "/src/a" }, { name: "locked", path: "/src/locked" }] }),
+        folder_places: () => [{ location: "/src", folders: [{ name: "a", path: "/src/a", dependabot: true }], error: null }],
+        folder_options: () => ({ location: "/src", folders: [{ name: "a", path: "/src/a" }, { name: "locked", path: "/src/locked", dependabot: true }] }),
         clone_repo: ({ repo }) => {
           if (repo === "acme/bad") throw "clone failed";
           return `/src/${String(repo).split("/")[1]}`;
@@ -53,7 +53,7 @@ describe("Add project context", () => {
     const order = vi.mocked(invoke).mock.calls.filter(([c]) => c === "clone_repo" || c === "add_project_context").map(([c, a]) => [c, a]);
     expect(order).toEqual([
       ["clone_repo", { id: "p1", repo: "acme/good" }],
-      ["add_project_context", { id: "p1", path: "/src/good" }],
+      ["add_project_context", { id: "p1", path: "/src/good", dependabot: true }],
     ]);
     expect(screen.getByRole("status").textContent).toContain("good is in Alpha.");
     expect(screen.getByRole("button", { name: "Start a chat" })).toBeTruthy();
@@ -64,7 +64,7 @@ describe("Add project context", () => {
     const add = await screen.findByRole("button", { name: "Add /src/a" });
     await act(async () => fireEvent.click(add));
     await screen.findByRole("button", { name: "✓ Added /src/a" });
-    expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "add_project_context").map(([, a]) => a)).toEqual([{ id: "p1", path: "/src/a" }]);
+    expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "add_project_context").map(([, a]) => a)).toEqual([{ id: "p1", path: "/src/a", dependabot: true }]);
     expect(screen.queryByRole("button", { name: /Remote Control session/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /cloud session/ })).toBeNull();
   });
@@ -95,10 +95,10 @@ describe("Add project context", () => {
     const order = vi.mocked(invoke).mock.calls.filter(([c]) => c === "clone_repo" || c === "add_project_context").map(([c, a]) => [c, a]);
     expect(order).toEqual([
       ["clone_repo", { id: "p1", repo: "acme/good" }],
-      ["add_project_context", { id: "p1", path: "/src/good" }],
+      ["add_project_context", { id: "p1", path: "/src/good", dependabot: true }],
       ["clone_repo", { id: "p1", repo: "acme/bad" }],
-      ["add_project_context", { id: "p1", path: "/src/a" }],
-      ["add_project_context", { id: "p1", path: "/src/locked" }],
+      ["add_project_context", { id: "p1", path: "/src/a", dependabot: true }],
+      ["add_project_context", { id: "p1", path: "/src/locked", dependabot: true }],
     ]);
     // The two that failed stay on the list with their errors, and the dialog stays open.
     expect(screen.getByText("clone failed")).toBeTruthy();

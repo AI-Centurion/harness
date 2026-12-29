@@ -13,11 +13,12 @@ test("Add to project adds the whole list in order, showing each item's progress,
   fireEvent.click(tab("Folder"));
   fireEvent.click(screen.getByRole("option", { name: "widgets" }));
   fireEvent.click(screen.getByRole("option", { name: "gadgets" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Show Dependabot pull requests from widgets" }));
   fireEvent.click(button("Add to project"));
   expect(onAdd.mock.calls[0][0]).toEqual([
-    { kind: "repo", value: "acme/widgets" },
-    { kind: "folder", value: `${LOCATION}/widgets` },
-    { kind: "folder", value: `${LOCATION}/gadgets` },
+    { kind: "repo", value: "acme/widgets", dependabot: true },
+    { kind: "folder", value: `${LOCATION}/widgets`, dependabot: false },
+    { kind: "folder", value: `${LOCATION}/gadgets`, dependabot: true },
   ]);
   expect(staged()).toEqual(["acme/widgets (Cloning…)", "widgets (Folder)", "gadgets (Folder)"]);
   expect(button("Adding…").disabled).toBe(true);
@@ -50,6 +51,14 @@ test("while adding, the repository field is read-only and a typed repository doe
   expect(staged()).toEqual(["acme/widgets (Cloning…)"]);
 });
 
+test("submitting the repository field with only spaces puts nothing on the list", async () => {
+  contextsBackend();
+  const { field } = await repoTab();
+  fireEvent.change(field, { target: { value: "   " } });
+  fireEvent.submit(field.form!);
+  expect(staged()).toEqual([]);
+});
+
 test("a failure keeps the dialog open with only the failed items, each showing its error, and the list can be sent again", async () => {
   contextsBackend();
   const { onAdd, onClose } = await repoTab({
@@ -75,8 +84,9 @@ test("a failure keeps the dialog open with only the failed items, each showing i
   expect(options()).toEqual(["widgets", "wonders"]);
   fireEvent.click(button("Remove acme/nope from the list"));
   onAdd.mockImplementation(addAll);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Show Dependabot pull requests from gadgets" }));
   await act(async () => fireEvent.click(button("Add to project")));
-  expect(onAdd.mock.calls[1][0]).toEqual([{ kind: "folder", value: `${LOCATION}/gadgets` }]);
+  expect(onAdd.mock.calls[1][0]).toEqual([{ kind: "folder", value: `${LOCATION}/gadgets`, dependabot: false }]);
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 

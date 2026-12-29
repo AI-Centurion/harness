@@ -11,6 +11,7 @@ mod metrics;
 mod finishing;
 mod queue_rows;
 mod projects;
+mod dependabot_overrides;
 mod hidden_projects;
 mod system_runs;
 mod worker_state;

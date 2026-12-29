@@ -117,10 +117,16 @@ export const PICKED_FOLDER = "/Users/me/Desktop/sketchbook";
 
 // Puts `path` on project `id`'s context, once, as the back end does; the next list_projects shows it.
 function addProjectContext(s: Scenario, a: Args) {
-  const contexts = s.projects.find((p) => p.id === a.id)?.project_contexts;
-  if (!contexts) throw `no project ${a.id}`;
-  if (contexts.some((c) => c.path === a.path)) return false;
-  contexts.push({ path: a.path as string, tmux_session: null });
+  const project = s.projects.find((p) => p.id === a.id);
+  if (!project) throw `no project ${a.id}`;
+  const path = a.path as string;
+  // A Dependabot choice equal to the project's own switch drops the folder's override, as the back end does.
+  if (typeof a.dependabot === "boolean") {
+    const { [path]: _, ...others } = project.dependabot_overrides;
+    project.dependabot_overrides = a.dependabot === project.dependabot_prs ? others : { ...others, [path]: a.dependabot };
+  }
+  if (project.project_contexts.some((c) => c.path === path)) return false;
+  project.project_contexts.push({ path, tmux_session: null });
   return true;
 }
 
