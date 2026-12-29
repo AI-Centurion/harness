@@ -96,11 +96,12 @@ describe("NewProjectPage", () => {
     expect(await screen.findByText("No repository of the accounts shown matches.")).toBeTruthy();
   });
 
-  test("Clone adds any repository typed as owner/repo", async () => {
+  test("Clone adds any repository typed as owner/repo, with the Dependabot box's choice", async () => {
     const { onAdd } = page();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show Dependabot pull requests" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Any repository" }), { target: { value: " someone/thing " } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Clone" })));
-    expect(onAdd).toHaveBeenCalledWith([{ kind: "repo", value: "someone/thing", dependabot: true }], expect.any(Function));
+    expect(onAdd).toHaveBeenCalledWith([{ kind: "repo", value: "someone/thing", dependabot: false }], expect.any(Function));
   });
 
   test("New repository creates a private repository in the account and adds it", async () => {

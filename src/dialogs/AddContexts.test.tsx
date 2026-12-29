@@ -13,10 +13,11 @@ test("Add to project adds the whole list in order, showing each item's progress,
   fireEvent.click(tab("Folder"));
   fireEvent.click(screen.getByRole("option", { name: "widgets" }));
   fireEvent.click(screen.getByRole("option", { name: "gadgets" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Show Dependabot pull requests from widgets" }));
   fireEvent.click(button("Add to project"));
   expect(onAdd.mock.calls[0][0]).toEqual([
     { kind: "repo", value: "acme/widgets", dependabot: true },
-    { kind: "folder", value: `${LOCATION}/widgets`, dependabot: true },
+    { kind: "folder", value: `${LOCATION}/widgets`, dependabot: false },
     { kind: "folder", value: `${LOCATION}/gadgets`, dependabot: true },
   ]);
   expect(staged()).toEqual(["acme/widgets (Cloning…)", "widgets (Folder)", "gadgets (Folder)"]);
