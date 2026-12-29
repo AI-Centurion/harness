@@ -94,3 +94,16 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* Inside the right end of the input, centred on it; the input's right padding keeps text clear. */
+.repo-field .spinner {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  margin: -4px 0 0;
+  pointer-events: none;
+}
+
+.repo-field:has(.spinner) input {
+  padding-right: 32px;
+}

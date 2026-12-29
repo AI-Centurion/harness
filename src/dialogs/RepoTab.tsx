@@ -7,6 +7,7 @@ export function RepoTab({
   adding,
   combobox,
   note,
+  loading,
   inputRef,
   onStage,
 }: {
@@ -14,6 +15,7 @@ export function RepoTab({
   adding: boolean;
   combobox: RepoCombobox;
   note: string | null;
+  loading: boolean;
   inputRef: Ref<HTMLInputElement>;
   onStage: () => void;
 }) {
@@ -28,7 +30,7 @@ export function RepoTab({
         Repository
       </label>
       <div className="stage-row">
-        <RepoField repo={repo} cloning={adding} combobox={combobox} inputRef={inputRef} />
+        <RepoField repo={repo} cloning={adding} combobox={combobox} loading={loading} inputRef={inputRef} />
         <button className="close" disabled={!repo.trim() || adding}>
           Add to list
         </button>
