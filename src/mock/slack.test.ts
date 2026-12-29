@@ -1,6 +1,6 @@
 // The mock back end's Slack commands, as the browser mock (npm run mock) answers them.
 import { afterEach, expect, test, vi } from "vitest";
-import { slackAnswers, SLACK_THREADS } from "./slack";
+import { senderOfTab, slackAnswers, SLACK_THREADS } from "./slack";
 
 afterEach(() => void vi.useRealTimers());
 
@@ -74,4 +74,11 @@ test("Ignore adds the tab's sender to Google Calendar and ends the tab; Stop ign
   expect(slack.slack_threads().map((t) => t.id)).toEqual([1, 3]);
   expect(slack.slack_status().ignored_senders.map((s) => s.name)).toEqual(["Google Calendar", "ann"]);
   expect(slack.stop_ignoring_slack_sender({ userId: "U0CALENDAR" }).map((s) => s.name)).toEqual(["ann"]);
+});
+
+test("a tab with no one to ignore, or no tab, says so", () => {
+  const quiet = { 1: [{ ts: "1.0", user: "U1", name: "ann", text: "hi", mention: false, files: [], forwarded: [] }] };
+  expect(() => senderOfTab(SLACK_THREADS, quiet, 1)).toThrow("No message here calls on you");
+  expect(() => senderOfTab(SLACK_THREADS, {}, 9)).toThrow("No message here calls on you");
+  expect(senderOfTab(SLACK_THREADS, {}, 2)).toEqual({ user_id: "U-ann", name: "ann" });
 });

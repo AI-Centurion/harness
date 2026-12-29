@@ -7,6 +7,7 @@
 // either way. The workspace has one custom emoji, the default reaction :reindeer-harness:. Google Calendar is an ignored
 // sender; Ignore on a tab adds the sender the tab names and ends the tab.
 import type { SlackStatus } from "../settings/SlackSettings";
+import type { IgnoredSender } from "../settings/SlackIgnoredSenders";
 import type { SlackVoice } from "../settings/SlackVoice";
 import type { SlackMessage, SlackThread } from "../slack/types";
 import { senderToIgnore } from "../slack/senderToIgnore";
@@ -96,6 +97,19 @@ function withReply(messages: SlackMessage[], text: string): SlackMessage[] {
   return [...messages, { ts, user: SLACK_WORKSPACE.user_id, name: SLACK_WORKSPACE.user, text: text.trim(), mention: false, files: [], forwarded: [] }];
 }
 
+// The sender of the tab `id` among `threads`, as Ignore picks it, under a made-up user ID: the back end asks Slack
+// for the real one.
+export function senderOfTab(threads: SlackThread[], messages: Record<number, SlackMessage[]>, id: number): IgnoredSender {
+  const thread = threads.find((t) => t.id === id);
+  const name = thread && senderToIgnore(thread, messages[id] ?? []);
+  if (!name) throw "No message here calls on you, so there is no sender to ignore.";
+  return { user_id: `U-${name}`, name };
+}
+
+const withIgnoredSender = (status: SlackStatus, sender: IgnoredSender): SlackStatus => ({ ...status, ignored_senders: [...status.ignored_senders, sender] });
+
+const withoutIgnoredSender = (status: SlackStatus, userId: string): SlackStatus => ({ ...status, ignored_senders: status.ignored_senders.filter((s) => s.user_id !== userId) });
+
 export function slackAnswers(signedIn: boolean) {
   let threads = signedIn ? SLACK_THREADS.map((t) => ({ ...t })) : [];
   const find = (a: Record<string, unknown>) => threads.find((t) => t.id === a.id);
@@ -106,21 +120,16 @@ export function slackAnswers(signedIn: boolean) {
     return threads.find((t) => t.id === id);
   };
   let status: SlackStatus = signedIn ? { ...SIGNED_OUT, workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: true, ignored_senders: [GOOGLE_CALENDAR] } : SIGNED_OUT;
-  // The tab `id`'s sender, under a made-up user ID, added to the ignored senders, and the tab ended.
-  const ignoreSender = (id: number) => {
-    const thread = threads.find((t) => t.id === id);
-    const name = thread && senderToIgnore(thread, messages[id] ?? []);
-    if (!name) throw "No message here calls on you, so there is no sender to ignore.";
-    status = { ...status, ignored_senders: [...status.ignored_senders, { user_id: `U-${name}`, name }] };
-    threads = threads.filter((t) => t.id !== id);
-  };
   return {
     slack_status: () => status,
     slack_sign_in: () => (status = { ...status, workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: false }),
     slack_cancel_sign_in: () => null,
     slack_sign_out: () => (status = { ...SIGNED_OUT, reaction: status.reaction }),
-    ignore_slack_sender: (a: Record<string, unknown>) => ignoreSender(a.id as number),
-    stop_ignoring_slack_sender: (a: Record<string, unknown>) => (status = { ...status, ignored_senders: status.ignored_senders.filter((s) => s.user_id !== a.userId) }).ignored_senders,
+    ignore_slack_sender: (a: Record<string, unknown>) => {
+      status = withIgnoredSender(status, senderOfTab(threads, messages, a.id as number));
+      threads = threads.filter((t) => t.id !== a.id);
+    },
+    stop_ignoring_slack_sender: (a: Record<string, unknown>) => (status = withoutIgnoredSender(status, a.userId as string)).ignored_senders,
     set_slack_mentions: (a: Record<string, unknown>) => void (status = { ...status, mentions: a.on as boolean }),
     slack_reaction_uses: (a: Record<string, unknown>) => (a.emoji === "reindeer-harness" ? 0 : 16089),
     set_slack_reaction: (a: Record<string, unknown>) => (status = { ...status, reaction: reactionName(a.emoji as string) }).reaction,

@@ -86,9 +86,11 @@ export function SlackSettings({ showSignedIn }: { showSignedIn: (signedIn: boole
         </SettingsRows>
       )}
       {workspace && (
-        <SlackIgnoredSenders senders={status.ignored_senders} run={(call) => run(() => call().then((ignored_senders) => ({ ...status, ignored_senders })))} />
+        <>
+          <SlackIgnoredSenders senders={status.ignored_senders} run={(call) => run(() => call().then((ignored_senders) => ({ ...status, ignored_senders })))} />
+          <SlackVoiceCard />
+        </>
       )}
-      {workspace && <SlackVoiceCard />}
       {isRemote && status && <p className="settings-note">{workspace ? "Change these" : "Sign in to Slack"} in Harness on your Mac.</p>}
     </>
   );
