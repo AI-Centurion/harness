@@ -42,8 +42,8 @@ Fable workers get, to add one queue item per finding.
 
 ## Deklonk on GitHub
 
-`production.md`, `briefs/deklonk.md` and `overnight/deklonk.md` each start the deklonk skill with
-`harness-command run-on-github`. In a repository whose `.github/workflows/deklonk.yml` accepts the command, a GitHub
+`production.md`, `briefs/deklonk.md` and `overnight/deklonk.md` each have the agent start the deklonk skill on
+GitHub with `harness-command run-on-github`, which the help in its prompt describes. In a repository whose `.github/workflows/deklonk.yml` accepts the command, a GitHub
 runner does the work and pushes it to the worker's branch; elsewhere the worker follows the skill on this Mac. A worker on a
 GitHub runner follows it there: it gets the `harness` plugin with its launch (`plugins::harness_plugin_files`). The
 commands in the three files must be options of that workflow.

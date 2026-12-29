@@ -8,6 +8,15 @@ fn an_agent_on_the_mac_gets_what_the_help_command_prints() {
 }
 
 #[test]
+fn no_other_prompt_names_the_command() {
+    let prompts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../prompts");
+    let texts = [".", "briefs", "messages", "overnight", "personas"].into_iter().flat_map(|d| std::fs::read_dir(prompts.join(d)).unwrap()).map(|f| f.unwrap().path());
+    for path in texts.filter(|p| p.is_file() && !["README.md", "commands.md", "new-commands.md"].iter().any(|name| p.ends_with(name))) {
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("harness-command"), "{}", path.display());
+    }
+}
+
+#[test]
 fn a_worker_on_github_gets_the_runners_help() {
     let help = command_help_on_github();
     assert!(help.contains("You are on a GitHub Actions runner.") && !help.contains("queue add"), "{help}");

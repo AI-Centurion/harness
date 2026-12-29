@@ -80,7 +80,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "secret request",
         usage: "secret request <name> \"<why it is needed>\"",
-        about: "Ask the user for a secret; prints the path of a file that holds it.",
+        about: "Ask the user for a secret; prints the path of a file that holds it. If it still cannot reach the Harness app with the sandbox off, ask the user to quit Harness and open it again.",
         run: secrets::request,
     },
     HarnessCommand { name: "secret done", usage: "secret done <path>", about: "Delete that file.", run: secrets::done },
@@ -141,7 +141,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "item show",
         usage: "item show <number> [--history] [--transcript]",
-        about: "Print queue item or conversation <number>, of any project, also a finished or archived one: its title, project, state, pull request, text, brief and report. --history adds its notes and renames; --transcript adds what was said in each of its sessions, without the tool calls. It only reads.",
+        about: "Print queue item or conversation <number>, of any project, also a finished or archived one: its title, project, state, pull request, text, brief and report. --history adds its notes and renames; --transcript adds what was said in each of its sessions, without the tool calls. It only reads. Use it instead of sqlite3 or Claude's session files.",
         run: |a| print(cli::item_show(a)),
     },
     HarnessCommand {
@@ -153,7 +153,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "server",
         usage: "server [--user-facing] [--wait] [--database <name>] <name> <url> \"<command>\" | server stop <name>",
-        about: "Copy this working tree and run <command> on the copy as a server at <url>, and print its process id. With --user-facing it is for the user to look at: listed on the project's row until the user deletes it, and opened in the user's browser on its first start, not on a restart. Without, it is yours for tests and builds: hidden, and stopped when you end. With --wait the command returns once <url> answers; if the server exits first, or does not answer within 90 seconds, it fails and prints the end of the server's log. With --database, Harness drops the database <name> of this Mac's Postgres when the server is stopped for good, and keeps it when the server is restarted: name a copy you made for this server, whose name starts with preview_. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command. `server stop <name>` stops the project's server called <name>, with or without --user-facing, deletes its copy and takes it off the project's row, as Delete does; with no such server it lists the names there are.",
+        about: "Start every server with this, not as a background task, on a port no other server uses. Copies this working tree and runs <command> on the copy as a server at <url>, and print its process id. With --user-facing it is for the user to look at: listed on the project's row until the user deletes it, and opened in the user's browser on its first start, not on a restart. Without, it is yours for tests and builds: hidden, and stopped when you end. With --wait the command returns once <url> answers; if the server exits first, or does not answer within 90 seconds, it fails and prints the end of the server's log. With --database, Harness drops the database <name> of this Mac's Postgres when the server is stopped for good, and keeps it when the server is restarted: name a copy you made for this server, whose name starts with preview_. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command. Stop a server you no longer need, and say so: `server stop <name>` stops the project's server called <name>, with or without --user-facing, deletes its copy and takes it off the project's row, as Delete does; with no such server it lists the names there are.",
         run: |a| print(servers::server_cli(a)),
     },
     HarnessCommand {
@@ -165,7 +165,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "run-on-github",
         usage: "run-on-github [--pull-request <number>] \"<command>\" [\"<command>\" ...]",
-        about: "Run tests, a build or screenshots on GitHub instead of on this Mac: starts each <command> a GitHub workflow accepts, on the branch's pushed commit, so commit and push first. Returns at once and names the commands to run here. Harness sends you one message with the results when all it started have finished, so go on or end your turn. Give one command per argument, not a chain (`a && b`), from the folder it runs in. --pull-request is for a command about a pull request other than the branch's own.",
+        about: "Run tests, a build, a docker build, coverage, screenshots or a /harness:deklonk command on GitHub instead of on this Mac; a quick run of the few tests you are working on needs none of this. Starts each <command> a GitHub workflow accepts, on the branch's pushed commit, so commit and push first. Returns at once and names the commands to run here. Harness sends you one message with the results when all it started have finished, so go on or end your turn. Give one command per argument, not a chain (`a && b`), from the folder it runs in. --pull-request is for a command about a pull request other than the branch's own.",
         run: |a| print(run_on_github::run_on_github(a)),
     },
     HarnessCommand {
@@ -177,25 +177,25 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "worktree",
         usage: "worktree <branch>",
-        about: "Take a working tree of this repository with <branch> checked out and print its path, trying every 10 seconds for 2 minutes while every tree is in use. A queue worker leaves out <branch> and gets its folder, branch and report file.",
+        about: "Take a working tree of this repository with <branch> checked out and print its path, trying every 10 seconds for 2 minutes while every tree is in use. A queue worker leaves out <branch> and gets its folder, branch and report file: run it before anything else, after being idle, and when the folder is gone; it restores your uncommitted files. If it gives up, run it again, which keeps your place in the line. If it says the disk is nearly full, tell the user.",
         run: |a| print(cli::worktree_cli(a)),
     },
     HarnessCommand {
         name: "pr",
         usage: "pr [--wait]",
-        about: "Show this working tree's branch: its pull request's number, state and merge state, how far it is ahead of and behind origin/<base> (fetching first), each check's result, and the failing lines of each failed job's log. With --wait, first wait quietly until no check is running (at most 30 minutes).",
+        about: "Use this instead of gh pr checks, gh run or a sleep loop. Shows this working tree's branch: its pull request's number, state and merge state, how far it is ahead of and behind origin/<base> (fetching first), each check's result, and the failing lines of each failed job's log. With --wait, first wait quietly until no check is running (at most 30 minutes).",
         run: |a| print(pr::pr_cli(a)),
     },
     HarnessCommand {
         name: "workflow-run",
         usage: "workflow-run [<run id> | --branch <branch>] [--repository <owner/name>] [--wait]",
-        about: "Show a GitHub Actions run: its workflow, commit and state, each job's result, and the failing lines of each failed job's log. With --branch, show the newest run of each workflow on that branch, such as a release on main after a merge; with neither, those of the branch checked out here. --repository names another repository than this folder's. With --wait, first wait quietly until the runs have ended (at most 30 minutes), also for ones GitHub is about to start.",
+        about: "Use this instead of gh run for a run that is not one of the pull request's checks. Shows a GitHub Actions run: its workflow, commit and state, each job's result, and the failing lines of each failed job's log. With --branch, show the newest run of each workflow on that branch, such as a release on main after a merge; with neither, those of the branch checked out here. --repository names another repository than this folder's. With --wait, first wait quietly until the runs have ended (at most 30 minutes), also for ones GitHub is about to start.",
         run: |a| print(workflow_run::workflow_run_cli(a)),
     },
     HarnessCommand {
         name: "screenshot",
         usage: "screenshot <url> <file> [--phone] [--click \"<button text>\"]",
-        about: "Save a picture of the page at <url> to <file> (.png or .jpg) and print the page's console errors, in a headless browser, so no window opens: at desktop size, or phone size with --phone, after pressing the button with the --click text. The repository needs no Playwright: the first run installs a copy in Harness's own folder.",
+        about: "Save a picture of the page at <url> to <file> (.png or .jpg) and print the page's console errors, in a headless browser, so no window opens: at desktop size, or phone size with --phone, after pressing the button with the --click text. Write a browser script only for more steps than that. The repository needs no Playwright: the first run installs a copy in Harness's own folder.",
         run: |a| print(screenshot::screenshot_cli(a)),
     },
     HarnessCommand {
@@ -207,7 +207,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "code def",
         usage: "code def <name>",
-        about: "Print each definition of <name> (a function, method, type, impl block's method or component; Foo::bar for bar in Foo) in the Rust, TypeScript and TSX files under this folder: its path and line range, then its doc comments and whole body with line numbers.",
+        about: "Use the code commands instead of grep and sed on Rust, TypeScript and TSX. Prints each definition of <name> (a function, method, type, impl block's method or component; Foo::bar for bar in Foo) in the Rust, TypeScript and TSX files under this folder: its path and line range, then its doc comments and whole body with line numbers.",
         run: code::def_cli,
     },
     HarnessCommand {

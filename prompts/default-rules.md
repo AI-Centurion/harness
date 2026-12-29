@@ -30,9 +30,5 @@ These apply to every name you introduce or propose: keys, fields, variables, fun
 - Prefer `jq` for JSON; `python3` is fine for batch work or something awkward in `jq`.
 
 ## Docker images
-- When Docker is not installed on this Mac, do not install it or a replacement such as Colima. Commit and push, then build the image on GitHub with `run-on-github`.
-- This works for the builds listed in one of the repository's GitHub workflows. If the command says to run the build on this Mac, none lists it: add the build as [Docker images](https://github.com/AI-Centurion/harness/blob/main/docs/tasks-on-github.md#docker-images) shows, and report that the image was not built if it cannot run yet.
-
-## Servers
-- Start every server with `harness-command server`, not as a background task or a `curl` loop. Give it a port no other server uses.
-- Stop a server you no longer need, and say so.
+- When Docker is not installed on this Mac, do not install it or a replacement such as Colima. Commit and push, then build the image on GitHub.
+- This works for the builds listed in one of the repository's GitHub workflows. If none lists it, add the build as [Docker images](https://github.com/AI-Centurion/harness/blob/main/docs/tasks-on-github.md#docker-images) shows, and report that the image was not built if it cannot run yet.

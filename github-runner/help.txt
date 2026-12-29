@@ -4,7 +4,7 @@ You are on a GitHub Actions runner. secret is refused here, and commands not lis
 
 Commands:
   worktree
-      Print your folder, your branch and your report file.
+      Print your folder, your branch and your report file. Run it before anything else.
   run-on-github "<command>" ["<command>" ...]
       Start nothing: you are on a runner already, so run the commands yourself.
   server [--user-facing] [--wait] <name> <url> "<command>" | server stop <name>

@@ -44,8 +44,8 @@ fn fire(app: &AppHandle, timer: &db::Timer) -> Result<(), String> {
 /// flag an answer Will should look at.
 fn prompt(timer: &db::Timer, run: i64) -> String {
     format!(
-        "{}\n\n---\nThis is run {run} of Harness timer {}, which fires on `{}`. Report each issue you find with \
-`harness-command timer finding <file>`: write one issue to a file and run it once per issue. Record nothing when you find none. \
+        "{}\n\n---\nThis is run {run} of Harness timer {}, which fires on `{}`. Record each issue you \
+find as one finding of this run. Record nothing when you find none. \
 When Will should look at what you found, start your answer with `{}`. Harness ends this conversation once you answer.",
         timer.prompt.trim(),
         timer.id,
@@ -63,7 +63,7 @@ mod tests {
         let timer = db::Timer { id: 3, cron: "0 * * * *".into(), prompt: "Read the logs.\n".into(), ..Default::default() };
         let text = prompt(&timer, 12);
         assert!(text.starts_with("Read the logs.\n\n---\nThis is run 12 of Harness timer 3, which fires on `0 * * * *`."));
-        assert!(text.contains("`harness-command timer finding <file>`"));
+        assert!(text.contains("one finding of this run"));
         assert!(text.contains("start your answer with `NEEDS ATTENTION`"));
     }
 }
