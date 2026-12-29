@@ -55,7 +55,10 @@ fn is_worth_listing(language: Language, node: Node, name: Node) -> bool {
             name.kind() == "identifier" && node.parent().is_some_and(|p| p.kind() == "expression_statement" && parent_kind(p) == Some("module"))
         }
         (Ruby, "assignment") => name.kind() == "constant",
-        (Go, "const_spec" | "var_spec") => node.parent().and_then(parent_kind) == Some("source_file"),
+        (Go, "const_spec" | "var_spec") => {
+            let declaration = std::iter::successors(node.parent(), |n| n.parent()).find(|n| n.kind().ends_with("_declaration"));
+            declaration.and_then(parent_kind) == Some("source_file")
+        }
         (Kotlin | Swift, "property_declaration") => parent_kind(node) == Some("source_file"),
         (Shell, "variable_assignment") => {
             let statement = node.parent().filter(|p| p.kind() == "declaration_command").unwrap_or(node);

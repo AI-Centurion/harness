@@ -15,6 +15,13 @@ pub fn name(node: Node) -> Option<Node> {
     names.contains(&last.kind()).then_some(last)
 }
 
+/// Whether `node` declares a function, `int take(int n)`, rather than a pointer to one, `int (*take)(int n)`: the
+/// declarator nearest the name is a function's, not a pointer's or an array's.
+pub fn declares_function(node: Node) -> bool {
+    let shapes = chain(node).filter(|d| matches!(d.kind(), "function_declarator" | "pointer_declarator" | "array_declarator"));
+    shapes.last().is_some_and(|d| d.kind() == "function_declarator")
+}
+
 /// The declarator directly under `node`; a reference or parenthesized declarator holds it without a field name.
 fn inner(node: Node) -> Option<Node> {
     node.child_by_field_name("declarator").or_else(|| match node.kind() {

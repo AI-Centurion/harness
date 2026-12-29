@@ -102,10 +102,9 @@ fn kotlin(node: Node) -> Option<&'static str> {
 
 /// C, and C++, which adds classes, namespaces and aliases.
 fn c(language: Language, node: Node) -> Option<&'static str> {
-    let declares_function = || declarator::chain(node).any(|d| d.kind() == "function_declarator");
     Some(match node.kind() {
         "function_definition" => "function",
-        "declaration" | "field_declaration" if declares_function() => "function",
+        "declaration" | "field_declaration" if declarator::declares_function(node) => "function",
         "declaration" => "variable",
         "struct_specifier" => "struct",
         "union_specifier" => "union",
