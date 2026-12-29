@@ -50,7 +50,7 @@ export function AddContextsDialog({
 
   useEffect(() => {
     showDialog(dialog.current);
-    dialog.current?.focus();
+    dialog.current!.focus();
     if (!phone) repoInput.current?.focus();
   }, [phone]);
 
@@ -63,7 +63,7 @@ export function AddContextsDialog({
     if (!r || adding) return;
     stage({ kind: "repo", value: r });
     setRepo("");
-    repoInput.current?.focus();
+    repoInput.current!.focus();
   }
 
   function unstage(index: number) {
