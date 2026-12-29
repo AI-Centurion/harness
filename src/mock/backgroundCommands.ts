@@ -1,4 +1,4 @@
-// The commands agents left running in the background on this Mac (sessions/background.rs): in busy-queue, the worker
+// The commands agents left running in the background (sessions/background.rs): in busy-queue, the worker
 // of dark-mode-toggle waits on its pull request's checks and the long-design-talk conversation runs a server, both
 // rows with a spinner. The other sessions and scenarios have none.
 import type { BackgroundCommand } from "../backgroundCommands/BackgroundCommandsMenu";
