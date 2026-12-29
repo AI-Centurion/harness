@@ -14,7 +14,7 @@ pub fn definition(language: Language, node: Node) -> Option<Def> {
     }
     let keyword = keyword(language, node)?;
     let name = name(language, node)?;
-    counts(language, node, name).then(|| Def { keyword, name, node, span: span(node) })
+    is_worth_listing(language, node, name).then(|| Def { keyword, name, node, span: span(node) })
 }
 
 /// The node of the definition's name; for an impl block, its type.
@@ -37,7 +37,7 @@ fn name(language: Language, node: Node) -> Option<Node> {
 /// Whether a node of a definition's kind defines something worth listing: a module with a body, a type with its
 /// members rather than a mention of it, and a variable or constant at the top of the file (or, in JavaScript and
 /// TypeScript, one whose value is a function, such as a component or a handler inside one).
-fn counts(language: Language, node: Node, name: Node) -> bool {
+fn is_worth_listing(language: Language, node: Node, name: Node) -> bool {
     use Language::*;
     fn parent_kind<'t>(node: Node<'t>) -> Option<&'t str> {
         node.parent().map(|p| p.kind())

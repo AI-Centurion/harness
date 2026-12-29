@@ -43,6 +43,7 @@ impl<'t> Def<'t> {
 
     /// The type the definition itself names as its owner, if it does.
     fn stated_owner(&self) -> Option<Node<'t>> {
+        // C++'s `app::Store::take`: the scope just before the name.
         if self.name.kind() == "qualified_identifier" {
             let mut name = self.name;
             while let Some(inner) = name.child_by_field_name("name").filter(|n| n.kind() == "qualified_identifier") {
@@ -50,6 +51,7 @@ impl<'t> Def<'t> {
             }
             return name.child_by_field_name("scope");
         }
+        // Go's `func (s *Store) Take()`: the receiver's type.
         if let Some(receiver) = self.node.child_by_field_name("receiver") {
             return receiver.named_child(0)?.child_by_field_name("type");
         }
