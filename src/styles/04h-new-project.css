@@ -13,6 +13,10 @@
   font-weight: 600;
 }
 
+.new-project .dependabot-checkbox {
+  margin: 0 0 16px;
+}
+
 .source-columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
