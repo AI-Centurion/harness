@@ -129,6 +129,8 @@ fn takes_pull_request(root: &Path, workflow: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     #[test]
@@ -170,5 +172,109 @@ mod tests {
         };
         let ended = wait_for(&[run(1), run(2)], "a/b", &gh, Duration::from_millis(20), Duration::from_millis(1));
         assert_eq!(ended, [Ok("success".to_string()), Err("the run on GitHub had not ended after 0 minutes: https://github.com/a/b/actions/runs/2".to_string())]);
+    }
+
+    /// A repository root whose workflows accept two coverage commands, one of them with a `pull-request` input.
+    fn workflows(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("harness-coverage-github-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join(".github/workflows")).unwrap();
+        let workflow = |input: &str, options: &[&str]| {
+            let options: String = options.iter().map(|o| format!("          - {o}\n")).collect();
+            format!("on:\n  workflow_dispatch:\n    inputs:\n{input}      command:\n        options:\n{options}")
+        };
+        std::fs::write(root.join(".github/workflows/a.yml"), workflow("", &["npm run coverage", "npx vitest run --coverage", "npx jest --coverage"])).unwrap();
+        std::fs::write(root.join(".github/workflows/b.yml"), workflow("      pull-request:\n        type: string\n", &["cargo llvm-cov --workspace"])).unwrap();
+        root
+    }
+
+    fn pushed(_: &Path) -> Result<PushedCommit, String> {
+        Ok(PushedCommit { branch: "feature".into(), hash: "abc".into() })
+    }
+
+    fn github_repository(_: &Path) -> Option<String> {
+        Some("a/b".into())
+    }
+
+    fn started(id: i64, command: &str) -> StartedGithubRun {
+        StartedGithubRun { run_id: id, command: command.into(), url: format!("https://github.com/a/b/actions/runs/{id}") }
+    }
+
+    const TABLE: &str = "| File | Before | After | Change |\n|---|---|---|---|\n| `a.rs` | 1% | 2% | +1% |";
+
+    /// A `gh` whose runs have all ended in `conclusion`; the download of run `with_table` leaves TABLE.
+    fn gh_with(conclusion: &'static str, with_table: i64) -> impl Fn(&[&str]) -> Result<String, String> {
+        move |args: &[&str]| match args[1] {
+            "view" => Ok(format!(r#"{{"status":"completed","conclusion":"{conclusion}"}}"#)),
+            "download" if args[2] == with_table.to_string() => {
+                std::fs::create_dir_all(args[8]).unwrap();
+                std::fs::write(Path::new(args[8]).join("message.md"), TABLE).unwrap();
+                Ok(String::new())
+            }
+            _ => Err("no artifact matches any of the names or patterns provided".into()),
+        }
+    }
+
+    #[test]
+    fn each_command_gives_its_table_its_reason_or_is_left_to_run_here() {
+        let root = workflows("all");
+        let inputs = std::cell::RefCell::new(vec![]);
+        let start = |_: &Path, workflow: &str, branch: &str, inputs_given: WorkflowInputs| {
+            inputs.borrow_mut().push((workflow.to_string(), branch.to_string(), inputs_given.command.to_string(), inputs_given.pull_request));
+            match inputs_given.command {
+                "cargo llvm-cov --workspace" => Ok(started(1, "cargo llvm-cov --workspace")),
+                "npm run coverage" => Ok(started(2, "npm run coverage")),
+                "npx vitest run --coverage" => Err(StartFailure::Failed("GitHub is down".into())),
+                _ => Err(StartFailure::NotAvailable),
+            }
+        };
+        let gh = gh_with("failure", 1);
+        let github = Github { pushed_commit: &pushed, repository: &github_repository, start: &start, gh: &gh, limit: Duration::from_secs(5), interval: Duration::ZERO };
+        let commands = ["cargo llvm-cov --workspace", "npm run coverage", "npx vitest run --coverage", "npx jest --coverage"];
+        let results = measure_with(&root, &commands, Some(9), &root, &github).unwrap();
+        let table = root.join("table-1.md").to_string_lossy().into_owned();
+        assert_eq!(
+            results,
+            [
+                "--not-measured",
+                "npx vitest run --coverage",
+                "it could not start on GitHub: GitHub is down",
+                "--table",
+                "cargo llvm-cov --workspace",
+                &table,
+                "--not-measured",
+                "npm run coverage",
+                "the run on GitHub ended in failure and left no table: https://github.com/a/b/actions/runs/2",
+            ]
+        );
+        assert_eq!(std::fs::read_to_string(&table).unwrap(), TABLE);
+        let given: Vec<_> = inputs.borrow().iter().map(|(w, b, c, p)| format!("{w} {b} {c} {p:?}")).collect();
+        assert_eq!(given, ["b.yml feature cargo llvm-cov --workspace Some(9)", "a.yml feature npm run coverage None", "a.yml feature npx vitest run --coverage None", "a.yml feature npx jest --coverage None"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_commit_github_does_not_have_measures_nothing_there_and_says_why() {
+        let root = workflows("unpushed");
+        let unpushed = |_: &Path| Err("branch feature on GitHub is not at this commit: push it".to_string());
+        let never = |_: &Path, _: &str, _: &str, _: WorkflowInputs| -> Result<StartedGithubRun, StartFailure> { panic!("started") };
+        let gh = |_: &[&str]| -> Result<String, String> { panic!("asked gh") };
+        let github = Github { pushed_commit: &unpushed, repository: &github_repository, start: &never, gh: &gh, limit: Duration::ZERO, interval: Duration::ZERO };
+        let results = measure_with(&root, &["npm run coverage"], None, &root, &github).unwrap();
+        assert_eq!(results, ["--not-measured", "npm run coverage", "it could not start on GitHub: branch feature on GitHub is not at this commit: push it."]);
+        let no_remote = Github { pushed_commit: &pushed, repository: &|_| None, ..github };
+        assert_eq!(measure_with(&root, &["npm run coverage"], None, &root, &no_remote), Err(git::NO_GITHUB_REMOTE.to_string()));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_table_that_cannot_be_saved_is_an_error() {
+        let root = workflows("unsaved");
+        let start = |_: &Path, _: &str, _: &str, _: WorkflowInputs| Ok(started(7, "npm run coverage"));
+        let gh = gh_with("success", 7);
+        let github = Github { pushed_commit: &pushed, repository: &github_repository, start: &start, gh: &gh, limit: Duration::from_secs(5), interval: Duration::ZERO };
+        let error = measure_with(&root, &["npm run coverage"], None, &root.join("missing"), &github).unwrap_err();
+        assert!(error.contains("No such file"), "{error}");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

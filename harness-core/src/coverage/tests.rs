@@ -59,6 +59,9 @@ impl Stage {
     fn coverage(&self, args: &[&str]) -> Result<String, String> {
         let body = self.root.join("body.md");
         let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        if args.is_empty() {
+            return coverage_from(&self.work(), &[("PATH", &self.path), ("BODY", &body.to_string_lossy())]);
+        }
         ScriptFolder::write().unwrap().run(&self.work(), &args, &[("PATH", &self.path), ("BODY", &body.to_string_lossy())])
     }
 
@@ -99,4 +102,12 @@ fn without_a_coverage_tool_the_section_says_why_and_a_second_run_replaces_it() {
     assert_eq!(stage.body(), format!("{description}\n{section}"));
     stage.coverage(&[]).unwrap();
     assert_eq!(stage.body(), format!("{description}\n{section}"));
+}
+
+#[test]
+fn coverage_outside_a_repository_says_git_found_none() {
+    let folder = std::env::temp_dir().join(format!("harness-coverage-no-repository-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    assert_eq!(coverage_from(&folder, &[]), Err("Not a git repository.".to_string()));
+    std::fs::remove_dir_all(&folder).unwrap();
 }
