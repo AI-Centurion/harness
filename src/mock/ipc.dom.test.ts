@@ -260,6 +260,22 @@ test("adds a folder to a project's context once, and refuses a project that is n
   await expect(add("add_project_context", { id: "nope", path: "/x" })).rejects.toBe("no project nope");
 });
 
+test("adding a folder saves its Dependabot choice only where it differs from the project's switch", async () => {
+  const s = scenarioFrom("?scenario=busy-queue");
+  const add = mockBackEnd(s);
+  const project = s.projects[0];
+  project.dependabot_prs = true;
+  project.dependabot_overrides = { "/code/kept": false, [HARNESS]: false };
+  expect(await add("add_project_context", { id: "harness", path: "/code/off", dependabot: false })).toBe(true);
+  expect(await add("add_project_context", { id: "harness", path: HARNESS, dependabot: true })).toBe(false);
+  expect(await add("add_project_context", { id: "harness", path: "/code/unsaid" })).toBe(true);
+  expect(project.dependabot_overrides).toEqual({ "/code/kept": false, "/code/off": false });
+  project.dependabot_prs = false;
+  await add("add_project_context", { id: "harness", path: "/code/on", dependabot: true });
+  await add("add_project_context", { id: "harness", path: "/code/off", dependabot: false });
+  expect(project.dependabot_overrides).toEqual({ "/code/kept": false, "/code/on": true });
+});
+
 test("answers an agent's prompt size with the production rules of a project set to Production", async () => {
   const names = async (project: string) => {
     const itemId = busy.items.find((i) => i.project_id === project)?.id;
