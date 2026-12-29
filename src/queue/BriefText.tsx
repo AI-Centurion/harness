@@ -2,8 +2,10 @@ import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "r
 import { type QueueCall, type QueueItem } from "../util";
 import { Markdown } from "../markdown";
 import { DictatedTextarea } from "../dictation";
+import { AutomergeStopped } from "./AutomergeStopped";
 
-// The brief, the model picked for it and the triager's advice on automerge (the title's flame turns it on). An `editable` item's brief opens for
+// The brief, the model picked for it, the triager's advice on automerge (the title's flame turns it on) and why its
+// worker stopped automerge. An `editable` item's brief opens for
 // editing when clicked (`TicketEditor`).
 export function BriefText({ item, brief, call, running, editable }: { item: QueueItem; brief: string | null; call: QueueCall; running: string | undefined; editable: boolean }) {
   const ticket = brief ? <Markdown text={brief} /> : <p className="muted">No ticket.</p>;
@@ -11,6 +13,7 @@ export function BriefText({ item, brief, call, running, editable }: { item: Queu
     <>
       {(item.model || item.model_reason) && <p className="muted">Model: {[item.model, item.model_reason].filter(Boolean).join(" — ")}</p>}
       {item.automerge_reason && <p className="muted">Automerge advice: {item.automerge_reason}</p>}
+      <AutomergeStopped item={item} />
       {editable ? <EditableTicket item={item} brief={brief} call={call} busy={!!running} ticket={ticket} /> : ticket}
     </>
   );

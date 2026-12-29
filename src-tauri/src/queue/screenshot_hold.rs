@@ -33,18 +33,20 @@ pub(super) enum AutoMergeStep {
     TurnOnAgain,
 }
 
-/// The step for pull request `pr`, given whether it `lacks_screenshots` and `requested`, its item's `merge_requested`.
-pub(super) fn auto_merge_step(pr: &Value, lacks_screenshots: bool, requested: Option<&str>) -> Option<AutoMergeStep> {
+/// The step for `item`'s pull request `pr`, given whether it `lacks_screenshots`. Harness turns on again only what it
+/// turned off (the item's `merge_requested`), and never once the item's worker stopped its automerge.
+pub(super) fn auto_merge_step(pr: &Value, lacks_screenshots: bool, item: &QueueItem) -> Option<AutoMergeStep> {
     if lacks_screenshots {
         return (!pr["autoMergeRequest"].is_null()).then_some(AutoMergeStep::TurnOff);
     }
-    (pr["state"] == "OPEN" && pr["isDraft"] != true && requested == Some(GITHUB_AUTO_MERGE_HELD)).then_some(AutoMergeStep::TurnOnAgain)
+    let held = item.merge_requested.as_deref() == Some(GITHUB_AUTO_MERGE_HELD) && item.automerge_stop_reason.is_none();
+    (held && pr["state"] == "OPEN" && pr["isDraft"] != true).then_some(AutoMergeStep::TurnOnAgain)
 }
 
 /// Turns GitHub's auto-merge off on `item`'s pull request `pr` (`number`, in `folder`) while it `lacks_screenshots`, and on
 /// again after. GitHub refusing is logged; the next poll tries again.
 pub(super) fn hold_auto_merge(app: &AppHandle, item: &QueueItem, folder: &str, number: i64, pr: &Value, lacks_screenshots: bool) -> Result<(), String> {
-    let Some(step) = auto_merge_step(pr, lacks_screenshots, item.merge_requested.as_deref()) else { return Ok(()) };
+    let Some(step) = auto_merge_step(pr, lacks_screenshots, item) else { return Ok(()) };
     let (cwd, n) = (Path::new(folder), number as u32);
     let (done, requested) = match step {
         AutoMergeStep::TurnOff => (crate::git::disable_auto_merge(cwd, n), GITHUB_AUTO_MERGE_HELD),
