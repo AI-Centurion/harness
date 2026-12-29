@@ -113,7 +113,7 @@ async function untilItAnswers(server) {
 
 const endOf = (log) => `--- end of ${log} ---\n${existsSync(log) ? readFileSync(log, "utf8").trimEnd().split("\n").slice(-LOG_LINES).join("\n") : ""}`;
 
-function startSandboxed(command, log) {
+export function startSandboxed(command, log) {
   const output = openSync(log, "w");
   try {
     const [program, ...args] = sandboxed(command);

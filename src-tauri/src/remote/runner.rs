@@ -56,15 +56,20 @@ async fn handshake(app: &AppHandle, device: &mut Device) -> Option<(RunFiles, He
         Ok((files, _)) if says_ports_differ(&payload) => another_runner(app, files).await,
         _ => false,
     };
-    let answer = match &admitted {
-        Ok(_) if replaced => json!({ "replaced": true }),
-        Ok((files, _)) => json!({ "held": files.held(), "servers": true, "automerge": true }),
-        Err(refused) => json!({ "refused": refused }),
-    };
-    let (msg2, cipher) = responder.answer(answer.to_string().as_bytes()).ok()?;
+    let (msg2, cipher) = responder.answer(handshake_answer(&admitted, replaced).to_string().as_bytes()).ok()?;
     device.link.send(Out::Frame(device.id, msg2)).await.ok()?;
     let (files, has) = admitted.ok().filter(|_| !replaced)?;
     Some((files, has, cipher))
+}
+
+/// What the handshake answers a runner `admitted` or refused: that another runner `replaced` it, or how much this Mac
+/// holds of each of its files and what else the Mac does for it (its servers, and stopping its item's automerge).
+fn handshake_answer(admitted: &Result<(RunFiles, Held), &str>, replaced: bool) -> serde_json::Value {
+    match admitted {
+        Ok(_) if replaced => json!({ "replaced": true }),
+        Ok((files, _)) => json!({ "held": files.held(), "servers": true, "automerge": true }),
+        Err(refused) => json!({ "refused": refused }),
+    }
 }
 
 /// Whether the runner says, before any work, that its network allows no direct link (github-runner/network-check.js).
