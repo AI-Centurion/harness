@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { type Folder } from "../util";
 import { CancelButton, closeDialog } from "./CancelButton";
 import { useRepoSuggestions } from "./useRepoSuggestions";
 import { useRepoCombobox } from "./useRepoCombobox";
 import { useRestoreFocus } from "./useRestoreFocus";
-import { type ContextProgress, type ContextTab, type ContextToAdd, markProgress, type Staged } from "./staged";
+import { type ContextProgress, type ContextTab, type ContextToAdd } from "./staged";
+import { useStagedList } from "./useStagedList";
 import { ContextTabs } from "./ContextTabs";
 import { RepoTab } from "./RepoTab";
 import { FolderTab } from "./FolderTab";
@@ -12,12 +13,6 @@ import { StagedList } from "./StagedList";
 import { useFolderOptions } from "./useFolderOptions";
 import { useFollowedState } from "../follow/screenStates";
 import { showDialog } from "../follow/showDialog";
-
-// The list with `item` added, unless it is on the list already or is a folder already in the project's context.
-function stageItem(list: Staged[], item: ContextToAdd, contexts: string[]) {
-  const listed = list.some((s) => s.kind === item.kind && s.value === item.value);
-  return listed || (item.kind === "folder" && contexts.includes(item.value)) ? list : [...list, item];
-}
 
 // The Project context +: repositories (to clone) and folders go on a list, which Add to project adds to the project in
 // one go. Nothing is cloned or added before that. The project's existing contexts are not listed here; the sidebar's
@@ -37,16 +32,15 @@ export function AddContextsDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const repoInput = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useFollowedState("add-context-tab", startTab);
-  const [staged, setStaged] = useState<Staged[]>([]);
-  const [adding, setAdding] = useState(false);
   const [repo, setRepo] = useState("");
   const { repos, note, loading } = useRepoSuggestions();
-  const combobox = useRepoCombobox(repo, setRepo, adding, repos);
   const { options, error: optionsError } = useFolderOptions();
   useRestoreFocus();
   // On a phone, focus in a field would bring the keyboard up over the list, so the dialog takes it instead.
   const [phone] = useState(() => matchMedia("(max-width: 700px)").matches);
   const contexts = projectContexts.map((f) => f.path);
+  const { staged, adding, excluded, stage, unstage, setDependabot, submit } = useStagedList(contexts, onAdd, () => closeDialog(dialog));
+  const combobox = useRepoCombobox(repo, setRepo, adding, repos);
 
   useEffect(() => {
     showDialog(dialog.current);
@@ -54,41 +48,12 @@ export function AddContextsDialog({
     if (!phone) repoInput.current?.focus();
   }, [phone]);
 
-  function stage(item: ContextToAdd) {
-    if (!adding) setStaged((list) => stageItem(list, { ...item, dependabot: true }, contexts));
-  }
-
   function stageRepo() {
     const r = repo.trim();
     if (!r || adding) return;
     stage({ kind: "repo", value: r });
     setRepo("");
     repoInput.current!.focus();
-  }
-
-  function unstage(index: number) {
-    setStaged((list) => list.filter((_, i) => i !== index));
-  }
-
-  function setDependabot(index: number, dependabot: boolean) {
-    setStaged((list) => list.map((s, i) => (i === index ? { ...s, dependabot } : s)));
-  }
-
-  // The folders the Folder tab leaves out: those in the project's context already, and those on the list.
-  const excluded = [...contexts, ...staged.filter((s) => s.kind === "folder").map((s) => s.value)];
-
-  async function submit() {
-    const items = staged.map(({ kind, value, dependabot }) => ({ kind, value, dependabot }));
-    setAdding(true);
-    setStaged(items.map((s, i) => (i === 0 ? { ...s, state: "adding" } : s)));
-    const failed: Staged[] = [];
-    await onAdd(items, (index, error) => {
-      if (error) failed.push({ ...items[index], error });
-      setStaged((list) => markProgress(list, index, error));
-    });
-    if (!failed.length) return closeDialog(dialog);
-    setStaged(failed);
-    setAdding(false);
   }
 
   return (
@@ -119,12 +84,19 @@ export function AddContextsDialog({
         )}
       </div>
       <StagedList staged={staged} adding={adding} onRemove={unstage} onDependabot={setDependabot} />
-      <div className="settings-row settings-actions">
-        <CancelButton dialog={dialog} disabled={adding} />
-        <button type="button" className="close" data-primary disabled={!staged.length || adding} onClick={submit}>
-          {adding ? "Adding…" : "Add to project"}
-        </button>
-      </div>
+      <DialogButtons dialog={dialog} adding={adding} listEmpty={!staged.length} onSubmit={submit} />
     </dialog>
+  );
+}
+
+// Cancel, and Add to project, which says Adding… while the list goes in.
+function DialogButtons({ dialog, adding, listEmpty, onSubmit }: { dialog: RefObject<HTMLDialogElement | null>; adding: boolean; listEmpty: boolean; onSubmit: () => void }) {
+  return (
+    <div className="settings-row settings-actions">
+      <CancelButton dialog={dialog} disabled={adding} />
+      <button type="button" className="close" data-primary disabled={listEmpty || adding} onClick={onSubmit}>
+        {adding ? "Adding…" : "Add to project"}
+      </button>
+    </div>
   );
 }
