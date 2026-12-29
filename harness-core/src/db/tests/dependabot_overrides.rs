@@ -55,3 +55,19 @@ fn overrides_that_are_not_a_json_map_read_as_none() {
     set_setting(&conn, &dependabot_overrides_key(&id), "not json").unwrap();
     assert!(dependabot_overrides(&conn, &id).unwrap().is_empty());
 }
+
+#[test]
+fn adding_a_folder_with_a_choice_saves_it_and_adding_it_again_returns_false() {
+    let (conn, id) = project_with_switch(None);
+    assert!(add_project_context_with_dependabot(&conn, &id, "/code/a", Some(false)).unwrap());
+    assert!(!add_project_context_with_dependabot(&conn, &id, "/code/a", None).unwrap());
+    assert_eq!(list_projects(&conn, false).unwrap()[0].project_contexts.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["/code/a"]);
+    assert_eq!(stored_overrides(&conn, &id).as_deref(), Some(r#"{"/code/a":false}"#));
+}
+
+#[test]
+fn adding_a_folder_with_no_choice_saves_none() {
+    let (conn, id) = project_with_switch(None);
+    assert!(add_project_context_with_dependabot(&conn, &id, "/code/a", None).unwrap());
+    assert_eq!(stored_overrides(&conn, &id), None);
+}
