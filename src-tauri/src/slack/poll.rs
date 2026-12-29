@@ -226,15 +226,14 @@ pub(super) fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread, chan
 }
 
 /// Saves the marker `read_marker::tab_marker` picks for `thread`, after noting the thread replies `newer` shows it
-/// holds; a tab Slack gave no marker for keeps the one it had.
+/// holds; a tab Slack gave no marker for keeps the one it had. A thread whose replies were just noted needs no
+/// fresh copy of the tab: `tab_marker` gives a tab with thread replies no channel marker either way.
 pub(super) fn keep_marker(c: &Connection, me: &str, thread: &SlackThread, follows: bool, newer: &Newer, channel_markers: &HashMap<String, String>) -> Result<(), String> {
-    let mut tab = thread.clone();
-    if !tab.in_thread && !tab.holds_thread_replies && newer.thread.as_ref().is_some_and(|t| t.has_replies) {
-        db::set_slack_thread_replies(c, tab.id)?;
-        tab.holds_thread_replies = true;
+    if !thread.in_thread && !thread.holds_thread_replies && newer.thread.as_ref().is_some_and(|t| t.has_replies) {
+        db::set_slack_thread_replies(c, thread.id)?;
     }
-    match read_marker::tab_marker(&tab, follows, newer.thread.as_ref(), channel_markers) {
-        Some(ts) => db::set_slack_read_marker(c, tab.id, &ts, me),
+    match read_marker::tab_marker(thread, follows, newer.thread.as_ref(), channel_markers) {
+        Some(ts) => db::set_slack_read_marker(c, thread.id, &ts, me),
         None => Ok(()),
     }
 }
