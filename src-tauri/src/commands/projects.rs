@@ -109,15 +109,7 @@ pub(crate) async fn pick_folder(app: AppHandle) -> Result<Option<String>, String
 /// `dependabot`, when given, saves whether the project shows Dependabot's pull requests for this folder.
 #[tauri::command(async)]
 pub(crate) fn add_project_context(db: State<Db>, id: String, path: String, dependabot: Option<bool>) -> Result<bool, String> {
-    let added = with_db(&db, |c| {
-        let tx = c.unchecked_transaction().map_err(db::err)?;
-        let added = db::add_project_context(&tx, &id, &path)?;
-        if let Some(dependabot) = dependabot {
-            db::set_folder_dependabot(&tx, &id, &path, dependabot)?;
-        }
-        tx.commit().map_err(db::err)?;
-        Ok(added)
-    })?;
+    let added = with_db(&db, |c| db::add_project_context_with_dependabot(c, &id, &path, dependabot))?;
     crate::queue::nudge();
     Ok(added)
 }

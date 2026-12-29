@@ -23,3 +23,15 @@ pub fn set_folder_dependabot(conn: &Connection, id: &str, path: &str, dependabot
     }
     set_setting(conn, &dependabot_overrides_key(id), &serde_json::to_string(&overrides).map_err(|e| e.to_string())?)
 }
+
+/// Adds a project context as `add_project_context` does and, when `dependabot` is given, saves the folder's Dependabot
+/// choice in the same transaction. False if the folder was already there.
+pub fn add_project_context_with_dependabot(conn: &Connection, id: &str, path: &str, dependabot: Option<bool>) -> Result<bool, String> {
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    let added = add_project_context(&tx, id, path)?;
+    if let Some(dependabot) = dependabot {
+        set_folder_dependabot(&tx, id, path, dependabot)?;
+    }
+    tx.commit().map_err(err)?;
+    Ok(added)
+}
