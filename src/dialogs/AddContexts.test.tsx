@@ -51,6 +51,14 @@ test("while adding, the repository field is read-only and a typed repository doe
   expect(staged()).toEqual(["acme/widgets (Cloning…)"]);
 });
 
+test("submitting the repository field with only spaces puts nothing on the list", async () => {
+  contextsBackend();
+  const { field } = await repoTab();
+  fireEvent.change(field, { target: { value: "   " } });
+  fireEvent.submit(field.form!);
+  expect(staged()).toEqual([]);
+});
+
 test("a failure keeps the dialog open with only the failed items, each showing its error, and the list can be sent again", async () => {
   contextsBackend();
   const { onAdd, onClose } = await repoTab({
