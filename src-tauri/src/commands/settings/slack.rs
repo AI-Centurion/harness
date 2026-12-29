@@ -1,5 +1,5 @@
 //! The Slack tab: the sign-in's state, signing in and out, the mentions box, the reaction emoji, the workspace's custom
-//! emoji, and the guide to the user's voice.
+//! emoji, the senders whose messages open no tab, and the guide to the user's voice.
 
 use std::collections::HashMap;
 
@@ -41,6 +41,18 @@ pub(crate) fn set_slack_mentions(db: State<Db>, on: bool) -> Result<(), String> 
 #[tauri::command(async)]
 pub(crate) fn set_slack_reaction(db: State<Db>, emoji: String) -> Result<String, String> {
     with_db(&db, |c| slack::set_reaction(c, &emoji))
+}
+
+/// Ignores the sender of the Slack tab `id`, so their messages open no tab, and ends the tab.
+#[tauri::command(async)]
+pub(crate) fn ignore_slack_sender(app: AppHandle, id: i64) -> Result<(), String> {
+    slack::ignore_sender_of_tab(&app, id)
+}
+
+/// Lets the sender `user_id`'s messages open tabs again; returns the senders still ignored.
+#[tauri::command(async)]
+pub(crate) fn stop_ignoring_slack_sender(db: State<Db>, user_id: String) -> Result<Vec<slack::IgnoredSender>, String> {
+    with_db(&db, |c| slack::stop_ignoring(c, &user_id))
 }
 
 /// How many messages anyone has reacted to with `emoji`, so the user can pick one that is not already in use.

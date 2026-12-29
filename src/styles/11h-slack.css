@@ -30,8 +30,19 @@
   color: var(--muted);
 }
 
-.slack-about a:hover {
+.slack-about a:hover,
+.slack-ignore:hover {
   color: var(--fg);
+}
+
+.slack-ignore {
+  margin-left: 12px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
 }
 
 .slack-messages .chat-name {

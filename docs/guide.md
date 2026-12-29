@@ -81,6 +81,15 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 
 ![The paste box over the Harness window: an agent asks for cpln-prod-token to create the Control Plane secret for the billing service, with a password field and Save and Cancel buttons](screenshots/secret.png)
 
+**Slack** (Settings → Slack, and the Slack tabs in Collaborate)
+- Signed in with "Process new mentions" on, a mention of you or your user groups, or a direct message from a person or
+  app, opens a Slack tab in Collaborate.
+- Ignore sender: the button at the top of a Slack tab, such as "Ignore Google Calendar", stops that sender's messages
+  from opening tabs, and ends the tab. In a direct message it ignores the app or person it is with; elsewhere, the
+  person who called on you. A message you react to with Harness's emoji still opens a tab, and an ignored sender's
+  messages still show in a tab that is open for another reason.
+- Settings → Slack lists the ignored senders of the signed-in workspace, each with a Stop ignoring button.
+
 **Phone** ("Pair phone" at the bottom of the sidebar, once the relay is set up in Settings → Remote work)
 - Shows a QR code that pairs one phone, with full access. The relay passes on encrypted frames only.
   A phone with full access gets the same projects, terminals, agents and pull requests, with a row of keys under the terminal.

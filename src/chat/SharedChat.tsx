@@ -174,7 +174,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
         )}
         {hint && <p className="chat-empty muted">{hint}</p>}
         {slack ? (
-          <SlackView thread={slack} messages={shared.slack.messages} unread={shared.slack.unreadAtOpen} />
+          <SlackView thread={slack} messages={shared.slack.messages} unread={shared.slack.unreadAtOpen} onIgnore={() => run(() => shared.slack.ignoreSender(slack.id))} />
         ) : (
           // Again once a message's image has loaded, as it makes the list taller.
           <ol className="chat-messages" ref={list} onClick={leave} onLoadCapture={place}>
