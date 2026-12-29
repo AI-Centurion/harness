@@ -5,7 +5,7 @@ use std::path::Path;
 use tree_sitter::Node;
 
 use super::files;
-use super::source::Source;
+use super::source::{self, Language, Source};
 use super::syntax;
 
 /// Each line under `dir` that uses `name` other than to define it: `path:line  <definition it is in>  <the line>`.
@@ -19,21 +19,24 @@ pub fn refs(dir: &Path, name: &str) -> Result<String, String> {
             if last_row.replace(row) == Some(row) {
                 continue;
             }
-            let within = syntax::enclosing(node).map_or("-".to_string(), |d| d.label(&source));
+            let within = syntax::enclosing(source.language, node).map_or("-".to_string(), |d| d.label(&source));
             found.push(format!("{}:{}  {within}  {}", path.display(), row + 1, lines[row].trim()));
         }
     }
     if found.is_empty() {
-        return Err(format!("No uses of {name} in the Rust, TypeScript and TSX files under {}.", dir.display()));
+        return Err(format!("No uses of {name} in the {} files under {}.", source::language_names("and"), dir.display()));
     }
     Ok(found.join("\n"))
 }
 
-/// The identifiers under `node` that are `name`, in order, leaving out the names of definitions other than impl blocks.
+/// The identifiers under `node` that are `name`, in order, leaving out the names of definitions other than impl blocks
+/// and extensions.
 fn uses<'t>(node: Node<'t>, source: &Source, name: &str) -> Vec<Node<'t>> {
     let is_use = |n: Node| {
-        let defines = n.parent().and_then(syntax::definition).is_some_and(|d| !d.is_impl() && d.name.id() == n.id());
-        n.child_count() == 0 && n.kind().ends_with("identifier") && source.text_of(n) == name && !defines
+        n.child_count() == 0
+            && is_identifier(source.language, n)
+            && source.text_of(n) == name
+            && !syntax::names_definition(source.language, n)
     };
     let mut found = Vec::new();
     let mut stack = vec![node];
@@ -45,4 +48,17 @@ fn uses<'t>(node: Node<'t>, source: &Source, name: &str) -> Vec<Node<'t>> {
         stack.extend(children.into_iter().rev());
     }
     found
+}
+
+/// Whether the leaf `node` is a name in `language`: any `…identifier` kind, Ruby's `constant`, PHP's `name`, or a
+/// shell variable or command name. Comments and strings hold none of these.
+fn is_identifier(language: Language, node: Node) -> bool {
+    let kind = node.kind();
+    kind.ends_with("identifier")
+        || match language {
+            Language::Ruby => kind == "constant",
+            Language::Php => kind == "name",
+            Language::Shell => kind == "variable_name" || (kind == "word" && node.parent().is_some_and(|p| p.kind() == "command_name")),
+            _ => false,
+        }
 }

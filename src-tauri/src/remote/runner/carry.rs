@@ -1,8 +1,9 @@
-//! What goes over a runner's tunnel once it is let in: its task's files, the list of its servers, and the connections
-//! this Mac opens to those.
+//! What goes over a runner's tunnel once it is let in: its task's files, the list of its servers, the connections
+//! this Mac opens to those, and its worker's request to stop its item's automerge.
 
 use serde_json::json;
 
+use super::automerge::{self, StopAutomerge};
 use super::connections::{Connections, Leaving};
 use super::files::{Held, RunFiles};
 use super::servers::{self, Ask};
@@ -24,11 +25,15 @@ pub(super) struct Carry {
     /// The servers the runner lists, by port: the only ones it is asked for a connection to.
     ports: Vec<u16>,
     save_list: SaveList,
+    stop_automerge: StopAutomerge,
+    /// The answers to the runner's requests to stop automerge, as each is done.
+    answers: (mpsc::UnboundedSender<Msg>, mpsc::UnboundedReceiver<Msg>),
 }
 
 impl Carry {
-    pub(super) fn new(inbound: mpsc::UnboundedReceiver<Vec<u8>>, files: RunFiles, wire: Wire, leave: mpsc::Sender<Leaving>, save_list: SaveList) -> Self {
-        Carry { inbound, files, wire, connections: Connections::new(leave), ports: Vec::new(), save_list }
+    pub(super) fn new(inbound: mpsc::UnboundedReceiver<Vec<u8>>, files: RunFiles, wire: Wire, leave: mpsc::Sender<Leaving>, save_list: SaveList, stop_automerge: StopAutomerge) -> Self {
+        let answers = mpsc::unbounded_channel();
+        Carry { inbound, files, wire, connections: Connections::new(leave), ports: Vec::new(), save_list, stop_automerge, answers }
     }
 
     /// Carries the files and the servers' connections until the tunnel drops, the runner sends something else, or its
@@ -53,6 +58,7 @@ impl Carry {
                 Some(token) = tokens.recv() => self.wire.send(FILES, &Msg::new(json!({ "op": "token" }), token.into_bytes()), false).await,
                 Some(ask) = asked.recv() => self.act(ask).await,
                 Some((stream, msg)) = leaving.recv() => self.leave(stream, msg).await,
+                Some(answer) = self.answers.1.recv() => self.wire.send(CONTROL, &answer, false).await,
             };
             if !open {
                 return;
@@ -81,6 +87,7 @@ impl Carry {
     async fn controlled(&mut self, msg: &Msg) -> bool {
         match msg.header["op"].as_str().unwrap_or_default() {
             "servers" => self.listed(msg),
+            "automerge stop" => self.stop_automerge(msg),
             "rtc" => self.wire.answer(msg.header["sdp"].as_str().unwrap_or_default()).await,
             "received" => {
                 self.wire.confirmed(msg.header["upTo"].as_u64().unwrap_or_default());
@@ -97,6 +104,15 @@ impl Carry {
         if let Err(e) = (self.save_list)(&listed) {
             eprintln!("remote: could not list a runner's servers: {e}");
         }
+        true
+    }
+
+    /// Stops the automerge of the run's item, away from the tunnel, as GitHub may take a while; the answer goes back
+    /// once it is done.
+    fn stop_automerge(&self, msg: &Msg) -> bool {
+        let Some((id, reason)) = automerge::read_request(&msg.header) else { return false };
+        let (stop, answers) = (self.stop_automerge.clone(), self.answers.0.clone());
+        tokio::task::spawn_blocking(move || answers.send(automerge::answer(&id, stop(&reason))));
         true
     }
 

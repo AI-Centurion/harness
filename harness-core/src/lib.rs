@@ -25,6 +25,7 @@ mod poll_github;
 pub mod pr;
 pub mod prompts;
 pub mod proxy;
+pub mod pull_request_coverage;
 pub mod queue;
 pub mod run_on_github;
 pub mod publish_images;
@@ -151,6 +152,12 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         run: |a| print(cli::message_cli(a)),
     },
     HarnessCommand {
+        name: "automerge stop",
+        usage: "automerge stop \"<why>\"",
+        about: "Turn off automerge for the item you work on, and GitHub's auto-merge on its pull request, when you have a new question for the user: the queue shows <why> with the item, and only the user turns automerge on again. On an item without automerge it changes nothing and says so.",
+        run: |a| print(cli::automerge_stop(a)),
+    },
+    HarnessCommand {
         name: "server",
         usage: "server [--user-facing] [--wait] [--database <name>] <name> <url> \"<command>\" | server stop <name>",
         about: "Copy this working tree and run <command> on the copy as a server at <url>, and print its process id. With --user-facing it is for the user to look at: listed on the project's row until the user deletes it, and opened in the user's browser on its first start, not on a restart. Without, it is yours for tests and builds: hidden, and stopped when you end. With --wait the command returns once <url> answers; if the server exits first, or does not answer within 90 seconds, it fails and prints the end of the server's log. With --database, Harness drops the database <name> of this Mac's Postgres when the server is stopped for good, and keeps it when the server is restarted: name a copy you made for this server, whose name starts with preview_. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command. `server stop <name>` stops the project's server called <name>, with or without --user-facing, deletes its copy and takes it off the project's row, as Delete does; with no such server it lists the names there are.",
@@ -205,21 +212,27 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         run: |a| print(publish_images::publish_images_cli(a)),
     },
     HarnessCommand {
+        name: "coverage",
+        usage: "coverage",
+        about: "Measure the coverage of the files this branch's pull request changed, before and after, and write it as a Coverage section with a File | Before | After | Change table into the pull request's description: it replaces that section, or adds it when there is none, and leaves the rest alone. It runs the coverage commands CLAUDE.md names, cargo llvm-cov --workspace for a Cargo project and npm run coverage for a coverage script in package.json, each only when its kind of file changed: on GitHub where a workflow accepts it, otherwise here, on the branch and on the commit it starts from. It installs no tool: without one, the section says coverage was not measured and why. Commit and push first. It waits for the runs, which can take half an hour, so run it in the background.",
+        run: |a| print(pull_request_coverage::coverage_cli(a)),
+    },
+    HarnessCommand {
         name: "code def",
         usage: "code def <name>",
-        about: "Print each definition of <name> (a function, method, type, impl block's method or component; Foo::bar for bar in Foo) in the Rust, TypeScript and TSX files under this folder: its path and line range, then its doc comments and whole body with line numbers.",
+        about: "Print each definition of <name> (a function, method, type, constant or component; Foo::bar or Foo.bar for bar in Foo or defined on Foo) in the Rust, TypeScript, TSX, JavaScript, Python, Go, Java, Kotlin, C, C++, C#, Ruby, PHP, Swift and shell files under this folder: its path and line range, then its doc comments and whole body with line numbers.",
         run: code::def_cli,
     },
     HarnessCommand {
         name: "code refs",
         usage: "code refs <name>",
-        about: "List each line under this folder that uses <name>, other than its definitions: path:line, the definition it is in, and the line.",
+        about: "List each line in the Rust, TypeScript, TSX, JavaScript, Python, Go, Java, Kotlin, C, C++, C#, Ruby, PHP, Swift and shell files under this folder that uses <name>, other than its definitions: path:line, the definition it is in, and the line.",
         run: code::refs_cli,
     },
     HarnessCommand {
         name: "code outline",
         usage: "code outline <file>",
-        about: "List the definitions in <file>, nested, with their line ranges.",
+        about: "List the definitions in <file>, nested, with their line ranges. It reads Rust, TypeScript, TSX, JavaScript, Python, Go, Java, Kotlin, C, C++, C#, Ruby, PHP, Swift and shell files.",
         run: code::outline_cli,
     },
 ];
@@ -397,10 +410,11 @@ mod tests {
             assert_eq!(fails(name, &[]), 2, "{name}");
             assert_eq!(fails(name, &["a", "b"]), 2, "{name}");
         }
-        for name in ["queue add", "queue cleanup", "item tick", "message", "server", "timer add", "timer remove", "timer finding", "run-on-github", "publish-images"] {
+        for name in ["queue add", "queue cleanup", "item tick", "message", "server", "timer add", "timer remove", "timer finding", "run-on-github", "publish-images", "automerge stop"] {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
         assert_eq!(fails("pr", &["--now"]), 1);
+        assert_eq!(fails("coverage", &["--all"]), 1);
     }
 
     #[test]

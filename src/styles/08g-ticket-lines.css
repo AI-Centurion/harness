@@ -61,6 +61,20 @@
   overflow-wrap: anywhere;
 }
 
+/* Why the worker stopped automerge: in the warning colour, as the pull request waits for the user; one line in a ticket. */
+.automerge-stopped {
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+
+.queue-body .automerge-stopped {
+  margin: 0;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Bug, Feature or Chore, after the state: a pill of its text's own colour. */
 .queue-kind {
   margin-left: 6px;

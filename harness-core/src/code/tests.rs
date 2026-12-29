@@ -56,9 +56,14 @@ class Store {
 
 /// A git repository for test `name` holding `src/slot.rs` and `web/slots.tsx`, and an ignored `target/slot.rs`.
 fn repo(name: &str) -> PathBuf {
+    repo_with(name, &[("src/slot.rs", RUST), ("web/slots.tsx", TSX), ("target/slot.rs", RUST), (".gitignore", "target\n")])
+}
+
+/// A git repository for test `name` holding `files`, each a path and its text.
+pub(super) fn repo_with(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("harness-code-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    for (file, text) in [("src/slot.rs", RUST), ("web/slots.tsx", TSX), ("target/slot.rs", RUST), (".gitignore", "target\n")] {
+    for (file, text) in files {
         std::fs::create_dir_all(dir.join(file).parent().unwrap()).unwrap();
         std::fs::write(dir.join(file), text).unwrap();
     }
@@ -144,5 +149,8 @@ fn outline_of_a_file_it_cannot_read_fails() {
     let dir = repo("outline-bad");
     assert!(outline(&dir, "missing.rs").unwrap_err().starts_with("missing.rs: "));
     std::fs::write(dir.join("notes.md"), "# x").unwrap();
-    assert_eq!(outline(&dir, "notes.md").unwrap_err(), "notes.md is not a Rust, TypeScript or TSX file.");
+    assert_eq!(
+        outline(&dir, "notes.md").unwrap_err(),
+        "notes.md is not a Rust, TypeScript, TSX, JavaScript, Python, Go, Java, Kotlin, C, C++, C#, Ruby, PHP, Swift or shell file."
+    );
 }
