@@ -7,16 +7,21 @@ use std::path::Path;
 
 use rusqlite::Connection;
 
-use super::{app_db, caller_pane, MAX_TEXT};
+use super::{app_db_in, caller_pane, MAX_TEXT};
 use crate::{db, git, queue};
 
 const NOT_A_WORKER: &str = "Not run by a Harness queue worker: only a worker can stop its item's automerge.";
 
 /// `harness automerge stop "<why>"`: `stop_item_automerge` for the item of the worker it runs in (`caller_pane`).
 pub fn automerge_stop(args: &[String]) -> Result<String, String> {
+    automerge_stop_in(std::env::var("HOME").ok().as_deref(), caller_pane(), args)
+}
+
+/// `automerge_stop` with the home folder `home` (None when HOME is not set) and the caller's pane `pane`.
+fn automerge_stop_in(home: Option<&str>, pane: Option<String>, args: &[String]) -> Result<String, String> {
     let [reason] = args else { return Err(crate::usage("automerge stop")) };
-    let pane = caller_pane().ok_or(NOT_A_WORKER)?;
-    let conn = app_db()?;
+    let pane = pane.ok_or(NOT_A_WORKER)?;
+    let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
     let id = db::pane_item(&conn, &pane)?.ok_or(NOT_A_WORKER)?;
     stop_item_automerge(&conn, id, reason, &turn_off_github_auto_merge)
 }
@@ -66,10 +71,15 @@ fn has_automerge(item: &db::QueueItem) -> bool {
 
 /// Turns GitHub's auto-merge off on pull request `number` in `folder` when it is on; gives back whether it was.
 pub fn turn_off_github_auto_merge(folder: &Path, number: u32) -> Result<bool, String> {
-    if !git::auto_merge_on(folder, number)? {
+    turn_off_when_on(folder, number, &git::auto_merge_on, &git::disable_auto_merge)
+}
+
+/// Turns auto-merge off with `disable` when `is_on` says it is on; gives back whether it was.
+fn turn_off_when_on(folder: &Path, number: u32, is_on: &dyn Fn(&Path, u32) -> Result<bool, String>, disable: &dyn Fn(&Path, u32) -> Result<(), String>) -> Result<bool, String> {
+    if !is_on(folder, number)? {
         return Ok(false);
     }
-    git::disable_auto_merge(folder, number).map(|()| true)
+    disable(folder, number).map(|()| true)
 }
 
 #[cfg(test)]
