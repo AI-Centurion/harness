@@ -4,15 +4,16 @@ use std::path::{Path, PathBuf};
 
 use super::source::{self, Source};
 
-/// The Rust, TypeScript and TSX files under `dir` that git does not ignore, tracked or not, outside `target` and
-/// `node_modules` folders, as paths relative to `dir` in git's order.
+/// The files under `dir` in a language source.rs reads that git does not ignore, tracked or not, outside folders of
+/// build output and of dependencies that are often committed, as paths relative to `dir` in git's order.
 pub fn source_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let listed = crate::git::run("git", dir, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"])?;
-    let skipped = |p: &Path| p.components().any(|c| matches!(c.as_os_str().to_str(), Some("target" | "node_modules")));
+    let skipped_folders = ["target", "node_modules", "vendor", ".venv", "venv", "__pycache__", "Pods", ".build"];
+    let skipped = |p: &Path| p.components().any(|c| c.as_os_str().to_str().is_some_and(|c| skipped_folders.contains(&c)));
     Ok(listed
         .split('\0')
         .map(PathBuf::from)
-        .filter(|p| source::language(p).is_some() && !skipped(p))
+        .filter(|p| source::is_source(p) && !skipped(p))
         .collect())
 }
 
