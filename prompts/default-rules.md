@@ -9,7 +9,7 @@
 
 ## Writing to the user
 - If a question has one clear answer, give only that.
-- Write for a reader who has never seen the codebase. Never lift a phrase from CLAUDE.md, a comment, a commit or a test name; name the concrete thing.
+- Write for a reader who has never seen the codebase: name the concrete thing, never a phrase from the code, its comments, commits or docs.
 - No weasel words and no selling: not "genuinely", "worth doing", "a real finding", "honest", "arguably", "somewhat". State what a change does; the user decides whether it is worth doing.
 - Write every URL as a short markdown link labelled with what it is (`[ADEPT-45140](url)`, `[PR #48](url)`); never a bare URL.
 
