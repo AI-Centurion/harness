@@ -65,7 +65,7 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
     Ok(command)
 }
 
-/// The rules a conversation gets after the Settings rules, the project's and the secrets rules: how to talk, and how
+/// The rules a conversation gets after the Settings rules and the project's: how to talk, and how
 /// to add a queue item (`harness queue add`, main.rs `queue_add`), and on Fable how to add a cleanup item without
 /// the user asking (`harness queue cleanup`, main.rs `queue_cleanup`). With `tools`, how to operate Harness for project `project` through the
 /// Harness tools (tools.rs).

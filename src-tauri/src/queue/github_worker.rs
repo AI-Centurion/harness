@@ -112,7 +112,7 @@ pub(super) fn check_item_fits_github(item: &QueueItem) -> Result<(), String> {
     }
 }
 
-/// The sections the rules of agent `agent_name` on a runner end with, which tell it nothing of secrets.
+/// The sections the rules of agent `agent_name` on a runner end with.
 pub(super) fn github_sections(agent_name: &str) -> [String; 3] {
     [queue_link_rules(), WORKER_ON_GITHUB.to_string(), crate::names::rule(agent_name)]
 }

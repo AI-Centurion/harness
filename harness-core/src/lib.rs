@@ -81,10 +81,10 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "secret request",
         usage: "secret request <name> \"<why it is needed>\"",
-        about: "Ask the user for a secret; prints the path of a file that holds it. If it still cannot reach the Harness app with the sandbox off, ask the user to quit Harness and open it again.",
+        about: "Ask the user for a secret, never in the chat; prints the path of a file that holds it. Use only that path, inside commands, as in --file <path> or \"$(cat <path>)\", and never print the value. If the app is still unreachable, ask the user to restart Harness.",
         run: secrets::request,
     },
-    HarnessCommand { name: "secret done", usage: "secret done <path>", about: "Delete that file.", run: secrets::done },
+    HarnessCommand { name: "secret done", usage: "secret done <path>", about: "Delete that file when you are done with it.", run: secrets::done },
     HarnessCommand {
         name: "queue add",
         usage: "queue add <file>",

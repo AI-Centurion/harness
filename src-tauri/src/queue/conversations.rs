@@ -55,7 +55,7 @@ pub(super) fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     let login = accounts::login(&db, &account)?;
     let name = name_agent(&db, id)?;
 
-    let own = [tmux::secrets_rules(), queue_link_rules(), conversation_rules(tmux::MODELS[m] == "fable", app.try_state::<crate::tools::Tools>().is_some(), &project.id), crate::names::rule(&name)];
+    let own = [queue_link_rules(), conversation_rules(tmux::MODELS[m] == "fable", app.try_state::<crate::tools::Tools>().is_some(), &project.id), crate::names::rule(&name)];
     let parts = rules_parts(app, project, with_db(&db, |c| conversation_command_help(c, item_persona(&item)))?, "Conversation instructions", &own)?;
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &rules_text(&parts))?.ok_or("The conversation has no rules.")?;
     let prompt = conversation_prompt(&item);

@@ -12,12 +12,6 @@ pub const PRODUCTION_RULES: &str = crate::prompts::text(include_str!("../../../p
 /// its own rules for each (branch, pull request, report), so these hold only what the user may want to change.
 pub const DEFAULT_RULES: &str = crate::prompts::text(include_str!("../../../prompts/default-rules.md"));
 
-/// How to get a secret from the user (see secrets.rs). Added to every queue worker's and conversation's rules, also
-/// when the user saved rules of their own.
-pub fn secrets_rules() -> String {
-    crate::prompts::text(include_str!("../../../prompts/secrets.md")).to_string()
-}
-
 /// Writes `rules` to `file` in `dir`, replacing it, and returns its path; None when `rules` is
 /// empty, so no file is passed to Claude Code.
 pub fn write_rules(dir: &Path, file: &str, rules: &str) -> Result<Option<PathBuf>, String> {
