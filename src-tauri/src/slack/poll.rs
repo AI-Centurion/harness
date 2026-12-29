@@ -5,8 +5,8 @@
 //!
 //! Only mentions newer than when mentions were first polled count, less ten minutes, since search can lag behind;
 //! a mention any tab already holds is skipped, so a tab the user ended opens again only for a new mention. A reacted
-//! message counts whatever its age, once: it is noted as handled when it is in its tab. A mention from an ignored
-//! sender (`ignored_senders`) opens no tab, but one they react to still does.
+//! message counts whatever its age, once: it is noted as handled when it is in its tab. A mention from a muted
+//! sender (`muted_senders`) opens no tab, but one they react to still does.
 
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -17,7 +17,7 @@ use tauri::{AppHandle, Manager};
 use super::message::{self, Me};
 use super::reactions::{self, Reacted};
 use super::search::{self, Hit};
-use super::{app_messages, ignored_senders, people, read, store, token, triage};
+use super::{app_messages, muted_senders, people, read, store, token, triage};
 use crate::db::{self, NewSlackThread, SlackThread};
 use crate::{with_db, Db};
 
@@ -49,7 +49,7 @@ fn once(app: &AppHandle) -> Result<(), String> {
         return with_db(&db, |c| db::set_setting(c, SEEN_KEY, &format!("{}.000000", token::now())));
     };
     let hits = new_hits(&token, &me, &workspace.url, &seen)?;
-    for hit in hits.iter().filter(|h| !ignored_senders::sent_by_any(h, &status.ignored_senders)) {
+    for hit in hits.iter().filter(|h| !muted_senders::sent_by_any(h, &status.muted_senders)) {
         take(&db, &token, &me, hit)?;
     }
     if let Some(newest) = hits.iter().map(|h| h.ts.as_str()).max().filter(|ts| *ts > seen.as_str()) {

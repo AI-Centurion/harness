@@ -31,11 +31,11 @@
 }
 
 .slack-about a:hover,
-.slack-ignore:hover {
+.slack-mute:hover {
   color: var(--fg);
 }
 
-.slack-ignore {
+.slack-mute {
   margin-left: 12px;
   padding: 0;
   border: none;

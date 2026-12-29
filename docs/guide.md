@@ -84,11 +84,11 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 **Slack** (Settings → Slack, and the Slack tabs in Collaborate)
 - Signed in with "Process new mentions" on, a mention of you or your user groups, or a direct message from a person or
   app, opens a Slack tab in Collaborate.
-- Ignore sender: the button at the top of a Slack tab, such as "Ignore Google Calendar", stops that sender's messages
-  from opening tabs, and ends the tab. In a direct message it ignores the app or person it is with; elsewhere, the
-  person who called on you. A message you react to with Harness's emoji still opens a tab, and an ignored sender's
+- Mute sender: the button at the top of a Slack tab, such as "Mute Google Calendar", stops that sender's messages
+  from opening tabs, and ends the tab. In a direct message it mutes the app or person it is with; elsewhere, the
+  person who called on you. A message you react to with Harness's emoji still opens a tab, and a muted sender's
   messages still show in a tab that is open for another reason.
-- Settings → Slack lists the ignored senders of the signed-in workspace, each with a Stop ignoring button.
+- Settings → Slack lists the muted senders of the signed-in workspace, each with an Unmute button.
 
 **Phone** ("Pair phone" at the bottom of the sidebar, once the relay is set up in Settings → Remote work)
 - Shows a QR code that pairs one phone, with full access. The relay passes on encrypted frames only.

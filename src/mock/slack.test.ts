@@ -16,12 +16,12 @@ test("Send to Slack fails until the busy queue signs in again, then answers afte
   await vi.advanceTimersByTimeAsync(1);
   await sending;
   expect(answered).toBe(true);
-  expect(slack.slack_sign_out()).toEqual({ workspace: null, mentions: false, needs_resign_in: false, reaction: "reindeer-harness", ignored_senders: [] });
+  expect(slack.slack_sign_out()).toEqual({ workspace: null, mentions: false, needs_resign_in: false, reaction: "reindeer-harness", muted_senders: [] });
 });
 
 test("signed out, the mock has no conversations and needs no new sign-in", () => {
   const slack = slackAnswers(false);
-  expect(slack.slack_status()).toEqual({ workspace: null, mentions: false, needs_resign_in: false, reaction: "reindeer-harness", ignored_senders: [] });
+  expect(slack.slack_status()).toEqual({ workspace: null, mentions: false, needs_resign_in: false, reaction: "reindeer-harness", muted_senders: [] });
   expect(slack.slack_threads()).toEqual([]);
 });
 
@@ -68,17 +68,19 @@ test("reading a conversation from Slack again answers nothing and leaves its mes
   expect(slack.slack_thread_messages({ id: 1 })).toEqual(before);
 });
 
-test("Ignore adds the tab's sender to Google Calendar and ends the tab; Stop ignoring takes it off", () => {
+test("Mute adds the tab's sender after Google Calendar and ends the tab; Unmute takes it off", () => {
   const slack = slackAnswers(true);
-  slack.ignore_slack_sender({ id: 2 });
+  slack.mute_slack_sender({ id: 2 });
   expect(slack.slack_threads().map((t) => t.id)).toEqual([1, 3]);
-  expect(slack.slack_status().ignored_senders.map((s) => s.name)).toEqual(["Google Calendar", "ann"]);
-  expect(slack.stop_ignoring_slack_sender({ userId: "U0CALENDAR" }).map((s) => s.name)).toEqual(["ann"]);
+  expect(slack.slack_status().muted_senders.map((s) => s.name)).toEqual(["Google Calendar", "ann"]);
+  expect(slack.unmute_slack_sender({ userId: "U0CALENDAR" }).map((s) => s.name)).toEqual(["ann"]);
 });
 
-test("a tab with no one to ignore, or no tab, says so", () => {
+test("a tab with no one to mute, or no tab, says so", () => {
   const quiet = { 1: [{ ts: "1.0", user: "U1", name: "ann", text: "hi", mention: false, files: [], forwarded: [] }] };
   expect(() => senderOfTab(SLACK_THREADS, quiet, 1)).toThrow("No message here calls on you");
   expect(() => senderOfTab(SLACK_THREADS, {}, 9)).toThrow("No message here calls on you");
   expect(senderOfTab(SLACK_THREADS, {}, 2)).toEqual({ user_id: "U-ann", name: "ann" });
+  const called = { 1: [{ ts: "1.0", user: "U2", name: "bob", text: "@me", mention: true, files: [], forwarded: [] }] };
+  expect(senderOfTab(SLACK_THREADS, called, 1)).toEqual({ user_id: "U-bob", name: "bob" });
 });

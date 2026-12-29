@@ -1,4 +1,4 @@
-// Settings → Slack: signing in through the browser, signing out, the mentions box, the reaction emoji and the ignored senders.
+// Settings → Slack: signing in through the browser, signing out, the mentions box, the reaction emoji and the muted senders.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -84,12 +84,12 @@ test("the reaction emoji starts as reindeer-harness and is saved without colons 
   expect(calls("set_slack_reaction")).toHaveLength(1);
 });
 
-test("the ignored senders are listed, and Stop ignoring takes one off until the list hides", async () => {
+test("the muted senders are listed, and Unmute takes one off until the list hides", async () => {
   backEnd(true);
   render(<SlackSettings showSignedIn={() => {}} />);
-  expect(await screen.findByRole("region", { name: "Ignored senders" })).toBeTruthy();
+  expect(await screen.findByRole("region", { name: "Muted senders" })).toBeTruthy();
   expect(screen.getByText("Google Calendar")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Stop ignoring" }));
-  await waitFor(() => expect(screen.queryByRole("region", { name: "Ignored senders" })).toBeNull());
-  expect(calls("stop_ignoring_slack_sender")).toEqual([{ userId: "U0CALENDAR" }]);
+  fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Muted senders" })).toBeNull());
+  expect(calls("unmute_slack_sender")).toEqual([{ userId: "U0CALENDAR" }]);
 });

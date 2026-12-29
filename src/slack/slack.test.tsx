@@ -26,7 +26,7 @@ function owned(sharing: boolean) {
   return s;
 }
 
-const slackState = (over = {}) => ({ threads: SLACK_THREADS, waiting: new Set<number>(), anyWaiting: false, current: null, messages: [], unreadAtOpen: 0, pick: vi.fn(), end: vi.fn(async () => {}), ignoreSender: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn(), ...over });
+const slackState = (over = {}) => ({ threads: SLACK_THREADS, waiting: new Set<number>(), anyWaiting: false, current: null, messages: [], unreadAtOpen: 0, pick: vi.fn(), end: vi.fn(async () => {}), muteSender: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn(), ...over });
 
 const billingTab = () => screen.getByRole("tab", { name: /billing/ });
 
@@ -37,7 +37,7 @@ test("the Slack tabs come before the chats', and picking one shows its messages 
   expect(screen.getAllByRole("tab").map((t) => t.textContent).slice(0, 2)).toEqual(["billing", "ann"]);
   expect(billingTab().getAttribute("aria-selected")).toBe("true");
   expect(tab("Queue jump").getAttribute("aria-selected")).toBe("false");
-  expect(document.querySelector(".slack-about")?.textContent).toBe("Open in SlackIgnore bob");
+  expect(document.querySelector(".slack-about")?.textContent).toBe("Open in SlackMute bob");
   fireEvent.click(screen.getByRole("link", { name: "Open in Slack" }));
   expect(calls("open_url")).toEqual([{ url: BILLING_THREAD.permalink }]);
   expect(screen.getByText("@me can you check?").closest("li")?.getAttribute("data-mention")).toBe("true");
@@ -49,8 +49,8 @@ test("the Slack tabs come before the chats', and picking one shows its messages 
   expect(slack.pick).toHaveBeenCalledWith(2);
   fireEvent.click(button("End billing"));
   expect(slack.end).toHaveBeenCalledWith(1);
-  fireEvent.click(button("Ignore bob"));
-  expect(slack.ignoreSender).toHaveBeenCalledWith(1);
+  fireEvent.click(button("Mute bob"));
+  expect(slack.muteSender).toHaveBeenCalledWith(1);
 });
 
 test("a message with only an image shows the image and no empty text", async () => {
@@ -65,7 +65,7 @@ test("a message with only an image shows the image and no empty text", async () 
 test("a message that only forwards another shows a card with its author, day, source and text", () => {
   backend({});
   const forwarded = { author: "Bob Ray", ts: "1765640800.000100", source: "Thread in #launch", text: "All approved\nGo live" };
-  const { rerender } = render(<SlackView thread={ANN_DM} messages={[{ ...MESSAGES[0], text: "", forwarded: [forwarded] }]} unread={0} onIgnore={() => {}} />);
+  const { rerender } = render(<SlackView thread={ANN_DM} messages={[{ ...MESSAGES[0], text: "", forwarded: [forwarded] }]} unread={0} onMute={() => {}} />);
   const card = () => screen.getByRole("blockquote", { name: "Forwarded message from Bob Ray" });
   expect(card().closest("li")!.querySelector(".chat-name")?.textContent).toBe("ann");
   expect(card().querySelector("time")?.textContent).toMatch(/[A-Z][a-z]+.* \d\d:\d\d$/);
@@ -73,7 +73,7 @@ test("a message that only forwards another shows a card with its author, day, so
   expect(card().querySelector(".slack-text")?.textContent).toBe("All approved\nGo live");
   expect(document.querySelectorAll(".slack-text")).toHaveLength(1);
   const sameDay = { author: "Bob Ray", ts: MESSAGES[0].ts, source: "", text: "" };
-  rerender(<SlackView thread={ANN_DM} messages={[{ ...MESSAGES[0], forwarded: [sameDay] }]} unread={0} onIgnore={() => {}} />);
+  rerender(<SlackView thread={ANN_DM} messages={[{ ...MESSAGES[0], forwarded: [sameDay] }]} unread={0} onMute={() => {}} />);
   expect(screen.getByText("Invoices went out twice.")).toBeTruthy();
   expect(card().querySelector("time")?.textContent).toMatch(/^\d\d:\d\d$/);
   expect(card().querySelector(".slack-forwarded-source, .slack-text")).toBeNull();
@@ -94,17 +94,17 @@ test("the messages stay at the newest unless the user scrolled up, and each thre
     list().scrollTop = top;
     fireEvent.scroll(list());
   };
-  const { rerender, unmount } = render(<SlackView thread={thread} messages={[MESSAGES[0]]} unread={0} onIgnore={() => {}} />);
+  const { rerender, unmount } = render(<SlackView thread={thread} messages={[MESSAGES[0]]} unread={0} onMute={() => {}} />);
   expect(list().scrollTop).toBe(1000);
   userScrollsTo(300);
-  rerender(<SlackView thread={other} messages={[MESSAGES[0]]} unread={0} onIgnore={() => {}} />);
+  rerender(<SlackView thread={other} messages={[MESSAGES[0]]} unread={0} onMute={() => {}} />);
   expect(list().scrollTop).toBe(1000);
-  rerender(<SlackView thread={thread} messages={[MESSAGES[0]]} unread={0} onIgnore={() => {}} />);
+  rerender(<SlackView thread={thread} messages={[MESSAGES[0]]} unread={0} onMute={() => {}} />);
   expect(list().scrollTop).toBe(300);
-  rerender(<SlackView thread={thread} messages={[MESSAGES[0], { ...MESSAGES[1], files: [] }]} unread={0} onIgnore={() => {}} />);
+  rerender(<SlackView thread={thread} messages={[MESSAGES[0], { ...MESSAGES[1], files: [] }]} unread={0} onMute={() => {}} />);
   expect(list().scrollTop).toBe(300);
   unmount();
-  render(<SlackView thread={thread} messages={[MESSAGES[0]]} unread={0} onIgnore={() => {}} />);
+  render(<SlackView thread={thread} messages={[MESSAGES[0]]} unread={0} onMute={() => {}} />);
   expect(list().scrollTop).toBe(300);
   // Back within a few pixels of the end: it follows the newest again, also when an image makes the list taller.
   userScrollsTo(790);
@@ -122,10 +122,10 @@ test("Open in Slack goes to the browser whatever the link looks like", () => {
   expect(calls("open_url")).toEqual([{ url: "https://harness.invalid/queue/7" }]);
 });
 
-test("a DM still being triaged shows only the Open in Slack link and Ignore ann; with sharing off only the Slack tabs show", () => {
+test("a DM still being triaged shows only the Open in Slack link and Mute ann; with sharing off only the Slack tabs show", () => {
   chat(stub({ slack: slackState({ current: ANN_DM }), chatsOn: false }));
   expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["billing", "ann", "launch"]);
-  expect(document.querySelector(".slack-about")?.textContent).toBe("Open in SlackIgnore ann");
+  expect(document.querySelector(".slack-about")?.textContent).toBe("Open in SlackMute ann");
   expect(screen.queryByText(/Finding its projects/)).toBeNull();
   expect(screen.queryByRole("button", { name: /New chat/ })).toBeNull();
 });

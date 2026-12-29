@@ -85,7 +85,7 @@ test("only the conversation a Slack thread brought Claude in as gets a reply tar
 });
 
 test("a sign-in without chat:write shows the notice, and signing in again clears it", async () => {
-  const signedIn = (needs_resign_in: boolean) => ({ workspace: { team_id: "T", team: "Acme", url: "", user_id: "U", user: "me", expires_at: 0 }, mentions: true, needs_resign_in, reaction: "reindeer-harness", ignored_senders: [] });
+  const signedIn = (needs_resign_in: boolean) => ({ workspace: { team_id: "T", team: "Acme", url: "", user_id: "U", user: "me", expires_at: 0 }, mentions: true, needs_resign_in, reaction: "reindeer-harness", muted_senders: [] });
   backEnd({ slack_status: () => signedIn(true), slack_sign_in: () => signedIn(false), slack_voice: () => null });
   render(<SignInAgainNotice />);
   render(<SlackSettings showSignedIn={() => {}} />);

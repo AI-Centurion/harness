@@ -5,7 +5,7 @@ import { SettingsRow, SwitchRow } from "./window/SettingsRow";
 import { StatusPill } from "./window/StatusPill";
 import { SlackVoiceCard } from "./SlackVoice";
 import { SlackReaction } from "./SlackReaction";
-import { type IgnoredSender, SlackIgnoredSenders } from "./SlackIgnoredSenders";
+import { type MutedSender, SlackMutedSenders } from "./SlackMutedSenders";
 import { HelpTip } from "../HelpTip";
 import { HELP_LINKS } from "../helpLinks";
 
@@ -13,11 +13,11 @@ import { HELP_LINKS } from "../helpLinks";
 type Workspace = { team_id: string; team: string; url: string; user_id: string; user: string; expires_at: number; scopes?: string[] };
 // `needs_resign_in`: signed in with a token that lacks a scope Harness now asks for (posting as the user, images,
 // reactions, custom emoji), so it needs a new sign-in. `reaction`: the emoji's name, without colons, that pulls a thread in.
-// `ignored_senders`: the signed-in workspace's senders whose messages open no tab.
-export type SlackStatus = { workspace: Workspace | null; mentions: boolean; needs_resign_in: boolean; reaction: string; ignored_senders: IgnoredSender[] };
+// `muted_senders`: the signed-in workspace's senders whose messages open no tab.
+export type SlackStatus = { workspace: Workspace | null; mentions: boolean; needs_resign_in: boolean; reaction: string; muted_senders: MutedSender[] };
 
 // The Settings tab for Slack: signing in to a workspace in the browser, signing out, the mentions switch, the reaction
-// emoji, the ignored senders, and the guide to the user's voice. Signing in and out, the switch and the emoji work on the Mac only; the phone
+// emoji, the muted senders, and the guide to the user's voice. Signing in and out, the switch and the emoji work on the Mac only; the phone
 // shows the state. `showSignedIn` gets whether someone is signed in.
 export function SlackSettings({ showSignedIn }: { showSignedIn: (signedIn: boolean) => void }) {
   const [status, setStatus] = useState<SlackStatus | null>(null);
@@ -87,7 +87,7 @@ export function SlackSettings({ showSignedIn }: { showSignedIn: (signedIn: boole
       )}
       {workspace && (
         <>
-          <SlackIgnoredSenders senders={status.ignored_senders} run={(call) => run(() => call().then((ignored_senders) => ({ ...status, ignored_senders })))} />
+          <SlackMutedSenders senders={status.muted_senders} run={(call) => run(() => call().then((muted_senders) => ({ ...status, muted_senders })))} />
           <SlackVoiceCard />
         </>
       )}

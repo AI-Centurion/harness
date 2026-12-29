@@ -12,8 +12,8 @@ mod emoji;
 mod files;
 mod format;
 mod forwarded;
-mod ignore;
-mod ignored_senders;
+mod mute;
+mod muted_senders;
 mod images;
 mod locked;
 mod message;
@@ -33,14 +33,14 @@ mod voice;
 
 pub use agent::{bring_in as bring_in_claude, end, send as send_to_slack, update as update_claude};
 pub use emoji::custom as custom_emoji;
-pub use ignore::sender_of_tab as ignore_sender_of_tab;
-pub use ignored_senders::IgnoredSender;
+pub use mute::sender_of_tab as mute_sender_of_tab;
+pub use muted_senders::MutedSender;
 pub use images::data_url as image_url;
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
 pub use poll::{refresh as refresh_thread, start as start_polling};
 pub use post::reply as post_reply;
 pub use reactions::uses as reaction_uses;
-pub use store::{edit_voice, set_mentions, set_reaction, status, stop_ignoring, voice, Status, Voice};
+pub use store::{edit_voice, set_mentions, set_reaction, status, unmute, voice, Status, Voice};
 pub use voice::learn as learn_voice;
 
 use crate::oauth::{callback::Redirect, keychain::Keychain};

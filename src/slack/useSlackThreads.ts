@@ -34,7 +34,7 @@ export function useSlackThreads(owner: boolean, showing: boolean, first: boolean
   };
   const end = (id: number) => close("end_slack_thread", id);
   // Stops the tab's sender from opening tabs, and ends the tab.
-  const ignoreSender = (id: number) => close("ignore_slack_sender", id);
+  const muteSender = (id: number) => close("mute_slack_sender", id);
   // Runs a command that changes a thread and returns it, then reads the threads again.
   const changed = async (command: string, args: Record<string, unknown>) => {
     const thread = await invoke<SlackThread>(command, args);
@@ -51,7 +51,7 @@ export function useSlackThreads(owner: boolean, showing: boolean, first: boolean
   // Reads the threads and the picked one's messages again now, as after the user's reply is sent.
   const refresh = () => setTick((t) => t + 1);
   const setProjects = (id: number, projects: string[]) => changed("set_slack_projects", { id, projects });
-  return { threads, current, waiting, anyWaiting: waiting.size > 0, messages: current ? (read ?? []) : [], unreadAtOpen: atOpen.unread, pick: setPicked, end, ignoreSender, bringIn, update, setProjects, refresh };
+  return { threads, current, waiting, anyWaiting: waiting.size > 0, messages: current ? (read ?? []) : [], unreadAtOpen: atOpen.unread, pick: setPicked, end, muteSender, bringIn, update, setProjects, refresh };
 }
 
 export type SlackThreadsState = ReturnType<typeof useSlackThreads>;
