@@ -56,7 +56,7 @@ fn a_tab_found_to_hold_thread_replies_drops_its_marker_once() {
     let id = tab(&conn);
     set_slack_read_marker(&conn, id, "1.000001", "U0ME").unwrap();
     set_slack_thread_replies(&conn, id).unwrap();
-    assert_eq!(slack_thread(&conn, id).unwrap().holds_thread_replies, true);
+    assert!(slack_thread(&conn, id).unwrap().holds_thread_replies);
     assert_eq!(slack_thread(&conn, id).unwrap().read_ts, None);
     set_slack_read_marker(&conn, id, "2.000000", "U0ME").unwrap();
     set_slack_thread_replies(&conn, id).unwrap();
