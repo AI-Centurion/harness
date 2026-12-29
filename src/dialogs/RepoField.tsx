@@ -1,7 +1,7 @@
 import { type Ref } from "react";
 import { type RepoCombobox } from "./useRepoCombobox";
 
-export function RepoField({ repo, cloning, combobox, inputRef }: { repo: string; cloning: boolean; combobox: RepoCombobox; inputRef: Ref<HTMLInputElement> }) {
+export function RepoField({ repo, cloning, loading, combobox, inputRef }: { repo: string; cloning: boolean; loading: boolean; combobox: RepoCombobox; inputRef: Ref<HTMLInputElement> }) {
   const { matches, active, highlighted } = combobox;
   return (
     <div className="repo-field">
@@ -23,6 +23,7 @@ export function RepoField({ repo, cloning, combobox, inputRef }: { repo: string;
         onKeyDown={combobox.onKeyDown}
         onBlur={combobox.onBlur}
       />
+      {loading && <span className="spinner" role="status" aria-label="Finding repositories" />}
       <ul id="repo-options" role="listbox" aria-label="Suggestions" className="repo-options" hidden={!matches.length}>
         {matches.map((r, i) => (
           <li
