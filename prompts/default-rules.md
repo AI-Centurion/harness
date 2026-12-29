@@ -14,7 +14,7 @@
 - Write every URL as a markdown link that says what it is, such as `[ADEPT-45140](url)`; never bare.
 
 ## Naming
-These apply to every name you introduce or propose: keys, fields, variables, functions, files, commands, settings, labels on the screen, and terms in plans, tasks and replies.
+For every name you introduce or propose, in code, files, commands, settings, on the screen, and in plans, tasks and replies:
 - Name a thing by what it is, in the words a colleague would use for it. For data, use a noun phrase: `demoDescription`, not `shows`.
 - Test each name alone, with no comment, explanation or surrounding text. If someone new to the project could not say what it holds or does, choose another.
 - When a name needs an explanation in brackets, the explanation usually contains the better name. Use that.
