@@ -40,7 +40,7 @@ export function AddContextsDialog({
   const [staged, setStaged] = useState<Staged[]>([]);
   const [adding, setAdding] = useState(false);
   const [repo, setRepo] = useState("");
-  const { repos, note } = useRepoSuggestions();
+  const { repos, note, loading } = useRepoSuggestions();
   const combobox = useRepoCombobox(repo, setRepo, adding, repos);
   const { options, error: optionsError } = useFolderOptions();
   useRestoreFocus();
@@ -102,7 +102,7 @@ export function AddContextsDialog({
       <ContextTabs tab={tab} onTab={setTab} />
       <div id="contexts-panel" role="tabpanel" aria-labelledby={`contexts-tab-${tab}`} className="tab-panel">
         {tab === "repo" ? (
-          <RepoTab repo={repo} adding={adding} combobox={combobox} note={note} inputRef={repoInput} onStage={stageRepo} />
+          <RepoTab repo={repo} adding={adding} combobox={combobox} note={note} loading={loading} inputRef={repoInput} onStage={stageRepo} />
         ) : (
           <FolderTab
             options={options}
