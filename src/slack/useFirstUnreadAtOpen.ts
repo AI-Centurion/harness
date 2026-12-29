@@ -25,9 +25,9 @@ function useSlackUser(owner: boolean) {
 // Slack marker.
 export function useFirstUnreadAtOpen(owner: boolean, shown: SlackThread | null, messages: SlackMessage[] | null, fresh: boolean) {
   const me = useSlackUser(owner);
-  const opened = openedAt(shown);
+  const opened = takeReadPosition(shown);
   const [atOpen, setAtOpen] = useState(opened);
-  const found = withFirstUnread(atOpen, messages, fresh, me);
+  const found = addFirstUnread(atOpen, messages, fresh, me);
   if (atOpen.id !== opened.id) setAtOpen(opened);
   else if (found) setAtOpen(found);
   return atOpen.id === opened.id ? atOpen.ts : undefined;
@@ -36,11 +36,12 @@ export function useFirstUnreadAtOpen(owner: boolean, shown: SlackThread | null, 
 // A tab as it showed: its id and read position, and once found, the ts of its first unread message.
 type AtOpen = { id: number | null; readTs: string | null; ts?: string | null };
 
-const openedAt = (shown: SlackThread | null): AtOpen => ({ id: shown?.id ?? null, readTs: shown?.read_ts ?? null });
+// The id and read position of the tab `shown` as it shows.
+const takeReadPosition = (shown: SlackThread | null): AtOpen => ({ id: shown?.id ?? null, readTs: shown?.read_ts ?? null });
 
 // `atOpen` with its first unread message found in `messages`, once they are read for it (`fresh`) and the user `me` is
 // read; null before then, and once found.
-function withFirstUnread(atOpen: AtOpen, messages: SlackMessage[] | null, fresh: boolean, me: string | null | undefined): AtOpen | null {
+function addFirstUnread(atOpen: AtOpen, messages: SlackMessage[] | null, fresh: boolean, me: string | null | undefined): AtOpen | null {
   if (atOpen.id === null || atOpen.ts !== undefined || !messages || !fresh || me === undefined) return null;
   return { ...atOpen, ts: firstUnread(messages, atOpen.readTs, me) };
 }

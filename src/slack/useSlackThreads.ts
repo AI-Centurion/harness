@@ -16,9 +16,9 @@ export function useSlackThreads(owner: boolean, showing: boolean, first: boolean
   const [tick, setTick] = useState(0);
   const threads = usePolled<SlackThread[]>("slack_threads", owner ? {} : null, tick).value ?? [];
   const [picked, setPicked] = useState<number | null>(null);
-  const current = pickedTab(threads, picked, first);
+  const current = findPickedTab(threads, picked, first);
   useKnock(threads.map((t) => `slack\n${t.id}\n${t.mentions}`));
-  const waiting = waitingTabs(threads, workers);
+  const waiting = findWaitingTabs(threads, workers);
   // Reads the threads and the picked one's messages again now, as after the user's reply is sent.
   const refresh = () => setTick((t) => t + 1);
   const { messages, firstUnreadTs } = useTabMessages(owner, showing, current, tick, refresh);
@@ -49,12 +49,12 @@ export function useSlackThreads(owner: boolean, showing: boolean, first: boolean
 }
 
 // The tab `picked`; while none is, the first when `first`, else null.
-function pickedTab(threads: SlackThread[], picked: number | null, first: boolean) {
+function findPickedTab(threads: SlackThread[], picked: number | null, first: boolean) {
   return threads.find((t) => t.id === picked) ?? (first ? (threads[0] ?? null) : null);
 }
 
 // The ids of the tabs whose Claude, one of the queue's `workers`, has the sidebar's red dot.
-function waitingTabs(threads: SlackThread[], workers: QueueItem[]) {
+function findWaitingTabs(threads: SlackThread[], workers: QueueItem[]) {
   return new Set(threads.filter((t) => workers.some((w) => w.id === t.agent_item && agentWaits(w))).map((t) => t.id));
 }
 
