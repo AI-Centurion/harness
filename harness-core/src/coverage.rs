@@ -24,13 +24,17 @@ pub fn coverage_cli(args: &[String]) -> Result<String, String> {
     if !args.is_empty() {
         return Err(crate::usage("coverage"));
     }
-    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    let root = PathBuf::from(git::run("git", &cwd, &["rev-parse", "--show-toplevel"])?.trim());
+    coverage_from(&std::env::current_dir().map_err(|e| e.to_string())?, &[])
+}
+
+/// `harness-command coverage` from folder `cwd`, `env` added to the script's variables.
+fn coverage_from(cwd: &Path, env: &[(&str, &str)]) -> Result<String, String> {
+    let root = PathBuf::from(git::run("git", cwd, &["rev-parse", "--show-toplevel"])?.trim());
     let script = ScriptFolder::write()?;
-    let plan: Value = serde_json::from_str(&script.run(&root, &["commands".to_string()], &[])?).map_err(|e| format!("The coverage script's plan is no JSON: {e}"))?;
+    let plan: Value = serde_json::from_str(&script.run(&root, &["commands".to_string()], env)?).map_err(|e| format!("The coverage script's plan is no JSON: {e}"))?;
     let commands: Vec<&str> = plan["commands"].as_array().into_iter().flatten().filter_map(|c| c["command"].as_str()).collect();
     let results = on_github::measure(&root, &commands, plan["pullRequest"].as_i64(), script.path())?;
-    script.run(&root, &results, &[])
+    script.run(&root, &results, env)
 }
 
 /// A temporary folder holding the script, removed when dropped.

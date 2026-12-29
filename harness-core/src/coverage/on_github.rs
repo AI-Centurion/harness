@@ -18,24 +18,41 @@ const POLL_INTERVAL: Duration = Duration::from_secs(20);
 /// <file>` with the table saved in `folder`, or `--not-measured <command> <reason>`. A command no workflow accepts, or
 /// one the repository cannot run there, is left for the script to measure here.
 pub fn measure(root: &Path, commands: &[&str], pull_request: Option<i64>, folder: &Path) -> Result<Vec<String>, String> {
+    let gh = |args: &[&str]| git::run("gh", root, args);
+    let github = Github { pushed_commit: &PushedCommit::of, repository: &git::origin_owner_name, start: &start_run, gh: &gh, limit: RUNS_TIME_LIMIT, interval: POLL_INTERVAL };
+    measure_with(root, commands, pull_request, folder, &github)
+}
+
+/// What `measure` asks of git and GitHub, and how long it waits for them.
+struct Github<'a> {
+    pushed_commit: &'a dyn Fn(&Path) -> Result<PushedCommit, String>,
+    repository: &'a dyn Fn(&Path) -> Option<String>,
+    start: &'a dyn Fn(&Path, &str, &str, WorkflowInputs) -> Result<StartedGithubRun, StartFailure>,
+    gh: &'a dyn Fn(&[&str]) -> Result<String, String>,
+    limit: Duration,
+    interval: Duration,
+}
+
+/// `measure`, with `github` for git and GitHub.
+fn measure_with(root: &Path, commands: &[&str], pull_request: Option<i64>, folder: &Path, github: &Github) -> Result<Vec<String>, String> {
     let accepted: Vec<_> = commands.iter().filter_map(|c| accepting_workflow(root, c).map(|a| (c.to_string(), a.workflow))).collect();
     if accepted.is_empty() {
         return Ok(vec![]);
     }
     let mut results = Results::default();
-    let commit = match PushedCommit::of(root) {
+    let commit = match (github.pushed_commit)(root) {
         Ok(commit) => commit,
         Err(reason) => {
             accepted.iter().for_each(|(command, _)| results.not_measured(command, &format!("it could not start on GitHub: {reason}.")));
             return Ok(results.0);
         }
     };
-    let repository = git::origin_owner_name(root).ok_or(git::NO_GITHUB_REMOTE)?;
-    let runs = start_all(root, &accepted, &commit.branch, pull_request, &mut results);
-    let gh = |args: &[&str]| git::run("gh", root, args);
-    let conclusions = wait_for(&runs, &repository, &gh, RUNS_TIME_LIMIT, POLL_INTERVAL);
+    let repository = (github.repository)(root).ok_or(git::NO_GITHUB_REMOTE)?;
+    let runs = start_all(root, &accepted, &commit.branch, pull_request, github.start, &mut results);
+    let gh = github.gh;
+    let conclusions = wait_for(&runs, &repository, gh, github.limit, github.interval);
     for (run, conclusion) in runs.iter().zip(conclusions) {
-        let message = conclusion.and_then(|conclusion| agent_message(run.run_id, &repository, &gh).ok_or(format!("the run on GitHub ended in {conclusion} and left no table: {}", run.url)));
+        let message = conclusion.and_then(|conclusion| agent_message(run.run_id, &repository, gh).ok_or(format!("the run on GitHub ended in {conclusion} and left no table: {}", run.url)));
         match message.and_then(|message| table_or_reason(&message)) {
             Ok(table) => {
                 let file = folder.join(format!("table-{}.md", run.run_id));
@@ -50,11 +67,11 @@ pub fn measure(root: &Path, commands: &[&str], pull_request: Option<i64>, folder
 
 /// Starts each of `accepted` (command, workflow) on `branch`, and gives the runs that started; one that failed to start
 /// is noted in `results`, and one the repository cannot run on GitHub is left out, for the script to run here.
-fn start_all(root: &Path, accepted: &[(String, String)], branch: &str, pull_request: Option<i64>, results: &mut Results) -> Vec<StartedGithubRun> {
+fn start_all(root: &Path, accepted: &[(String, String)], branch: &str, pull_request: Option<i64>, start: &dyn Fn(&Path, &str, &str, WorkflowInputs) -> Result<StartedGithubRun, StartFailure>, results: &mut Results) -> Vec<StartedGithubRun> {
     let mut runs = vec![];
     for (command, workflow) in accepted {
         let inputs = WorkflowInputs { command, pull_request: pull_request.filter(|_| takes_pull_request(root, workflow)) };
-        match start_run(root, workflow, branch, inputs) {
+        match start(root, workflow, branch, inputs) {
             Ok(run) => runs.push(run),
             Err(StartFailure::NotAvailable) => {}
             Err(StartFailure::Failed(reason)) => results.not_measured(command, &format!("it could not start on GitHub: {reason}")),
