@@ -141,7 +141,7 @@ pub fn finish_triage(conn: &Connection, id: i64, triager_session_id: &str, b: &B
             category = CASE WHEN added_by IS NULL THEN NULLIF(?8, '') ELSE 'chore' END, error = NULL, updated_at = {NOW},
             position = CASE WHEN note IS NULL THEN position
                 ELSE (SELECT MAX(position) + 1 FROM queue_items q WHERE q.project_id = queue_items.project_id) END,
-            automerge = ?11, automerge_reason = NULLIF(?12, ''), github_blocker = NULLIF(?13, ''), brief_edited = 0, note = NULL, worker_report = NULL, attempts = 0
+            automerge = ?11 AND automerge_stop_reason IS NULL, automerge_reason = NULLIF(?12, ''), github_blocker = NULLIF(?13, ''), brief_edited = 0, note = NULL, worker_report = NULL, attempts = 0
          WHERE id = ?1 AND triager_session_id = ?2 AND state = 'triaging'"
     );
     let clarify = (!b.clarify.is_empty()).then(|| serde_json::to_string(b.clarify).unwrap_or_default());

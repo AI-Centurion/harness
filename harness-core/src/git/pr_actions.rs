@@ -104,6 +104,13 @@ pub(super) fn moved(e: String) -> String {
     }
 }
 
+/// Whether GitHub's auto-merge is on for the pull request.
+pub fn auto_merge_on(cwd: &Path, number: u32) -> Result<bool, String> {
+    let out = run("gh", cwd, &["pr", "view", &number.to_string(), "--json", "autoMergeRequest"])?;
+    let pr: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
+    Ok(!pr["autoMergeRequest"].is_null())
+}
+
 /// Turns off GitHub's auto-merge for the pull request.
 pub fn disable_auto_merge(cwd: &Path, number: u32) -> Result<(), String> {
     let _forget = Forget(cwd);

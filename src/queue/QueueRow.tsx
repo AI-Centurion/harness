@@ -9,6 +9,7 @@ import { TicketHeadline } from "./TicketHeadline";
 import { RowMeta } from "./RowMeta";
 import { ArchiveAction, RowActions } from "./RowActions";
 import { inWorking, nestedIn } from "./queueSections";
+import { AutomergeStopped } from "./AutomergeStopped";
 
 // A triaging item moves too: it still holds every item below it from agents wherever it lands. So does a failed one.
 const canMove = (item: QueueItem) => (item.state === "queued" && !item.starting) || item.state === "triaging" || item.state === "failed";
@@ -57,6 +58,7 @@ export function QueueRow({ item, section, to, env }: { item: QueueItem; section:
         >
           <TicketHeadline item={item} marks={why && <RobotHead title={why} />} />
         </button>
+        <AutomergeStopped item={item} />
         <RowActions item={item} env={env} />
       </div>
       <ItemLinks item={item} env={env}>

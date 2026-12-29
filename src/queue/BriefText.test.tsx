@@ -208,3 +208,10 @@ test("Cancel and Escape put the ticket back as it was", async () => {
   expect(screen.getByText("Do it")).toBeTruthy();
   expect(screen.queryByRole("textbox", { name: "Ticket" })).toBeNull();
 });
+
+test("says why the worker stopped automerge, and nothing once it was not stopped", async () => {
+  const { rerender } = await brief({ item: item({ automerge_stop_reason: "Which colour?" }) });
+  expect(screen.getByText("Automerge stopped: Which colour?").className).toBe("automerge-stopped");
+  await rerender({ item: item({}) });
+  expect(screen.queryByText(/^Automerge stopped/)).toBeNull();
+});
