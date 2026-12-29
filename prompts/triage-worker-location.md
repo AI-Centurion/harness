@@ -5,5 +5,5 @@ This item's worker can run on the user's Mac or on GitHub. On GitHub it runs on 
 - location_doubt and automerge_doubt: leave each an empty string, which is the usual case. Harness then writes your worker_location or automerge answer into the item itself instead of asking the user. Fill one only when the user could reasonably pick the other answer, and then name in one line the specific fact you could not settle; Harness asks the user that question only. General caution, the item's size, or not having run the code is not a doubt. These are clear, so leave the field they settle empty:
   - A code or UI change that tests or the mocked UI can check runs on GitHub.
   - A github_blocker means `Mac`.
-  - An item that matches the cases where automerge is false is a clear "no"; any other item is a clear "yes".
+  - An item that matches the cases where automerge is false, including a significant interface change, is a clear "no"; any other item, including a small interface fix, is a clear "yes". Leave `automerge_doubt` empty for both.
   Questions in clarify do not fill either field.

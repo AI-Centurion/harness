@@ -198,6 +198,9 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   you in its chat. Until then the pull request does not count as ready to merge. The hold ends once you have
   answered in the chat and the worker has dealt with the answer and removed that section, or when you press Merge. In a Production project it also waits
   for the screenshots of an interface change (see Production above).
+  The triager answers `Automerge: no` for an x-large task, one touching security, cloud infrastructure, releases or CI,
+  and one that adds or significantly changes an interface (a new screen, dialog, wizard or flow, or a lot of new
+  wording), so you can try it first. Small interface fixes can still automerge. An `Automerge:` line you write wins.
 - **Update branch**, **Ready for review** and **LGTM** change the pull request on GitHub without
   asking first. "Add me as reviewer and LGTM" also adds you as a reviewer.
 - **After a merge**, including one made outside the app, it fast-forwards the local default branch,
