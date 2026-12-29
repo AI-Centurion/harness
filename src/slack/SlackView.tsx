@@ -12,13 +12,13 @@ import { useSlackScroll } from "./useSlackScroll";
 // people's words: no pictures and no HTML) with each web address a link that opens in the browser, the messages they forward, and their images,
 // each mention of the user marked. Claude sees none of it until the user brings Claude in; once in, a line marks where
 // the messages Claude has not been given start. Open in Slack opens the message's link in the browser, which hands it
-// to the Slack app. `unread`: how many of the newest messages were unread when the conversation showed; the list starts
-// at the first of them, then stays at the newest message unless the user scrolled up.
-export function SlackView({ thread, messages, unread }: { thread: SlackThread; messages: SlackMessage[]; unread: number }) {
+// to the Slack app. `firstUnreadTs`: the first message that was unread when the conversation showed (undefined until
+// known); the list starts there, or at the newest message when there is none, then stays at the newest message unless
+// the user scrolled up.
+export function SlackView({ thread, messages, firstUnreadTs }: { thread: SlackThread; messages: SlackMessage[]; firstUnreadTs: string | null | undefined }) {
   const list = useRef<HTMLOListElement>(null);
   const line = thread.agent_item === null ? null : unseenFrom(messages, thread.seen_ts);
-  const firstUnread = unread > 0 ? messages.length - unread : -1;
-  const scroll = useSlackScroll(list, thread.id, unread > 0, [messages.length, line]);
+  const scroll = useSlackScroll(list, thread.id, Boolean(firstUnreadTs), [messages.length, line]);
   return (
     <>
       <p className="slack-about muted">
@@ -30,7 +30,7 @@ export function SlackView({ thread, messages, unread }: { thread: SlackThread; m
         {messages.map((m, i) => (
           <Fragment key={m.ts}>
             {line === i && <UnseenLine />}
-            <li className="chat-line" data-mention={m.mention} data-first-unread={i === firstUnread || undefined}>
+            <li className="chat-line" data-mention={m.mention} data-first-unread={m.ts === firstUnreadTs || undefined}>
               <div className="chat-meta">
                 <span className="chat-name">{m.name}</span> <time>{slackTime(m.ts)}</time>
               </div>

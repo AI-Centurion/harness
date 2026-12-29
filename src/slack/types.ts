@@ -3,7 +3,8 @@
 // has answered (or failed, with `triage_error`). `projects`: the ids it picked, most relevant first. `agent_item`: the
 // conversation the user brought Claude in as, while it runs; `seen_ts`: the newest message Claude has been given.
 // `mention_only`: the triager found the projects from the mentions alone, so Claude is given only those. `mentions`:
-// how many messages call on the user.
+// how many messages call on the user. `read_ts`: how far the user has read it, the later of Slack's own marker and the
+// newest message they have had open in Harness; null while Slack gives no marker.
 export type SlackThread = {
   id: number;
   channel: string;
@@ -21,6 +22,7 @@ export type SlackThread = {
   seen_ts: string | null;
   mention_only: boolean;
   mentions: number;
+  read_ts: string | null;
 };
 
 // `mention`: the message calls on the user. `files`: the images attached to it. `forwarded`: the messages it forwards.

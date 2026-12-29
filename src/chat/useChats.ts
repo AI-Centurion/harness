@@ -6,14 +6,16 @@ import { type Chat, CHAT_POLL_MS, type ChatInfo, type ChatList, NO_CHATS } from 
 // The chat tab last picked.
 const TAB_KEY = "chatTab";
 // `cmd`'s answer, read at once, every 3 seconds and on each new `tick`; null while `args` is null. A failed read keeps
-// the last answer. `set` changes it until the next read.
+// the last answer, as does a change of `args` until the first read for them: `fresh` says whether `value` was read for
+// the current `args`. `set` changes it until the next read.
 export function usePolled<T>(cmd: string, args: Record<string, unknown> | null, tick: number) {
   const [value, setValue] = useState<T | null>(null);
+  const [valueKey, setValueKey] = useState<string | null>(null);
   const key = args && JSON.stringify(args);
   useEffect(() => {
     if (key === null) return;
     let live = true;
-    const load = () => poll<T>(cmd, JSON.parse(key)).then((v) => live && setValue(v), () => {});
+    const load = () => poll<T>(cmd, JSON.parse(key)).then((v) => live && (setValue(v), setValueKey(key)), () => {});
     load();
     const timer = setInterval(load, CHAT_POLL_MS);
     return () => {
@@ -21,7 +23,7 @@ export function usePolled<T>(cmd: string, args: Record<string, unknown> | null, 
       clearInterval(timer);
     };
   }, [cmd, key, tick]);
-  return { value: key === null ? null : value, set: setValue };
+  return { value: key === null ? null : value, fresh: key !== null && key === valueKey, set: setValue };
 }
 
 // The chats, the one whose tab is picked (else the first), and its messages. `rename` renames a chat and shows its new

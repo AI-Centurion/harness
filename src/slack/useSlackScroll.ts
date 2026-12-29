@@ -5,31 +5,35 @@ import { useUserScroll } from "../log/useUserScroll";
 // Within this many pixels of the end, a list the user scrolled counts as at its end.
 const NEAR_END_PX = 24;
 
-// Where the user left each Slack thread's list, by thread id: at its end, or scrolled up to `top`. Kept across tabs
-// and remounts for as long as the app runs.
-const scrollSpots = new Map<number, { pinned: boolean; top: number }>();
+// Where the user left each Slack thread's list, by thread id: at its end, or scrolled up to `top`; `landed` when it was
+// put there at its first unread line rather than by the user. Kept across tabs and remounts for as long as the app runs.
+const scrollSpots = new Map<number, { pinned: boolean; top: number; landed?: boolean }>();
 
 // Keeps a Slack thread's list at its newest message as messages, the unseen line and images come in, and as the list
 // changes height, unless the user scrolled up: then it stays where they left it, also after switching tabs and back.
 // While `unread` (it showed with unread messages), it first starts at its line marked `data-first-unread`, once each
-// time. `content` changes whenever the messages shown do. The returned handlers go on the list.
+// time, and stays there as images load; shown again without, it starts at its newest message unless the user scrolled
+// it. `content` changes whenever the messages shown do. The returned handlers go on the list.
 export function useSlackScroll(list: RefObject<HTMLElement | null>, thread: number, unread: boolean, content: unknown[]) {
   const userScroll = useUserScroll();
   // The thread to start at its first unread line, until it has.
   const landing = useRef<number | null>(null);
   useLayoutEffect(() => void (landing.current = unread ? thread : null), [thread, unread]);
+  useLayoutEffect(() => {
+    if (scrollSpots.get(thread)?.landed) scrollSpots.delete(thread);
+  }, [thread]);
   const place = () => {
     const el = list.current;
     if (!el) return;
     if (landing.current === thread && scrollToFirstUnread(el)) {
       landing.current = null;
-      scrollSpots.set(thread, { pinned: false, top: el.scrollTop });
+      scrollSpots.set(thread, { pinned: false, top: el.scrollTop, landed: true });
       return;
     }
     const spot = scrollSpots.get(thread) ?? { pinned: true, top: 0 };
     el.scrollTop = spot.pinned ? el.scrollHeight : spot.top;
   };
-  useLayoutEffect(place, [thread, ...content]);
+  useLayoutEffect(place, [thread, unread, ...content]);
   useEffect(() => {
     const el = list.current;
     if (!el) return;

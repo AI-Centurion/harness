@@ -23,16 +23,18 @@ const REINDEER = `data:image/svg+xml,${encodeURIComponent(
 const CUSTOM_EMOJI = { "reindeer-harness": REINDEER, harness: "alias:reindeer-harness" };
 const CHART_FILE = { id: "F0CHART", name: "invoices-per-hour.png", mimetype: "image/png", url: "https://files.slack.com/files-pri/T0ACME-F0CHART/invoices-per-hour.png" };
 
-const thread = (over: Partial<SlackThread>): SlackThread => ({ id: 1, channel: "C1", channel_name: "#billing", thread_ts: "1765900000.000100", reply_to: "thread", in_thread: true, direct: false, permalink: "https://acme.slack.com/archives/C1/p1765900000000100", triaged: true, triage_error: null, unread: 0, projects: [], agent_item: null, seen_ts: null, mention_only: false, mentions: 1, ...over });
+const thread = (over: Partial<SlackThread>): SlackThread => ({ id: 1, channel: "C1", channel_name: "#billing", thread_ts: "1765900000.000100", reply_to: "thread", in_thread: true, direct: false, permalink: "https://acme.slack.com/archives/C1/p1765900000000100", triaged: true, triage_error: null, unread: 0, projects: [], agent_item: null, seen_ts: null, mention_only: false, mentions: 1, read_ts: null, ...over });
 
 // The busy queue's invoice-rounding conversation (scenarios.ts), which stands in for a conversation's Claude.
 const SLACK_CLAUDE = 117;
 // The System project's Slack: launch conversation (system.ts), the #launch conversation's Claude, which asks the user.
 const LAUNCH_CLAUDE = 300;
 
+// #billing is read in Slack up to bob's mention, so it opens at the two messages after it; ann's direct message is
+// read to its end, so it opens at the bottom; Slack gives #launch no marker, so it opens at the bottom.
 export const SLACK_THREADS: SlackThread[] = [
-  thread({ unread: 2, projects: ["api"] }),
-  thread({ id: 2, channel: "D2", channel_name: "ann", thread_ts: "1765903600.000200", reply_to: "channel", in_thread: false, direct: true, permalink: "https://acme.slack.com/archives/D2/p1765903600000200", triaged: false }),
+  thread({ unread: 2, projects: ["api"], read_ts: "1765900060.000200" }),
+  thread({ id: 2, channel: "D2", channel_name: "ann", thread_ts: "1765903600.000200", reply_to: "channel", in_thread: false, direct: true, permalink: "https://acme.slack.com/archives/D2/p1765903600000200", triaged: false, read_ts: "1765903660.000300" }),
   thread({ id: 3, channel: "C3", channel_name: "#launch", thread_ts: "1765907200.000300", permalink: "https://acme.slack.com/archives/C3/p1765907200000300", agent_item: LAUNCH_CLAUDE, seen_ts: "1765907200.000300" }),
 ];
 
@@ -77,6 +79,12 @@ function markSeen(threads: SlackThread[], id: number, messages: SlackMessage[], 
   return threads.map((t) => (t.id === id ? { ...t, ...over, seen_ts: messages.at(-1)?.ts ?? null } : t));
 }
 
+// `t` with its `messages` read: nothing unread, and read to the newest while Slack gives it a marker (db/slack_read.rs).
+function readToEnd(t: SlackThread, messages: SlackMessage[]): SlackThread {
+  const newest = messages.at(-1)?.ts ?? "";
+  return { ...t, unread: 0, read_ts: t.read_ts === null ? null : t.read_ts > newest ? t.read_ts : newest };
+}
+
 // The emoji's name in `typed`, as the back end keeps it (slack/store.rs `reaction_name`).
 function reactionName(typed: string): string {
   return typed.trim().replace(/^:+|:+$/g, "").trim() || "reindeer-harness";
@@ -117,7 +125,7 @@ export function slackAnswers(signedIn: boolean) {
     set_slack_voice: (a: Record<string, unknown>) => (voice = replaceGuide(voice, a.guide as string)),
     slack_threads: () => threads,
     slack_thread_messages: (a: Record<string, unknown>) => (find(a) ? messages[a.id as number] : []),
-    read_slack_thread: (a: Record<string, unknown>) => void (threads = threads.map((t) => (t.id === a.id ? { ...t, unread: 0 } : t))),
+    read_slack_thread: (a: Record<string, unknown>) => void (threads = threads.map((t) => (t.id === a.id ? readToEnd(t, messages[t.id] ?? []) : t))),
     end_slack_thread: (a: Record<string, unknown>) => void (threads = threads.filter((t) => t.id !== a.id)),
     bring_claude_into_slack_thread: (a: Record<string, unknown>) => seeAll(a.id as number, { agent_item: SLACK_CLAUDE }),
     update_slack_claude: (a: Record<string, unknown>) => seeAll(a.id as number, {}),
