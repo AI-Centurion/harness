@@ -42,6 +42,8 @@ fn a_threads_marker_and_replies_come_from_its_first_message() {
     assert_eq!(thread_read(&v, "1.000001"), thread(Some("2.000000"), true));
     assert_eq!(thread_read(&json!({ "messages": [{ "ts": "1.000001" }] }), "1.000001"), thread(None, false));
     assert_eq!(thread_read(&json!({ "messages": [{ "ts": "1.000001", "last_read": "" }] }), "1.000001"), thread(None, false));
+    // Read after its newest reply, the answer holds only the first message, whose count still tells of the reply.
+    assert_eq!(thread_read(&json!({ "messages": [{ "ts": "1.000001", "reply_count": 1 }] }), "1.000001"), thread(None, true));
 }
 
 #[test]
