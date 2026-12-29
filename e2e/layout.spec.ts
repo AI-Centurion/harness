@@ -118,15 +118,15 @@ test("busy-queue's agent lists its runs on GitHub beside the toggles, and a fail
   await expect(panel).toHaveScreenshot("busy-queue-github-runs.png");
 });
 
-test("busy-queue's agent lists its commands running on this Mac beside its runs on GitHub, and one opens on its output", async ({ page }) => {
+test("busy-queue's agent lists its commands running in the background beside its runs on GitHub, and one opens on its output", async ({ page }) => {
   await open(page, "busy-queue");
   if (await page.locator(".nav-open-button").isVisible()) await page.locator(".nav-open-button").click();
   await page.locator("#nav").getByRole("button", { name: /dark-mode-toggle/ }).filter({ visible: true }).first().click();
-  const button = page.getByRole("button", { name: "1 running on this Mac" });
+  const button = page.getByRole("button", { name: "1 running in the background" });
   await expectOneRow(page, button);
   await withinWidth(page, page.locator(".log-toggles > *"));
   await button.click();
-  const panel = page.getByRole("dialog", { name: "Running on this Mac" });
+  const panel = page.getByRole("dialog", { name: "Running in the background" });
   await panel.getByRole("button", { name: /Wait for the pull request's checks to finish/ }).click();
   await expect(panel.getByText("e2e: queued")).toBeVisible();
   await withinWidth(page, panel);
@@ -135,12 +135,12 @@ test("busy-queue's agent lists its commands running on this Mac beside its runs 
   await expect(panel).toHaveScreenshot("busy-queue-background-commands.png");
 });
 
-test("busy-queue's conversation lists the server it runs on this Mac, with no runs on GitHub", async ({ page }) => {
+test("busy-queue's conversation lists the server it runs in the background, with no runs on GitHub", async ({ page }) => {
   await open(page, "busy-queue");
   if (await page.locator(".nav-open-button").isVisible()) await page.locator(".nav-open-button").click();
   await page.locator("#nav").getByRole("button", { name: /Talking about the queue's design/ }).filter({ visible: true }).first().click();
-  await page.getByRole("button", { name: "1 running on this Mac" }).click();
-  await expect(page.getByRole("dialog", { name: "Running on this Mac" }).getByText("npm run mock -- --port 1430 --strictPort")).toBeVisible();
+  await page.getByRole("button", { name: "1 running in the background" }).click();
+  await expect(page.getByRole("dialog", { name: "Running in the background" }).getByText("npm run mock -- --port 1430 --strictPort")).toBeVisible();
   await expect(page.locator(".log-toggles").getByRole("button", { name: /on GitHub/ })).toHaveCount(0);
   expect(await clipped(page, [".runs-dropdown-panel"])).toEqual([]);
 });
