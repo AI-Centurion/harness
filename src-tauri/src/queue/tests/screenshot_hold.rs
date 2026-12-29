@@ -44,13 +44,15 @@ fn a_list_keeps_the_mark_only_for_projects_in_production() {
 fn githubs_auto_merge_is_off_while_held_and_on_again_after() {
     let pr = |auto: Value, draft: bool| json!({"state": "OPEN", "isDraft": draft, "autoMergeRequest": auto});
     let (on, off) = (pr(json!({}), false), pr(Value::Null, false));
-    assert_eq!(auto_merge_step(&on, true, Some(GITHUB_AUTO_MERGE)), Some(AutoMergeStep::TurnOff));
-    assert_eq!(auto_merge_step(&off, true, Some(GITHUB_AUTO_MERGE_HELD)), None);
-    assert_eq!(auto_merge_step(&off, false, Some(GITHUB_AUTO_MERGE_HELD)), Some(AutoMergeStep::TurnOnAgain));
-    assert_eq!(auto_merge_step(&pr(Value::Null, true), false, Some(GITHUB_AUTO_MERGE_HELD)), None);
+    assert_eq!(auto_merge_step(&on, true, Some(GITHUB_AUTO_MERGE), false), Some(AutoMergeStep::TurnOff));
+    assert_eq!(auto_merge_step(&off, true, Some(GITHUB_AUTO_MERGE_HELD), false), None);
+    assert_eq!(auto_merge_step(&off, false, Some(GITHUB_AUTO_MERGE_HELD), false), Some(AutoMergeStep::TurnOnAgain));
+    assert_eq!(auto_merge_step(&pr(Value::Null, true), false, Some(GITHUB_AUTO_MERGE_HELD), false), None);
     // Harness turns on only what it turned off.
-    assert_eq!(auto_merge_step(&off, false, None), None);
-    assert_eq!(auto_merge_step(&on, false, Some(GITHUB_AUTO_MERGE)), None);
+    assert_eq!(auto_merge_step(&off, false, None, false), None);
+    assert_eq!(auto_merge_step(&on, false, Some(GITHUB_AUTO_MERGE), false), None);
+    // Nor once the worker stopped the item's automerge.
+    assert_eq!(auto_merge_step(&off, false, Some(GITHUB_AUTO_MERGE_HELD), true), None);
 }
 
 #[test]

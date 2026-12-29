@@ -1,7 +1,8 @@
 //! The connection of a GitHub runner doing one task (relay_link.rs hands over the ones the relay calls runners). It is
 //! the Noise tunnel a phone uses, with nothing a phone may do: the runner is let in only by the key of its run
-//! (keys.rs), and all it can send is more of its task's files (files.rs), the list of its servers (servers.rs), and the
-//! answers on connections this Mac opened to them (connections.rs). Any other message closes the connection.
+//! (keys.rs), and all it can send is more of its task's files (files.rs), the list of its servers (servers.rs), the
+//! answers on connections this Mac opened to them (connections.rs), and its worker's request to stop its item's
+//! automerge (automerge.rs). Any other message closes the connection.
 //!
 //! The runner's handshake names its run and how much of the inbox and session file it has. This Mac answers with how
 //! much it holds of each file the runner writes, so neither side loses or repeats anything across a dropped connection,
@@ -15,6 +16,7 @@ use super::*;
 mod files;
 mod images;
 mod access;
+mod automerge;
 mod carry;
 mod connections;
 mod keys;
@@ -37,8 +39,9 @@ pub(super) async fn run(app: AppHandle, mut device: Device) {
         let (leave, leaving) = mpsc::channel(64);
         let (_connected, asked) = Connected::new(&app, &files.run.id);
         let (handle, run_id) = (files.handle.clone(), files.run.id.clone());
+        let stop_automerge = automerge::for_run(app.clone(), handle.clone());
         let save_list = Box::new(move |listed: &[_]| servers::save(&app, &handle, &run_id, listed));
-        Carry::new(device.inbound, files, wire, leave, save_list).run(has, tokens, asked, leaving).await;
+        Carry::new(device.inbound, files, wire, leave, save_list, stop_automerge).run(has, tokens, asked, leaving).await;
     }
     let _ = device.link.send(Out::Close(device.id)).await;
 }
@@ -55,7 +58,7 @@ async fn handshake(app: &AppHandle, device: &mut Device) -> Option<(RunFiles, He
     };
     let answer = match &admitted {
         Ok(_) if replaced => json!({ "replaced": true }),
-        Ok((files, _)) => json!({ "held": files.held(), "servers": true }),
+        Ok((files, _)) => json!({ "held": files.held(), "servers": true, "automerge": true }),
         Err(refused) => json!({ "refused": refused }),
     };
     let (msg2, cipher) = responder.answer(answer.to_string().as_bytes()).ok()?;

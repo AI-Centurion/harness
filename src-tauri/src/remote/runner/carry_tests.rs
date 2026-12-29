@@ -5,6 +5,7 @@ use snow::{Builder, StatelessTransportState};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::sync::oneshot;
 
+use super::automerge::StopAutomerge;
 use super::carry::Carry;
 use super::servers::Ask;
 use super::tests::{append, on_run};
@@ -51,7 +52,8 @@ impl Runner {
         let (tokens, new_tokens) = mpsc::channel(1);
         let (save, lists) = mpsc::unbounded_channel();
         let save_list = Box::new(move |listed: &[RunnerServer]| save.send(listed.iter().map(|s| s.name.clone()).collect()).map_err(|e| e.to_string()));
-        let carry = Carry::new(inbound, files, Wire::new(DEVICE, link, cipher), leave, save_list);
+        let stop_automerge: StopAutomerge = Arc::new(|reason: &str| Ok(format!("Stopped: {reason}")));
+        let carry = Carry::new(inbound, files, Wire::new(DEVICE, link, cipher), leave, save_list, stop_automerge);
         let carrying = tokio::spawn(carry.run(Held::default(), new_tokens, asked, leaving));
         Runner { state, sent: 0, to_mac, from_mac, assembler: Assembler::default(), asks, tokens, lists, carrying }
     }
@@ -159,6 +161,19 @@ fn the_tunnel_carries_the_tasks_files_new_tokens_and_a_server_to_stop() {
         runner.say(json!({ "op": "direct lost" }));
         runner.list_web_at_5173().await;
         assert_eq!(std::fs::read_to_string(folder.join("session.jsonl")).unwrap(), "one\n");
+    });
+}
+
+#[test]
+fn a_request_to_stop_automerge_is_answered_and_one_naming_an_item_closes_the_tunnel() {
+    tauri::async_runtime::block_on(async {
+        let mut runner = Runner::connect(on_run("carry-automerge", "run-carry-automerge").0);
+        assert_eq!(runner.next().await.1.header["op"], "launch");
+        runner.say(json!({ "op": "automerge stop", "id": "a1", "reason": "Which colour?" }));
+        let said = json!({ "op": "automerge stopped", "id": "a1", "said": "Stopped: Which colour?" });
+        assert_eq!(runner.next().await, (CONTROL, Msg::new(said, [])));
+        runner.say(json!({ "op": "automerge stop", "id": "a2", "item": 7 }));
+        assert!(runner.closes().await);
     });
 }
 
