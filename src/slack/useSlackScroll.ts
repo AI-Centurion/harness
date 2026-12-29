@@ -25,14 +25,8 @@ export function useSlackScroll(list: RefObject<HTMLElement | null>, thread: numb
   const place = () => {
     const el = list.current;
     if (!el) return;
-    // Landed, it keeps the line at the top as the list changes height, until the user scrolls.
-    if ((landing.current === thread || scrollSpots.get(thread)?.landed) && scrollToFirstUnread(el)) {
-      landing.current = null;
-      scrollSpots.set(thread, { pinned: false, top: el.scrollTop, landed: true });
-      return;
-    }
-    const spot = scrollSpots.get(thread) ?? { pinned: true, top: 0 };
-    el.scrollTop = spot.pinned ? el.scrollHeight : spot.top;
+    if (landAtFirstUnread(el, thread, landing.current === thread)) landing.current = null;
+    else returnToSpot(el, thread);
   };
   useLayoutEffect(place, [thread, unread, ...content]);
   useEffect(() => {
@@ -44,10 +38,29 @@ export function useSlackScroll(list: RefObject<HTMLElement | null>, thread: numb
   }, [thread]);
   const onScroll = () => {
     const el = list.current;
-    if (!el || !userScroll.byUser()) return;
-    const pinned = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX;
-    scrollSpots.set(thread, { pinned, top: el.scrollTop });
+    if (el && userScroll.byUser()) keepSpot(el, thread);
   };
   // A message's image loading makes the list taller.
   return { ...userScroll.handlers, onScroll, onLoadCapture: place };
+}
+
+// Puts the line marked `data-first-unread` at the top of `el`, the list of `thread`, while `landing` or after it landed
+// there: landed, it keeps the line at the top as the list changes height, until the user scrolls. False, leaving `el`
+// as it was, when it is neither or has no such line.
+function landAtFirstUnread(el: HTMLElement, thread: number, landing: boolean) {
+  if (!(landing || scrollSpots.get(thread)?.landed) || !scrollToFirstUnread(el)) return false;
+  scrollSpots.set(thread, { pinned: false, top: el.scrollTop, landed: true });
+  return true;
+}
+
+// Puts `el`, the list of `thread`, where the user left it: at its end unless they scrolled up.
+function returnToSpot(el: HTMLElement, thread: number) {
+  const spot = scrollSpots.get(thread) ?? { pinned: true, top: 0 };
+  el.scrollTop = spot.pinned ? el.scrollHeight : spot.top;
+}
+
+// Keeps where the user scrolled `el`, the list of `thread`: at its end when within `NEAR_END_PX` of it.
+function keepSpot(el: HTMLElement, thread: number) {
+  const pinned = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX;
+  scrollSpots.set(thread, { pinned, top: el.scrollTop });
 }
