@@ -23,7 +23,7 @@ test("shows the repository, branches, file counts, date and author", async () =>
   await screen.findByText(/Add things/);
   const facts = container.querySelector(".pr-facts")!;
   expect(facts.textContent).toContain("Repository acme/widgets");
-  expect(facts.textContent).toContain("Branch main ← feat-x");
+  expect(facts.textContent).toContain("Branch acme/main ← feat-x");
   expect(facts.textContent).toContain("2 files changed +7 −6");
   expect(facts.textContent).toContain(`Opened ${new Date("2026-03-04T12:00:00Z").toLocaleDateString(undefined, { dateStyle: "medium" })} by ann (Ann Lee)`);
   expect(container.querySelector(".pr-meta time")!.getAttribute("dateTime")).toBe("2026-03-04T12:00:00Z");
