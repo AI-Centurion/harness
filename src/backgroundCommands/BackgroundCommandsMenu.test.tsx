@@ -22,8 +22,8 @@ const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 async function openMenu() {
   render(<BackgroundCommandsMenu {...AGENT} />);
   await settle();
-  fireEvent.click(screen.getByRole("button", { name: /on this Mac/ }));
-  return within(screen.getByRole("dialog", { name: "Running on this Mac" }));
+  fireEvent.click(screen.getByRole("button", { name: /in the background/ }));
+  return within(screen.getByRole("dialog", { name: "Running in the background" }));
 }
 
 test("the button shows only while the agent has commands in the background, and says how many", async () => {
@@ -34,7 +34,7 @@ test("the button shows only while the agent has commands in the background, and 
   expect(screen.queryByRole("button")).toBeNull();
   commands = [command(), command({ task_id: "b2" })];
   await pass(3000);
-  expect(screen.getByRole("button", { name: "2 running on this Mac" }).textContent).toBe("2 running on this Mac ▾");
+  expect(screen.getByRole("button", { name: "2 running in the background" }).textContent).toBe("2 running in the background ▾");
   commands = [];
   await pass(3000);
   expect(screen.queryByRole("button")).toBeNull();
@@ -84,7 +84,7 @@ test("a conversation's transcript shows the menu beside no GitHub one, and Escap
   render(<LogView sessionId="c1" transcript="c1" conversation agent={{ name: "Talk", working: true, pane: "%7" }} />);
   await settle();
   expect(screen.queryByRole("button", { name: /on GitHub/ })).toBeNull();
-  const button = screen.getByRole("button", { name: /on this Mac/ });
+  const button = screen.getByRole("button", { name: /in the background/ });
   fireEvent.click(button);
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
