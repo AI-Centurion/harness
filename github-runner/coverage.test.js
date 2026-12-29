@@ -39,6 +39,7 @@ describe("the Coverage section", () => {
   it("ignores headings inside code blocks", () => {
     const body = "```md\n## Coverage\n```\n~~~\n## Not a heading\n~~~\n";
     expect(withCoverageSection(body, SECTION)).toBe(`${body.trimEnd()}\n\n${SECTION}`);
+    expect(withCoverageSection("  ```\n## Coverage\n```\n## Coverage\nold\n", SECTION)).toBe(`  \`\`\`\n## Coverage\n\`\`\`\n${SECTION}`);
     const inside = "## Coverage\nold\n````\n## Fenced\n```\n````\n## Next\n";
     expect(withCoverageSection(inside, SECTION)).toBe(`${SECTION}\n## Next\n`);
   });
@@ -206,9 +207,11 @@ describe("harness-command coverage, when something is missing or fails", () => {
     } finally {
       process.env.PATH = path;
     }
+    expect(() => withPath(programs({ gh: "exit 1" }), () => coverage([], work))).toThrow(/^This branch has no pull request, or gh could not find it: open one first \(gh pr create --draft\)\.$/);
     const old = git("rev-parse", "HEAD~1").toString().trim();
+    const head = git("rev-parse", "HEAD").toString().trim();
     const gh = `printf '{"number":3,"baseRefName":"main","headRefOid":"${old}"}'`;
-    expect(() => withPath(programs({ gh }), () => coverage([], work))).toThrow(`Pull request #3 is at ${old.slice(0, 8)}, not at this commit `);
+    expect(() => withPath(programs({ gh }), () => coverage([], work))).toThrow(`Pull request #3 is at ${old.slice(0, 8)}, not at this commit ${head.slice(0, 8)}: commit and push first.`);
   });
 
   it("runs as a program: prints the section, or the error and exits 1", () => {
@@ -241,10 +244,32 @@ for a; do [ "$prev" = --output-path ] && out=$a; prev=$a; done
 if grep -q two a.rs; then hit=1; else hit=0; fi
 printf 'SF:%s/a.rs\\nDA:1,1\\nDA:2,%s\\nend_of_record\\n' "$PWD" "$hit" > "$out"`;
 
-  it("measures the branch and its base with cargo llvm-cov writing LCOV", () => {
-    const { root, bin, changes } = cargoProject(WRITES_LCOV);
-    const table = withPath(bin, () => measureHere("cargo llvm-cov --workspace", root, changes));
-    expect(table).toContain("| `a.rs` | 50% | 100% | +50% |");
+  it("measures the branch and its base with cargo llvm-cov writing LCOV, both compiling into the branch's target", () => {
+    const { root, bin, changes } = cargoProject(`[ "$2" = --version ] && exit 0\necho "$CARGO_TARGET_DIR" >> "${"$"}HOME/target-dirs"\n${WRITES_LCOV}`);
+    const home = folder();
+    const [path, homeBefore, targetBefore] = [process.env.PATH, process.env.HOME, process.env.CARGO_TARGET_DIR];
+    const progress = [];
+    const write = process.stderr.write;
+    Object.assign(process.env, { PATH: `${bin}:${path}`, HOME: home, CARGO_TARGET_DIR: "" });
+    process.stderr.write = (text) => progress.push(text);
+    try {
+      expect(measureHere("cargo llvm-cov --workspace", root, changes)).toContain("| `a.rs` | 50% | 100% | +50% |");
+      process.env.CARGO_TARGET_DIR = "/elsewhere";
+      measureHere("cargo llvm-cov --workspace", root, changes);
+    } finally {
+      process.stderr.write = write;
+      Object.assign(process.env, { PATH: path, HOME: homeBefore });
+      if (targetBefore === undefined) delete process.env.CARGO_TARGET_DIR;
+      else process.env.CARGO_TARGET_DIR = targetBefore;
+    }
+    const target = join(root, "target");
+    expect(readFileSync(join(home, "target-dirs"), "utf8")).toBe(`${target}\n${target}\n/elsewhere\n/elsewhere\n`);
+    expect(progress.slice(0, 2)).toEqual([`Measuring \`cargo llvm-cov --workspace\` at ${changes.head.slice(0, 8)}…\n`, `Measuring \`cargo llvm-cov --workspace\` at ${changes.base.slice(0, 8)}…\n`]);
+  });
+
+  it("counts a run that writes no LCOV file as failed", () => {
+    const { root, bin, changes } = cargoProject("exit 0");
+    expect(() => withPath(bin, () => measureHere("cargo llvm-cov", root, changes))).toThrow(`it failed at ${changes.head.slice(0, 8)}.`);
   });
 
   it("says what a failed run printed last, or that it printed nothing", () => {
