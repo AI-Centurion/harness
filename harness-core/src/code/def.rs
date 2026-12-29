@@ -3,26 +3,27 @@
 use std::path::Path;
 
 use super::files;
-use super::source::Source;
+use super::source::{self, Source};
 use super::syntax::{self, Def};
 
 /// The definitions `query` names under `dir`, each as `path:first-last` and its numbered lines, with a blank line
 /// between them.
 pub fn def(dir: &Path, query: &str) -> Result<String, String> {
     let (owner, name) = match query.rsplit_once("::").or_else(|| query.rsplit_once('.')) {
-        Some((owner, name)) => (Some(owner), name),
+        // Of `app::Store`, the type `Store`: an owner is matched by its own name, as `Def::owner` gives it.
+        Some((owner, name)) => (owner.rsplit([':', '.']).next(), name),
         None => (None, query),
     };
-    let owned_by = |d: &Def, source: &Source| owner.is_none_or(|o| syntax::enclosing(d.span).is_some_and(|e| e.name(source) == o));
+    let owned_by = |d: &Def, source: &Source| owner.is_none_or(|o| d.owner(source) == Some(o));
     let mut blocks = Vec::new();
     for (path, source) in files::sources_containing(dir, name)? {
         let found = syntax::definitions(&source).into_iter().map(|(_, d)| d);
-        for d in found.filter(|d| !d.is_impl() && d.name(&source) == name && owned_by(d, &source)) {
+        for d in found.filter(|d| !d.adds_to_type() && d.name(&source) == name && owned_by(d, &source)) {
             blocks.push(numbered(&path, &source, &d));
         }
     }
     if blocks.is_empty() {
-        return Err(format!("No definition of {query} in the Rust, TypeScript and TSX files under {}.", dir.display()));
+        return Err(format!("No definition of {query} in the {} files under {}.", source::language_names("and"), dir.display()));
     }
     Ok(blocks.join("\n\n"))
 }
