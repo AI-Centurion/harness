@@ -15,13 +15,13 @@ use rusqlite::Connection;
 
 pub use result::{read_result, results_message};
 pub use steps::{read_jobs, read_step_log, RunJob};
-pub use workflows::accepting_workflow;
+pub use workflows::{accepting_workflow, AcceptedCommand};
+pub(crate) use agent_message::agent_message;
+pub(crate) use start::{start_run, PushedCommit, StartFailure, WorkflowInputs};
 
 use crate::db::{self, StartedGithubRun};
 use crate::shell_text::chained_commands;
 use crate::{cli, git};
-use start::{start_run, PushedCommit, StartFailure, WorkflowInputs};
-use workflows::AcceptedCommand;
 
 /// `harness-command run-on-github [--pull-request <number>] "<command>" ...`: starts the commands GitHub workflows
 /// accept and says which of the others to run on this Mac. Returns without waiting for a run. An error when nothing was

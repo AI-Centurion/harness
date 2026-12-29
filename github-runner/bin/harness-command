@@ -43,6 +43,14 @@ case "$1" in
     shift
     exec sh "$program/harness-core/src/publish_images/publish.sh" "$@"
     ;;
+  coverage)
+    shift
+    if [ $# -ne 0 ]; then
+      echo 'Usage: harness-command coverage' >&2
+      exit 1
+    fi
+    exec node "$program/github-runner/coverage.js"
+    ;;
   *)
     echo "harness-command $1 is not available on a GitHub runner." >&2
     exit 1

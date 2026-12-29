@@ -36,9 +36,9 @@ fn read_result_with(run: &GithubRun, gh: &dyn Fn(&[&str]) -> Result<String, Stri
     };
     let conclusion = finished["conclusion"].as_str().unwrap_or(UNKNOWN).to_string();
     let (errors, message) = match conclusion.as_str() {
-        "success" => (None, agent_message(run, gh)),
+        "success" => (None, agent_message(run.started.run_id, &run.repository, gh)),
         "skipped" => (None, Some(SKIPPED.to_string())),
-        _ => (Some(failed_log(&view, gh)), agent_message(run, gh)),
+        _ => (Some(failed_log(&view, gh)), agent_message(run.started.run_id, &run.repository, gh)),
     };
     Some(GithubRunResult { conclusion, finished_at: finished["updatedAt"].as_str().map(String::from), errors, message })
 }

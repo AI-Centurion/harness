@@ -25,6 +25,7 @@ mod poll_github;
 pub mod pr;
 pub mod prompts;
 pub mod proxy;
+pub mod pull_request_coverage;
 pub mod queue;
 pub mod run_on_github;
 pub mod publish_images;
@@ -209,6 +210,12 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         usage: "publish-images <file>...",
         about: "Put pictures (.png, .jpg, .gif or .webp, at most 10 MB each) on the pr-images branch of this folder's GitHub repository, never on the branch checked out here, and print the Markdown that shows them in a pull request's description. Everyone who can read the repository can see them, so they may hold no secrets and no private data.",
         run: |a| print(publish_images::publish_images_cli(a)),
+    },
+    HarnessCommand {
+        name: "coverage",
+        usage: "coverage",
+        about: "Measure the coverage of the files this branch's pull request changed, before and after, and write it as a Coverage section with a File | Before | After | Change table into the pull request's description: it replaces that section, or adds it when there is none, and leaves the rest alone. It runs the coverage commands CLAUDE.md names, cargo llvm-cov --workspace for a Cargo project and npm run coverage for a coverage script in package.json, each only when its kind of file changed: on GitHub where a workflow accepts it, otherwise here, on the branch and on the commit it starts from. It installs no tool: without one, the section says coverage was not measured and why. Commit and push first. It waits for the runs, which can take half an hour, so run it in the background.",
+        run: |a| print(pull_request_coverage::coverage_cli(a)),
     },
     HarnessCommand {
         name: "code def",
@@ -410,6 +417,7 @@ mod tests {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
         assert_eq!(fails("pr", &["--now"]), 1);
+        assert_eq!(fails("coverage", &["--all"]), 1);
     }
 
     #[test]

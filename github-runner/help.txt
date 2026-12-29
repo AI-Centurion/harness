@@ -15,5 +15,7 @@ Commands:
       Put pictures on the pr-images branch of this repository and print the Markdown that shows them in a pull request's description. They may hold no secrets and no private data.
   automerge stop "<why>"
       Turn off automerge for the item you work on, and GitHub's auto-merge on its pull request, when you have a new question for the user: the queue shows <why> with the item, and only the user turns automerge on again. Asks the Mac, so it fails when the Mac cannot be reached.
+  coverage
+      Measure the coverage of the files this branch's pull request changed, on the branch and on the commit it starts from, and write it as a Coverage section with a File | Before | After | Change table into the pull request's description, in place of that section or after the rest. It installs no tool: without one, the section says why coverage was not measured. Commit and push first; run it in the background.
   -h, --help
       Show this text.
