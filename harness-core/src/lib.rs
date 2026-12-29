@@ -414,6 +414,7 @@ mod tests {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
         assert_eq!(fails("pr", &["--now"]), 1);
+        assert_eq!(fails("coverage", &["--all"]), 1);
     }
 
     #[test]
