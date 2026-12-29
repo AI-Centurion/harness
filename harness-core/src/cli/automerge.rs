@@ -44,12 +44,17 @@ pub fn stop_item_automerge(conn: &Connection, id: i64, reason: &str, turn_off_gi
     let (Some(number), Some(folder)) = (item.pr_number, item.pr_folder.as_deref()) else {
         return Ok(format!("{stopped} It has no pull request yet."));
     };
-    let turned_off = turn_off_github(Path::new(folder), number as u32)
-        .map_err(|e| format!("{stopped} GitHub's auto-merge on pull request #{number} could not be turned off: {e}"))?;
+    stop_github_auto_merge(conn, folder, number, turn_off_github).map(|said| format!("{stopped}{said}")).map_err(|e| format!("{stopped} {e}"))
+}
+
+/// Turns GitHub's auto-merge off on pull request `number` in `folder` with `turn_off_github`, and forgets that the user
+/// turned it on (`merge_requested`); gives back what to add to the answer.
+fn stop_github_auto_merge(conn: &Connection, folder: &str, number: i64, turn_off_github: &dyn Fn(&Path, u32) -> Result<bool, String>) -> Result<String, String> {
+    let turned_off = turn_off_github(Path::new(folder), number as u32).map_err(|e| format!("GitHub's auto-merge on pull request #{number} could not be turned off: {e}"))?;
     for how in [queue::GITHUB_AUTO_MERGE, queue::GITHUB_AUTO_MERGE_HELD] {
         db::clear_merge_requested(conn, folder, number, how)?;
     }
-    Ok(if turned_off { format!("{stopped} GitHub's auto-merge on pull request #{number} is off too.") } else { stopped })
+    Ok(if turned_off { format!(" GitHub's auto-merge on pull request #{number} is off too.") } else { String::new() })
 }
 
 /// Whether `item`'s pull request merges without the user: Harness merges it (`queue::harness_merges`), or GitHub's
