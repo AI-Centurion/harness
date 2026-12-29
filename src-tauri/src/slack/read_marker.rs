@@ -74,10 +74,10 @@ pub fn wants_channel_marker(thread: &SlackThread, follows: bool) -> bool {
 /// The tab's marker: its channel's when it takes it, else its thread's from `thread`, the replies answer read for it;
 /// the channel's too while that thread has no replies. None when Slack gave none, or the channel was not asked.
 pub fn tab_marker(tab: &SlackThread, follows: bool, thread: Option<&ThreadRead>, channels: &HashMap<String, String>) -> Option<String> {
-    let channel = || channels.get(&tab.channel).cloned();
+    let channel = channels.get(&tab.channel).filter(|_| wants_channel_marker(tab, follows)).cloned();
     if follows {
-        return if wants_channel_marker(tab, follows) { channel() } else { None };
+        return channel;
     }
     let thread = thread?;
-    thread.marker.clone().or_else(|| if wants_channel_marker(tab, follows) && !thread.has_replies { channel() } else { None })
+    thread.marker.clone().or(channel.filter(|_| !thread.has_replies))
 }
