@@ -33,8 +33,8 @@ pub(super) fn night() -> bool {
 /// A draft (`triaging`) or held (`hold`) item stops every item of its project below it; others, paused ones included,
 /// do not. An item whose worker runs on GitHub counts toward no limit, and none of the limits, nor a draft or held item
 /// above it, keeps it from starting. An overnight item takes no place in the order until it runs: when `night` is true,
-/// no other item is `in_progress` in any project and none starts in this pass, every overnight item that can start does
-/// (`pick_overnight_items`). Also returns the first project with an item that holds, and its count of such items.
+/// and no normal (not overnight) item is `in_progress` in any project or starts in this pass, every overnight item that
+/// can start does (`pick_overnight_items`). Also returns the first project with an item that holds, and its count of such items.
 /// shortcut: workers kept while their checks run (`checks`) take no place, so more panes than the limit may be open;
 /// count them if memory runs short. `files` gives the file lines of an item's brief (`same_part`).
 pub fn to_start(
