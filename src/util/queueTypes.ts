@@ -100,7 +100,7 @@ export type QueueItem = {
   category: "bug" | "feature" | "chore" | null;
   // The first line of the conversation that added the item without the user (a cleanup chore); null for the rest.
   added_by: string | null;
-  // Starts only from 3 am, once no other item waits or runs in any project (queue.rs `to_start`).
+  // Starts only between 1 and 4 am, while no item that is not overnight is in progress in any project (queue.rs `to_start`).
   overnight: boolean;
   // Paused by the user: does not start until resumed; items below it still start (queue.rs `to_start`).
   paused: boolean;

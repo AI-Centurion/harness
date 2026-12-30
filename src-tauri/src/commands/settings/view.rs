@@ -14,7 +14,7 @@ pub(crate) struct Settings {
     pub(super) chimes: bool,
     /// Whether the sidebar lists the hidden System project, where every helper agent runs (db::SYSTEM_PROJECT).
     pub(super) show_system_project: bool,
-    /// Whether idle projects get improvement tickets at 3 am (overnight.rs), and the weekly usage in percent at or
+    /// Whether idle projects get improvement tickets at 4 am (overnight.rs), and the weekly usage in percent at or
     /// above which a project's account is too busy for them.
     pub(super) overnight_enabled: bool,
     pub(super) overnight_threshold: u8,

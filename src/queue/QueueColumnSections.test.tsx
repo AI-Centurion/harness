@@ -10,7 +10,7 @@ test("an empty queue has Working, Next, Overnight and Archive, each with its lin
   expect(heading("In progress").className).toBe("queue-heading-working");
   expect(heading("Todo").className).toBe("queue-heading-unread");
   expect(heading("Overnight").className).toBe("queue-heading-unread");
-  expect(["working", "next", "overnight"].map((to) => section(to).querySelector(".queue-empty")!.textContent)).toEqual(["Nothing running", "Nothing waiting", "Starts after 3 am when the queue is empty"]);
+  expect(["working", "next", "overnight"].map((to) => section(to).querySelector(".queue-empty")!.textContent)).toEqual(["Nothing running", "Nothing waiting", "Starts between 1 and 4 am when nothing else is in progress"]);
   expect(document.querySelector("#queue .list")).toBeNull();
   expect(section("working").className).toBe("queue-section");
 });

@@ -1,4 +1,4 @@
-<!-- The item Harness adds at 3 am to each idle Production project when "Improve idle projects overnight" is on (overnight.rs). It runs on Fable, which may add items to the queue as chores. -->
+<!-- The item Harness adds at 4 am to each idle Production project when "Improve idle projects overnight" is on (overnight.rs). It runs on Fable, which may add items to the queue as chores. -->
 Do a quick security review of this project, overnight, while the user sleeps. Open no pull request.
 
 First check whether the project is live: look for deploy workflows in `.github/workflows`, Dockerfiles, hosting configuration (`fly.toml`, `vercel.json`, `netlify.toml`, `render.yaml`, `app.yaml`, `Procfile`, Terraform and the like), and a domain it is served on. If you find none, change nothing and report `done`, saying the project is not live and what you looked for, with no `#` number anywhere in the report.

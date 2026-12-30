@@ -50,6 +50,20 @@ fn a_project_with_nothing_queued_or_a_worker_running_waits_for_nothing() {
 }
 
 #[test]
+fn a_project_with_only_overnight_items_queued_waits_for_no_project_above_it() {
+    let (c, p) = projects_db(&["A", "B"]);
+    add_item(&c, &p[0], "review");
+    let id = add_item(&c, &p[1], "queued");
+    db::set_queue_overnight(&c, id, true).unwrap();
+    assert_eq!(ahead_of(&c, &p[1]), Ok(None));
+    // A normal item that cannot start still waits for A.
+    db::set_setting(&c, super::AGENTS_AT_ONCE, "1").unwrap();
+    add_item(&c, &p[0], "working");
+    add_item(&c, &p[1], "queued");
+    assert_eq!(ahead_of(&c, &p[1]), waits("A", 2));
+}
+
+#[test]
 fn a_paused_project_waits_for_nothing_and_holds_no_project_below_it() {
     let (c, p) = projects_db(&["A", "B", "C", "D"]);
     db::set_setting(&c, super::AGENTS_AT_ONCE, "1").unwrap();

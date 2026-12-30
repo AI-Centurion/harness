@@ -35,7 +35,7 @@ base branch, the user asked for a change on it, or the user pressed a step of it
 
 ## Overnight items
 
-`overnight/` holds the items Harness adds itself at 3 am to each idle project when "Improve idle projects overnight"
+`overnight/` holds the items Harness adds itself at 4 am to each idle project when "Improve idle projects overnight"
 is on in Settings (src-tauri/src/overnight.rs): `overnight/deklonk.md` for every such project, and
 `overnight/security.md` on Fable for a Production project. The security item relies on `worker-cleanup.md`, which only
 Fable workers get, to add one queue item per finding.

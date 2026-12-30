@@ -100,24 +100,24 @@ fn the_settings_fail_when_the_database_cannot_be_read() {
     let c = Connection::open_in_memory().unwrap();
     assert!(enabled(&c).is_err());
     assert!(threshold(&c).is_err());
-    assert!(claim_night(&c, "2026-12-15", 3).is_err());
+    assert!(claim_night(&c, "2026-12-15", 4).is_err());
 }
 
 // Once a night
 
 #[test]
-fn the_run_happens_once_a_day_in_the_3_am_hour_while_switched_on() {
+fn the_run_happens_once_a_day_in_the_4_am_hour_while_switched_on() {
     let db = memory_db();
     let c = db.lock().unwrap();
-    assert!(!claim_night(&c, "2026-12-15", 3).unwrap(), "switched off");
+    assert!(!claim_night(&c, "2026-12-15", 4).unwrap(), "switched off");
     db::set_setting(&c, ENABLED, "true").unwrap();
-    assert!(!claim_night(&c, "2026-12-15", 2).unwrap(), "before 3 am");
-    assert!(claim_night(&c, "2026-12-15", 3).unwrap());
+    assert!(!claim_night(&c, "2026-12-15", 3).unwrap(), "before 4 am");
+    assert!(claim_night(&c, "2026-12-15", 4).unwrap());
     assert_eq!(db::get_setting(&c, LAST_RUN).unwrap().as_deref(), Some("2026-12-15"));
-    assert!(!claim_night(&c, "2026-12-15", 3).unwrap(), "again the same night");
-    // Harness opened after the 3 am hour: nothing runs that day.
-    assert!(!claim_night(&c, "2026-12-16", 4).unwrap());
-    assert!(claim_night(&c, "2026-12-16", 3).unwrap());
+    assert!(!claim_night(&c, "2026-12-15", 4).unwrap(), "again the same night");
+    // Harness opened after the 4 am hour: nothing runs that day.
+    assert!(!claim_night(&c, "2026-12-16", 5).unwrap());
+    assert!(claim_night(&c, "2026-12-16", 4).unwrap());
 }
 
 #[test]

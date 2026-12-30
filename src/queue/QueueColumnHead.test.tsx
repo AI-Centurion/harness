@@ -92,3 +92,8 @@ test("shows the error as an alert", () => {
   rerender({ error: null });
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+test("the queue can take the focus from a script but is not in the tab order", () => {
+  const { aside } = show();
+  expect(aside.getAttribute("tabindex")).toBe("-1");
+});

@@ -32,7 +32,7 @@ fn tick(app: &AppHandle) -> Result<(), String> {
 
 /// Whether tonight's backup is due: backups are on, and `overnight::claim_day` claims today.
 pub(super) fn claim_night(c: &Connection, today: &str, hour: i32) -> Result<bool, String> {
-    Ok(choice(c)? == Some(true) && overnight::claim_day(c, LAST_DAY, today, hour)?)
+    Ok(choice(c)? == Some(true) && overnight::claim_day(c, LAST_DAY, today, hour, overnight::MAINTENANCE_HOUR)?)
 }
 
 /// Runs a backup unless one is running, and records how it went for Settings.
