@@ -58,3 +58,10 @@ test("a new Claude in the same tab starts unmarked", () => {
   rerender({ threads: withNewClaude, workers: [makeItem({ id: 301, agent_working: false })], onScreen: null });
   expect(result.current).toEqual([]);
 });
+
+test("unreadable or empty saved state starts with no tab marked", () => {
+  localStorage.setItem("slackClaudeFinished", "{not json");
+  expect(render({ threads: SLACK_THREADS, workers: claude(false), onScreen: null }).result.current).toEqual([]);
+  localStorage.setItem("slackClaudeFinished", "null");
+  expect(render({ threads: SLACK_THREADS, workers: claude(false), onScreen: null }).result.current).toEqual([]);
+});

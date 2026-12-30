@@ -10,6 +10,7 @@ import { CHATS, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "../mock/shar
 import { AGENT_LINK_EVENT } from "../util";
 import { SlackRow } from "./SlackRow";
 import { SlackView } from "./SlackView";
+import { useSlackTabs } from "./SlackTabs";
 import { firstUnread } from "./useFirstUnreadAtOpen";
 import { useSlackThreads } from "./useSlackThreads";
 
@@ -314,4 +315,16 @@ test("a tab's red dot names why: Claude is waiting for you, Claude finished, or 
 test("a tab with unread messages and no waiting Claude keeps the orange dot", () => {
   chat(stub({ slack: slackState() }));
   expect(within(billingTab()).getByRole("img").className).toBe("chat-tab-dot");
+});
+
+test("a Slack tab's row in the more-chats dropdown picks and ends its conversation", () => {
+  const onPick = vi.fn();
+  const onEnd = vi.fn();
+  const none = new Set<number>();
+  const { result } = renderHook(() => useSlackTabs({ threads: SLACK_THREADS, waiting: none, asking: none, finished: none, current: null, projects: [], onPick, onEnd, onProjects: vi.fn(async () => {}) }));
+  const launch = result.current.tabs[2];
+  launch.onPick();
+  launch.end?.onEnd();
+  expect(onPick).toHaveBeenCalledWith(3);
+  expect(onEnd).toHaveBeenCalledWith(3);
 });
