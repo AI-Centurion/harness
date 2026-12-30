@@ -524,3 +524,15 @@ fn item_open_boxes_names_the_item_when_it_has_no_brief_and_checks_its_arguments(
     assert_eq!(item_open_boxes_in(Some("/h"), &args(&["x1"])), Err("x1 is not a queue item number.".into()));
     assert_eq!(item_open_boxes_in(None, &args(&["1"])), Err("HOME is not set.".into()));
 }
+
+#[test]
+fn the_app_lists_and_ticks_a_brief_at_its_own_path() {
+    let (home, id) = brief_home("app", Some("- [ ] First box\n- [x] Done box\n"));
+    let path = home.join(format!("Library/Application Support/{}/queue-briefs/{id}.md", identifier()));
+    assert_eq!(item_number(&format!("T{id}")), Ok(id));
+    assert_eq!(brief_open_boxes(&path, id), Ok("First box".into()));
+    tick_brief(&app_db_in(home.to_str().unwrap()).unwrap(), &path, id, "First box").unwrap();
+    assert_eq!(brief_open_boxes(&path, id), Ok(format!("Every box in item {id}'s brief is ticked.")));
+    assert_eq!(brief_open_boxes(&home.join("none.md"), id), Err(format!("Item {id} has no brief file.")));
+    assert!(brief_open_boxes(&home, id).unwrap_err().starts_with(&format!("Could not read {}: ", home.display())));
+}
