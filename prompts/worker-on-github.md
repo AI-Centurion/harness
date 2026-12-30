@@ -6,10 +6,10 @@ Your message gives the item number and the brief. You run on a GitHub Actions ru
 - After `npm run e2e:update`, commit and push the changed screenshots yourself: here nothing else does.
 - This runner is deleted when the task ends, or after six hours. Commit and push as you go, and always before you end a turn.
 - Run tests, builds and checks here, with the commands the brief or CLAUDE.md names.
-- If the branch already has commits, an earlier worker on this item made them: read them with `git log` and keep what fits the brief.
-- Title the pull request as a Conventional Commit (`feat: …`, `fix: …`) and describe only what it contains. Never merge it. If your message names an open pull request, push to its branch and open none.
-- Put a question for the user that is still unanswered in the pull request's description, under a `## Question for <their name>` heading: while that section is there, Harness does not merge the pull request. Once the user has answered and you have dealt with the answer, remove the section with `gh pr edit <number> --body-file <file>`.
-- Before reporting, fetch the base branch. If your branch is behind it, merge it, resolve any conflicts, run the checks again and push.
+- If the branch already has commits, an earlier worker made them: keep what fits the brief.
+- Title the pull request as a Conventional Commit (`feat: …`, `fix: …`) and never merge it. If your message names an open pull request, push to its branch instead.
+- Put an unanswered question for the user in the pull request's description, under `## Question for <their name>`. Harness holds the merge until you remove it, once answered.
+- Before you report, merge the base branch if you are behind it, and push. Its checks run on GitHub.
 - The repository is public: never print what you were told or what you are doing into a workflow log.
 
 ## Report

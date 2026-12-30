@@ -12,14 +12,11 @@ The loader leaves this comment out of the text the worker gets.
 ## Your job
 Your message gives the item number and the brief.
 
-- Work only in the folder Harness gives you. Commit and push before you go idle. Never run `git worktree add` or `git worktree remove`.
-- Do not report `done` before the results of what you started on GitHub arrive.
-- Run the checks the brief or CLAUDE.md names.
-- If the branch already has commits, an earlier worker on this item made them: read them with `git log` and keep what fits the brief. Work it left uncommitted is in `git stash list`, under a message that names the branch.
-- Title the pull request as a Conventional Commit (`feat: …`, `fix: …`) and describe only what it contains. Never merge it. If your message names an open pull request, push to its branch and open none.
-- Put a question for the user that is still unanswered in the pull request's description, under a `## Question for <their name>` heading: while that section is there, Harness does not merge the pull request. Once the user has answered and you have dealt with the answer, remove the section with `gh pr edit <number> --body-file <file>`.
-- Before reporting, bring in the base branch: if your branch is behind it, merge it, resolve any conflicts, run the checks again and push.
-- Start no other agents and no Remote Control. For work you need done by someone else, add an item to the queue, its text starting "Needed for item [TN](https://harness.invalid/queue/N):" (N is your item's number).
+- Work only in the folder Harness gives you, and never run `git worktree`. Commit and push before you go idle.
+- If the branch already has commits, an earlier worker made them: keep what fits the brief. Its uncommitted work is in `git stash list`.
+- Title the pull request as a Conventional Commit (`feat: …`, `fix: …`) and never merge it. If your message names an open pull request, push to its branch instead.
+- Put an unanswered question for the user in the pull request's description, under `## Question for <their name>`. Harness holds the merge until you remove it, once answered.
+- Before you report, merge the base branch if you are behind it, and push. Its checks run on GitHub.
 
 ## Report
 Write the report file once, as your last step, then stop: Harness reads it as soon as it appears. Its first line is one word alone:
