@@ -1,21 +1,13 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { handlers, backend, calls, fail, prd, view, button, resizeBar, barObserver } from "./DiffView.helpers";
+import { handlers, backend, calls, fail, prd, view, button } from "./DiffView.helpers";
 
-test("writes the pinned title and buttons' height to the page, again when it changes, and stops watching on close", async () => {
-  const { unmount } = view();
+test("puts the title and buttons in the pinned bar", async () => {
+  view();
   await screen.findByText(/Add things/);
-  const page = screen.getByLabelText(/Changes in pull request/);
   const bar = document.querySelector<HTMLElement>(".pr-bar")!;
   expect(bar.contains(screen.getByRole("heading", { level: 2 }))).toBe(true);
   expect(bar.contains(button("Chat"))).toBe(true);
-  expect(page.style.getPropertyValue("--pr-bar-height")).toBe("0px");
-  expect(barObserver.observe).toHaveBeenCalledWith(bar);
-  Object.defineProperty(bar, "offsetHeight", { value: 88 });
-  resizeBar();
-  expect(page.style.getPropertyValue("--pr-bar-height")).toBe("88px");
-  unmount();
-  expect(barObserver.disconnect).toHaveBeenCalled();
 });
 
 test("shows Loading until the pull request answers", async () => {

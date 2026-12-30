@@ -23,7 +23,7 @@
   white-space: nowrap;
 }
 
-.diff-file h3 button {
+.diff-file > h3 button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -32,7 +32,7 @@
   overflow-wrap: anywhere;
 }
 
-.diff-file h3 .label {
+.diff-file > h3 .label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -42,7 +42,7 @@
   border-top: 1px solid var(--border);
 }
 
-.diff-file h3 {
+.diff-file > h3 {
   position: sticky;
   top: 0;
   z-index: 1;

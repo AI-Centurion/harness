@@ -65,23 +65,7 @@ export const button = (name: string | RegExp) => screen.getByRole("button", { na
 
 export const status = () => screen.getAllByRole("status").map((s) => s.textContent);
 
-// jsdom has no ResizeObserver; the test fires the one the pinned bar registers.
-export let resizeBar: () => void;
-
-export let barObserver: { observe: Mock<(el: Element) => void>; disconnect: Mock<() => void> };
-
 beforeEach(() => {
-  barObserver = { observe: vi.fn(), disconnect: vi.fn() };
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      constructor(callback: () => void) {
-        resizeBar = callback;
-      }
-      observe = barObserver.observe;
-      disconnect = barObserver.disconnect;
-    },
-  );
   localStorage.clear();
   backend();
   stubDialogElement();

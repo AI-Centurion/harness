@@ -121,13 +121,13 @@
 
 
 /* The Markdown file's view switch: the code and page icons side by side, the shown one lit. */
-.diff-file h3 {
+.diff-file > h3 {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.diff-file h3 .view-switch {
+.diff-file > h3 .view-switch {
   flex: none;
   width: auto;
   gap: 0;
@@ -181,8 +181,8 @@
   height: auto;
 }
 
-/* On a desktop-width window the title and buttons stay at the top while the page scrolls; the file headings stick
-   just below them (--pr-bar-height is measured in diff.tsx). A phone scrolls the whole header. */
+/* On a desktop-width window the title and buttons stay at the top while their header is on screen; the file
+   headings stick to the top of the page. A phone scrolls the whole header. */
 @media (min-width: 701px) {
   .pr-head {
     padding-top: 0;
@@ -195,9 +195,5 @@
     margin: 0 -32px;
     padding: 8px 32px 8px;
     background: var(--bg);
-  }
-
-  .diff-file h3 {
-    top: var(--pr-bar-height, 0);
   }
 }
