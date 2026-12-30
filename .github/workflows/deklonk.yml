@@ -66,30 +66,6 @@ jobs:
           base=$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$head" --jq .merge_base_commit.sha)
           git -c credential.helper='!gh auth git-credential' fetch -q --depth 1 origin "$base"
           echo "PULL_REQUEST_BASE=$base" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - uses: ./.github/actions/linux-packages
-      - run: npm ci
-      # Tauri reads ../dist while the Rust code compiles.
-      - run: npm run build
-      - uses: ./.github/actions/rust-cache
-      # crapper and mutator measure Rust coverage with cargo llvm-cov.
-      - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
-        with:
-          tool: cargo-llvm-cov
-      - uses: ./.github/actions/mutation-tools
-      # Claude Code runs its commands in a sandbox made of bubblewrap and socat, which linux-packages installs. Ubuntu lets
-      # no ordinary program create the namespaces bubblewrap needs until the sysctl is off. The last line fails here, not
-      # after Claude has started.
-      - name: Let Claude Code's sandbox start
-        run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          bwrap --unshare-all --ro-bind / / --dev /dev --proc /proc true
-      - uses: ./.github/actions/clean-code-skill
       - name: Install Claude Code and the deklonk skill
         env:
           CLAUDE_CODE_VERSION: 2.1.352
@@ -101,7 +77,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Run deklonk
         id: deklonk
-        timeout-minutes: 45
+        timeout-minutes: 1
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Keeps the token out of the environment of the commands Claude runs. It also turns off every permission mode,
@@ -113,32 +89,8 @@ jobs:
           BASH_MAX_TIMEOUT_MS: 1200000
           COMMAND: ${{ inputs.command }}
         run: |
-          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
-            echo "::error::The Actions secret CLAUDE_CODE_OAUTH_TOKEN is missing. Create the token with: claude setup-token"
-            exit 1
-          fi
-          target="worst function"
-          [ "$COMMAND" = "/harness:deklonk changed functions" ] && target="the functions changed in the diff $DIFF since the commit $PULL_REQUEST_BASE"
-          schema='{"type":"object","required":["outcome","message"],"properties":{
-            "outcome":{"enum":["changed","nothing to change","stopped"]},"message":{"type":"string"}}}'
-          # The answer and Claude's errors go to files: the log of a public repository is public.
-          code=0
-          claude -p "/deklonk $target" --model opus --add-dir /tmp --allowedTools "Bash,Read,Edit,Write,Glob,Grep,Skill" \
-            --output-format json --json-schema "$schema" > "$RESULT" 2> "$RUNNER_TEMP/claude-errors.txt" || code=$?
-          outcome=$(jq -r '.structured_output.outcome // empty' "$RESULT" || true)
-          message=$(jq -r '.structured_output.message // .result // .subtype // empty' "$RESULT" || true)
-          message="${message:-no answer}"
-          if [ "$code" != 0 ] || [ -z "$outcome" ] || [ "$outcome" = stopped ]; then
-            # On one line, as only that line of the log reaches the agent.
-            echo "::error::deklonk stopped (Claude Code exited $code): $(tr '\r\n' '  ' <<< "${message:0:3000}")"
-            exit 1
-          fi
-          if [ "$outcome" = changed ] && [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]; then
-            echo "::error::deklonk says it changed functions but committed nothing."
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/message"
-          printf '%s\n' "$message" | tee "$RUNNER_TEMP/message/message.md" >> "$GITHUB_STEP_SUMMARY"
+          git commit --allow-empty -m "test: a commit made before the time limit"
+          sleep 600
       # Also after a failure: the skill commits a step only once its gate passed.
       - name: Push the commits
         id: push
