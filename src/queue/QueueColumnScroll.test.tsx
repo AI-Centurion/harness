@@ -68,3 +68,16 @@ test("an open Archive, which folds the list away, closes before the open ticket 
   expect(aside.classList).not.toContain("archive-open");
   expect(scrolled).toEqual([a.id]);
 });
+
+// --- restoring the saved scroll ---
+
+test("the saved scroll is restored once the queue has an item, not while it is empty", () => {
+  localStorage.setItem("queueScroll:proj", "120");
+  const { tickets, rerender } = show({ items: [] });
+  let top = 0;
+  Object.defineProperty(tickets, "scrollTop", { get: () => top, set: (v) => { top = v; }, configurable: true });
+  rerender({ items: [] });
+  expect(top).toBe(0);
+  rerender({ items: [item()] });
+  expect(top).toBe(120);
+});
