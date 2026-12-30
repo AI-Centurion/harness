@@ -19,7 +19,7 @@ For every name you introduce or propose, in code, files, commands, settings, on 
 - Read each name on its own: if someone new to the project could not say what it holds or does, choose another.
 - If a name needs explaining, the explanation usually holds a better name: use that.
 - Clear beats short: never coin an abbreviation, metaphor or codename.
-- Use the same words for a thing in the code, on the screen and in conversation.
+- Call a thing the same in code, on screen and in conversation.
 - A name in a task or draft that is not built yet can still change. If it fails the test above, say so and propose a better one instead of repeating it.
 - Do not rename existing code outside the task; mention it instead.
 
