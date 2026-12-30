@@ -70,8 +70,7 @@ fn start_items(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
     // Paused projects and those below the agent work line neither start items nor hold lower ones back; their running
     // workers still count toward the limit.
     let ids = with_db(&db, |c| agent_projects(c, &projects))?;
-    let mut items = with_db(&db, db::all_queue_items)?;
-    mark_force_starting(&mut items);
+    let items = with_db(&db, items_with_force_starting)?;
     let total = with_db(&db, agents_at_once)?;
     let limits = with_db(&db, |c| working_limits(c, &ids, total))?;
     let forced: Vec<i64> = {

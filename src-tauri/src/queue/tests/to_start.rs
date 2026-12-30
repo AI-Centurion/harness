@@ -245,7 +245,7 @@ fn finishing_items_go_below_the_front_run_and_above_the_rest() {
 }
 
 #[test]
-fn a_projects_queue_count_leaves_out_the_items_whose_worker_do_it_now_is_starting() {
+fn an_item_whose_worker_do_it_now_is_starting_is_marked_and_left_out_of_its_projects_queue_count() {
     let (c, ids) = projects_db(&["p", "q"]);
     let id = add_item(&c, &ids[0], "queued");
     add_item(&c, &ids[0], "queued");
@@ -253,6 +253,8 @@ fn a_projects_queue_count_leaves_out_the_items_whose_worker_do_it_now_is_startin
     c.execute("UPDATE queue_items SET id = 900001 WHERE id = ?1", [id]).unwrap();
     FORCE_STARTING.lock().unwrap().insert(900001);
     let projects = without_force_starting(&c, db::list_projects(&c, false).unwrap());
+    let items = items_with_force_starting(&c).unwrap();
     FORCE_STARTING.lock().unwrap().remove(&900001);
     assert_eq!(projects.iter().map(|p| p.queue).collect::<Vec<_>>(), [1, 0]);
+    assert_eq!(items.iter().filter(|i| i.starting).map(|i| i.id).collect::<Vec<_>>(), [900001]);
 }
