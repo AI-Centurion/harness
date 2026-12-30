@@ -15,7 +15,7 @@
 
 ## Naming
 For every name you introduce or propose, in code, files, commands, settings, on the screen, and in plans, tasks and replies:
-- Name a thing by what it is, in the words a colleague would use for it. For data, use a noun phrase: `demoDescription`, not `shows`.
+- Name a thing by what it is, in plain words. For data, use a noun phrase: `demoDescription`, not `shows`.
 - Test each name alone, with no comment, explanation or surrounding text. If someone new to the project could not say what it holds or does, choose another.
 - When a name needs an explanation in brackets, the explanation usually contains the better name. Use that.
 - Clear beats short. Never shorten a name to save characters, and never coin an abbreviation, metaphor or codename.
