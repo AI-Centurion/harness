@@ -15,15 +15,10 @@ export function macRequests(folder, name, { header, tooOld, dropped }) {
   return {
     // Sends each request that has arrived since to the Mac with `send(header)`; `macKnows` says whether its Harness
     // takes these requests.
-    takeRequests: (send, macKnows) =>
-      takeRequests(requests, (request) => {
-        if (!macKnows) throw new Error(tooOld);
-        return new Promise((resolve, reject) => {
-          const id = randomUUID();
-          waiting.set(id, { resolve, reject });
-          send({ ...header(request), id });
-        });
-      }),
+    takeRequests: (send, macKnows) => takeRequests(requests, (request) => {
+      if (!macKnows) throw new Error(tooOld);
+      return sendToMac(waiting, send, header(request));
+    }),
     // The Mac's answer to a request.
     answered: (answer) => {
       const asked = waiting.get(answer.id);
@@ -37,4 +32,13 @@ export function macRequests(folder, name, { header, tooOld, dropped }) {
       waiting.clear();
     },
   };
+}
+
+// Sends `asked` to the Mac with a new id, and waits in `waiting` for the answer with that id.
+function sendToMac(waiting, send, asked) {
+  return new Promise((resolve, reject) => {
+    const id = randomUUID();
+    waiting.set(id, { resolve, reject });
+    send({ ...asked, id });
+  });
 }
