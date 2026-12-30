@@ -37,10 +37,10 @@ const RepositoryFact = ({ repo }: { repo: string }) => (
 );
 
 const BranchesFact = ({ pr }: { pr: PullRequestDiff }) => {
-  const org = repoOf(pr)?.split("/")[0];
+  const repo = repoOf(pr);
   return (
     <span>
-      <span className="muted">Branch</span> <code className="pr-branch">{org ? `${org}/${pr.baseRefName}` : pr.baseRefName}</code> <span aria-label="from">←</span> <code className="pr-branch">{pr.headRefName}</code>
+      <span className="muted">Branch</span> <code className="pr-branch">{repo ? `${repo}/${pr.baseRefName}` : pr.baseRefName}</code> <span aria-label="from">←</span> <code className="pr-branch">{pr.headRefName}</code>
     </span>
   );
 };
