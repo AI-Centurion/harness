@@ -23,6 +23,7 @@ import { blockDefaultContextMenu } from "./contextMenu";
 import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { Sidebar } from "./app/Sidebar";
 import { useShortcuts } from "./app/useShortcuts";
+import { toggleChat } from "./app/toggleChat";
 import { useSetupCheck } from "./app/useSetupCheck";
 import { useSavedView } from "./app/useSavedView";
 import { usePageHistory } from "./app/usePageHistory";
@@ -95,6 +96,7 @@ export default function App() {
   const [harnessItemOpen, setHarnessItemOpen] = useState(false);
   // Read by the keyboard shortcut, whose listener is set up once.
   const openHarnessItemRef = useRef<() => void>(() => {});
+  const toggleChatRef = useRef<() => void>(() => {});
   // An invited guest has no sidebar and reads only the open chat's projects, every project the server gives for an All
   // chat (useChatSwitch).
   const guest = me.access === "guest";
@@ -121,6 +123,7 @@ export default function App() {
     openHarnessItem: () => openHarnessItemRef.current(),
     openFind: () => setFindFocus((n) => n + 1),
     openSwitcher: () => setSwitcherOpen(true),
+    toggleChat: () => toggleChatRef.current(),
     goBack,
     goForward,
   });
@@ -333,6 +336,7 @@ export default function App() {
   const queueShown = !!context && !setup && !metricsShown;
   const chatEmbedded = queueShown && !phone;
   const shared = useSharedChat(me, chatEmbedded, openQueue, closeQueue, workers);
+  toggleChatRef.current = () => toggleChat({ on: shared.on, embedded: chatEmbedded, narrow: queueLayout.matches, queueOpen, drawerOpen: shared.open, setDrawerOpen: shared.setOpen, fold: shared.fold, openQueue });
   const shownPane = useState<ShownPane | null>(null);
   const chatProjects = active.map((p) => ({ id: p.id, name: p.name }));
   const openChatProject = (id: string) => {

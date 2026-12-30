@@ -43,6 +43,8 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   description and then marks the pull request ready for review. The
   judge, which decides whether a pull request could merge without you, says no unless that table is there
   with every function at 100% coverage and a CRAP score under 10.
+  In a pull request, the skill runs mutation testing on, and refactors, only the lines the pull request changed.
+  It does not check the unchanged lines of a changed function; the overnight clean-up works on whole functions.
   The skill ships with Harness as the `harness` plugin, which every session Harness starts loads; a
   `deklonk` skill of your own in `~/.claude/skills` is turned off in those sessions, and left as it is. The
   skill needs two command-line tools, `crapper` and `mutator`, and asks before installing them.
@@ -56,6 +58,7 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   project context, files, branches and working trees.
 
 - Cmd+Shift+F (Ctrl+Shift+F elsewhere than a Mac) opens the new queue item dialog for the Harness project from anywhere, without leaving the page you are on. It does nothing unless the app has a project whose context folder is named `harness`.
+- Cmd+Shift+C (Mac only) opens the Collaborate chat, or closes it when it is open. It does nothing while Collaborate is not shown.
 
 **Settings** (Cmd+, or Ctrl+, from anywhere, or the button at the bottom of the sidebar)
 - The info icon beside a setting explains it. Each change is saved as you make it; text is saved when you pause typing. A persona you edit has its own Save.
