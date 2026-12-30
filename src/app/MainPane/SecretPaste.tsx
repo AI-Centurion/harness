@@ -1,6 +1,23 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "../../transport";
 import { type SecretRequest } from "./SecretDialog";
+
+// Counts down the request's wait, from the time left that each poll reports. Not a live region: a screen reader would
+// read it every second.
+function TimeLeft({ secondsLeft }: { secondsLeft: number }) {
+  const deadline = useMemo(() => Date.now() + secondsLeft * 1000, [secondsLeft]);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  return (
+    <p className="muted secret-time-left">
+      {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} left to paste it
+    </p>
+  );
+}
 
 export function SecretPaste({ request, onDone }: { request: SecretRequest; onDone: (sent: boolean) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -48,6 +65,7 @@ export function SecretPaste({ request, onDone }: { request: SecretRequest; onDon
           Cancel
         </button>
       </form>
+      <TimeLeft secondsLeft={request.seconds_left} />
       {error && <p className="error">{error}</p>}
     </dialog>
   );

@@ -60,6 +60,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.secret-time-left {
+  font-variant-numeric: tabular-nums;
+}
+
 /* A dialog moves when dragged by its heading (util.tsx dragDialog); not on the phone, where a dialog is about as wide as the screen. */
 @media (min-width: 701px) {
   dialog:not(.zoom, .offline) > h2 {
