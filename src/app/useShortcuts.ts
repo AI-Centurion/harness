@@ -10,6 +10,7 @@ export type ShortcutActions = {
   openHarnessItem: () => void;
   openFind: () => void;
   openSwitcher: () => void;
+  toggleChat: () => void;
   goBack: () => void;
   goForward: () => void;
 };
@@ -17,7 +18,7 @@ export type ShortcutActions = {
 type Shortcut = { key: string; shift: boolean; macOnly?: boolean; action: (actions: ShortcutActions) => void };
 
 // Each shortcut is Cmd on a Mac, Ctrl elsewhere, never with Alt, and with Shift only where `shift` says. `macOnly` ones
-// have no Ctrl form: Ctrl+[ is Escape in a terminal.
+// have no Ctrl form: Ctrl+[ is Escape in a terminal, Ctrl+Shift+C copies in one.
 const SHORTCUTS: Shortcut[] = [
   { key: ",", shift: false, action: (a) => !a.setupLocked && a.openSettings() },
   { key: "n", shift: false, action: (a) => a.openNewItem() },
@@ -25,6 +26,7 @@ const SHORTCUTS: Shortcut[] = [
   { key: "f", shift: true, action: (a) => !a.setupLocked && !a.guest && a.openHarnessItem() },
   { key: "f", shift: false, action: (a) => a.openFind() },
   { key: "t", shift: false, action: (a) => !a.setupLocked && !a.guest && a.openSwitcher() },
+  { key: "c", shift: true, macOnly: true, action: (a) => !a.setupLocked && a.toggleChat() },
   { key: "[", shift: false, macOnly: true, action: (a) => a.goBack() },
   { key: "]", shift: false, macOnly: true, action: (a) => a.goForward() },
 ];
