@@ -39,8 +39,8 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   adds it after the rest otherwise, and leaves the rest of the description alone. It installs no tool: when none
   works, the section says coverage was not measured and why. Workers on GitHub runners have it too.
   The triager ends each brief with a step to run `/harness:deklonk` on the files the work changed (left out when the item is itself a `/harness:deklonk` run or a clean-up). Once the work
-  itself is done and its tests and lint pass, the worker marks the pull request ready for review, then runs
-  the skill in the same pull request and adds its "Before and after" table to the description. The
+  itself is done, the worker runs the skill in the same pull request, adds its "Before and after" table to the
+  description and then marks the pull request ready for review. The
   judge, which decides whether a pull request could merge without you, says no unless that table is there
   with every function at 100% coverage and a CRAP score under 10.
   The skill ships with Harness as the `harness` plugin, which every session Harness starts loads; a
