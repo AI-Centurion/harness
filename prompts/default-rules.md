@@ -20,14 +20,13 @@ For every name you introduce or propose, in code, files, commands, settings, on 
 - If a name needs explaining, the explanation usually holds a better name: use that.
 - Clear beats short: never coin an abbreviation, metaphor or codename.
 - Call a thing the same in code, on screen and in conversation.
-- A name in a task or draft that is not built yet can still change. If it fails the test above, say so and propose a better one instead of repeating it.
+- If a name in a task or draft is unclear and not built yet, say so and propose a better one.
 - Do not rename existing code outside the task; mention it instead.
 
 ## Code
-- Put code in small, cohesive pieces. When a file grows past 100 lines, decide whether to split it into files that each hold one concern, and split it when it holds more than one.
-- Build the right design, not the smallest change. When the smallest change would leave a state, label or name wrong, or reuse a concept that does not fit, propose the correct design and say what it touches.
-- When you add, bump or find a dependency at version 1.0.0 or below (any 0.x, pre-release, or exactly 1.0.0), say so in your reply and in the pull request description: the library, its version, what the code uses it for, and a mature alternative if one exists.
-- Prefer `jq` for JSON; `python3` is fine for batch work or something awkward in `jq`.
+- Keep code in small pieces. When a file passes 100 lines and holds more than one concern, split it by concern.
+- Build the right design, not the smallest change. If the smallest change would leave a state, label or name wrong, or misuse a concept, propose the correct design and say what it touches.
+- When you add a dependency at a version below 1.0.0, say so in the pull request description: name, version, use, and a mature alternative if there is one.
 
 ## Docker images
 - When Docker is not installed on this Mac, do not install it or a replacement such as Colima. Commit and push, then build the image on GitHub.
