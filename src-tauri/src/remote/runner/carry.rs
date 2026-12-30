@@ -1,11 +1,13 @@
 //! What goes over a runner's tunnel once it is let in: its task's files, the list of its servers, the connections
-//! this Mac opens to those, and its worker's request to stop its item's automerge.
+//! this Mac opens to those, and its worker's requests to stop its item's automerge and to list and tick its brief's
+//! boxes.
 
 use serde_json::json;
 
 use super::automerge::{self, StopAutomerge};
 use super::connections::{Connections, Leaving};
 use super::files::{Held, RunFiles};
+use super::item::{self, BriefBoxes};
 use super::servers::{self, Ask};
 use super::wire::{DirectEvent, Wire, CONTROL, FILES};
 use super::*;
@@ -26,14 +28,15 @@ pub(super) struct Carry {
     ports: Vec<u16>,
     save_list: SaveList,
     stop_automerge: StopAutomerge,
-    /// The answers to the runner's requests to stop automerge, as each is done.
+    brief_boxes: BriefBoxes,
+    /// The answers to the runner's requests to stop automerge and about its brief's boxes, as each is done.
     answers: (mpsc::UnboundedSender<Msg>, mpsc::UnboundedReceiver<Msg>),
 }
 
 impl Carry {
-    pub(super) fn new(inbound: mpsc::UnboundedReceiver<Vec<u8>>, files: RunFiles, wire: Wire, leave: mpsc::Sender<Leaving>, save_list: SaveList, stop_automerge: StopAutomerge) -> Self {
+    pub(super) fn new(inbound: mpsc::UnboundedReceiver<Vec<u8>>, files: RunFiles, wire: Wire, leave: mpsc::Sender<Leaving>, save_list: SaveList, stop_automerge: StopAutomerge, brief_boxes: BriefBoxes) -> Self {
         let answers = mpsc::unbounded_channel();
-        Carry { inbound, files, wire, connections: Connections::new(leave), ports: Vec::new(), save_list, stop_automerge, answers }
+        Carry { inbound, files, wire, connections: Connections::new(leave), ports: Vec::new(), save_list, stop_automerge, brief_boxes, answers }
     }
 
     /// Carries the files and the servers' connections until the tunnel drops, the runner sends something else, or its
@@ -88,6 +91,7 @@ impl Carry {
         match msg.header["op"].as_str().unwrap_or_default() {
             "servers" => self.listed(msg),
             "automerge stop" => self.stop_automerge(msg),
+            "item tick" | "item open-boxes" => self.brief_boxes(msg),
             "rtc" => self.wire.answer(msg.header["sdp"].as_str().unwrap_or_default()).await,
             "received" => {
                 self.wire.confirmed(msg.header["upTo"].as_u64().unwrap_or_default());
@@ -113,6 +117,15 @@ impl Carry {
         let Some((id, reason)) = automerge::read_request(&msg.header) else { return false };
         let (stop, answers) = (self.stop_automerge.clone(), self.answers.0.clone());
         tokio::task::spawn_blocking(move || answers.send(automerge::answer(&id, stop(&reason))));
+        true
+    }
+
+    /// Lists or ticks the boxes of the run's item's brief, away from the tunnel, as it waits for the app's database;
+    /// the answer goes back once it is done.
+    fn brief_boxes(&self, msg: &Msg) -> bool {
+        let Some((id, request)) = item::read_request(&msg.header) else { return false };
+        let (boxes, answers) = (self.brief_boxes.clone(), self.answers.0.clone());
+        tokio::task::spawn_blocking(move || answers.send(item::answer(&id, boxes(&request))));
         true
     }
 

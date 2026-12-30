@@ -36,6 +36,10 @@ case "$1" in
     shift
     exec node "$program/github-runner/automerge-command.js" "$@"
     ;;
+  item)
+    shift
+    exec node "$program/github-runner/item-command.js" "$@"
+    ;;
   publish-images)
     shift
     exec sh "$program/harness-core/src/publish_images/publish.sh" "$@"
@@ -65,6 +69,11 @@ The commands a worker has on a GitHub runner:
                               request, when you have a new question for the user: the queue shows <why> with the
                               item, and only the user turns automerge on again. Asks the Mac, so it fails when the
                               Mac cannot be reached.
+  item open-boxes <number>    Print each unticked box of your item's brief, one per line, as the text item tick
+                              takes. Asks the Mac, so it fails when the Mac cannot be reached.
+  item tick <number> "<box text>"
+                              Tick the one box in your item's brief whose text matches. Prints nothing when it
+                              works. Asks the Mac, so it fails when the Mac cannot be reached.
   coverage                    Measure the coverage of the files this branch's pull request changed, on the branch
                               and on the commit it starts from, and write it as a Coverage section with a
                               File | Before | After | Change table into the pull request's description, in place
