@@ -2,6 +2,7 @@
 //! github-runner/item.js): this Mac runs the same functions as those commands do here (harness-core cli.rs), on the
 //! brief of the run's own item only. A number naming another item is refused in the answer; the tunnel stays open.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -41,12 +42,17 @@ pub(super) fn for_run(app: AppHandle, handle: String) -> BriefBoxes {
 }
 
 fn boxes_for_agent(app: &AppHandle, handle: &str, request: &BoxRequest) -> Result<String, String> {
-    let db = app.state::<Db>();
-    let item = with_db(&db, |c| db::pane_item(c, handle))?.ok_or("This run's worker has no queue item on the Mac.")?;
+    with_db(&app.state::<Db>(), |c| boxes_for_pane(c, handle, &|number| crate::queue::brief_path(app, number), request))
+}
+
+/// Does `request` on the brief of the item whose worker runs in pane `handle`, the brief file of item `n` being at
+/// `brief_path(n)`.
+fn boxes_for_pane(conn: &Connection, handle: &str, brief_path: &dyn Fn(i64) -> Result<PathBuf, String>, request: &BoxRequest) -> Result<String, String> {
+    let item = db::pane_item(conn, handle)?.ok_or("This run's worker has no queue item on the Mac.")?;
     let number = own_number(request, item)?;
-    let path = crate::queue::brief_path(app, number)?;
+    let path = brief_path(number)?;
     match request {
-        BoxRequest::Tick { text, .. } => with_db(&db, |c| tick_brief(c, &path, number, text)).map(|()| String::new()),
+        BoxRequest::Tick { text, .. } => tick_brief(conn, &path, number, text).map(|()| String::new()),
         BoxRequest::OpenBoxes { .. } => brief_open_boxes(&path, number),
     }
 }
