@@ -26,11 +26,13 @@ export function HandsOnTime({ onOpen }: { onOpen: () => void }) {
         <HourChart
           label="Share of each hour of today with input in Harness"
           columns={hours.map((h) => ({ ...h, height: h.count / 60, title: minutesTitle(h.start, h.count, h.breaks) }))}
+          word="MINUTES"
           withBreaks
         />
         <HourChart
           label="Tickets closed in each hour of today"
           className="closed-bar"
+          word="TICKETS"
           columns={hours.map((h) => ({ ...h, height: h.closed / Math.max(busiest, 1), title: closedTitle(h.start, h.closed) }))}
         />
       </div>
@@ -41,9 +43,16 @@ export function HandsOnTime({ onOpen }: { onOpen: () => void }) {
 type Column = { start: number; breaks: number[]; height: number; title: string };
 
 // One chart of 24 hour columns, each filled to `height` (0 to 1), with its own hour labels.
-function HourChart({ columns, label, className, withBreaks }: { columns: Column[]; label: string; className?: string; withBreaks?: boolean }) {
+// `word` is written faintly behind the columns, stretched to the chart's full width and height.
+function HourChart({ columns, label, className, word, withBreaks }: { columns: Column[]; label: string; className?: string; word: string; withBreaks?: boolean }) {
   return (
     <div className="hands-on-bars" role="img" aria-label={label}>
+      {/* Bold capitals are about 0.72 of the font size tall, so 33 units on a 24-unit baseline fill the height. */}
+      <svg className="chart-word" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+        <text x="0" y="24" fontSize="33" fontWeight="bold" textLength="100" lengthAdjust="spacingAndGlyphs">
+          {word}
+        </text>
+      </svg>
       {columns.map(({ start, breaks, height, title }) => (
         <div key={start} title={title}>
           <span className={className} style={{ height: `${height * 100}%` }} />
