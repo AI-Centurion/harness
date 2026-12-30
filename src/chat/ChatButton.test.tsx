@@ -44,6 +44,6 @@ test("what a chat showed is kept per chat, the records of chats gone are dropped
 
 test("the Collaborate label names the unread conversations and a waiting Claude", () => {
   expect(collaborateLabel(0)).toBe("Collaborate");
-  expect(collaborateLabel(0, true)).toBe("Collaborate, Claude waiting");
-  expect(collaborateLabel(2, true)).toBe("Collaborate, 2 unread conversations, Claude waiting");
+  expect(collaborateLabel(0, true)).toBe("Collaborate, Claude needs you");
+  expect(collaborateLabel(2, true)).toBe("Collaborate, 2 unread conversations, Claude needs you");
 });

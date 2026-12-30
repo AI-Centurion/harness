@@ -27,7 +27,7 @@ function owned(sharing: boolean) {
   return s;
 }
 
-const slackState = (over = {}) => ({ threads: SLACK_THREADS, waiting: new Set<number>(), anyWaiting: false, current: null, messages: [], firstUnreadTs: null, pick: vi.fn(), end: vi.fn(async () => {}), muteSender: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn(), ...over });
+const slackState = (over = {}) => ({ threads: SLACK_THREADS, asking: new Set<number>(), finished: new Set<number>(), waiting: new Set<number>(), anyWaiting: false, current: null, messages: [], firstUnreadTs: null, pick: vi.fn(), end: vi.fn(async () => {}), muteSender: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn(), ...over });
 
 const billingTab = () => screen.getByRole("tab", { name: /billing/ });
 
@@ -198,7 +198,7 @@ test("the owner's Slack conversations are read, the first picked when asked, and
   rerender({ showing: true });
   await waitFor(() => expect(result.current.firstUnreadTs).toBeNull());
   await act(() => result.current.end(1));
-  await waitFor(() => expect(result.current.threads.map((t) => t.id)).toEqual([2, 3]));
+  await waitFor(() => expect(result.current.threads.map((t) => t.id)).toEqual([2, 3, 4]));
 });
 
 test("a Slack tab read to its end in Slack, or with no marker, starts at the bottom", async () => {
@@ -263,7 +263,7 @@ test("opening a Slack conversation under the queue opens the queue and Collabora
   const openQueue = vi.fn();
   localStorage.setItem("chatOpen", "0");
   const { result } = renderHook(() => useSharedChat(OWNER_ME, true, openQueue, vi.fn(), []));
-  await waitFor(() => expect(result.current.slack.threads).toHaveLength(SLACK_THREADS.length));
+  await waitFor(() => expect(result.current.slack.threads).toHaveLength(SLACK_THREADS.length + 1));
   expect(result.current.unreadConversations).toBeGreaterThanOrEqual(2);
   act(() => result.current.openSlack(1));
   expect(openQueue).toHaveBeenCalled();
@@ -281,11 +281,12 @@ test("with sharing off, Collaborate still shows for the owner's Slack conversati
   expect(result.current.slack.current?.id).toBe(1);
 });
 
-test("a Slack conversation's Claude that asks or is blocked marks its tab as waiting, as the sidebar's red dot does", async () => {
-  backend(slackAnswers(true));
+test("a Slack conversation's Claude that asks or is blocked marks its tab as waiting, as the sidebar's red dot does, even once read", async () => {
+  backend({ ...slackAnswers(true), slack_threads: () => SLACK_THREADS });
   const asking = [makeItem({ id: 300, agent_asking: true })];
-  const { result, rerender } = renderHook(({ workers }) => useSlackThreads(true, false, true, workers), { initialProps: { workers: asking } });
+  const { result, rerender } = renderHook(({ workers }) => useSlackThreads(true, true, true, workers), { initialProps: { workers: asking } });
   await waitFor(() => expect([...result.current.waiting]).toEqual([3]));
+  expect([...result.current.asking]).toEqual([3]);
   expect(result.current.anyWaiting).toBe(true);
   rerender({ workers: [makeItem({ id: 300, agent_blocked: "Needs a secret" })] });
   expect([...result.current.waiting]).toEqual([3]);
@@ -293,12 +294,21 @@ test("a Slack conversation's Claude that asks or is blocked marks its tab as wai
   expect(result.current.anyWaiting).toBe(false);
 });
 
-test("a tab whose Claude waits shows the red dot, named for the Claude, and for unread messages too when it has them", () => {
-  chat(stub({ slack: slackState({ waiting: new Set([1, 3]), anyWaiting: true }) }));
-  expect(within(screen.getByRole("tab", { name: /^launch/ })).getByRole("img").getAttribute("aria-label")).toBe("Claude waiting");
-  expect(within(billingTab()).getByRole("img").getAttribute("aria-label")).toBe("2 unread, Claude waiting");
+test("a tab with a Claude and unread messages is waiting until it is read; one without a Claude is not", async () => {
+  backend(slackAnswers(true));
+  const { result } = renderHook(() => useSlackThreads(true, true, true, []));
+  await waitFor(() => expect([...result.current.waiting]).toEqual([4]));
+  act(() => result.current.pick(4));
+  await waitFor(() => expect(calls("read_slack_thread")).toContainEqual({ id: 4 }));
+  await waitFor(() => expect(result.current.anyWaiting).toBe(false));
+});
+
+test("a tab's red dot names why: Claude is waiting for you, Claude finished, or the unread count", () => {
+  chat(stub({ slack: slackState({ asking: new Set([3]), finished: new Set([1]), waiting: new Set([1, 3]), anyWaiting: true }) }));
+  expect(within(screen.getByRole("tab", { name: /^launch/ })).getByRole("img").getAttribute("aria-label")).toBe("Claude is waiting for you");
+  expect(within(billingTab()).getByRole("img").getAttribute("aria-label")).toBe("2 unread, Claude finished");
   expect(within(screen.getByRole("tab", { name: /^ann/ })).queryByRole("img")).toBeNull();
-  expect(within(billingTab()).getByRole("img").className).toBe("chat-tab-dot claude-waiting");
+  expect(within(billingTab()).getByRole("img").className).toBe("chat-tab-dot claude-needs-you");
 });
 
 test("a tab with unread messages and no waiting Claude keeps the orange dot", () => {
