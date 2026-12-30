@@ -34,11 +34,16 @@ pub struct Request {
     id: String,
     name: String,
     reason: String,
+    /// When the request arrived; `WAIT` counts from here.
+    #[serde(skip)]
+    started: Instant,
+    /// Seconds left of `WAIT`, filled in by `requests()`. A length of time, not a clock time: the phone's clock may differ.
+    seconds_left: u64,
 }
 
 impl Request {
     fn new(name: String, reason: String) -> Request {
-        Request { id: uuid::Uuid::new_v4().to_string(), name, reason }
+        Request { id: uuid::Uuid::new_v4().to_string(), name, reason, started: Instant::now(), seconds_left: WAIT.as_secs() }
     }
 }
 
@@ -120,12 +125,11 @@ fn wait(app: &AppHandle, request: Request, hung_up: impl Fn() -> bool) -> Result
     let (tx, rx) = mpsc::channel();
     PENDING.lock().unwrap_or_else(|e| e.into_inner()).push((request.clone(), tx));
     crate::notify::send(app, "Harness", &format!("An agent asks you to paste a secret: {}", request.name), serde_json::json!({}));
-    let start = Instant::now();
     let answer = loop {
         match rx.recv_timeout(Duration::from_secs(1)) {
             Ok(Some(path)) => break Ok(path),
             Ok(None) | Err(RecvTimeoutError::Disconnected) => break Err("The user cancelled the request."),
-            Err(RecvTimeoutError::Timeout) if start.elapsed() >= WAIT => break Err("No secret was pasted within 10 minutes."),
+            Err(RecvTimeoutError::Timeout) if request.started.elapsed() >= WAIT => break Err("No secret was pasted within 10 minutes."),
             // The command was stopped: take the box away.
             Err(RecvTimeoutError::Timeout) if hung_up() => break Err(""),
             Err(RecvTimeoutError::Timeout) => {}
@@ -149,9 +153,10 @@ fn take(id: &str) -> Option<Sender<Option<String>>> {
     Some(pending.remove(i).1)
 }
 
-/// The requests waiting for the user, oldest first.
+/// The requests waiting for the user, oldest first, each with the time it has left.
 pub fn requests() -> Vec<Request> {
-    PENDING.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(r, _)| r.clone()).collect()
+    let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+    pending.iter().map(|(r, _)| Request { seconds_left: WAIT.saturating_sub(r.started.elapsed()).as_secs(), ..r.clone() }).collect()
 }
 
 /// Writes `value` to a new file only this user can read, hands its path to the waiting command, and deletes the file
@@ -221,6 +226,16 @@ mod tests {
         let mut line = String::new();
         BufReader::new(UnixStream::connect(dir.join(SOCKET))?).read_line(&mut line)?;
         Ok(line)
+    }
+
+    #[test]
+    fn a_request_reports_the_time_left_of_its_wait() {
+        let request = Request::new("token".into(), "why".into());
+        let id = request.id.clone();
+        PENDING.lock().unwrap().push((request, mpsc::channel().0));
+        let left = requests().iter().find(|r| r.id == id).unwrap().seconds_left;
+        take(&id);
+        assert!(left <= WAIT.as_secs() && left >= WAIT.as_secs() - 5, "{left}");
     }
 
     #[test]
