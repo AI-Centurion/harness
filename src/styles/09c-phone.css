@@ -190,7 +190,7 @@
   .log-time,
   .log-bar,
   .log-toggles,
-  .diff-file h3,
+  .diff-file > h3,
   .diff-note,
   .diff-body table,
   .counts,
@@ -281,7 +281,7 @@
     margin-right: 12px;
   }
 
-  .diff-file h3 {
+  .diff-file > h3 {
     padding: 0 8px;
   }
 
