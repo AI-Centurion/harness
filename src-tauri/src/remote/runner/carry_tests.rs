@@ -7,6 +7,7 @@ use tokio::sync::oneshot;
 
 use super::automerge::StopAutomerge;
 use super::carry::Carry;
+use super::item::{BoxRequest, BriefBoxes};
 use super::servers::Ask;
 use super::tests::{append, on_run};
 use super::wire::{CONTROL, FILES};
@@ -53,7 +54,13 @@ impl Runner {
         let (save, lists) = mpsc::unbounded_channel();
         let save_list = Box::new(move |listed: &[RunnerServer]| save.send(listed.iter().map(|s| s.name.clone()).collect()).map_err(|e| e.to_string()));
         let stop_automerge: StopAutomerge = Arc::new(|reason: &str| Ok(format!("Stopped: {reason}")));
-        let carry = Carry::new(inbound, files, Wire::new(DEVICE, link, cipher), leave, save_list, stop_automerge);
+        // As the Mac does for a run whose item is 12.
+        let brief_boxes: BriefBoxes = Arc::new(|request: &BoxRequest| match request {
+            BoxRequest::Tick { number, .. } | BoxRequest::OpenBoxes { number } if harness_core::cli::item_number(number) != Ok(12) => Err(format!("Item {number} is not the item you work on.")),
+            BoxRequest::Tick { .. } => Ok(String::new()),
+            BoxRequest::OpenBoxes { .. } => Ok("First box".into()),
+        });
+        let carry = Carry::new(inbound, files, Wire::new(DEVICE, link, cipher), leave, save_list, stop_automerge, brief_boxes);
         let carrying = tokio::spawn(carry.run(Held::default(), new_tokens, asked, leaving));
         Runner { state, sent: 0, to_mac, from_mac, assembler: Assembler::default(), asks, tokens, lists, carrying }
     }
@@ -173,6 +180,23 @@ fn a_request_to_stop_automerge_is_answered_and_one_naming_an_item_closes_the_tun
         let said = json!({ "op": "automerge stopped", "id": "a1", "said": "Stopped: Which colour?" });
         assert_eq!(runner.next().await, (CONTROL, Msg::new(said, [])));
         runner.say(json!({ "op": "automerge stop", "id": "a2", "item": 7 }));
+        assert!(runner.closes().await);
+    });
+}
+
+#[test]
+fn requests_to_list_and_tick_boxes_are_answered_a_refusal_too_and_one_without_a_box_closes_the_tunnel() {
+    tauri::async_runtime::block_on(async {
+        let mut runner = Runner::connect(on_run("carry-item", "run-carry-item").0);
+        assert_eq!(runner.next().await.1.header["op"], "launch");
+        runner.say(json!({ "op": "item open-boxes", "id": "b1", "item": "T12" }));
+        assert_eq!(runner.next().await, (CONTROL, Msg::new(json!({ "op": "item answered", "id": "b1", "said": "First box" }), [])));
+        runner.say(json!({ "op": "item tick", "id": "b2", "item": "12", "box": "First box" }));
+        assert_eq!(runner.next().await, (CONTROL, Msg::new(json!({ "op": "item answered", "id": "b2", "said": "" }), [])));
+        runner.say(json!({ "op": "item tick", "id": "b3", "item": "13", "box": "First box" }));
+        let refused = json!({ "op": "item answered", "id": "b3", "failed": "Item 13 is not the item you work on." });
+        assert_eq!(runner.next().await, (CONTROL, Msg::new(refused, [])));
+        runner.say(json!({ "op": "item tick", "id": "b4", "item": "12" }));
         assert!(runner.closes().await);
     });
 }

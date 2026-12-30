@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { startClaudeThroughProxy, transcriptPath } from "./claude.js";
 import { runFiles, readFrom, sizeOf } from "./files.js";
 import { automergeRequests, STOPPED } from "./automerge.js";
+import { ANSWERED, itemRequests } from "./item.js";
 import { checkOut, saveToken, setUpGit } from "./github.js";
 import { wholeLines } from "./images.js";
 import { connections } from "./connections.js";
@@ -38,6 +39,7 @@ let tunnel;
 let direct;
 const servers = runnerServers(folder);
 const automerge = automergeRequests(folder);
+const item = itemRequests(folder);
 const serverConnections = connections(servers.addressOf, () => tunnel);
 
 function receive(arrived) {
@@ -50,6 +52,7 @@ function fromMac({ header }) {
   if (header.op === "stop server") servers.stopAt(header.port);
   if (header.op === "rtc answer") direct?.answered(header.sdp);
   if (header.op === STOPPED) automerge.answered(header);
+  if (header.op === ANSWERED) item.answered(header);
 }
 
 function receiveFile({ header, body }) {
@@ -116,6 +119,7 @@ async function connect() {
     feed();
     servers.takeRequests();
     automerge.takeRequests(toMac, tunnel.answer.automerge === true);
+    item.takeRequests(toMac, tunnel.answer.briefBoxes === true);
     const listed = JSON.stringify(servers.listed());
     if (knowsServers && listed !== sentServers) tunnel.send({ op: "servers", servers: JSON.parse((sentServers = listed)) }, undefined, { stream: CONTROL });
     if (!claude) return;
@@ -131,6 +135,7 @@ async function connect() {
   direct?.end();
   serverConnections.closeAll();
   automerge.dropped();
+  item.dropped();
 }
 
 for (;;) {

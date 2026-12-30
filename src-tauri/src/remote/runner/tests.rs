@@ -202,7 +202,7 @@ fn the_handshake_tells_an_admitted_runner_what_this_mac_holds_and_does_for_it() 
     let (files, _) = on_run("handshake-answer", "run-handshake-answer");
     let held = files.held();
     let admitted: Result<(RunFiles, Held), &str> = Ok((files, Held::default()));
-    assert_eq!(handshake_answer(&admitted, false), json!({ "held": held, "servers": true, "automerge": true }));
+    assert_eq!(handshake_answer(&admitted, false), json!({ "held": held, "servers": true, "automerge": true, "briefBoxes": true }));
     assert_eq!(handshake_answer(&admitted, true), json!({ "replaced": true }));
     assert_eq!(handshake_answer(&Err("No task."), false), json!({ "refused": "No task." }));
 }
