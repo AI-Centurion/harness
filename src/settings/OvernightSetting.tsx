@@ -9,7 +9,7 @@ import { SettingsRow, SwitchRow } from "./window/SettingsRow";
 // The switch for improvement work on idle projects at 4 am, and the weekly usage from which a project's account is
 // too busy for it; the slider waits while the switch is off.
 export function OvernightSetting({ settings, save, saveWhenIdle }: { settings: Settings | null; save: SaveSettings; saveWhenIdle: SaveSettingsWhenIdle }) {
-  const on = settings?.overnight_enabled ?? false;
+  const on = !!settings?.overnight_enabled;
   const threshold = settings?.overnight_threshold ?? 70;
   const thresholdId = useId();
   return (
