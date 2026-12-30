@@ -388,8 +388,8 @@ test.describe("desktop", () => {
     await dialog.getByRole("button", { name: "End chat" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(chat.getByRole("tab")).toHaveText(["billing", "ann", "launch", "Billing launch"]);
-    await chat.getByRole("button", { name: "2 more chats" }).click();
-    await expect(chat.getByRole("list", { name: "More chats" }).getByRole("listitem")).toHaveText(["Site copy1×", "Weekly reviewAll×"]);
+    await chat.getByRole("button", { name: "3 more chats, some unread" }).click();
+    await expect(chat.getByRole("list", { name: "More chats" }).getByRole("listitem")).toHaveText(["design0×", "Site copy1×", "Weekly reviewAll×"]);
     await page.keyboard.press("Escape");
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-chat-ended.png");

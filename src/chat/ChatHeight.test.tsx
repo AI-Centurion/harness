@@ -66,7 +66,7 @@ test("a minimised chat's count includes a read Slack conversation whose Claude w
   const minimised = (waiting: number[], unreadConversations: number) =>
     chat(stub({ unreadConversations, slack: { ...stub().slack, threads, waiting: new Set(waiting), anyWaiting: true }, fold: { open: false, toggle: vi.fn(), show: vi.fn() } }));
   const readOnly = minimised([3], 0);
-  const heading = button("Collaborate, Claude waiting");
+  const heading = button("Collaborate, Claude needs you");
   expect(heading.querySelector(".collab-unread")!.textContent).toBe("1");
   expect(heading.querySelector(".chat-tab-dot")).toBeNull();
   readOnly.unmount();
