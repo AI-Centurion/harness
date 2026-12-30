@@ -8,7 +8,7 @@ const TAB_KEY = "chatTab";
 // `cmd`'s answer, read at once, every 3 seconds and on each new `tick`; null while `args` is null. A failed read keeps
 // the last answer, as does a change of `args` until the first read for them: `fresh` says whether `value` was read for
 // the current `args`. `set` changes it until the next read.
-export function usePolled<T>(cmd: string, args: Record<string, unknown> | null, tick: number) {
+export function usePolled<T>(cmd: string, args: Record<string, unknown> | null, tick: unknown) {
   const [value, setValue] = useState<T | null>(null);
   const [valueKey, setValueKey] = useState<string | null>(null);
   const key = args && JSON.stringify(args);

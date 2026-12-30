@@ -34,6 +34,7 @@ test("a conversation's projects are set on it alone, and bringing in Claude mark
     [1, SLACK_THREADS[0].projects, 117],
     [2, ["web"], null],
     [3, SLACK_THREADS[2].projects, 300],
+    [4, [], 114],
   ]);
 });
 
@@ -53,20 +54,21 @@ test("reading, ending and updating a conversation, and switching mentions, chang
   expect(slack.slack_status().mentions).toBe(false);
   expect(slack.slack_thread_messages({ id: 1 }).length).toBeGreaterThan(0);
   slack.read_slack_thread({ id: 1 });
-  expect(slack.slack_threads().map((t) => t.unread)).toEqual([0, SLACK_THREADS[1].unread, SLACK_THREADS[2].unread]);
+  expect(slack.slack_threads().map((t) => t.unread)).toEqual([0, SLACK_THREADS[1].unread, SLACK_THREADS[2].unread, 1]);
   const updated = slack.update_slack_claude({ id: 2 });
   expect([updated?.agent_item, updated?.seen_ts]).toEqual([null, expect.any(String)]);
   slack.end_slack_thread({ id: 1 });
-  expect(slack.slack_threads().map((t) => t.id)).toEqual([2, 3]);
+  expect(slack.slack_threads().map((t) => t.id)).toEqual([2, 3, 4]);
   expect(slack.slack_thread_messages({ id: 1 })).toEqual([]);
 });
 
 test("reading a conversation moves its read position to its newest message, never back, and only while Slack gives one", () => {
   const slack = slackAnswers(true);
-  [1, 2, 3].forEach((id) => slack.read_slack_thread({ id }));
+  [1, 2, 3, 4].forEach((id) => slack.read_slack_thread({ id }));
   expect(slack.slack_threads().map((t) => [t.unread, t.read_ts])).toEqual([
     [0, "1765900180.000400"],
     [0, "1765903720.000000"],
+    [0, null],
     [0, null],
   ]);
 });
@@ -81,7 +83,7 @@ test("reading a conversation from Slack again answers nothing and leaves its mes
 test("Mute adds the tab's sender after Google Calendar and ends the tab; Unmute takes it off", () => {
   const slack = slackAnswers(true);
   slack.mute_slack_sender({ id: 2 });
-  expect(slack.slack_threads().map((t) => t.id)).toEqual([1, 3]);
+  expect(slack.slack_threads().map((t) => t.id)).toEqual([1, 3, 4]);
   expect(slack.slack_status().muted_senders.map((s) => s.name)).toEqual(["Google Calendar", "ann"]);
   expect(slack.unmute_slack_sender({ userId: "U0CALENDAR" }).map((s) => s.name)).toEqual(["ann"]);
 });
