@@ -32,20 +32,26 @@ export function useFinishedClaudes(threads: SlackThread[] | null, workers: Queue
   return new Set((threads || []).filter((t) => seen[t.id]?.agentItem === t.agent_item && seen[t.id].finished).map((t) => t.id));
 }
 
-// What is seen now of each open tab's Claude; closed tabs and tabs without a Claude drop out. A Claude first seen idle
-// has not finished.
+// What is seen now of each open tab's Claude; closed tabs and tabs without a Claude drop out.
 function nextSeen(seen: ClaudesSeen, threads: SlackThread[], workers: QueueItem[], onScreen: number | null) {
   const next: ClaudesSeen = {};
   for (const t of threads) {
-    if (t.agent_item === null) continue;
-    const before = seen[t.id]?.agentItem === t.agent_item ? seen[t.id] : undefined;
-    const worker = workers.find((w) => w.id === t.agent_item);
-    if (!worker) {
-      if (before) next[t.id] = before;
-      continue;
-    }
-    const stopped = !!before?.working && !worker.agent_working;
-    next[t.id] = { agentItem: t.agent_item, working: worker.agent_working, finished: t.id !== onScreen && (!!before?.finished || stopped) };
+    const now = seeTabClaude(t, seen[t.id], workers, onScreen);
+    if (now) next[t.id] = now;
   }
   return next;
 }
+
+// What is seen now of the Claude of tab `t`, given `last`, what was seen in the tab before: nothing without a Claude,
+// and `last` while the Claude is not among `workers`. A Claude first seen idle has not finished.
+function seeTabClaude(t: SlackThread, last: ClaudeSeen | undefined, workers: QueueItem[], onScreen: number | null): ClaudeSeen | undefined {
+  if (t.agent_item === null) return undefined;
+  const before = last?.agentItem === t.agent_item ? last : undefined;
+  const worker = workers.find((w) => w.id === t.agent_item);
+  if (!worker) return before;
+  return { agentItem: t.agent_item, working: worker.agent_working, finished: t.id !== onScreen && hasFinished(before, worker) };
+}
+
+// Whether a Claude, `worker` now and `before` when last seen, finished since its tab was last open: it was marked
+// so, or it was working and has stopped.
+const hasFinished = (before: ClaudeSeen | undefined, worker: QueueItem) => !!before?.finished || (!!before?.working && !worker.agent_working);
