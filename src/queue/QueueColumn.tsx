@@ -31,7 +31,7 @@ function useDiscardedShown(project: string, target: ArchiveTarget | null) {
 }
 
 // The phone and a narrow queue show tiles (`grid`), a wide one the list; `fit` is a desktop queue too narrow for the list.
-function queueLayout(phone: boolean, width: number | null) {
+function chooseLayout(phone: boolean, width: number | null) {
   const fit = width !== null && width < QUEUE_BREAKS.grid;
   return { fit, grid: phone || fit };
 }
@@ -119,7 +119,7 @@ export function QueueColumn({
   const { drag, handlers } = useQueueDrag(items, call);
   const { archive, setArchive, archiveMounted } = useArchiveOpen(project, target);
   const [deleted, setDeleted] = useDiscardedShown(project, target);
-  const { fit, grid } = queueLayout(phone, width);
+  const { fit, grid } = chooseLayout(phone, width);
   const verdicts = useVerdicts();
   const listEl = useRef<HTMLDivElement>(null);
   useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);
