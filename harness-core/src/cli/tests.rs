@@ -280,6 +280,16 @@ fn tick_home(label: &str) -> (std::path::PathBuf, i64) {
     (home, id)
 }
 
+fn brief_home(label: &str, brief: Option<&str>) -> (std::path::PathBuf, i64) {
+    let (home, id) = tick_home(label);
+    let file = home.join(format!("Library/Application Support/{}/queue-briefs/{id}.md", identifier()));
+    match brief {
+        Some(text) => std::fs::write(file, text).unwrap(),
+        None => std::fs::remove_file(file).unwrap(),
+    }
+    (home, id)
+}
+
 fn args(words: &[&str]) -> Vec<String> {
     words.iter().map(|w| w.to_string()).collect()
 }
@@ -483,4 +493,34 @@ fn queue_move_and_projects_report_a_database_they_cannot_open_or_read() {
     Connection::open(data.join("harness.db")).unwrap().execute_batch("CREATE TABLE projects (x)").unwrap();
     assert!(queue_move_in(home.to_str(), &args(&["1", "a"])).unwrap_err().contains("projects"));
     assert!(queue_projects_in(home.to_str(), &[]).unwrap_err().contains("projects"));
+}
+
+#[test]
+fn item_open_boxes_prints_each_unticked_box_and_tick_takes_the_line() {
+    let (home, id) = brief_home("open", Some("- [ ] First box\n  - [ ] Second box\n- [x] Done box\n"));
+    let out = item_open_boxes_in(home.to_str(), &args(&[&format!("#{id}")])).unwrap();
+    assert_eq!(out, "First box\nSecond box");
+    for line in out.lines() {
+        item_tick_in(home.to_str(), &args(&[&id.to_string(), line])).unwrap();
+    }
+}
+
+#[test]
+fn item_open_boxes_says_when_every_box_is_ticked_or_there_are_none() {
+    let (home, id) = brief_home("ticked", Some("- [x] Done\n"));
+    let n = id.to_string();
+    assert_eq!(item_open_boxes_in(home.to_str(), &args(&[&n])), Ok(format!("Every box in item {id}'s brief is ticked.")));
+    let (home, id) = brief_home("none", Some("Just text\n"));
+    assert_eq!(item_open_boxes_in(home.to_str(), &args(&[&id.to_string()])), Ok(format!("Item {id}'s brief has no boxes.")));
+}
+
+#[test]
+fn item_open_boxes_names_the_item_when_it_has_no_brief_and_checks_its_arguments() {
+    let (home, id) = brief_home("missing", None);
+    assert_eq!(item_open_boxes_in(home.to_str(), &args(&[&id.to_string()])), Err(format!("Item {id} has no brief file.")));
+    let usage = Err("Usage: harness-command item open-boxes <number>".to_string());
+    assert_eq!(item_open_boxes(&args(&[])), usage);
+    assert_eq!(item_open_boxes_in(Some("/h"), &args(&["1", "2"])), usage);
+    assert_eq!(item_open_boxes_in(Some("/h"), &args(&["x1"])), Err("x1 is not a queue item number.".into()));
+    assert_eq!(item_open_boxes_in(None, &args(&["1"])), Err("HOME is not set.".into()));
 }
