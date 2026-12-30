@@ -109,8 +109,13 @@ pub fn item_open_boxes(args: &[String]) -> Result<String, String> {
 fn item_open_boxes_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
     let [number] = args else { return Err(crate::usage("item open-boxes")) };
     let number = item_number(number)?;
-    let path = brief_path(home.ok_or("HOME is not set.")?, number);
-    let brief = std::fs::read_to_string(&path).map_err(|e| match e.kind() {
+    brief_open_boxes(&brief_path(home.ok_or("HOME is not set.")?, number), number)
+}
+
+/// Each unticked box of item `number`'s brief file at `path`, one per line, as the text `tick_brief` takes, or that
+/// none is open. Only reads the file.
+pub fn brief_open_boxes(path: &Path, number: i64) -> Result<String, String> {
+    let brief = std::fs::read_to_string(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => format!("Item {number} has no brief file."),
         _ => format!("Could not read {}: {e}", path.display()),
     })?;
@@ -131,7 +136,7 @@ fn brief_path(home: &str, number: i64) -> std::path::PathBuf {
 }
 
 /// A queue item's number written as `12`, `#12` or `T12`.
-fn item_number(word: &str) -> Result<i64, String> {
+pub fn item_number(word: &str) -> Result<i64, String> {
     word.trim_start_matches(['#', 'T', 't']).parse().map_err(|_| format!("{word} is not a queue item number."))
 }
 
@@ -219,7 +224,7 @@ fn project_lines(projects: &[db::Project]) -> String {
 
 /// Ticks the one box matching `text` in item `number`'s brief file at `path` (queue.rs `tick`), changing nothing else in
 /// it, then moves the item's `updated_at`, so the brief open in the app shows the tick on its next poll.
-fn tick_brief(conn: &Connection, path: &Path, number: i64, text: &str) -> Result<(), String> {
+pub fn tick_brief(conn: &Connection, path: &Path, number: i64, text: &str) -> Result<(), String> {
     let brief = std::fs::read_to_string(path).map_err(|e| format!("Could not read the ticket of item {number} at {}: {e}", path.display()))?;
     let ticked = queue::tick(&brief, text)?;
     std::fs::write(path, ticked).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
