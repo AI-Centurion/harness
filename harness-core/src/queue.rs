@@ -194,6 +194,11 @@ pub fn open_boxes(brief: &str) -> Vec<&str> {
     boxes(brief).filter(|b| !b.1).map(|b| b.2).collect()
 }
 
+/// Whether `brief` has any box, ticked or not.
+pub fn has_boxes(brief: &str) -> bool {
+    boxes(brief).next().is_some()
+}
+
 /// Ticks the one unchecked box (`- [ ] …` line) of `brief` whose text is `text`, or, when none is, the one that contains
 /// it: rewrites that line's `[ ]` to `[x]` and leaves every other character as it was. Err says why when no box or
 /// several match.

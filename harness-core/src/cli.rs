@@ -117,7 +117,7 @@ fn item_open_boxes_in(home: Option<&str>, args: &[String]) -> Result<String, Str
     let open = queue::open_boxes(&brief);
     Ok(if !open.is_empty() {
         open.join("\n")
-    } else if brief.lines().any(|l| l.trim_start().starts_with("- [x]") || l.trim_start().starts_with("- [X]")) {
+    } else if queue::has_boxes(&brief) {
         format!("Every box in item {number}'s brief is ticked.")
     } else {
         format!("Item {number}'s brief has no boxes.")
