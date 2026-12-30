@@ -167,6 +167,7 @@ test("with Claude in the conversation, the heading opens it, is current while it
 test("the picked Slack tab's book shows its projects, and saving the dialog sends the projects ticked, a new one last", async () => {
   const slack = slackState({ current: BILLING_THREAD, messages: MESSAGES });
   chat(stub({ slack }));
+  expect(screen.queryByRole("dialog", { name: "Projects in billing" })).toBeNull();
   fireEvent.click(button("Chat context: Billing API"));
   const dialog = screen.getByRole("dialog", { name: "Projects in billing" });
   const boxes = within(dialog).getAllByRole("checkbox") as HTMLInputElement[];
@@ -178,6 +179,7 @@ test("the picked Slack tab's book shows its projects, and saving the dialog send
   expect(id).toBe(1);
   expect(picked[0]).toBe("api");
   expect(picked).toHaveLength(2);
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Projects in billing" })).toBeNull());
 });
 
 test("the owner's Slack conversations are read, the first picked when asked, and a shown one marked read, its first unread message kept", async () => {
@@ -327,4 +329,27 @@ test("a Slack tab's row in the more-chats dropdown picks and ends its conversati
   launch.end?.onEnd();
   expect(onPick).toHaveBeenCalledWith(3);
   expect(onEnd).toHaveBeenCalledWith(3);
+});
+
+test("a Slack tab counts as unread while it has unread messages or a red dot, and its End title says whether it ends a Claude", () => {
+  const none = new Set<number>();
+  const threads = [...SLACK_THREADS, { ...SLACK_THREADS[1], id: 5, unread: 1 }];
+  const { result } = renderHook(() => useSlackTabs({ threads, waiting: new Set([3]), asking: none, finished: none, current: null, projects: [], onPick: vi.fn(), onEnd: vi.fn(), onProjects: vi.fn(async () => {}) }));
+  expect(result.current.tabs.map((t) => t.unread)).toEqual([true, false, true, true]);
+  expect(result.current.tabs.map((t) => t.end?.title)).toEqual(["End: a new mention opens it again", "End: a new mention opens it again", "End, with its Claude: a new mention opens it again", "End: a new mention opens it again"]);
+});
+
+test("a Slack tab whose Claude finished stays waiting until it shows picked", async () => {
+  backend({ ...slackAnswers(true), slack_threads: () => SLACK_THREADS });
+  const claude = (agent_working: boolean) => [makeItem({ id: 300, agent_working })];
+  const { result, rerender } = renderHook(({ workers, showing }) => useSlackThreads(true, showing, true, workers), { initialProps: { workers: claude(true), showing: true } });
+  await waitFor(() => expect(result.current.threads).toHaveLength(3));
+  rerender({ workers: claude(false), showing: true });
+  await waitFor(() => expect([...result.current.finished]).toEqual([3]));
+  expect([...result.current.waiting]).toEqual([3]);
+  rerender({ workers: claude(false), showing: false });
+  act(() => result.current.pick(3));
+  expect([...result.current.finished]).toEqual([3]);
+  rerender({ workers: claude(false), showing: true });
+  await waitFor(() => expect(result.current.anyWaiting).toBe(false));
 });
