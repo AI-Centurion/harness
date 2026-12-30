@@ -111,6 +111,9 @@ jobs:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: 1
           # 20 minutes, below the step's limit: Claude gets control back in time to commit.
           BASH_MAX_TIMEOUT_MS: 1200000
+          # mutator tests each file in a new folder. With this, Rust there reuses the dependencies already compiled, for one
+          # worker at a time: two would wait for each other and could test each other's build.
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
           COMMAND: ${{ inputs.command }}
         run: |
           if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then

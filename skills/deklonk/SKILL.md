@@ -52,7 +52,7 @@ These are all the `crapper` and `mutator` commands. Do not run `--help` or read 
       seq -s, <first line> <last line>
 
 - Mutate the lines in scope of one file. Exits 0 all killed, 2 tests fail with no mutant,
-  3 a mutant survived. `<name>` is the file's name. Steps 4 and 5 give the other options
+  3 a mutant survived. Before each run on a Rust file, `touch` it. `<name>` is the file's name. Steps 4 and 5 give the other options
   (`--mutate-all`, `--test-command '<test command>'`):
 
       mutator --no-coverage --max-workers 1 --lines <n>[,<n>...] [options] <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
@@ -65,7 +65,9 @@ These are all the `crapper` and `mutator` commands. Do not run `--help` or read 
 **Always pass `--no-coverage` and `--lines`.** Without `--no-coverage`, mutator first runs
 the whole test suite with coverage, for minutes per file; step 4 checks the coverage of
 the targets itself. Without `--lines`, a run also tests every line that earlier runs left
-out. Work the numbers out again before each run that follows a change to the file: a seam,
+out. Without the `touch`, Rust mutants can count as killed untested: mutator stops a mutant
+after 10 times the length of the unmutated run and counts it as killed, and when that run
+has nothing to compile, the time is too short to compile a mutant. Work the numbers out again before each run that follows a change to the file: a seam,
 a removed operator or a refactor moves the lines.
 
 **Waiting.** Run it in the foreground with a Bash `timeout` of 600000 when it fits in 10
@@ -84,7 +86,10 @@ Follow the steps the brief names, with these changes:
 - **Branch:** work on the new branch when the brief has you make one, else on your item's
   own; skip step 2.
 - **Mutate:** run every `mutator` command on this machine, never through `mutate.yml`,
-  which your GitHub login may not start, with `--max-workers 2`.
+  which your GitHub login may not start. For a Rust file, put
+  `CARGO_TARGET_DIR="$PWD/target"` in front of `mutator`, so it reuses the compiled
+  dependencies, and keep `--max-workers 1`: two workers would share one build folder. For
+  other files, use `--max-workers 2`.
 - **Committing:** commit and push each time a gate passes, as the runner can be replaced.
 - **Pull request:** open one when the brief says so, else use your item's own.
 
@@ -99,7 +104,8 @@ the steps below with these changes:
   its file only, take the before numbers from the pinning commit's message, and carry on
   with step 4.
 - **Mutate:** run every `mutator` command on this machine, never through `mutate.yml`,
-  with `--max-workers 2`.
+  with `--max-workers 1` for a Rust file, as `CARGO_TARGET_DIR` gives all workers one build
+  folder, and `--max-workers 2` for others.
 - **Waiting:** run everything in the foreground, with a Bash `timeout` of up to 1200000
   (20 minutes). The run ends with your turn, and is cut off after 45 minutes. mutator
   records its results only when it ends, so when a file needs longer than 20 minutes, give
