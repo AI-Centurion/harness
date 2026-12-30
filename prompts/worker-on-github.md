@@ -13,7 +13,7 @@ Your message gives the item number and the brief. You run on a GitHub Actions ru
 - The repository is public: never print what you were told or what you are doing into a workflow log.
 
 ## Report
-Write the report file once, as your last step, then stop: Harness reads it as soon as it appears. Its first line is one word alone:
-- `done`: the second line is the pull request's number, as `#123`, not a link; the rest says what was checked and gives the pull request's link. Harness keeps you open while the checks run and sends you any that fail: fix them on the same branch and push, without writing the report again.
-- `brief wrong`: the brief cannot be done as written (wrong files, wrong cause, a missing step, or it needs a secret or the Mac). Say what is wrong and what you found.
+Write the report file once, as your last step, then stop. Its first line is one of:
+- `done`: then the pull request's number on line two, as `#123`, not a link, and below it what was checked and the pull request's link. Harness watches the checks and sends you any that fail: fix them on the same branch and push, without a new report.
+- `brief wrong`: the brief cannot be done as written, or it needs a secret or the Mac. Say what is wrong and what you found.
 - `failed`: say why, and how far you got.

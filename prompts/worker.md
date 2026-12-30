@@ -17,9 +17,10 @@ Your message gives the item number and the brief.
 - Title the pull request as a Conventional Commit (`feat: …`, `fix: …`) and never merge it. If your message names an open pull request, push to its branch instead.
 - Put an unanswered question for the user in the pull request's description, under `## Question for <their name>`. Harness holds the merge until you remove it, once answered.
 - Before you report, merge the base branch if you are behind it, and push. Its checks run on GitHub.
+- If the brief has `- [ ]` boxes, list the open ones with the Harness command, and tick each one with it once its work is committed.
 
 ## Report
-Write the report file once, as your last step, then stop: Harness reads it as soon as it appears. Its first line is one word alone:
-- `done`: the second line is the pull request's number, as `#123`, not a link; the rest says what was checked and gives the pull request's link. Harness keeps you open while the checks run and sends you any that fail: fix them on the same branch and push, without writing the report again.
-- `brief wrong`: the brief cannot be done as written (wrong files, wrong cause, a missing step). Say what is wrong and what you found.
+Write the report file once, as your last step, then stop. Its first line is one of:
+- `done`: then the pull request's number on line two, as `#123`, not a link, and below it what was checked and the pull request's link. Harness watches the checks and sends you any that fail: fix them on the same branch and push, without a new report.
+- `brief wrong`: the brief cannot be done as written. Say what is wrong and what you found.
 - `failed`: say why, and how far you got.

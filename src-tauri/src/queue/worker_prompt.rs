@@ -48,9 +48,9 @@ pub(super) fn command_tail(worktree: &str, prs: &[db::MergedPr]) -> String {
 }
 
 /// The sections every local queue worker's rules end with, after the rules from Settings and the project's: the
-/// queue link rule, the worker's own rules, the tick and cleanup rules, and agent `name`'s name.
+/// queue link rule, the worker's own rules, the cleanup rule, and agent `name`'s name.
 pub(super) fn worker_sections(name: &str, model: Option<&str>) -> Vec<String> {
-    vec![queue_link_rules(), WORKER_RULES.to_string(), worker_tick_rules(), worker_cleanup_rules(model), crate::names::rule(name)]
+    vec![queue_link_rules(), WORKER_RULES.to_string(), worker_cleanup_rules(model), crate::names::rule(name)]
 }
 
 /// The rule a worker on Fable gets after its own: how to add items to the queue when its item asks for that
@@ -60,9 +60,4 @@ pub(super) fn worker_cleanup_rules(model: Option<&str>) -> String {
         return String::new();
     }
     prompts::text(include_str!("../../../prompts/worker-cleanup.md")).to_string()
-}
-
-/// The rule every worker gets after its own: how to tick a box of its item's checklist (main.rs `item_tick`).
-pub(super) fn worker_tick_rules() -> String {
-    prompts::text(include_str!("../../../prompts/worker-tick.md")).to_string()
 }

@@ -1,2 +1,1 @@
-## Adding items to the queue
-- Only when your item asks for items to be added to the queue, add each one as a chore.
+Add queue items only when your item asks for them, each as a chore.
