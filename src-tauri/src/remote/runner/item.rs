@@ -103,6 +103,8 @@ mod tests {
         let request = |op: &str, id: &str, number: &str, text: &str| read_request(&json!({ "op": op, "id": id, "item": number, "box": text }));
         assert_eq!(request(TICK, "a1", "T12", "Add it"), Some(("a1".into(), tick("T12", "Add it"))));
         assert_eq!(request(OPEN_BOXES, "a1", "#12", ""), Some(("a1".into(), BoxRequest::OpenBoxes { number: "#12".into() })));
+        let longest = (&"i".repeat(MOST_ID_CHARS), &"1".repeat(MOST_NUMBER_CHARS), &"b".repeat(MAX_TEXT));
+        assert_eq!(request(TICK, longest.0, longest.1, longest.2), Some((longest.0.clone(), tick(longest.1, longest.2))));
         assert_eq!(request(TICK, "", "12", "Add it"), None);
         assert_eq!(request(TICK, &"i".repeat(MOST_ID_CHARS + 1), "12", "Add it"), None);
         assert_eq!(request(TICK, "a1", &"1".repeat(MOST_NUMBER_CHARS + 1), "Add it"), None);
