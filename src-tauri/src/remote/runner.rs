@@ -40,8 +40,7 @@ pub(super) async fn run(app: AppHandle, mut device: Device) {
         let (leave, leaving) = mpsc::channel(64);
         let (_connected, asked) = Connected::new(&app, &files.run.id);
         let (handle, run_id) = (files.handle.clone(), files.run.id.clone());
-        let stop_automerge = automerge::for_run(app.clone(), handle.clone());
-        let brief_boxes = item::for_run(app.clone(), handle.clone());
+        let (stop_automerge, brief_boxes) = (automerge::for_run(app.clone(), handle.clone()), item::for_run(app.clone(), handle.clone()));
         let save_list = Box::new(move |listed: &[_]| servers::save(&app, &handle, &run_id, listed));
         Carry::new(device.inbound, files, wire, leave, save_list, stop_automerge, brief_boxes).run(has, tokens, asked, leaving).await;
     }
