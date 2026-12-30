@@ -22,6 +22,20 @@ function queueClass(archive: boolean, grid: boolean, fit: boolean, width: number
   return ["queue", archive && "archive-open", grid && "grid", grid && fit && "fit", oneCol && "one-col"].filter(Boolean).join(" ");
 }
 
+// Whether the archive lists the discarded items, and what sets it. A discarded target is listed only with discarded
+// items shown.
+function useDiscardedShown(project: string, target: ArchiveTarget | null) {
+  const [deleted, setDeleted] = useFollowedState(`archive-discarded:${project}`, !!target?.deleted);
+  useEffect(() => void (target?.deleted && setDeleted(true)), [target]);
+  return [deleted, setDeleted] as const;
+}
+
+// The phone and a narrow queue show tiles (`grid`), a wide one the list; `fit` is a desktop queue too narrow for the list.
+function queueLayout(phone: boolean, width: number | null) {
+  const fit = width !== null && width < QUEUE_BREAKS.grid;
+  return { fit, grid: phone || fit };
+}
+
 // The project's queue, at the right of the window, or a panel from the right on the phone. Queued, triaging and failed
 // items move by dragging within Todo; nothing is dragged on the phone. Dragging one to In progress starts it as soon as
 // a place is free. A selected (clicked) queued item does not start until a click elsewhere lets it go.
@@ -104,12 +118,8 @@ export function QueueColumn({
 }) {
   const { drag, handlers } = useQueueDrag(items, call);
   const { archive, setArchive, archiveMounted } = useArchiveOpen(project, target);
-  const [deleted, setDeleted] = useFollowedState(`archive-discarded:${project}`, !!target?.deleted);
-  // A discarded target is listed only with discarded items shown.
-  useEffect(() => void (target?.deleted && setDeleted(true)), [target]);
-  // The phone and a narrow queue show tiles, a wide one the list.
-  const fit = width !== null && width < QUEUE_BREAKS.grid;
-  const grid = phone || fit;
+  const [deleted, setDeleted] = useDiscardedShown(project, target);
+  const { fit, grid } = queueLayout(phone, width);
   const verdicts = useVerdicts();
   const listEl = useRef<HTMLDivElement>(null);
   useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);

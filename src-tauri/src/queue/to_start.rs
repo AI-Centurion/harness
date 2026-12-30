@@ -45,21 +45,45 @@ pub fn to_start(
     night: bool,
     files: &dyn Fn(i64) -> Vec<String>,
 ) -> (Vec<i64>, Option<(String, usize)>) {
-    let busy: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working" && i.lead_id.is_none()).collect();
-    let triaging_nested = |i: &QueueItem| items.iter().any(|n| n.lead_id == Some(i.id) && n.state == "triaging");
-    // A worker kept while its checks run may still push, such as the one that resolves another item's conflicts.
-    let kept_on_branch = |i: &QueueItem| items.iter().any(|b| works_on_branch_of(b, i));
+    let busy = working_leads(items);
     // The tickets nested under an item that starts on GitHub leave its bundle then, so it waits for none of them.
-    let can_start = |i: &QueueItem, picked: &[&QueueItem]| starts_beside(i, &busy, picked, limit(&i.project_id), total, files) && !kept_on_branch(i) && (runs_on_github(&i.text) || !triaging_nested(i));
+    let can_start = |i: &QueueItem, picked: &[&QueueItem]| starts_beside(i, &busy, picked, limit(&i.project_id), total, files) && !kept_on_branch(items, i) && (runs_on_github(&i.text) || !waits_for_triage(items, i));
     let mut picked: Vec<&QueueItem> = Vec::new();
     for project in projects {
         pick_project_items(items.iter().filter(|i| &i.project_id == project), &mut picked, &can_start);
     }
-    let first = projects.iter().map(|p| (p.clone(), holding_count(items, p))).find(|(_, count)| *count > 0);
-    if night && picked.is_empty() && !items.iter().any(|i| !i.overnight && in_progress(i)) {
+    let first = first_holding_project(projects, items);
+    if overnight_may_start(night, &picked, items) {
         pick_overnight_items(projects, items, &mut picked, &can_start);
     }
     (picked.iter().map(|i| i.id).collect(), first)
+}
+
+/// The items at work, a bundle counted once, by its lead.
+fn working_leads(items: &[QueueItem]) -> Vec<&QueueItem> {
+    items.iter().filter(|i| i.state == "working" && i.lead_id.is_none()).collect()
+}
+
+/// Whether one of `items` has a worker open on the branch of item `i`. A worker kept while its checks run may still
+/// push, such as the one that resolves another item's conflicts.
+fn kept_on_branch(items: &[QueueItem], i: &QueueItem) -> bool {
+    items.iter().any(|b| works_on_branch_of(b, i))
+}
+
+/// Whether a ticket nested under item `i` is still being triaged.
+fn waits_for_triage(items: &[QueueItem], i: &QueueItem) -> bool {
+    items.iter().any(|n| n.lead_id == Some(i.id) && n.state == "triaging")
+}
+
+/// The first of `projects` with an item that `holds`, and its count of such items.
+fn first_holding_project(projects: &[String], items: &[QueueItem]) -> Option<(String, usize)> {
+    projects.iter().map(|p| (p.clone(), holding_count(items, p))).find(|(_, count)| *count > 0)
+}
+
+/// Whether overnight items may start: it is `night`, nothing was `picked` in this pass, and no normal (not overnight)
+/// item is `in_progress`.
+fn overnight_may_start(night: bool, picked: &[&QueueItem], items: &[QueueItem]) -> bool {
+    night && picked.is_empty() && !items.iter().any(|i| !i.overnight && in_progress(i))
 }
 
 /// How many of project `project`'s items `holds`.
