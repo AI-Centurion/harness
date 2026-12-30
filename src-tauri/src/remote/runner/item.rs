@@ -68,17 +68,18 @@ fn own_number(request: &BoxRequest, item: i64) -> Result<i64, String> {
 
 /// The request's id and what it asks, when `header` is a request about a brief's boxes that this Mac takes.
 pub(super) fn read_request(header: &Value) -> Option<(String, BoxRequest)> {
-    let (id, number) = (header["id"].as_str()?, header["item"].as_str()?);
-    if id.is_empty() || id.len() > MOST_ID_CHARS || number.len() > MOST_NUMBER_CHARS {
-        return None;
+    let id = header["id"].as_str().filter(|id| !id.is_empty() && id.len() <= MOST_ID_CHARS)?;
+    Some((id.into(), read_box_request(header)?))
+}
+
+/// What `header` asks, when it names an item number short enough and, for a tick, a box of at most `MAX_TEXT`.
+fn read_box_request(header: &Value) -> Option<BoxRequest> {
+    let number = header["item"].as_str().filter(|number| number.len() <= MOST_NUMBER_CHARS)?.to_string();
+    match header["op"].as_str()? {
+        TICK => Some(BoxRequest::Tick { number, text: header["box"].as_str().filter(|text| text.len() <= MAX_TEXT)?.into() }),
+        OPEN_BOXES => Some(BoxRequest::OpenBoxes { number }),
+        _ => None,
     }
-    let number = number.to_string();
-    let request = match header["op"].as_str()? {
-        TICK => BoxRequest::Tick { number, text: header["box"].as_str().filter(|text| text.len() <= MAX_TEXT)?.into() },
-        OPEN_BOXES => BoxRequest::OpenBoxes { number },
-        _ => return None,
-    };
-    Some((id.into(), request))
 }
 
 /// The answer to request `id`: what was said, or why it failed.
