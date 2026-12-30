@@ -43,13 +43,13 @@ export function HandsOnTime({ onOpen }: { onOpen: () => void }) {
 type Column = { start: number; breaks: number[]; height: number; title: string };
 
 // One chart of 24 hour columns, each filled to `height` (0 to 1), with its own hour labels.
-// `word` is written faintly behind the columns, stretched to the chart's full width and height.
+// `word` is written faintly in front of the columns, in the top half of the chart.
 function HourChart({ columns, label, className, word, withBreaks }: { columns: Column[]; label: string; className?: string; word: string; withBreaks?: boolean }) {
   return (
     <div className="hands-on-bars" role="img" aria-label={label}>
-      {/* Bold capitals are about 0.72 of the font size tall, so 33 units on a 24-unit baseline fill the height. */}
-      <svg className="chart-word" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
-        <text x="0" y="24" fontSize="33" fontWeight="bold" textLength="100" lengthAdjust="spacingAndGlyphs">
+      <svg className="chart-word" aria-hidden="true">
+        {/* Bold capitals are about 0.72 of the font size tall, so these are 12px: half the chart's height. */}
+        <text x="1" y="12.5" fontSize="16.8" fontWeight="800">
           {word}
         </text>
       </svg>
