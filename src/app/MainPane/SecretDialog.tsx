@@ -5,7 +5,7 @@ import { SecretSaved } from "./SecretSaved";
 
 // A secret an agent asked for with `harness secret request` (src-tauri/src/secrets.rs). The value goes to the Mac and
 // into a file only; it is never shown, and the field is cleared once it is sent.
-export type SecretRequest = { id: string; name: string; reason: string };
+export type SecretRequest = { id: string; name: string; reason: string; seconds_left: number };
 export function SecretDialog() {
   const [requests, setRequests] = useState<SecretRequest[]>([]);
   const [saved, setSaved] = useState(false);
