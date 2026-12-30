@@ -6,7 +6,7 @@ import { HELP_LINKS } from "../helpLinks";
 import { SettingsRows } from "./window/SettingsCard";
 import { SettingsRow, SwitchRow } from "./window/SettingsRow";
 
-// The switch for improvement work on idle projects at 3 am, and the weekly usage from which a project's account is
+// The switch for improvement work on idle projects at 4 am, and the weekly usage from which a project's account is
 // too busy for it; the slider waits while the switch is off.
 export function OvernightSetting({ settings, save, saveWhenIdle }: { settings: Settings | null; save: SaveSettings; saveWhenIdle: SaveSettingsWhenIdle }) {
   const on = settings?.overnight_enabled ?? false;
@@ -19,7 +19,7 @@ export function OvernightSetting({ settings, save, saveWhenIdle }: { settings: S
         name="Improve idle projects"
         help={
           <HelpTip about="Improve idle projects">
-            At 3 am, while Harness is open, each project with no open pull requests and an empty queue gets one pull request that cleans up its
+            At 4 am, while Harness is open, each project with no open pull requests and an empty queue gets one pull request that cleans up its
             worst code. A Production project also gets a security review. These pull requests never merge by themselves.
           </HelpTip>
         }

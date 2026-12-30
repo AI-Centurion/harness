@@ -49,7 +49,7 @@ fn save(db: &Db, run: &FinishedCommand) -> Result<(), String> {
 /// When tonight's run is due, measures the build folders, then proposes the last day's costly commands for GitHub.
 fn run_nightly(db: &Db, home: &Path) -> Result<(), String> {
     let Some((today, hour)) = overnight::local_now() else { return Ok(()) };
-    if !with_db(db, |c| overnight::claim_day(c, LAST_MEASURED, &today, hour))? {
+    if !with_db(db, |c| overnight::claim_day(c, LAST_MEASURED, &today, hour, overnight::MAINTENANCE_HOUR))? {
         return Ok(());
     }
     let projects = with_db(db, |c| db::visible_projects(c, false))?;

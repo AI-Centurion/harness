@@ -42,10 +42,10 @@ pub(crate) fn project_ahead(c: &rusqlite::Connection, project: &str, files: &dyn
 }
 
 /// Whether project `project` has items queued in `items` and none working, those whose worker runs on GitHub left out:
-/// they wait for no limit.
+/// they wait for no limit. Nor do overnight items count as queued: they wait for the night, not for a project above.
 pub(super) fn waits_to_start(items: &[QueueItem], project: &str) -> bool {
     let mine = |i: &&QueueItem| i.project_id == project && !runs_on_github(&i.text);
-    !items.iter().filter(mine).any(|i| i.state == "working") && items.iter().filter(mine).any(|i| i.state == "queued")
+    !items.iter().filter(mine).any(|i| i.state == "working") && items.iter().filter(mine).any(|i| i.state == "queued" && !i.overnight)
 }
 
 /// The id of the project in `ids` (the projects that get agents, in order) that project `project` waits for, with its

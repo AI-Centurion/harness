@@ -137,7 +137,7 @@ export function QueueColumn({
         <WorkingSection project={project} section={working} limit={limit} drag={drag} env={env} />
         <DropSection to="next" label="Todo" empty="Nothing waiting" section={next} drag={drag} full={full} env={env} />
         <NonEmptySection label="Clarify" dot="clarify" section={clarify} env={env} />
-        <DropSection to="overnight" label="Overnight" empty="Starts after 3 am when the queue is empty" section={overnight} drag={drag} env={env} />
+        <DropSection to="overnight" label="Overnight" empty="Starts between 1 and 4 am when nothing else is in progress" section={overnight} drag={drag} env={env} />
       </div>
       <section className="queue-section queue-archive">
         <h3>
