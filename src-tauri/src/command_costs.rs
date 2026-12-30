@@ -62,3 +62,6 @@ fn run_nightly(db: &Db, home: &Path, now: Option<(String, i32)>, on_github: &dyn
     let evaluation = commands_to_move(&records, on_github);
     with_db(db, |c| propose(c, &evaluation.commands)).map(|_| ())
 }
+
+#[cfg(test)]
+mod tests;
