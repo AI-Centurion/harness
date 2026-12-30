@@ -75,7 +75,7 @@
   position: relative;
   overflow: hidden;
   border-radius: 1.5px;
-  background: color-mix(in srgb, color-mix(in srgb, var(--fg) 7%, var(--bg)) 50%, transparent);
+  background: var(--row-hover);
 }
 
 .hands-on-bars .chart-word {
@@ -83,8 +83,9 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  z-index: 1; /* in front of the bars */
   pointer-events: none;
-  fill: color-mix(in srgb, var(--fg) 16%, transparent);
+  fill: color-mix(in srgb, var(--fg) 22%, transparent);
 }
 
 .hands-on-bars .break-line {
