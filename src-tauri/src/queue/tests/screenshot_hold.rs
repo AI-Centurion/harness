@@ -71,10 +71,10 @@ fn a_worker_is_told_once_per_hold() {
 
 #[test]
 fn the_reasons_the_worker_is_given_end_the_hold() {
-    // The message and the rules both quote the lines the check looks for.
-    for text in [SCREENSHOTS_MISSING, include_str!("../../../../prompts/production.md")] {
-        for line in ["`No screenshots: nothing on screen changed.`", "`No screenshots: the attempt failed.`", "`Command: <", "`Error: <"] {
-            assert!(text.contains(line), "{line}");
-        }
+    // The rules quote only the line for an unchanged screen; the message, sent once a merge is held, quotes them all.
+    let nothing_changed = "`No screenshots: nothing on screen changed.`";
+    assert!(tmux::PRODUCTION_RULES.contains(nothing_changed));
+    for line in [nothing_changed, "`No screenshots: the attempt failed.`", "`Command: <", "`Error: <"] {
+        assert!(SCREENSHOTS_MISSING.contains(line), "{line}");
     }
 }

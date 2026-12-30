@@ -1,5 +1,5 @@
 //! Whether a pull request's description shows the change on screen: it needs a picture, or a reason in a fixed form
-//! (prompts/production.md tells workers both).
+//! (prompts/messages/screenshots-missing.md tells workers each).
 
 use super::*;
 
@@ -60,7 +60,7 @@ fn starts_list_item(line: &str) -> bool {
     ["- ", "* ", "+ "].iter().any(|m| start.starts_with(m)) || start.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(". ")
 }
 
-/// Whether `text` has a line with a reason for having no picture, in the form prompts/production.md gives.
+/// Whether `text` has a line with a reason for having no picture, in the form prompts/messages/screenshots-missing.md gives.
 fn has_reason(text: &str) -> bool {
     let lines: Vec<String> = text.lines().map(|l| l.trim().trim_start_matches(['-', '*', ' ']).replace("**", "").to_lowercase()).collect();
     let says = |start: &str| lines.iter().any(|l| l.starts_with(start));
