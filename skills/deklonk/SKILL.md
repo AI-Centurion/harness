@@ -1,14 +1,24 @@
 ---
 name: deklonk
-description: Take a pull request and, for every function it changed or added, pin it with tests, prove the tests with mutation testing, refactor it under CRAP 10 where it scores 10 or more, clean the names, and open one PR for review. Usage - /deklonk <pull request number or URL>, or /deklonk worst function for the project's worst code.
+description: Take a pull request and, for every function it changed or added, pin it with tests, prove the tests with mutation testing on the changed lines, refactor the changed code where the function scores CRAP 10 or more, clean the names, and open one PR for review. Usage - /deklonk <pull request number or URL>, or /deklonk worst function for the project's worst code.
 ---
 
 # deklonk
 
-For each **target**, every function a pull request changed or added: **pin** its
-behaviour with tests, prove the pin with mutation testing, and only then, where it scores
-CRAP 10 or more, reshape the code without changing what it does. Each step ends at a
-gate that must pass before the next starts.
+For each **target**: **pin** its behaviour with tests, prove the pin with mutation
+testing, and only then, where it scores CRAP 10 or more, reshape the code without changing
+what it does. Each step ends at a gate that must pass before the next starts.
+
+The two modes differ in their targets and in the **lines in scope**, the only lines that
+are mutated and refactored:
+
+| | `changed functions` (a pull request) | `worst function` |
+| --- | --- | --- |
+| Targets | every function the pull request changed or added | the project's worst function |
+| Lines in scope | the lines the diff added or changed | every line of the target |
+
+The accepted cost for `changed functions`: mutation testing does not check the unchanged
+lines of a changed function, and they are not refactored. `worst function` runs do both.
 
 Tools: `crapper` (CRAP per function, worst first) and `mutator` (mutation testing). Run
 both from the directory holding the targets' build file (`go.mod`, `package.json`,
@@ -30,16 +40,33 @@ These are all the `crapper` and `mutator` commands. Do not run `--help` or read 
 
       mutator --scan <file>
 
-- Mutate a file. Exits 0 all killed, 2 tests fail with no mutant, 3 a mutant survived.
-  `<name>` is the file's name. Steps 4 and 5 give the options (`--mutate-all`,
-  `--lines <n>[,<n>...]`, `--test-command '<test command>'`):
+- The lines in scope of a file, as `12,13,40`, in their current positions. For `changed
+  functions`, `<base>` is the commit the pull request started from
+  (`git merge-base origin/<base branch> HEAD`):
 
-      mutator --max-workers 1 [options] <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
+      git diff -U0 <base> -- <file> | awk '/^@@/ { split($3, at, ","); n = at[2] == "" ? 1 : at[2]; for (i = 0; i < n; i++) printf "%s%d", sep++ ? "," : "", substr(at[1], 2) + i }'
+
+  For `worst function`, for each target and each function extracted from it, joined with
+  commas:
+
+      seq -s, <first line> <last line>
+
+- Mutate the lines in scope of one file. Exits 0 all killed, 2 tests fail with no mutant,
+  3 a mutant survived. `<name>` is the file's name. Steps 4 and 5 give the other options
+  (`--mutate-all`, `--test-command '<test command>'`):
+
+      mutator --no-coverage --max-workers 1 --lines <n>[,<n>...] [options] <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
 
 - Only the survivors, as `SURVIVED  src/foo.ts:18 ?? -> ||`. Reads a remote run's
   `mutator-report/<file>.txt` too:
 
-      grep -E '^(SURVIVED|UNCOVERED) ' /tmp/deklonk-mutate-<name>.txt
+      grep '^SURVIVED ' /tmp/deklonk-mutate-<name>.txt
+
+**Always pass `--no-coverage` and `--lines`.** Without `--no-coverage`, mutator first runs
+the whole test suite with coverage, for minutes per file; step 4 checks the coverage of
+the targets itself. Without `--lines`, a run also tests every line that earlier runs left
+out. Work the numbers out again before each run that follows a change to the file: a seam,
+a removed operator or a refactor moves the lines.
 
 **Waiting.** Run it in the foreground with a Bash `timeout` of 600000 when it fits in 10
 minutes. Otherwise use `run_in_background`, end your turn and read the report when the
@@ -65,7 +92,7 @@ Follow the steps the brief names, with these changes:
 the steps below with these changes:
 
 - **Tools:** all are installed; skip step 0. There is no GitHub login: read the pull
-  request's diff from the file the request names.
+  request's diff from the file the request names. `<base>` is the commit it names.
 - **Branch:** stay on the checked-out branch and commit there. Skip step 2.
 - **Continuing:** when `git log` shows an earlier run's commits by `github-actions[bot]`
   that pin a target and no refactor commit after them, that target is this run's: score
@@ -73,8 +100,10 @@ the steps below with these changes:
   with step 4.
 - **Mutate:** run every `mutator` command on this machine, never through `mutate.yml`,
   with `--max-workers 2`.
-- **Waiting:** run everything in the foreground, with a Bash `timeout` of up to 18000000
-  (5 hours). The run ends with your turn, and is cut off after 5 hours.
+- **Waiting:** run everything in the foreground, with a Bash `timeout` of up to 1200000
+  (20 minutes). The run ends with your turn, and is cut off after 45 minutes. mutator
+  records its results only when it ends, so when a file needs longer than 20 minutes, give
+  it a part of the lines at a time.
 - **Committing:** commit only when a step says so, once its gate passed: the workflow
   pushes every commit you leave, also after a stop. Do not push. The runner is deleted
   after the run, so on a stop also commit the new tests that pass. Put each target's
@@ -103,7 +132,7 @@ and ask before installing:
 ## 1. Target
 
 The targets are the functions in the pull request's diff (`gh pr diff <n>`); never pick
-one outside it except by the rules below. In each module that holds a target, score the
+one outside it. In each module that holds a target, score the
 files holding the targets with the `crapper` and `grep` from Commands.
 
 For `worst function` there is no pull request: run `crapper` over the project's code, in
@@ -113,9 +142,9 @@ or more, change nothing and say so.
 
 Tell the user the list and carry on without approval.
 
-When a target is too big and tangled to take on in one PR, do not ask: skip it and take
-instead the 2 or 3 functions in its file scoring 10 or more with the fewest branches
-that step 3 can cover to 100%. Tell the user which and why.
+When a target is too big and tangled to take on in one PR, do not ask: skip it and tell
+the user why. For `worst function`, take instead the 2 or 3 functions in its file scoring
+10 or more with the fewest branches that step 3 can cover to 100%, and tell the user which.
 
 For `worst function`, when that leaves no target in the file, or step 3 drops them all,
 go on to the next-worst function in another file. Repeat until a target passes step 3 or
@@ -154,26 +183,29 @@ on this machine as written. A remote run takes the same choices as `-f` inputs:
 
 | Local | Remote run |
 | --- | --- |
-| `<file>` | `-f files='<paths from the repository root>'`, several in one run |
+| `<file>` | `-f files='<path from the repository root>'` |
 | run from the folder holding the build file | nothing: the workflow runs from the repository root, and mutator runs each file's tests from that folder |
 | `--test-command '<test command>'` | `-f test-command='<test command>'` |
 | `--mutate-all` | `-f mutate-all=true` |
-| `--lines <n>[,<n>...]` | `-f lines=<n>[,<n>...]` |
+| `--lines <n>[,<n>...]` | `-f lines=<n>[,<n>...]`: they apply to every file of a run, so start one run per file |
+| `--no-coverage` | left out: the workflow always passes it |
 | `--max-workers 1` | left out: the workflow sets its own worker count |
 
 A remote run tests the pushed branch, so commit and push the tests first. Then:
 
-1. `gh workflow run mutate.yml --ref <branch> -f files='…' [other inputs]`
+1. `gh workflow run mutate.yml --ref <branch> -f files='…' -f lines=… [other inputs]`
 2. `gh run list --workflow mutate.yml --branch <branch> --limit 1 --json databaseId,createdAt`
-   gives the run's id; repeat until it lists a run created after step 1.
-3. `gh run watch <id> --exit-status`, in the background: a run takes minutes to hours. It
-   fails only when the tests fail without a mutant or mutator breaks; survivors pass.
+   gives the run's id; repeat until it lists a run created after step 1. Only then start
+   the next file's run: the runs of different files go on at the same time.
+3. `gh run watch <id> --exit-status`, in the background. It fails when the tests fail
+   without a mutant, when mutator breaks, and when a `mutate-all` run kills no mutant at
+   all, as the test command may then run no test of the file. Other survivors pass.
 4. `gh run download <id> -n mutator-results -D /tmp/deklonk-mutate-<id>`. The survivors
    are in `mutator-report/<file>.txt` there, one report per file.
    Print them with the survivors `grep` from Commands.
 
-The workflow keeps mutator's record of killed mutants per branch between runs, so a run
-without `mutate-all` tests only the survivors and the changed functions, as it does locally.
+The workflow keeps mutator's record of killed mutants per branch and file between runs, so
+a run without `mutate-all` skips the mutants already killed, as it does locally.
 
 **Test command.** Every mutant runs the test command once, so give `mutator` one that runs
 only the tests covering the targets: the tests step 3 wrote, plus the existing tests that
@@ -191,12 +223,15 @@ uses. Run it with coverage and read each target's lines:
 - cargo: `cargo llvm-cov --show-missing-lines -- <same filter>`
 
 If a target line is missed, widen the command (more test names or files) until none
-is. A narrower test set can only let more mutants survive, never kill one the full suite
+is. This check is what guards against uncovered lines: with `--no-coverage`, mutator does
+not look for them. A narrower test set can only let more mutants survive, never kill one the full suite
 would not, so no gate gets weaker.
 
-**First run** for each file holding a target, with `<test command>` in single quotes:
+**First run** for each file holding a target, on its lines in scope, with `<test command>`
+in single quotes. A file whose diff only deletes lines has none: there is nothing to
+mutate, so skip it.
 
-    mutator --max-workers 1 --mutate-all --test-command '<test command>' <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
+    mutator --no-coverage --max-workers 1 --mutate-all --lines <lines in scope> --test-command '<test command>' <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
 
 Wait as Commands says, then print the survivors with its `grep`.
 
@@ -204,22 +239,24 @@ Wait as Commands says, then print the survivors with its `grep`.
 command. Run its line once with the full suite (no `--test-command`) before writing a
 test for it:
 
-    mutator --max-workers 1 --lines <n>[,<n>...] <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
+    mutator --no-coverage --max-workers 1 --lines <n>[,<n>...] <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
 
 Kill each mutant that still survives by asserting the exact value, count or error, then
-**rerun** without `--mutate-all`:
+**rerun** the lines in scope without `--mutate-all`:
 
-    mutator --max-workers 1 --test-command '<test command>' <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
+    mutator --no-coverage --max-workers 1 --lines <lines in scope> --test-command '<test command>' <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
 
-Repeat survivors and rerun until none is left in a target. `--mutate-all` belongs on
-the first run only: it tests again every mutant earlier runs already killed. Without it,
-`mutator` reruns only the survivors and the sites in functions whose text changed.
+Repeat survivors and rerun until none is left on a target's lines in scope.
+`--mutate-all` belongs on the first run only: it tests again every mutant earlier runs
+already killed. Without it, `mutator` tests every mutant on the given lines except those
+killed earlier in a function whose text has not changed since.
 
 **A mutant no test can kill** behaves exactly like the original for every input the code
 can receive, so the operator it changes does nothing there: a `?.` on a value that is
 always set, a `??` whose left side is never empty text. Show that from the code, naming
 the line that guarantees it. Then remove the redundancy in the production code, a few
-lines that change no behaviour, in a commit of its own before the refactor, and rerun.
+lines that change no behaviour, in a commit of its own before the refactor, work out the
+lines in scope again, and rerun.
 Never count such a mutant as killed. If the redundancy cannot be removed, stop.
 
 One worker, not the default of one per core: each worker builds the project in its own
@@ -230,32 +267,36 @@ crate two workers took twice as long as one. This applies to local runs only.
 Afterwards `git status` shows no modified production file, and the only production
 commits are the ones above that remove a redundancy.
 
-**Gate:** every mutant in each target killed. Commit.
+**Gate:** every mutant on each target's lines in scope killed. Commit.
 
 ## 5. Refactor (production files only)
 
 Only targets scoring 10 or more; the rest skip steps 5 and 6. Extract one function per
-case or job until each such target and everything extracted from it score under 10.
-Other functions in the file are out of scope. Behaviour stays byte-identical; tests run
+case or job until each such target and everything extracted from it score under 10. Move
+or reshape only lines in scope. When a changed function would still score 10 or more
+because of code the pull request did not change, leave the function as it is and report
+it. Other functions in the file are out of scope. Behaviour stays byte-identical; tests run
 after each extraction and are frozen for this commit. Record bugs found for the PR and
 leave them.
 
-Rerun `mutator` on each file you changed, without `--mutate-all`, using the test command
-from step 4 (widened if an extracted function's lines are not covered by it), as a remote
-run when step 4 used one:
+Work out the lines in scope of each file you changed again; they now include the extracted
+functions. Rerun `mutator` on them, without `--mutate-all`, using the test command from
+step 4 (widened if an extracted function's lines are not covered by it), as a remote run
+when step 4 used one:
 
-    mutator --max-workers 1 --test-command '<test command>' <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
+    mutator --no-coverage --max-workers 1 --lines <lines in scope> --test-command '<test command>' <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
 
-This tests only the survivors and the sites in functions whose text changed, which
-includes every extracted function. Print the survivors as in step 4. Treat a new survivor
+This tests the lines in scope of every function whose text changed, which includes every
+extracted function. Print the survivors as in step 4. Treat a new survivor
 as in step 4: one full-suite run of its line, then a test. Kill it in a separate test-only
 commit.
 
 Score the changed files again with the `crapper` and `grep` from Commands, naming each
 target and extracted function.
 
-**Gate:** every touched or new function under 10 at 100% coverage; tests pass; no test
-file changed in the refactor commit.
+**Gate:** every refactored or extracted function under 10 at 100% coverage; every target
+left at 10 or more reported; every mutant on the lines in scope killed; tests pass; no
+test file changed in the refactor commit.
 
 ## 6. Clean
 
@@ -270,9 +311,11 @@ in the file differ by only a letter or a plural. Tests change only for renames.
 Push one PR, commits in step order, keeping `.metrics/` and `target/` out. The body, for
 a reviewer who has seen none of this: what changed in two sentences; the commits, each
 marked tests-only or production-only (a seam or a removed redundancy says what and why); a before/after table
-with a row per target and per new function, columns function, branches, coverage, CRAP
-and mutants caught/total, noting any target skipped or dropped; bugs left alone; what
-was and was not checked.
+with a row per target and per extracted function, columns function, branches, coverage,
+CRAP and mutants caught/total on the lines in scope (count the `KILLED` and `SURVIVED`
+lines of the report), noting any target skipped, dropped, or left at 10 or more because of
+unchanged code; bugs left alone; what was and was not checked. Give `before → after`
+only for a function step 5 refactored, else the values at the end.
 
 Reply to the user with the PR link and the table in full. Merging is theirs.
 

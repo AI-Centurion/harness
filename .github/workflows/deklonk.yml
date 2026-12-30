@@ -35,8 +35,9 @@ jobs:
     # Never in a fork, which has no token.
     if: github.repository == 'AI-Centurion/harness'
     runs-on: ubuntu-latest
-    # GitHub ends a job after 6 hours. Claude's own step ends earlier, so what it committed is still pushed.
-    timeout-minutes: 350
+    # Run deklonk's own limit, plus 15 minutes for the setup and the push. When this limit ends the job instead, GitHub
+    # counts it as cancelled and pushes nothing.
+    timeout-minutes: 60
     env:
       RESULT: /tmp/claude-result.json
       DIFF: /tmp/pull-request.diff
@@ -59,6 +60,12 @@ jobs:
             exit 1
           fi
           gh pr diff "$number" > "$DIFF"
+          # The commit the pull request started from. The skill compares the files with it to find the changed lines again
+          # after its own commits moved them.
+          read -r base head < <(gh pr view "$number" --json baseRefOid,headRefOid --jq '"\(.baseRefOid) \(.headRefOid)"')
+          base=$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$head" --jq .merge_base_commit.sha)
+          git -c credential.helper='!gh auth git-credential' fetch -q --depth 1 origin "$base"
+          echo "PULL_REQUEST_BASE=$base" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -94,15 +101,16 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Run deklonk
         id: deklonk
-        timeout-minutes: 300
+        timeout-minutes: 45
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Keeps the token out of the environment of the commands Claude runs. It also turns off every permission mode,
           # so the tools are allowed by name below.
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: 1
-          # A headless session ends with its turn, so a mutation run of hours stays in the foreground.
+          # A headless session ends with its turn, so a long mutation run stays in the foreground.
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: 1
-          BASH_MAX_TIMEOUT_MS: 18000000
+          # 20 minutes, below the step's limit: Claude gets control back in time to commit.
+          BASH_MAX_TIMEOUT_MS: 1200000
           COMMAND: ${{ inputs.command }}
         run: |
           if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
@@ -110,7 +118,7 @@ jobs:
             exit 1
           fi
           target="worst function"
-          [ "$COMMAND" = "/harness:deklonk changed functions" ] && target="the functions changed in the diff $DIFF"
+          [ "$COMMAND" = "/harness:deklonk changed functions" ] && target="the functions changed in the diff $DIFF since the commit $PULL_REQUEST_BASE"
           schema='{"type":"object","required":["outcome","message"],"properties":{
             "outcome":{"enum":["changed","nothing to change","stopped"]},"message":{"type":"string"}}}'
           # The answer and Claude's errors go to files: the log of a public repository is public.
@@ -144,7 +152,7 @@ jobs:
           git fetch --unshallow origin "refs/heads/$GITHUB_REF_NAME"
           git merge --no-edit FETCH_HEAD
           git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
-      # A run takes half an hour or more, and its runner is deleted after it. Restore the commits with:
+      # A run can take most of an hour, and its runner is deleted after it. Restore the commits with:
       # git fetch deklonk.bundle HEAD
       - name: Bundle the commits that could not be pushed
         if: ${{ failure() && steps.push.outcome == 'failure' }}
