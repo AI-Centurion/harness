@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use harness_core::command_runs::{run_files_folder, FinishedCommand, Recorder, SystemProcesses};
-use harness_core::commands_for_github::{commands_to_move, propose, repository_on_github};
+use harness_core::commands_for_github::{commands_to_move, propose, repository_on_github, RepositoryOnGithub};
 use harness_core::folder_sizes::build_folder_sizes;
 use tauri::{AppHandle, Manager};
 
@@ -29,7 +29,7 @@ pub fn start(app: AppHandle) {
         }
     });
     std::thread::spawn(move || loop {
-        log_error(run_nightly(&folders.state::<Db>(), &home));
+        log_error(run_nightly(&folders.state::<Db>(), &home, overnight::local_now(), &repository_on_github));
         std::thread::sleep(Duration::from_secs(60));
     });
 }
@@ -46,9 +46,11 @@ fn save(db: &Db, run: &FinishedCommand) -> Result<(), String> {
     with_db(db, |c| db::add_command_run(c, run, repository.as_deref(), commit.as_deref().map(str::trim)))
 }
 
-/// When tonight's run is due, measures the build folders, then proposes the last day's costly commands for GitHub.
-fn run_nightly(db: &Db, home: &Path) -> Result<(), String> {
-    let Some((today, hour)) = overnight::local_now() else { return Ok(()) };
+/// When tonight's run is due at `now` (the local date and hour, `overnight::local_now`), measures the build folders,
+/// then proposes the last day's costly commands for GitHub, looking each repository up with `on_github`
+/// (`repository_on_github`).
+fn run_nightly(db: &Db, home: &Path, now: Option<(String, i32)>, on_github: &dyn Fn(&str) -> Option<RepositoryOnGithub>) -> Result<(), String> {
+    let Some((today, hour)) = now else { return Ok(()) };
     if !with_db(db, |c| overnight::claim_day(c, LAST_MEASURED, &today, hour, overnight::MAINTENANCE_HOUR))? {
         return Ok(());
     }
@@ -57,6 +59,6 @@ fn run_nightly(db: &Db, home: &Path) -> Result<(), String> {
     let sizes = build_folder_sizes(home, &checkouts);
     with_db(db, |c| db::add_folder_sizes(c, &sizes))?;
     let records = with_db(db, |c| db::command_records(c, 1))?;
-    let evaluation = commands_to_move(&records, &repository_on_github);
+    let evaluation = commands_to_move(&records, on_github);
     with_db(db, |c| propose(c, &evaluation.commands)).map(|_| ())
 }
