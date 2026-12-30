@@ -1,5 +1,5 @@
 //! The commands an agent or a script runs as `harness <command>` that work on the app's database and files without the
-//! app: `queue add`, `queue cleanup`, `item tick`, `item show` (cli/item_show.rs), `message`, `worktree`,
+//! app: `queue add`, `queue cleanup`, `item tick`, `item open-boxes`, `item show` (cli/item_show.rs), `message`, `worktree`,
 //! `conversation move` (cli/conversation_move.rs), `automerge stop` (cli/automerge.rs) and the `timer` commands
 //! (cli/timers.rs).
 
@@ -97,6 +97,31 @@ fn item_tick_in(home: Option<&str>, args: &[String]) -> Result<(), String> {
     let home = home.ok_or("HOME is not set.")?;
     let path = brief_path(home, number);
     tick_brief(&app_db_in(home)?, &path, number, text)
+}
+
+/// `harness item open-boxes <number>`: prints each unticked box of queue item `<number>`'s brief, one per line, as the
+/// text `item_tick` takes. Says so when none is open. Only reads the file.
+pub fn item_open_boxes(args: &[String]) -> Result<String, String> {
+    item_open_boxes_in(std::env::var("HOME").ok().as_deref(), args)
+}
+
+/// `item_open_boxes` with the home folder `home`, None when HOME is not set.
+fn item_open_boxes_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
+    let [number] = args else { return Err(crate::usage("item open-boxes")) };
+    let number = item_number(number)?;
+    let path = brief_path(home.ok_or("HOME is not set.")?, number);
+    let brief = std::fs::read_to_string(&path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => format!("Item {number} has no brief file."),
+        _ => format!("Could not read {}: {e}", path.display()),
+    })?;
+    let open = queue::open_boxes(&brief);
+    Ok(if !open.is_empty() {
+        open.join("\n")
+    } else if queue::has_boxes(&brief) {
+        format!("Every box in item {number}'s brief is ticked.")
+    } else {
+        format!("Item {number}'s brief has no boxes.")
+    })
 }
 
 /// Item `number`'s brief file under home folder `home`: src-tauri queue/brief_files.rs `brief_path`, under `data_dir` on
