@@ -13,7 +13,7 @@ vi.mock("./Sidebar", () => ({
 }));
 
 function setup(state: Partial<Pick<ShortcutActions, "setupLocked" | "guest">> = {}) {
-  const actions = { setupLocked: false, guest: false, openSettings: vi.fn(), openNewItem: vi.fn(), openHarnessItem: vi.fn(), openFind: vi.fn(), openSwitcher: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), ...state };
+  const actions = { setupLocked: false, guest: false, openSettings: vi.fn(), openNewItem: vi.fn(), openHarnessItem: vi.fn(), openFind: vi.fn(), openSwitcher: vi.fn(), toggleChat: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), ...state };
   const hook = renderHook((props: ShortcutActions) => useShortcuts(props), { initialProps: actions });
   return { ...hook, actions };
 }
