@@ -1,4 +1,4 @@
-// The Slack commands: busy-queue starts signed in to a workspace with two open Slack conversations, the other scenarios
+// The Slack commands: busy-queue starts signed in to a workspace with four open Slack conversations, the other scenarios
 // signed out with none. Signing in answers at once, as if the user allowed Harness on Slack's page, and Learn my voice
 // at once with a made-up guide. Bringing Claude into a conversation makes the busy queue's invoice-rounding conversation
 // its Claude, which has then seen every message. The busy queue's sign-in is from before Send to Slack, so it needs
@@ -32,6 +32,8 @@ const thread = (over: Partial<SlackThread>): SlackThread => ({ id: 1, channel: "
 const SLACK_CLAUDE = 117;
 // The System project's Slack: launch conversation (system.ts), the #launch conversation's Claude, which asks the user.
 const LAUNCH_CLAUDE = 300;
+// The busy queue's long-design-talk conversation (scenarios.ts), the #design conversation's Claude, which is working.
+const DESIGN_CLAUDE = 114;
 
 // #billing is read in Slack up to bob's mention, so it opens at the two messages after it; ann's direct message is
 // read past its newest message Harness holds, so it opens at the bottom; Slack gives #launch no marker, so it opens
@@ -41,6 +43,8 @@ export const SLACK_THREADS: SlackThread[] = [
   thread({ id: 2, channel: "D2", channel_name: "ann", thread_ts: "1765903600.000200", reply_to: "channel", in_thread: false, direct: true, permalink: "https://acme.slack.com/archives/D2/p1765903600000200", triaged: false, read_ts: "1765903720.000000" }),
   thread({ id: 3, channel: "C3", channel_name: "#launch", thread_ts: "1765907200.000300", permalink: "https://acme.slack.com/archives/C3/p1765907200000300", agent_item: LAUNCH_CLAUDE, seen_ts: "1765907200.000300" }),
 ];
+// The mock's fourth tab, #design, whose Claude works and which has an unread message, so its dot is red until it is opened.
+const DESIGN_THREAD = thread({ id: 4, channel: "C4", channel_name: "#design", thread_ts: "1765910800.000400", permalink: "https://acme.slack.com/archives/C4/p1765910800000400", unread: 1, agent_item: DESIGN_CLAUDE, seen_ts: "1765910800.000400" });
 
 // A message from a channel's thread that ann forwards, with line breaks and an address too long for one line.
 const FORWARDED = {
@@ -62,6 +66,10 @@ const SLACK_MESSAGES: Record<number, SlackMessage[]> = {
     { ts: "1765903660.000300", user: "U1", name: "ann", text: "", mention: true, files: [], forwarded: [FORWARDED] },
   ],
   3: [{ ts: "1765907200.000300", user: "U2", name: "bob", text: "@me is the launch post ready to go out?", mention: true, files: [], forwarded: [] }],
+  4: [
+    { ts: "1765910800.000400", user: "U1", name: "ann", text: "@me should the queue show finished items at the bottom?", mention: true, files: [], forwarded: [] },
+    { ts: "1765910860.000500", user: "U2", name: "bob", text: "I'd keep them in a folded group.", mention: false, files: [], forwarded: [] },
+  ],
 };
 
 // The log of SLACK_CLAUDE's conversation: Claude's reply in its own block, which Send to Slack posts.
@@ -119,7 +127,7 @@ const withMutedSender = (status: SlackStatus, sender: MutedSender): SlackStatus 
 const withoutMutedSender = (status: SlackStatus, userId: string): SlackStatus => ({ ...status, muted_senders: status.muted_senders.filter((s) => s.user_id !== userId) });
 
 export function slackAnswers(signedIn: boolean) {
-  let threads = signedIn ? SLACK_THREADS.map((t) => ({ ...t })) : [];
+  let threads = signedIn ? [...SLACK_THREADS, DESIGN_THREAD].map((t) => ({ ...t })) : [];
   const find = (a: Record<string, unknown>) => threads.find((t) => t.id === a.id);
   const messages = { ...SLACK_MESSAGES };
   let voice: SlackVoice | null = null;

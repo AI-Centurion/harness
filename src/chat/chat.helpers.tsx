@@ -81,7 +81,7 @@ export function stub(over: Partial<SharedChatState> = {}): SharedChatState {
     rename: vi.fn(async () => null),
     reload: vi.fn(),
     fold: { open: true, toggle: vi.fn(), show: vi.fn() },
-    slack: { threads: [], waiting: new Set<number>(), anyWaiting: false, current: null, messages: [], firstUnreadTs: null, pick: vi.fn(), end: vi.fn(async () => {}), muteSender: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => SLACK_THREADS[0]), setProjects: vi.fn(async () => SLACK_THREADS[0]), refresh: vi.fn() },
+    slack: { threads: [], asking: new Set<number>(), finished: new Set<number>(), waiting: new Set<number>(), anyWaiting: false, current: null, messages: [], firstUnreadTs: null, pick: vi.fn(), end: vi.fn(async () => {}), muteSender: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => SLACK_THREADS[0]), setProjects: vi.fn(async () => SLACK_THREADS[0]), refresh: vi.fn() },
     openSlack: vi.fn(),
     chatsOn: true,
     on: true,
