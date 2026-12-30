@@ -11,7 +11,7 @@ type ClaudesSeen = Record<number, ClaudeSeen>;
 
 const loadSeen = (): ClaudesSeen => {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") ?? {};
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
   } catch {
     return {};
   }
@@ -29,7 +29,7 @@ export function useFinishedClaudes(threads: SlackThread[] | null, workers: Queue
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     setSeen(next);
   }, [threads, workers, onScreen, seen]);
-  return new Set((threads ?? []).filter((t) => seen[t.id]?.agentItem === t.agent_item && seen[t.id].finished).map((t) => t.id));
+  return new Set((threads || []).filter((t) => seen[t.id]?.agentItem === t.agent_item && seen[t.id].finished).map((t) => t.id));
 }
 
 // What is seen now of each open tab's Claude; closed tabs and tabs without a Claude drop out. A Claude first seen idle
