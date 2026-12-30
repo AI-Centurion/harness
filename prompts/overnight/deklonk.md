@@ -1,4 +1,4 @@
-<!-- The item Harness adds at 3 am to each idle project when "Improve idle projects overnight" is on (overnight.rs). -->
+<!-- The item Harness adds at 4 am to each idle project when "Improve idle projects overnight" is on (overnight.rs). -->
 Make this project's worst code better overnight, while the user sleeps: take the function with the highest CRAP score, pin it with tests, prove them with mutation testing, refactor it under CRAP 10, and clean the names.
 
 Push your branch before you change anything, then run `harness-command run-on-github "/harness:deklonk worst function"`.

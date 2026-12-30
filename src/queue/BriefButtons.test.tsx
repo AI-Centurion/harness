@@ -34,7 +34,7 @@ test("Overnight and Pause toggle the item", async () => {
   fireEvent.click(btn("Pause"));
   expect(p.call).toHaveBeenLastCalledWith("set_queue_item_paused", { id: 7, on: true });
   await rerender({ item: item({ overnight: true, paused: true }) });
-  const overnight = btn("Overnight: starts after 3 am when the queues are empty");
+  const overnight = btn("Overnight: starts between 1 and 4 am when nothing else is in progress");
   expect(overnight.getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(overnight);
   expect(p.call).toHaveBeenLastCalledWith("set_queue_item_overnight", { id: 7, on: false });

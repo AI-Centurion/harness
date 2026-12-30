@@ -97,3 +97,16 @@ test("an archive state that cannot be saved still opens and closes", () => {
   expect(aside.className).toBe("queue archive-open");
   vi.restoreAllMocks();
 });
+
+test("Show discarded items, shown while the archive is open, lists the discarded items instead", async () => {
+  show({ items: [item({ id: 9 })] });
+  expect(screen.queryByRole("checkbox", { name: "Show discarded items" })).toBeNull();
+  fireEvent.click(btn("Archive"));
+  await settle();
+  const discarded = screen.getByRole("checkbox", { name: "Show discarded items" }) as HTMLInputElement;
+  expect(discarded.checked).toBe(false);
+  fireEvent.click(discarded);
+  await settle();
+  expect(discarded.checked).toBe(true);
+  expect(vi.mocked(invoke)).toHaveBeenLastCalledWith("list_archived_queue", { project: "proj", deleted: true, search: null, offset: 0, limit: 100, untilId: null });
+});

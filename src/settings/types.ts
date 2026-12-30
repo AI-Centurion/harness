@@ -11,7 +11,7 @@ export type Settings = {
   chimes: boolean;
   // List the hidden System project, where every helper agent runs, with the other projects. Off unless switched on.
   show_system_project: boolean;
-  // At 3 am, give each idle project improvement work (overnight.rs), unless its Claude account has used this percent
+  // At 4 am, give each idle project improvement work (overnight.rs), unless its Claude account has used this percent
   // of its weekly limit.
   overnight_enabled: boolean;
   overnight_threshold: number;

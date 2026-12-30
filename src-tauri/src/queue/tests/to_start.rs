@@ -162,27 +162,76 @@ fn an_overnight_item_does_not_block_the_item_below_it() {
     assert_eq!(to_start(&projects, &lower, &|_| usize::MAX, 4, true, &|_| Vec::new()), (vec![2], Some(("b".into(), 1))));
 }
 
-#[test]
-fn an_overnight_item_waits_while_another_item_is_queued_or_working() {
-    let projects = vec!["a".to_string(), "b".to_string()];
-    let queued = vec![overnight(1, "a", "queued"), item(2, "b", "queued")];
-    assert!(!to_start(&projects, &queued, &|_| usize::MAX, 4, true, &|_| Vec::new()).0.contains(&1));
-    let working = vec![overnight(1, "a", "queued"), item(2, "b", "working")];
-    assert_eq!(to_start(&projects, &working, &|_| usize::MAX, 4, true, &|_| Vec::new()), (vec![], Some(("b".into(), 1))));
-    let triaging = vec![overnight(1, "a", "queued"), item(2, "b", "triaging")];
-    assert_eq!(to_start(&projects, &triaging, &|_| usize::MAX, 4, true, &|_| Vec::new()).0, Vec::<i64>::new());
+/// What `to_start` starts at night in projects a and b, with briefs that name no files.
+fn starts_at_night(items: &[QueueItem], limit: usize, total: usize) -> Vec<i64> {
+    to_start(&["a".into(), "b".into()], items, &|_| limit, total, true, &|_| Vec::new()).0
 }
 
 #[test]
-fn an_overnight_item_starts_at_night_once_the_queues_are_empty() {
-    let projects = vec!["a".to_string(), "b".to_string()];
-    let items = vec![item(1, "a", "clarify"), overnight(2, "b", "queued"), overnight(3, "b", "queued")];
-    assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 4, true, &|_| Vec::new()), (vec![2], None));
-    assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 4, false, &|_| Vec::new()), (vec![], None));
-    // A running overnight item does not stop the next one.
-    let next = vec![overnight(2, "b", "working"), overnight(3, "b", "queued")];
-    assert_eq!(to_start(&projects, &next, &|_| usize::MAX, 4, true, &|_| Vec::new()), (vec![3], None));
-    assert_eq!(to_start(&projects, &next, &|_| usize::MAX, 1, true, &|_| Vec::new()), (vec![], None));
+fn overnight_items_start_only_at_night() {
+    let items = [overnight(1, "a", "queued")];
+    assert_eq!(to_start(&["a".into()], &items, &|_| 4, 4, false, &|_| Vec::new()).0, Vec::<i64>::new());
+    assert_eq!(starts_at_night(&items, 4, 4), vec![1]);
+    assert_eq!((NIGHT_START, NIGHT_END), (1, 4));
+}
+
+#[test]
+fn an_overnight_item_waits_while_a_normal_item_is_in_progress_in_any_project() {
+    let on_github = |i: QueueItem| QueueItem { text: "Worker location: GitHub".into(), ..i };
+    let starting = QueueItem { starting: true, ..item(2, "b", "queued") };
+    // c is a paused project or one below the agent work line, which `to_start` is not given.
+    let in_progress = [item(2, "b", "working"), item(2, "b", "checks"), on_github(item(2, "b", "working")), on_github(item(2, "b", "checks")), starting, item(2, "c", "working")];
+    for normal in in_progress {
+        let what = format!("{} {} {}", normal.project_id, normal.state, normal.text);
+        assert!(!starts_at_night(&[overnight(1, "a", "queued"), normal.clone()], 4, 4).contains(&1), "{what}");
+        assert!(!starts_at_night(&[on_github(overnight(1, "a", "queued")), normal], 4, 4).contains(&1), "on GitHub, {what}");
+    }
+}
+
+#[test]
+fn a_normal_item_that_can_start_goes_before_the_overnight_items() {
+    assert_eq!(starts_at_night(&[overnight(1, "a", "queued"), item(2, "b", "queued")], 4, 4), vec![2]);
+    let paused = QueueItem { paused: true, ..item(2, "b", "queued") };
+    assert_eq!(starts_at_night(&[overnight(1, "a", "queued"), paused], 4, 4), vec![1]);
+}
+
+#[test]
+fn an_item_without_a_worker_does_not_hold_overnight_items_back() {
+    for state in ["review", "clarify", "hold", "failed", "work_failed", "stopped", "talking", "triaging"] {
+        assert_eq!(starts_at_night(&[item(1, "a", state), overnight(2, "a", "queued"), overnight(3, "b", "queued")], 4, 4), vec![2, 3], "{state}");
+    }
+    // A ticket nested under an overnight item is done by that item's worker.
+    let nested = QueueItem { lead_id: Some(1), ..item(2, "a", "working") };
+    assert_eq!(starts_at_night(&[overnight(1, "a", "working"), nested, overnight(3, "a", "queued")], 4, 4), vec![3]);
+}
+
+#[test]
+fn overnight_items_start_together_up_to_the_limits_in_project_then_queue_order() {
+    let items = [overnight(1, "b", "queued"), overnight(2, "a", "queued"), overnight(3, "a", "queued")];
+    assert_eq!(starts_at_night(&items, 4, 4), vec![2, 3, 1]);
+    assert_eq!(starts_at_night(&items, 4, 2), vec![2, 3]);
+    assert_eq!(starts_at_night(&items, 1, 4), vec![2, 1]);
+    // One already at work takes a place and stops no other.
+    let running = [overnight(1, "a", "working"), overnight(2, "a", "queued"), overnight(3, "a", "queued")];
+    assert_eq!(starts_at_night(&running, 2, 4), vec![2]);
+    assert_eq!(starts_at_night(&running, 4, 1), Vec::<i64>::new());
+}
+
+#[test]
+fn overnight_items_that_change_the_same_part_or_branch_start_one_at_a_time() {
+    let items = [overnight(1, "a", "queued"), overnight(2, "a", "queued"), overnight(3, "a", "queued")];
+    let files = |id: i64| if id == 3 { vec![] } else { vec!["src/queue.tsx (QueueColumn)".to_string()] };
+    assert_eq!(to_start(&["a".into()], &items, &|_| 4, 4, true, &files).0, vec![1, 3]);
+    let on_branch = |id| QueueItem { branch: Some("fix".into()), ..overnight(id, "a", "queued") };
+    assert_eq!(starts_at_night(&[on_branch(1), on_branch(2)], 4, 4), vec![1]);
+}
+
+#[test]
+fn an_overnight_item_that_cannot_start_is_passed_over_for_the_next_one() {
+    let paused = QueueItem { paused: true, ..overnight(1, "a", "queued") };
+    for first in [paused, overnight(1, "a", "hold"), overnight(1, "a", "triaging")] {
+        assert_eq!(starts_at_night(&[first, overnight(2, "a", "queued")], 4, 4), vec![2]);
+    }
 }
 
 #[test]
@@ -196,7 +245,7 @@ fn finishing_items_go_below_the_front_run_and_above_the_rest() {
 }
 
 #[test]
-fn a_projects_queue_count_leaves_out_the_items_whose_worker_do_it_now_is_starting() {
+fn an_item_whose_worker_do_it_now_is_starting_is_marked_and_left_out_of_its_projects_queue_count() {
     let (c, ids) = projects_db(&["p", "q"]);
     let id = add_item(&c, &ids[0], "queued");
     add_item(&c, &ids[0], "queued");
@@ -204,6 +253,8 @@ fn a_projects_queue_count_leaves_out_the_items_whose_worker_do_it_now_is_startin
     c.execute("UPDATE queue_items SET id = 900001 WHERE id = ?1", [id]).unwrap();
     FORCE_STARTING.lock().unwrap().insert(900001);
     let projects = without_force_starting(&c, db::list_projects(&c, false).unwrap());
+    let items = items_with_force_starting(&c).unwrap();
     FORCE_STARTING.lock().unwrap().remove(&900001);
     assert_eq!(projects.iter().map(|p| p.queue).collect::<Vec<_>>(), [1, 0]);
+    assert_eq!(items.iter().filter(|i| i.starting).map(|i| i.id).collect::<Vec<_>>(), [900001]);
 }

@@ -52,6 +52,13 @@ pub(super) fn mark_force_starting(items: &mut [QueueItem]) {
     mark_starting(items, &FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()));
 }
 
+/// Every live item of every project, those `force_start` is starting now marked as starting.
+pub(super) fn items_with_force_starting(c: &rusqlite::Connection) -> Result<Vec<QueueItem>, String> {
+    let mut items = db::all_queue_items(c)?;
+    mark_force_starting(&mut items);
+    Ok(items)
+}
+
 /// `projects` with each one's `queue` count less its queued items `force_start` is starting now: the queue lists these
 /// under In progress, while the database still has them waiting.
 pub fn without_force_starting(c: &rusqlite::Connection, mut projects: Vec<db::Project>) -> Vec<db::Project> {
