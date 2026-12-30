@@ -122,6 +122,42 @@ mod tests {
         assert_eq!(own_number(&tick("x1", "Add it"), 12), Err("x1 is not a queue item number.".into()));
     }
 
+    /// A database whose item has its worker in pane `pane-1`, a folder for briefs holding its brief, and its number.
+    fn item_in_pane(label: &str) -> (Connection, PathBuf, i64) {
+        let conn = db::open(":memory:").unwrap();
+        let project = db::create_project(&conn, "p").unwrap();
+        let item = db::add_untriaged_item(&conn, &project.id, "One").unwrap();
+        conn.execute("UPDATE queue_items SET worker_pane = 'pane-1' WHERE id = ?1", [item]).unwrap();
+        let briefs = std::env::temp_dir().join(format!("harness-runner-item-{label}-{}", std::process::id()));
+        std::fs::create_dir_all(&briefs).unwrap();
+        std::fs::write(briefs.join(format!("{item}.md")), "- [ ] First box\n- [ ] Second box\n").unwrap();
+        (conn, briefs, item)
+    }
+
+    #[test]
+    fn the_pane_items_boxes_are_listed_and_ticked_in_its_brief_file() {
+        let (conn, briefs, item) = item_in_pane("ticks");
+        let brief_path = |n: i64| Ok(briefs.join(format!("{n}.md")));
+        let list = BoxRequest::OpenBoxes { number: format!("T{item}") };
+        assert_eq!(boxes_for_pane(&conn, "pane-1", &brief_path, &list), Ok("First box\nSecond box".into()));
+        assert_eq!(boxes_for_pane(&conn, "pane-1", &brief_path, &tick(&item.to_string(), "First box")), Ok(String::new()));
+        assert_eq!(std::fs::read_to_string(briefs.join(format!("{item}.md"))).unwrap(), "- [x] First box\n- [ ] Second box\n");
+        assert_eq!(boxes_for_pane(&conn, "pane-1", &brief_path, &tick(&item.to_string(), "Third box")), Err("No unticked box matches \"Third box\".".into()));
+    }
+
+    #[test]
+    fn a_pane_without_an_item_another_items_number_or_no_brief_folder_is_refused() {
+        let (conn, briefs, item) = item_in_pane("refused");
+        let brief_path = |n: i64| Ok(briefs.join(format!("{n}.md")));
+        let list = |number: i64| BoxRequest::OpenBoxes { number: number.to_string() };
+        assert_eq!(boxes_for_pane(&conn, "pane-2", &brief_path, &list(item)), Err("This run's worker has no queue item on the Mac.".into()));
+        let other = boxes_for_pane(&conn, "pane-1", &brief_path, &list(item + 1)).unwrap_err();
+        assert!(other.starts_with(&format!("Item {} is not the item you work on, which is {item}", item + 1)), "{other}");
+        let no_folder = |_: i64| Err("No data folder.".to_string());
+        assert_eq!(boxes_for_pane(&conn, "pane-1", &no_folder, &list(item)), Err("No data folder.".into()));
+        assert!(boxes_for_pane(&Connection::open_in_memory().unwrap(), "pane-1", &brief_path, &list(item)).unwrap_err().contains("queue_items"));
+    }
+
     #[test]
     fn the_answer_gives_what_was_said_or_why_it_failed() {
         assert_eq!(answer("a1", Ok(String::new())).header, json!({ "op": ANSWERED, "id": "a1", "said": "" }));

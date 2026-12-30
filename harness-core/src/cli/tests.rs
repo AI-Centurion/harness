@@ -534,4 +534,5 @@ fn the_app_lists_and_ticks_a_brief_at_its_own_path() {
     tick_brief(&app_db_in(home.to_str().unwrap()).unwrap(), &path, id, "First box").unwrap();
     assert_eq!(brief_open_boxes(&path, id), Ok(format!("Every box in item {id}'s brief is ticked.")));
     assert_eq!(brief_open_boxes(&home.join("none.md"), id), Err(format!("Item {id} has no brief file.")));
+    assert!(brief_open_boxes(&home, id).unwrap_err().starts_with(&format!("Could not read {}: ", home.display())));
 }
