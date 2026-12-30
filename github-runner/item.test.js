@@ -41,7 +41,7 @@ describe("a request about the brief's boxes", () => {
       if (macKnows) return vi.waitFor(() => send.mock.calls[0][0]);
     };
     const answered = () => vi.waitFor(() => JSON.parse(readFileSync(answer, "utf8")));
-    return { requests, ask, answered };
+    return { folder, requests, ask, answered };
   };
 
   it("ticks: goes to the Mac with the number and the box, and the Mac's empty answer comes back", async () => {
@@ -72,6 +72,15 @@ describe("a request about the brief's boxes", () => {
     await ask({ verb: "tick", number: "12", text: "Add it" }, vi.fn());
     requests.dropped();
     expect((await answered()).failed).toMatch(/^The connection to the Mac dropped.*item open-boxes/);
+  });
+
+  it("takes a folder already made, and ignores an answer to no request, as after a dropped connection", async () => {
+    const { folder, requests, ask, answered } = setUp();
+    expect(() => itemRequests(folder)).not.toThrow();
+    const { id } = await ask({ verb: "open-boxes", number: "12" }, vi.fn());
+    for (const late of [{ id: "gone", said: "x" }, { id: "gone", failed: "x" }]) expect(() => requests.answered(late)).not.toThrow();
+    requests.answered({ id, said: "First box" });
+    expect(await answered()).toEqual({ said: "First box" });
   });
 
   it("sends nothing to a Mac whose Harness is too old", async () => {
