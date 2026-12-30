@@ -52,8 +52,9 @@ These are all the `crapper` and `mutator` commands. Do not run `--help` or read 
       seq -s, <first line> <last line>
 
 - Mutate the lines in scope of one file. Exits 0 all killed, 2 tests fail with no mutant,
-  3 a mutant survived. Before each run on a Rust file, `touch` it. `<name>` is the file's name. Steps 4 and 5 give the other options
-  (`--mutate-all`, `--test-command '<test command>'`):
+  3 a mutant survived. Before each run on a Rust file, `touch` it. `<name>` is the file's
+  name. Steps 4 and 5 give the other options (`--mutate-all`,
+  `--test-command '<test command>'`):
 
       mutator --no-coverage --max-workers 1 --lines <n>[,<n>...] [options] <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
 
@@ -65,10 +66,13 @@ These are all the `crapper` and `mutator` commands. Do not run `--help` or read 
 **Always pass `--no-coverage` and `--lines`.** Without `--no-coverage`, mutator first runs
 the whole test suite with coverage, for minutes per file; step 4 checks the coverage of
 the targets itself. Without `--lines`, a run also tests every line that earlier runs left
-out. Without the `touch`, Rust mutants can count as killed untested: mutator stops a mutant
-after 10 times the length of the unmutated run and counts it as killed, and when that run
-has nothing to compile, the time is too short to compile a mutant. Work the numbers out again before each run that follows a change to the file: a seam,
+out. Work the numbers out again before each run that follows a change to the file: a seam,
 a removed operator or a refactor moves the lines.
+
+**Why `touch` a Rust file.** mutator stops a mutant after 10 times the length of the
+unmutated run and counts it as killed. When that run has nothing to compile, this is too
+short to compile a mutant, so mutants count as killed without being tested. The `touch`
+makes the unmutated run compile the file too.
 
 **Waiting.** Run it in the foreground with a Bash `timeout` of 600000 when it fits in 10
 minutes. Otherwise use `run_in_background`, end your turn and read the report when the
