@@ -1,7 +1,8 @@
 name: Mutate
 
 # Runs mutator (github.com/unclebob/mutator) on the branch picked with --ref, for the deklonk skill. For example:
-#   gh workflow run mutate.yml --ref my-branch -f files=src/logPage.ts -f test-command="npx vitest run src/logPage.test.ts"
+#   gh workflow run mutate.yml --ref my-branch -f files=src/logPage.ts -f lines=12,13,40 \
+#     -f test-command="npx vitest run src/logPage.test.ts"
 # The reports and mutator's .metrics/ come back as the artifact mutator-results.
 on:
   workflow_dispatch:
@@ -16,7 +17,7 @@ on:
         type: string
         default: ""
       lines:
-        description: Only mutate these lines, as 12,40 (a survivor check on one file)
+        description: Only mutate these lines, as 12,40; they apply to every file, so give one file
         required: false
         type: string
         default: ""
@@ -26,9 +27,7 @@ on:
         type: boolean
         default: false
       workers:
-        # Each worker builds its own copy of the project. On a Rust crate one per core ran out of memory on a laptop
-        # (#493), and the 16 GB runner has room for two such builds. Empty means one per core (nproc).
-        description: Mutants run at the same time; empty means one per core
+        description: Mutants run at the same time, empty for one per core; a Rust file always gets one
         required: false
         type: string
         default: "2"
@@ -36,8 +35,10 @@ on:
 permissions:
   contents: read
 
+# One run per file at a time: runs of different files on a branch go on together, as GitHub keeps only one run waiting
+# per group and cancels the others.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.files }}
   cancel-in-progress: false
 
 jobs:
@@ -59,22 +60,23 @@ jobs:
       # Tauri reads ../dist while the Rust code compiles.
       - run: npm run build
       - uses: ./.github/actions/rust-cache
-      # mutator measures Rust coverage with cargo llvm-cov, and would otherwise build it from source.
-      - name: Install cargo-llvm-cov
-        if: contains(inputs.files, '.rs')
-        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
-        with:
-          tool: cargo-llvm-cov
       - uses: ./.github/actions/mutation-tools
-      # mutator's record of killed mutants, from earlier runs on this branch. With it, a run without mutate-all tests
-      # only the survivors and the functions whose text changed. A cache entry cannot be overwritten, so each run saves
-      # a new one and the next run restores the newest.
+      # The record below is kept per file, as runs of different files go on at the same time. A cache key takes no list of
+      # paths of any length, so it holds their checksum.
+      - name: Name the record of these files
+        id: record
+        env:
+          FILES: ${{ inputs.files }}
+        run: echo "prefix=mutator-metrics-$GITHUB_REF_NAME-$(sha256sum <<< "$FILES" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      # mutator's record of killed mutants, from earlier runs of these files on this branch. With it, a run without
+      # mutate-all skips the mutants already killed in functions whose text has not changed. A cache entry cannot be
+      # overwritten, so each run saves a new one and the next run restores the newest.
       - name: Restore mutator's record of earlier runs
         uses: actions/cache/restore@v6
         with:
           path: .metrics
-          key: mutator-metrics-${{ github.ref_name }}-${{ github.run_id }}
-          restore-keys: mutator-metrics-${{ github.ref_name }}-
+          key: ${{ steps.record.outputs.prefix }}-${{ github.run_id }}
+          restore-keys: ${{ steps.record.outputs.prefix }}-
       # mutator runs from the repository root and runs each file's tests from the folder of its nearest package.json or
       # Cargo.toml. Started in src-tauri, it would put its workers in src-tauri/target, inside the root's Cargo
       # workspace, and cargo refuses to build them.
@@ -86,8 +88,17 @@ jobs:
           LINES: ${{ inputs.lines }}
           MUTATE_ALL: ${{ inputs.mutate-all }}
           WORKERS: ${{ inputs.workers }}
+          # mutator tests each file in a new folder. With this, Rust there reuses the dependencies already compiled, for one
+          # worker at a time: two would wait for each other and could test each other's build.
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
         run: |
-          args=(--max-workers "${WORKERS:-$(nproc)}")
+          if [ -n "$LINES" ] && [ "$(wc -w <<< "$FILES")" -gt 1 ]; then
+            echo "::error::lines applies to every file of a run: start one run per file."
+            exit 1
+          fi
+          # Without --no-coverage, mutator first runs the whole test suite with coverage, for minutes per file. The skill
+          # checks before the run that the test command covers the lines.
+          args=(--no-coverage)
           [ "$MUTATE_ALL" = true ] && args+=(--mutate-all)
           [ -n "$LINES" ] && args+=(--lines "$LINES")
           [ -n "$TEST_COMMAND" ] && args+=(--test-command "$TEST_COMMAND")
@@ -96,31 +107,39 @@ jobs:
           {
             echo "## mutator"
             echo
-            echo "| File | Result | Killed | Survived | Uncovered |"
-            echo "| --- | --- | --- | --- | --- |"
+            echo "| File | Result | Killed | Survived |"
+            echo "| --- | --- | --- | --- |"
           } >> "$GITHUB_STEP_SUMMARY"
           broken=0
           for file in $FILES; do
             report="$reports/$file.txt"
             mkdir -p "$(dirname "$report")"
+            workers="${WORKERS:-$(nproc)}"
+            if [[ "$file" == *.rs ]]; then
+              workers=1
+              # mutator stops a mutant after 10 times the unmutated run and counts it as killed. The touch makes that run
+              # compile the file too, as every mutant does.
+              touch "$file"
+            fi
             set +e
-            mutator "${args[@]}" "$file" 2>&1 | tee "$report"
+            mutator --max-workers "$workers" "${args[@]}" "$file" 2>&1 | tee "$report"
             code=${PIPESTATUS[0]}
             set -e
             # The report ends on a Total row: killed, survived, uncovered and sites.
-            read -r killed survived uncovered sites < <(awk '$1 == "Total" { print $2, $3, $4, $5 }' "$report") || true
+            read -r killed survived < <(awk '$1 == "Total" { print $2, $3 }' "$report") || true
             # mutator exits 0 when every mutant was killed, 3 when one survived, 2 when the tests fail without a mutant.
-            # When the coverage run fails, mutator counts every line uncovered, runs nothing and still exits 0.
             case $code in
               0) result="every mutant killed" ;;
               3) result="mutants survived" ;;
               2) result="the tests fail without a mutant"; broken=1 ;;
               *) result="mutator exited $code"; broken=1 ;;
             esac
-            if [ "$code" = 0 ] && [ "${sites:-0}" != 0 ] && [ "$uncovered" = "$sites" ]; then
-              result="every line uncovered: the coverage run failed, or no test reaches the file"; broken=1
+            # A test command that runs no test, such as a filter that matches none, passes with every mutant. Only a run of
+            # all mutants shows that: a later one can have nothing but survivors left.
+            if [ "$code" = 3 ] && [ "$MUTATE_ALL" = true ] && [ "$killed" = 0 ]; then
+              result="no mutant killed: the test command may run no test of this file"; broken=1
             fi
-            echo "| \`$file\` | $result | ${killed:--} | ${survived:--} | ${uncovered:--} |" >> "$GITHUB_STEP_SUMMARY"
+            echo "| \`$file\` | $result | ${killed:--} | ${survived:--} |" >> "$GITHUB_STEP_SUMMARY"
           done
           # Survivors are a result, read from the report; the run fails only when mutator could not test a file.
           exit $broken
@@ -129,7 +148,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: .metrics
-          key: mutator-metrics-${{ github.ref_name }}-${{ github.run_id }}
+          key: ${{ steps.record.outputs.prefix }}-${{ github.run_id }}
       - name: Upload the reports
         if: always() && steps.mutate.outcome != 'skipped'
         uses: actions/upload-artifact@v7

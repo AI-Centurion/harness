@@ -43,6 +43,8 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   the skill in the same pull request and adds its "Before and after" table to the description. The
   judge, which decides whether a pull request could merge without you, says no unless that table is there
   with every function at 100% coverage and a CRAP score under 10.
+  In a pull request, the skill runs mutation testing on, and refactors, only the lines the pull request changed.
+  It does not check the unchanged lines of a changed function; the overnight clean-up works on whole functions.
   The skill ships with Harness as the `harness` plugin, which every session Harness starts loads; a
   `deklonk` skill of your own in `~/.claude/skills` is turned off in those sessions, and left as it is. The
   skill needs two command-line tools, `crapper` and `mutator`, and asks before installing them.
