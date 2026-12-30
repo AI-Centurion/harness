@@ -6,7 +6,6 @@ import { useKeptFiles } from "./useKeptFiles";
 import { useApproval } from "./useApproval";
 import { makeRequestSender } from "./requestSender";
 import { type DiffViewProps } from "./DiffView";
-import { usePrBarHeight } from "./usePrBarHeight";
 import { describeRefreshError, OpenOnGitHubButton } from "./OpenOnGitHubButton";
 import { RequestChangesDialog } from "./RequestChangesDialog";
 import { PrChatDialog } from "./PrChatDialog";
@@ -51,12 +50,11 @@ export function PullRequestPage({ project, name, cwd, number, workers, multi, ch
   const pins = usePrPins();
   const facts: FactContext = { pr, files, tokens, closed, busy: workOn(workers, pr.headRefName), onOpenPr, onWorker };
   const unpinned = pins.unpinned(closed);
-  const bar = usePrBarHeight();
   return (
     <div className="pane">
       <div className="diff" tabIndex={0} aria-label={`Changes in pull request ${ref}`}>
         <header className="diff-head pr-head">
-          <div ref={bar} className="pr-bar">
+          <div className="pr-bar">
             <PrHeading pr={pr} reference={ref} loading={firstLoad} />
             <div className="actions">
               <MergeControls pr={pr} flow={flow} quality={quality} request={request} buttons={buttons} />
