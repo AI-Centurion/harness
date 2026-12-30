@@ -62,7 +62,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   const endButton = useRef<HTMLButtonElement>(null);
   const { height, setHeight, save } = useChatHeight();
   const open = drawer || shared.fold.open;
-  // The Slack conversations with nothing unread whose Claude waits on the user; the heading counts them too.
+  // The Slack conversations with nothing unread whose Claude asks or finished; the heading counts them too.
   const readButWaiting = shared.slack.threads.filter((t) => t.unread === 0 && shared.slack.waiting.has(t.id)).length;
   const box = useRef<HTMLElement>(null);
   const grip = useHeadGrip(box, shared.fold, setHeight, save);
@@ -121,7 +121,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
     reload();
   }
 
-  const slackTabs = useSlackTabs({ threads: shared.slack.threads, waiting: shared.slack.waiting, current: slack, projects, onPick: shared.slack.pick, onEnd: (id) => run(() => shared.slack.end(id)), onProjects: shared.slack.setProjects });
+  const slackTabs = useSlackTabs({ threads: shared.slack.threads, waiting: shared.slack.waiting, asking: shared.slack.asking, finished: shared.slack.finished, current: slack, projects, onPick: shared.slack.pick, onEnd: (id) => run(() => shared.slack.end(id)), onProjects: shared.slack.setProjects });
   const chatTabs = chatTabList({
     chats: shared.chatsOn ? shared.list.chats : [],
     current,
