@@ -29,6 +29,6 @@ For every name you introduce or propose, in code, files, commands, settings, on 
 - When you add a dependency at a version below 1.0.0, say so in the pull request description: name, version, use, and a mature alternative if there is one.
 
 ## Docker images
-- Build Docker images on GitHub.
-- If no GitHub workflow in the repository builds the image, build it here with Colima. Never install Docker or Colima yourself.
-- In that case, also ask the user whether to add a workflow that builds it on GitHub, as [Docker images](https://github.com/AI-Centurion/harness/blob/main/docs/tasks-on-github.md#docker-images) shows, to save this Mac's memory and disk.
+- Build on GitHub.
+- If no workflow builds the image, build it with Colima.
+- Then ask the user whether to add a GitHub workflow for it, to save this Mac's memory and disk.
