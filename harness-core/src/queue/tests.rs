@@ -1,4 +1,4 @@
-use super::{pool_size, refuse_move, conversations_turn, holder, idle_longest, take_idle_tree, tick, worker_checkout, worker_in_turn, working_trees_total, SlotHooks, WORKING_TREES_TOTAL};
+use super::{open_boxes, pool_size, refuse_move, conversations_turn, holder, idle_longest, take_idle_tree, tick, worker_checkout, worker_in_turn, working_trees_total, SlotHooks, WORKING_TREES_TOTAL};
 use crate::db::{self, QueueItem};
 use serde_json::json;
 use std::path::Path;
@@ -242,4 +242,16 @@ fn refuse_move_keeps_an_item_out_of_its_own_project_and_away_from_workers() {
     for state in ["triaging", "working", "checks", "failed", "talking"] {
         assert_eq!(refuse_move(7, state, "other", &to), Err(format!("Item 7 is {state}: only a queued or held item can be moved.")));
     }
+}
+
+#[test]
+fn open_boxes_lists_the_unticked_boxes_in_the_text_tick_takes() {
+    let brief = "## Approach\n- [ ] Add the command\n  - [ ]   Indented box  \n- [x] Done\n- [X] Done too\nText - [ ] not a box\n";
+    let open = open_boxes(brief);
+    assert_eq!(open, ["Add the command", "Indented box"]);
+    for text in open {
+        assert!(tick(brief, text).is_ok(), "{text}");
+    }
+    assert!(open_boxes("- [x] one\n").is_empty());
+    assert!(open_boxes("No boxes here\n").is_empty());
 }
