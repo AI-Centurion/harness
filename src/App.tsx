@@ -23,6 +23,7 @@ import { blockDefaultContextMenu } from "./contextMenu";
 import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { Sidebar } from "./app/Sidebar";
 import { useShortcuts } from "./app/useShortcuts";
+import { toggleChat } from "./app/toggleChat";
 import { useSetupCheck } from "./app/useSetupCheck";
 import { useSavedView } from "./app/useSavedView";
 import { usePageHistory } from "./app/usePageHistory";
@@ -335,15 +336,7 @@ export default function App() {
   const queueShown = !!context && !setup && !metricsShown;
   const chatEmbedded = queueShown && !phone;
   const shared = useSharedChat(me, chatEmbedded, openQueue, closeQueue, workers);
-  // Cmd+Shift+C: the same as the chat's own buttons. Embedded in the queue column, the chat shows when it is unfolded and,
-  // on a narrow window, the queue drawer is open.
-  toggleChatRef.current = () => {
-    if (!shared.on) return;
-    if (!chatEmbedded) return shared.setOpen(!shared.open);
-    if (shared.fold.open && (!queueLayout.matches || queueOpen)) return shared.fold.toggle();
-    if (queueLayout.matches) openQueue();
-    shared.fold.show();
-  };
+  toggleChatRef.current = () => toggleChat({ on: shared.on, embedded: chatEmbedded, narrow: queueLayout.matches, queueOpen, drawerOpen: shared.open, setDrawerOpen: shared.setOpen, fold: shared.fold, openQueue });
   const shownPane = useState<ShownPane | null>(null);
   const chatProjects = active.map((p) => ({ id: p.id, name: p.name }));
   const openChatProject = (id: string) => {

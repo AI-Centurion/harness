@@ -122,6 +122,26 @@ test("on a Mac, Cmd+[ and Cmd+] step back and forward", () => {
   }
 });
 
+test("on a Mac, Cmd+Shift+C toggles the chat, for a guest too, but not while setup holds the window", () => {
+  platform.mac = true;
+  try {
+    const { actions } = setup({ guest: true });
+    expect(press({ key: "C", ctrlKey: false, metaKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+    expect(actions.toggleChat).toHaveBeenCalledTimes(1);
+    const locked = setup({ setupLocked: true });
+    press({ key: "C", ctrlKey: false, metaKey: true, shiftKey: true });
+    expect(locked.actions.toggleChat).not.toHaveBeenCalled();
+  } finally {
+    platform.mac = false;
+  }
+});
+
+test("elsewhere Ctrl+Shift+C is left to the page, where a terminal copies", () => {
+  const { actions } = setup();
+  expect(press({ key: "C", shiftKey: true }).defaultPrevented).toBe(false);
+  expect(actions.toggleChat).not.toHaveBeenCalled();
+});
+
 test("elsewhere Ctrl+[ is left to the page, where a terminal reads it as Escape", () => {
   const { actions } = setup();
   expect(press({ key: "[" }).defaultPrevented).toBe(false);
