@@ -180,6 +180,8 @@ test("the picked Slack tab's book shows its projects, and saving the dialog send
   expect(picked[0]).toBe("api");
   expect(picked).toHaveLength(2);
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Projects in billing" })).toBeNull());
+  fireEvent.click(button("Chat context: Billing API"));
+  expect(screen.getByRole("dialog", { name: "Projects in billing" })).toBeTruthy();
 });
 
 test("the owner's Slack conversations are read, the first picked when asked, and a shown one marked read, its first unread message kept", async () => {
