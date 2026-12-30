@@ -140,6 +140,12 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         run: |a| print(cli::item_tick(a).map(|()| String::new())),
     },
     HarnessCommand {
+        name: "item open-boxes",
+        usage: "item open-boxes <number>",
+        about: "Print each unticked box of queue item <number>'s brief, one per line, as the text `item tick` takes; says so when none is open. It only reads.",
+        run: |a| print(cli::item_open_boxes(a)),
+    },
+    HarnessCommand {
         name: "item show",
         usage: "item show <number> [--history] [--transcript]",
         about: "Print queue item or conversation <number>, of any project, also a finished or archived one: its title, project, state, pull request, text, brief and report. --history adds its notes and renames; --transcript adds what was said in each of its sessions, without the tool calls. It only reads. Use it instead of sqlite3 or Claude's session files.",
@@ -413,7 +419,7 @@ mod tests {
             assert_eq!(fails(name, &[]), 2, "{name}");
             assert_eq!(fails(name, &["a", "b"]), 2, "{name}");
         }
-        for name in ["queue add", "queue cleanup", "item tick", "message", "server", "timer add", "timer remove", "timer finding", "run-on-github", "publish-images", "queue move", "item show", "screenshot", "automerge stop"] {
+        for name in ["queue add", "queue cleanup", "item tick", "item open-boxes", "message", "server", "timer add", "timer remove", "timer finding", "run-on-github", "publish-images", "queue move", "item show", "screenshot", "automerge stop"] {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
         assert_eq!(fails("pr", &["--now"]), 1);
