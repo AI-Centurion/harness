@@ -112,6 +112,11 @@
   height: 6px;
 }
 
+/* A pull request's red dot follows its row in, one step per level of nesting. */
+.item.pr > .gutter {
+  left: calc(1px + var(--depth, 0) * 14px);
+}
+
 .fable {
   flex: none;
   margin-left: 4px;

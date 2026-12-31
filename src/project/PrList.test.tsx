@@ -47,6 +47,11 @@ test("each heading counts the rows under it, and rows that overlap sit in one bl
   expect(sets.map((s) => [...s.querySelectorAll(".pr-number")].map((n) => n.textContent))).toEqual([["#1", "#2"]]);
 });
 
+test("a row ready to merge has a red dot, which the project's red count counts, and the others have none", () => {
+  const { container } = drawList([row(1), row(2)], [], { arranged: { ready: (p: FolderPr) => p.number === 1 } as unknown as ArrangedPrs });
+  expect([...container.querySelectorAll("li[data-anchor]")].map((li) => li.querySelector(".gutter > .dot")?.getAttribute("aria-label") ?? null)).toEqual(["Ready to merge", null]);
+});
+
 test("pressing a row's status line does nothing in a list that opens no agents", () => {
   const onError = vi.fn((e: Event) => e.preventDefault());
   window.addEventListener("error", onError);
