@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { type QueueItem } from "../util";
+import { SadPanda, type QueueItem } from "../util";
 import { ItemBadges } from "./ItemBadges";
 import { blockerText, type RowContext } from "./rowContext";
 
@@ -13,7 +13,7 @@ export function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowCon
         <ItemBadges item={item} personas={env.personas} call={env.call} busy={env.busy.items.has(item.id)}>
           {blocked && (
             <span className="queue-blocked" title={blocked} aria-label={blocked} role="img">
-              ⏳
+              <SadPanda />
             </span>
           )}
         </ItemBadges>

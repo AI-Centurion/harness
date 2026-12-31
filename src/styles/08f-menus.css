@@ -1,8 +1,15 @@
 /* A queued item waiting for another that changes the same files; the hover names it. */
 .queue-blocked {
   color: var(--muted);
-  font-size: 11px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
   cursor: help;
+}
+
+.queue-blocked .sad-panda {
+  width: 14px;
+  height: 16px;
 }
 
 /* Fable's work: an item a Fable conversation added, or a pull request the judge lets merge by itself. */
