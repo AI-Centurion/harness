@@ -9,7 +9,8 @@ type ModelMenuAgent = { pane?: string | null; onGitHub?: boolean; accountKind: A
 // The model a full id such as claude-opus-4-1, or an alias such as opus, belongs to; null for one not in MODELS.
 export const modelFamily = (model: string) => MODELS.find((m) => model === m || model.includes(`-${m}`)) ?? null;
 
-const modelLabel = (model: string) => model.replace(/^claude-/, "");
+// A model as the pane shows it: claude-opus-4-1 as opus-4-1.
+export const modelLabel = (model: string) => model.replace(/^claude-/, "");
 
 // Why the agent's model cannot be switched from its pane; null when it can (set_agent_model in terminals.rs).
 export function modelLockedReason({ pane, onGitHub, accountKind }: ModelMenuAgent) {

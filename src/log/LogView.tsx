@@ -23,7 +23,7 @@ import { useTrail } from "./useTrail";
 import { useUserScroll } from "./useUserScroll";
 import { onTopLine } from "./caretLine";
 import { imagesBlockedReason, useAgentAccountKind } from "./agentAccountKind";
-import { ModelMenu } from "./ModelMenu";
+import { ModelMenu, modelLabel } from "./ModelMenu";
 import { SlackReplyContext } from "../slack/SendToSlack";
 import { useSlackReply } from "../slack/useSlackReply";
 import { useFollowedState, useFollowedValue } from "../follow/screenStates";
@@ -358,7 +358,7 @@ export function LogView({
         {agent.githubEndsAt != null && <GitHubJobTimeLeft endsAt={agent.githubEndsAt} />}
         {agent.persona && <span className="persona">Persona: {agent.persona}</span>}
         {readOnly
-          ? agent.model && <span className="persona">{agent.model.replace(/^claude-/, "")}</span>
+          ? agent.model && <span className="persona">{modelLabel(agent.model)}</span>
           : <ModelMenu model={agent.model} agent={{ pane: agent.pane, onGitHub: agent.onGitHub, accountKind }} onError={setSendError} />}
         {agent.tokens != null && (
           <span className="persona" title={used === null ? undefined : `${Math.round(used * 100)}% of its ${Math.round(agent.contextWindow! / 1000)}k context window used`}>

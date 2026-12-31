@@ -110,7 +110,12 @@ fn is_exit(text: &str) -> bool {
 #[tauri::command]
 pub(crate) async fn agent_account_kind(db: State<'_, Db>, pane: String) -> Result<accounts::Kind, String> {
     let account = tauri::async_runtime::spawn_blocking(move || queue::pane_account(&pane)).await.map_err(|e| e.to_string())?;
-    account.map_or(Ok(accounts::Kind::Claude), |a| with_db(&db, |c| accounts::kind(c, &a)))
+    account_kind(&db, account)
+}
+
+/// The kind of `account`; Claude for None, an agent whose pane is gone.
+fn account_kind(db: &Db, account: Option<String>) -> Result<accounts::Kind, String> {
+    account.map_or(Ok(accounts::Kind::Claude), |a| with_db(db, |c| accounts::kind(c, &a)))
 }
 
 /// Switches the agent in `pane` to `model` (one of tmux::MODELS) now, and saves it on its queue item, if it has one, so
@@ -124,7 +129,7 @@ pub(crate) async fn set_agent_model(db: State<'_, Db>, pane: String, model: Stri
         let pane = pane.clone();
         tauri::async_runtime::spawn_blocking(move || (switches_model_live(&pane), queue::pane_account(&pane))).await.map_err(|e| e.to_string())?
     };
-    if account.map_or(Ok(accounts::Kind::Claude), |a| with_db(&db, |c| accounts::kind(c, &a)))? == accounts::Kind::DeepSeek {
+    if account_kind(&db, account)? == accounts::Kind::DeepSeek {
         return Err("This agent runs on DeepSeek, which has one model.".into());
     }
     if !live {
