@@ -197,3 +197,19 @@ fn pull_request_diff_says_whose_it_is_whether_review_is_asked_and_whether_auto_m
     let failing = gh_repo("pr-diff-asks-failing", &script(&me, 5, "true").replace("echo '[{\"number\":5}]'", "exit 1"));
     assert_eq!(super::pull_request_diff(&failing, 5).unwrap()["reviewRequested"], false);
 }
+
+#[test]
+fn pull_request_status_gives_one_views_fields_and_checks_with_each_running_jobs_name_for_its_step() {
+    let job = r#"{"__typename":"CheckRun","name":"build","status":"IN_PROGRESS","conclusion":"","detailsUrl":"https://github.com/o/r/actions/runs/1/job/77"}"#;
+    let view = format!(r#"{{"number":5,"title":"T","headRefOid":"abc","state":"MERGED","statusCheckRollup":[{job}]}}"#);
+    // A call for the running step would print "Build"; the status makes none.
+    let dir = gh_repo("pr-status", &format!("case \"$*\" in\n\"pr view 5 --json number,title,\"*autoMergeRequest) echo '{view}' ;;\n*actions/jobs/77*) echo Build ;;\n*) exit 1 ;;\nesac\n"));
+    let pr = super::pull_request_status(&dir, 5).unwrap();
+    assert_eq!((&pr["number"], &pr["title"], &pr["state"]), (&Value::from(5), &Value::from("T"), &Value::from("MERGED")));
+    assert_eq!(pr["checks"]["state"], "pending");
+    assert_eq!(pr["checks"]["runs"][0]["step"], "build");
+    assert!(pr.get("statusCheckRollup").is_none() && pr.get("files").is_none());
+    assert_eq!(super::pull_request_status(&gh_repo("pr-status-fails", "exit 1\n"), 5).unwrap_err(), "Failed.");
+    let odd = gh_repo("pr-status-odd", "echo not-json\n");
+    assert!(super::pull_request_status(&odd, 5).unwrap_err().contains("expected"));
+}
