@@ -445,8 +445,9 @@ pub(super) const MIGRATIONS: &[&str] = &[
     "UPDATE slack_threads SET reply_to = 'channel' WHERE direct = 1 AND NOT (ended_at IS NULL AND EXISTS
         (SELECT 1 FROM slack_threads o WHERE o.channel = slack_threads.channel AND o.direct = 1 AND o.ended_at IS NULL AND o.id < slack_threads.id));",
     // The ticket a queue item is nested under (db/bundles.rs): one worker does the lead and its nested tickets together,
-    // on stacked pull requests. Unlike `group_id` and `parent_id` (spawned by), it is set by the triager or the user,
-    // and cleared when the item is edited, fails alone, or its lead fails or leaves the queue. NULL for every item before.
+    // on the lead's branch and in its pull request. Unlike `group_id` and `parent_id` (spawned by), it is set by the
+    // triager or the user, and cleared when the item is edited, is left out of its lead's pull request, or its lead fails
+    // or leaves the queue. NULL for every item before.
     "ALTER TABLE queue_items ADD COLUMN lead_id INTEGER;",
     // The hidden Slack project becomes System (db/hidden_projects.rs `system_project`), where every helper agent runs,
     // so the Slack conversations it holds carry over. A conversation's `role` says which helper it is (`slack`,
