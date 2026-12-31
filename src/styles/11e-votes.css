@@ -157,15 +157,19 @@
   border-color: var(--accent);
 }
 
-.chat-send > input {
+/* One line high when empty, as tall as its text up to half the panel (MessageField sets the height). */
+.chat-send > textarea {
   order: -1;
   flex: 1 0 100%;
   min-width: 0;
+  margin: 0;
   padding: 4px 6px;
   border: 0;
   outline: 0;
   background: none;
-  text-overflow: ellipsis;
+  line-height: 15px;
+  resize: none;
+  overflow: hidden;
 }
 
 .chat-send button {
