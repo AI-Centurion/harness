@@ -33,6 +33,8 @@ For every name you introduce or propose, in code, files, commands, settings, on 
 - Keep code in small pieces. When a file passes 100 lines and holds more than one concern, split it by concern.
 - Build the right design, not the smallest change. If the smallest change would leave a state, label or name wrong, or misuse a concept, propose the correct design and say what it touches.
 - Reuse what the codebase already has.
+- Follow inversion of control (IoC): pass code everything it depends on, as arguments or struct fields, without a framework. Only the program's entry point reads process-wide state.
+- Unit tests must run in parallel: they change no process-wide state and replace no global variable.
 - If your item names an agreed mockup, build to match it and compare a picture of the result with it. Do not ask the user to approve the look, and keep the mockup's files out of the pull request.
 - When you add a dependency at a version below 1.0.0, say so in the pull request description: name, version, use, and a mature alternative if there is one.
 
