@@ -523,6 +523,12 @@ mod tests {
     }
 
     #[test]
+    fn pull_request_status_passes_on_what_github_answers() {
+        let answer = tauri::async_runtime::block_on(super::pull_request_status("/no/such/folder".into(), 5));
+        assert_eq!(answer, Err(crate::git::FOLDER_GONE.to_string()));
+    }
+
+    #[test]
     fn a_database_that_cannot_be_read_is_an_error() {
         let db = Mutex::new(rusqlite::Connection::open_in_memory().unwrap());
         assert!(mark_folder_prs(&db, "/repo-a", list()).unwrap_err().contains("no such table: projects"));
