@@ -3,14 +3,14 @@
 use super::*;
 
 #[test]
-fn conversation_rules_add_the_tools_then_the_cleanup_section_after_the_base_rules() {
+fn conversation_rules_add_the_cleanup_bullet_then_the_tools_after_the_base_rules() {
     let base = crate::prompts::text(include_str!("../../../../prompts/conversation.md"));
     let tools = crate::prompts::fill(crate::prompts::text(include_str!("../../../../prompts/conversation-harness.md")), &[("project", "p1")]);
     let cleanup = crate::prompts::text(include_str!("../../../../prompts/conversation-cleanup.md"));
     assert_eq!(conversation_rules(false, false, "p1"), base);
     assert_eq!(conversation_rules(false, true, "p1"), format!("{base}\n\n{tools}"));
-    assert_eq!(conversation_rules(true, false, "p1"), format!("{base}\n\n{cleanup}"));
-    assert_eq!(conversation_rules(true, true, "p1"), format!("{base}\n\n{tools}\n\n{cleanup}"));
+    assert_eq!(conversation_rules(true, false, "p1"), format!("{base}\n{cleanup}"));
+    assert_eq!(conversation_rules(true, true, "p1"), format!("{base}\n{cleanup}\n\n{tools}"));
     assert!(conversation_rules(false, true, "p2").contains("has the id p2;"));
 }
 

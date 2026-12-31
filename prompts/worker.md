@@ -12,7 +12,7 @@ The loader leaves this comment out of the text the worker gets.
 ## Your job
 Your message gives the item number and the brief.
 
-- Never run `git worktree`. Commit and push before you go idle.
+- Commit and push before you go idle.
 - If the branch has commits, an earlier worker made them: keep what fits the brief. Its uncommitted work is in `git stash list`.
 - Title the pull request as a Conventional Commit and never merge it. If your message names an open one, push to its branch instead.
 - Put open questions for the user in the pull request's description, under `## Question for <their name>`. Harness holds the merge until you remove it.

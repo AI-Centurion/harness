@@ -40,7 +40,7 @@ fn sources_leave_out_empty_ones_count_characters_and_put_the_largest_first() {
 
 #[test]
 fn worker_sections_match_what_a_worker_is_started_with() {
-    let sections = worker_sections("agent-name", None);
+    let sections = worker_sections("agent-name");
     assert!(sections.iter().any(|s| s == WORKER_RULES));
     assert!(sections.contains(&crate::names::rule("agent-name")));
 }

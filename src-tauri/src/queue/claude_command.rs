@@ -71,13 +71,14 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
 /// Harness tools (tools.rs).
 pub(super) fn conversation_rules(fable: bool, tools: bool, project: &str) -> String {
     let mut rules = prompts::text(include_str!("../../../prompts/conversation.md")).to_string();
+    if fable {
+        // One more bullet of the list `conversation.md` ends with.
+        rules += "\n";
+        rules += prompts::text(include_str!("../../../prompts/conversation-cleanup.md"));
+    }
     if tools {
         rules += "\n\n";
         rules += &prompts::fill(prompts::text(include_str!("../../../prompts/conversation-harness.md")), &[("project", project)]);
-    }
-    if fable {
-        rules += "\n\n";
-        rules += prompts::text(include_str!("../../../prompts/conversation-cleanup.md"));
     }
     rules
 }

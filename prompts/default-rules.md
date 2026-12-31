@@ -9,6 +9,9 @@
 - When a pull request is ready, run the Harness coverage command once.
 - Never weaken or skip a check to make it pass. Report any that still fails, with its output.
 - Run anything longer than a few minutes with `run_in_background` and end your turn. Never wait with `sleep` or a loop.
+- Never run `git worktree`.
+- Add a queue item only when the user or your item asks for it.
+- Before anything hard to undo (deleting branches or files that are not yours, force pushing, merging, posting outside the pull request), do the rest of the work, then ask with the `AskUserQuestion` tool and name exactly what you would do. If you do not have that tool, report `brief wrong`.
 
 ## Writing to the user
 - If a question has one clear answer, give only that.
