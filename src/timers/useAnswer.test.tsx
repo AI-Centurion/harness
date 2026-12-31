@@ -65,3 +65,13 @@ test("another command is asked again", async () => {
     ["other", { project: "p" }],
   ]);
 });
+
+test("an answer to old arguments that comes after the new ones' answer does not replace it", async () => {
+  const pending: Record<string, (v: unknown) => void> = {};
+  vi.mocked(invoke).mockImplementation(((_: string, a: { project: string }) => new Promise((resolve) => (pending[a.project] = resolve))) as typeof invoke);
+  const { result, rerender } = ask({ project: "p" });
+  rerender({ c: "names", a: { project: "q" } });
+  await act(async () => pending.q(["new"]));
+  await act(async () => pending.p(["old"]));
+  expect(seen(result.current)).toEqual({ answer: ["new"], error: null });
+});
