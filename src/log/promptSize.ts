@@ -1,4 +1,4 @@
-// What an agent started with, as the back end counts it (queue/prompt_size.rs), and how the Raw prompt tab's donut
+// What an agent started with, as the back end counts it (queue/prompt_size.rs), and how the Raw prompt tab's ring
 // shows it.
 
 // One file or piece of text an agent started with: its name, size in characters and line count.
@@ -17,11 +17,6 @@ export type PromptSizeLevel = "green" | "amber" | "red";
 export function promptSizeLevel(characters: number): PromptSizeLevel {
   if (characters >= FULL_CHARACTERS) return "red";
   return characters >= AMBER_CHARACTERS ? "amber" : "green";
-}
-
-// A line count that fits inside the ring: up to four digits as they are, then thousands, such as "12k".
-export function ringLines(lines: number): string {
-  return lines < 10_000 ? String(lines) : `${Math.floor(lines / 1000)}k`;
 }
 
 export function totals(sources: PromptSource[]) {

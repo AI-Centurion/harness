@@ -1,22 +1,28 @@
-/* The Raw prompt tab: the donut of what the agent started with, then its first request before and after trimming in
-   two columns, lined up row by row (log/PromptColumns.tsx). */
-.raw-prompt-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-bottom: 8px;
-}
-
+/* The Raw prompt tab: its first request before and after trimming in two columns, lined up row by row
+   (log/PromptColumns.tsx). */
 .raw-prompt-note {
   margin: 0 0 8px;
 }
 
-/* The size of what the agent started with, at the top of the tab. */
+/* The tab's name with the size of what the agent started with after it, and the list of sources under it. */
+.raw-prompt-tab {
+  position: relative;
+  display: flex;
+}
+
+.raw-prompt-tab [role="tab"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A ring no taller than the tab's text, so the tab row keeps its height. */
 .prompt-size {
   --prompt-size-colour: var(--ok);
-  position: relative;
-  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .prompt-size.amber {
@@ -27,33 +33,15 @@
   --prompt-size-colour: var(--error);
 }
 
-.prompt-size-ring {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 6px 2px 2px;
-  border: none;
-  border-radius: 18px;
-  background: none;
-  color: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.prompt-size-ring:hover,
-.prompt-size:focus-within .prompt-size-ring {
-  background: var(--hover);
-}
-
-.prompt-size-ring svg {
-  width: 32px;
-  height: 32px;
+.prompt-size svg {
+  width: 14px;
+  height: 14px;
 }
 
 .prompt-size-track,
 .prompt-size-fill {
   fill: none;
-  stroke-width: 3.5;
+  stroke-width: 6;
 }
 
 .prompt-size-track {
@@ -62,32 +50,24 @@
 
 .prompt-size-fill {
   stroke: var(--prompt-size-colour);
-  stroke-linecap: round;
   transition: stroke-dasharray 0.4s ease, stroke 0.4s ease;
-}
-
-.prompt-size-lines {
-  fill: var(--fg);
-  font-size: 9px;
-  font-weight: 600;
-  text-anchor: middle;
-  dominant-baseline: central;
 }
 
 .prompt-size-total {
   color: var(--prompt-size-colour);
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
 
-/* The list of sources: under the ring, with no gap, so the pointer can move into it and scroll a long one. Over the
-   terminal's layers (they reach z-index 11). */
+/* The list of sources: under the tab, with no gap, so the pointer can move into it and scroll a long one; lined up
+   with the tab's right edge, as the tab ends the row. Over the terminal's layers (they reach z-index 11). */
 .prompt-size-list {
   display: none;
   position: absolute;
   z-index: 100;
   top: 100%;
-  left: 0;
+  right: 0;
   width: 340px;
   max-width: calc(100vw - 24px);
   max-height: 50vh;
@@ -101,13 +81,17 @@
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
 }
 
-.prompt-size:hover .prompt-size-list,
-.prompt-size:focus-within .prompt-size-list {
+.raw-prompt-tab:hover .prompt-size-list,
+.raw-prompt-tab:focus-within .prompt-size-list {
   display: block;
 }
 
 .prompt-size-list p {
   margin: 0 0 6px;
+}
+
+.prompt-size-list .prompt-size-trimmed {
+  margin: 8px 0 0;
 }
 
 .prompt-size-list strong {
@@ -207,7 +191,7 @@
   background: var(--hover);
 }
 
-/* The name of where the part below it on the after side came from, as the donut's list names it. */
+/* The name of where the part below it on the after side came from, as the Raw prompt tab's list of sources names it. */
 .prompt-source {
   display: block;
   margin-top: 6px;
