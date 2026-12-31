@@ -1,20 +1,16 @@
-import { useEffect, useState } from "react";
-import { invoke } from "../transport";
+import { useEffect } from "react";
 import { plural } from "../util";
 import { type DiffFile } from "./types";
 import { DiffBody } from "./DiffBody";
 import { type FileSource } from "./files";
 import { FileChanges } from "./FileChanges";
+import { useWholeDiff } from "./useWholeDiff";
 
 // A file of the pull request's view drawn only in part (src-tauri/src/git.rs `parse_diff`'s caps), with a button that
 // loads its whole diff (`pull_request_file_diff`) in place of the part. A file with no lines drawn is only mounted once
 // opened, so it loads on mount, with a spinner in place of the button.
 export function CappedChanges({ f, source, number }: { f: DiffFile; source: FileSource; number: number }) {
-  const [whole, setWhole] = useState<{ file: DiffFile | null } | { error: string } | "loading" | null>(null);
-  const load = () => {
-    setWhole("loading");
-    invoke<{ file: DiffFile | null }>("pull_request_file_diff", { cwd: source.cwd, number, path: f.path }).then(setWhole, (e) => setWhole({ error: String(e) }));
-  };
+  const [whole, load] = useWholeDiff(source.cwd, number, f.path);
   const drawn = f.lines.length > 0;
   useEffect(() => {
     if (!drawn) load();

@@ -3,6 +3,7 @@
 // shows in the console and does not stop the page.
 import type { Channel, InvokeArgs } from "@tauri-apps/api/core";
 import { makeCappedFile, makePrDiff } from "./fixtures";
+import { README_TEXT } from "./markdownDocument";
 import { rawPromptAnswer } from "./rawPrompt";
 import type { Entry } from "../log";
 import type { QueueItem } from "../util";
@@ -268,6 +269,7 @@ function answers(s: Scenario): Record<string, Answer> {
     pull_request_diff: (a) => pullRequestDiff(s, a),
     saved_pull_request_diff: nothing,
     pull_request_file_diff: () => ({ file: makeCappedFile() }),
+    pull_request_text: () => README_TEXT,
     pending_merge: nothing,
     save_attachment: (a) => {
       const name = `mock-${attachments.size + 1}.png`;
