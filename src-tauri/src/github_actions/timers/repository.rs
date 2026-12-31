@@ -106,19 +106,23 @@ pub(crate) fn propose_timer_files(home: &Path, repository: &str, base: &DefaultB
     let api = |path: &str| format!("repos/{repository}/{path}");
     let tree = send(home, "POST", &api("git/trees"), &json!({ "base_tree": base.commit, "tree": tree_changes(&base.files, files) }))?;
     let commit = send(home, "POST", &api("git/commits"), &json!({ "message": TITLE, "tree": tree["sha"], "parents": [base.commit] }))?;
-    let moved = send(home, "PATCH", &api(&format!("git/refs/heads/{BRANCH}")), &json!({ "sha": commit["sha"], "force": true }));
-    match moved {
-        // GitHub's answer for a branch that is not there.
-        Err(e) if matches!(http_status(&e), Some(404 | 422)) => {
-            send(home, "POST", &api("git/refs"), &json!({ "ref": format!("refs/heads/{BRANCH}"), "sha": commit["sha"] })).map_err(explain_refusal)?
-        }
-        moved => moved.map_err(explain_refusal)?,
-    };
+    point_branch_at(home, repository, &commit["sha"])?;
     if let Some(open) = open_pull_request(home, repository)? {
         return Ok(open.url);
     }
     let opened = send(home, "POST", &api("pulls"), &json!({ "title": TITLE, "body": BODY, "head": BRANCH, "base": base.name }))?;
     opened["html_url"].as_str().map(String::from).ok_or_else(|| "GitHub gave the pull request no address.".into())
+}
+
+/// Moves `repository`'s `BRANCH` to `commit`, whatever it held, or makes it.
+fn point_branch_at(home: &Path, repository: &str, commit: &Value) -> Result<(), String> {
+    let refs = format!("repos/{repository}/git/refs");
+    let moved = match send(home, "PATCH", &format!("{refs}/heads/{BRANCH}"), &json!({ "sha": commit, "force": true })) {
+        // GitHub's answer for a branch that is not there.
+        Err(e) if matches!(http_status(&e), Some(404 | 422)) => send(home, "POST", &refs, &json!({ "ref": format!("refs/heads/{BRANCH}"), "sha": commit })),
+        moved => moved,
+    };
+    moved.map(drop).map_err(explain_refusal)
 }
 
 /// GitHub's refusal to change a branch, with what helps when the login may not change workflow files.
