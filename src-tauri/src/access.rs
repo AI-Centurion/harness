@@ -199,6 +199,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("project_metrics", Read),
     ("code_quality_status", Read),
     ("pull_request_diff", Read),
+    ("pull_request_status", Read),
     ("pull_request_file_diff", Read),
     ("pull_request_file_image", Read),
     ("pull_request_image", Read),
