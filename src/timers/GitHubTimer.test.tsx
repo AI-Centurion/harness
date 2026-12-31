@@ -66,6 +66,7 @@ test("a new timer runs on this Mac unless a repository is chosen, whose secrets 
 test("a secret the repository does not have is marked, and choosing another place drops the chosen secrets", async () => {
   await open();
   await press("Edit");
+  expect(has("Loading the repository's secrets…")).toBe(false);
   expect(screen.getByRole("checkbox", { name: "OLD_KEY not in the repository" })).toHaveProperty("checked", true);
   fireEvent.click(screen.getByRole("checkbox", { name: "OLD_KEY not in the repository" }));
   expect(screen.queryByText("OLD_KEY")).toBeNull();
@@ -76,12 +77,20 @@ test("a secret the repository does not have is marked, and choosing another plac
   expect(calls("update_timer")).toEqual([{ id: 1, cron: "0 7 * * *", prompt: "Check backups", repository: null, secrets: [] }]);
 });
 
+test("says the repository's secrets are loading until they come", async () => {
+  backend({ timer_secret_names: () => new Promise(() => {}) });
+  await open();
+  await press("Edit");
+  expect(has("Loading the repository's secrets…")).toBe(true);
+});
+
 test("a repository no longer in the project stays chosen, and what GitHub cannot answer is shown", async () => {
   timer = { ...timer, repository: "o/gone" };
   backend({ github_timer_options: () => Promise.reject("no project"), timer_secret_names: () => Promise.reject("offline") });
   await open();
   await press("Edit");
   expect(runsOn().value).toBe("o/gone");
+  expect(has("Loading the repository's secrets…")).toBe(false);
   expect([has("no project"), has("offline")]).toEqual([true, true]);
 });
 
@@ -117,6 +126,20 @@ test("a timer that moved to this Mac says where it runs until then, and one not 
   await open();
   expect(has("Harness is opening a pull request in o/r for the last change.")).toBe(true);
   expect(has("Until that is merged it runs in o/r, and only then on this Mac.")).toBe(true);
+});
+
+test("a timer that moved to another repository says where it runs until then", async () => {
+  timer = { ...timer, leaving_repository: "o/old", timezone: null, secrets: [] };
+  await open();
+  expect(has("Runs on GitHub: o/r")).toBe(true);
+  expect(has("Until that is merged it runs in o/old, and only then in o/r.")).toBe(true);
+  expect(has(/is opening a pull request/)).toBe(false);
+});
+
+test("a deleted timer that moved says nothing of where it runs", async () => {
+  timer = { ...timer, removed: true, leaving_repository: "o/old" };
+  await open();
+  expect(has(/Runs on GitHub|Until that is merged/)).toBe(false);
 });
 
 test("a change that could not be published says why", async () => {

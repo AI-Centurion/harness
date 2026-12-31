@@ -13,16 +13,31 @@ const LONGEST = 60_000;
 const UNANSWERED = "GitHub did not answer within 60 seconds. The issue may or may not have been written.";
 const NOT_A_TIMER = "Only a timer's run can write findings, and this is not one.";
 
-// The request timer.js acts on: the verb, the issue's number for comment and close, and the file's text.
-export function parse([verb, ...args], read = (file) => readFileSync(file, "utf8")) {
+// Whether `verb` takes an issue's number; throws the usage when the verb or the number of arguments is wrong.
+function checkUsage(verb, args) {
   const takesIssue = verb === "comment" || verb === "close";
   if ((verb !== "finding" && !takesIssue) || args.length !== (takesIssue ? 2 : 1)) throw new Error(USAGE);
-  const file = args.at(-1);
-  const issue = takesIssue ? Number(args[0].replace(/^#/, "")) : undefined;
-  if (takesIssue && !(Number.isInteger(issue) && issue > 0)) throw new Error(`${args[0]} is not an issue's number.`);
+  return takesIssue;
+}
+
+// The issue's number in `arg`, with or without its #.
+function readIssueNumber(arg) {
+  const issue = Number(arg.replace(/^#/, ""));
+  if (!(Number.isInteger(issue) && issue > 0)) throw new Error(`${arg} is not an issue's number.`);
+  return issue;
+}
+
+function readText(file, read) {
   const text = read(file);
   if (!text.trim()) throw new Error(`${file} is empty.`);
-  return { verb, issue, text };
+  return text;
+}
+
+// The request timer.js acts on: the verb, the issue's number for comment and close, and the file's text.
+export function parse([verb, ...args], read = (file) => readFileSync(file, "utf8")) {
+  const takesIssue = checkUsage(verb, args);
+  const issue = takesIssue ? readIssueNumber(args[0]) : undefined;
+  return { verb, issue, text: readText(args.at(-1), read) };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
