@@ -29,18 +29,30 @@ export function documentParts(changes: BlockChange[], shown: boolean[], opened: 
 }
 
 // One parse tree of `changes`: rows of one table share a table under its header, items of one list share a list
-// numbered from the first, and every definition is there for links to resolve.
+// numbered from the first, a run of added or removed blocks shares one `ins` or `del`, and every definition is there
+// for links to resolve.
 export function treeOf(changes: BlockChange[], definitions: ParsedDocument["definitions"]): Root {
   const children: RootContent[] = [];
   let group: { node: Table | List; container: Table | List } | null = null;
+  let changeBox = null as { status: BlockChange["status"]; children: RootContent[] } | null;
   for (const change of changes) {
     const { container, index } = change.block;
     const node = marked(change);
     if (!container) {
-      children.push(node);
       group = null;
+      if (change.status === "same") {
+        children.push(node);
+        changeBox = null;
+        continue;
+      }
+      if (changeBox?.status !== change.status) {
+        changeBox = { status: change.status, children: [] };
+        children.push(changeBoxNode(change.status, changeBox.children));
+      }
+      changeBox.children.push(node);
       continue;
     }
+    changeBox = null;
     const continues = group && index > 0 && group.container.type === container.type && (container.type === "table" || container.ordered === (group.container as List).ordered);
     if (!group || !continues) {
       group = { node: emptyContainer(container, index), container };
@@ -51,20 +63,23 @@ export function treeOf(changes: BlockChange[], definitions: ParsedDocument["defi
   return { type: "root", children: [...children, ...definitions] };
 }
 
+// An `ins` or `del` around added or removed blocks, with the class that marks them.
+const changeBoxNode = (status: BlockChange["status"], children: RootContent[]) =>
+  ({ type: "documentChange", data: { hName: status === "added" ? "ins" : "del", hProperties: { className: [`document-${status}`] } }, children }) as unknown as RootContent;
+
 // A copy of `container` with none of its children, from child `index` on: a table keeps its header row.
 function emptyContainer(container: Table | List, index: number): Table | List {
   if (container.type === "table") return { ...container, children: index > 0 ? [container.children[0]] : [] };
   return { ...container, start: container.ordered ? (container.start ?? 1) + index : container.start, children: [] };
 }
 
-// A changed block marked with a class: a row or item itself, any other block in an `ins` or `del` around it. A
-// removed block shows its images as their alt text, as they may be gone at the head commit.
+// A changed row or item marked with a class; other blocks are marked by the `ins` or `del` they go in. A removed block
+// shows its images as their alt text, as they may be gone at the head commit.
 function marked({ status, block }: BlockChange): RootContent {
   if (status === "same") return block.node;
   const node = status === "removed" ? withAltText(block.node) : block.node;
-  const className = [`document-${status}`];
-  if (node.type === "tableRow" || node.type === "listItem") return { ...node, data: { ...node.data, hProperties: { className } } } as RootContent;
-  return { type: "documentChange", data: { hName: status === "added" ? "ins" : "del", hProperties: { className } }, children: [node] } as unknown as RootContent;
+  if (!block.container) return node;
+  return { ...node, data: { ...node.data, hProperties: { className: [`document-${status}`] } } } as RootContent;
 }
 
 function withAltText<T extends Nodes>(node: T): T {

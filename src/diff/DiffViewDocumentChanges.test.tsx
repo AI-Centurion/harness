@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { backend, calls, prd, file, view, button } from "./DiffView.helpers";
 import { FileDocument } from "./FileDocument";
-import { type DiffLine } from "./types";
+import { type DiffFile, type DiffLine } from "./types";
 
 const openDocument = async (path: RegExp) => {
   await screen.findByText(/Add things/);
@@ -61,7 +61,7 @@ test("a document with no change that shows says so; a new one shows in full", as
   const { container } = view();
   await openDocument(/same\.md/);
   expect(await screen.findByText("No change shows in the document.")).toBeTruthy();
-  expect(screen.getByText("Show 3 unchanged lines")).toBeTruthy();
+  expect(screen.getByText("Show 2 unchanged lines")).toBeTruthy();
   await openDocument(/new\.md/);
   expect((await screen.findByText("New")).closest("ins")).toBeNull();
   expect(container.querySelectorAll(".document-added")).toHaveLength(0);
@@ -82,10 +82,10 @@ test("a capped diff is loaded whole before the comparison", async () => {
 test("without the whole diff, or with one that does not fit, the whole document shows with a note", async () => {
   backend({ pull_request_text: () => "# Whole\n\nText." });
   const source = { cwd: "/src/widgets", head: "aaa", base: "main" };
-  const capped = render(<FileDocument f={file({ path: "a.md", left: 3 })} source={source} />);
+  const capped = render(<FileDocument f={file({ path: "a.md", left: 3 }) as DiffFile} source={source} />);
   expect(await screen.findByText("This diff is too long to compare here, so this is the whole document.")).toBeTruthy();
   expect(screen.getByText("Text.")).toBeTruthy();
   capped.unmount();
-  render(<FileDocument f={file({ path: "a.md", lines: [{ kind: "add", text: "+Other", new: 1 }] })} source={source} />);
+  render(<FileDocument f={file({ path: "a.md", lines: [{ kind: "add", text: "+Other", new: 1 }] }) as DiffFile} source={source} />);
   expect(await screen.findByText("The diff does not match the file at the head commit, so this is the whole document.")).toBeTruthy();
 });

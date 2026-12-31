@@ -79,13 +79,19 @@ export function compareDocuments(before: Block[], after: Block[]): BlockChange[]
       shared[i * (m + 1) + j] = before[start + i].key === after[start + j].key ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
     }
   }
+  // Whether the removed block at i goes before the added one at j: when it keeps more blocks shared, or as many and
+  // the added one does not go on the table or list of the block before.
+  const removesFirst = (i: number, j: number) =>
+    at(i + 1, j) > at(i, j + 1) || (at(i + 1, j) === at(i, j + 1) && !continuesContainer(changes.at(-1), after[start + j], before[start + i]));
   const changes: BlockChange[] = after.slice(0, start).map((block) => ({ status: "same", block }));
   let [i, j] = [0, 0];
   while (i < n || j < m) {
-    if (i < n && j < m && before[start + i].key === after[start + j].key) changes.push({ status: "same", block: after[start + j++] }), i++;
-    else if (i < n && (j === m || at(i + 1, j) > at(i, j + 1) || (at(i + 1, j) === at(i, j + 1) && !continuesContainer(changes.at(-1), after[start + j], before[start + i]))))
+    if (i < n && j < m && before[start + i].key === after[start + j].key) {
+      changes.push({ status: "same", block: after[start + j++] });
+      i++;
+    } else if (i < n && (j === m || removesFirst(i, j))) {
       changes.push({ status: "removed", block: before[start + i++] });
-    else changes.push({ status: "added", block: after[start + j++] });
+    } else changes.push({ status: "added", block: after[start + j++] });
   }
   return changes.concat(after.slice(endAfter).map((block) => ({ status: "same", block })));
 }
