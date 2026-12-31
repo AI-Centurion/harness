@@ -26,7 +26,7 @@ test("the colour turns amber at 20,000 characters and red at 40,000", () => {
 test("shows the characters in the tab, keeps its name, describes it by the figures, and lists each source", async () => {
   answer([source("billing-api/CLAUDE.md", 32_000, 1200), source("Worker instructions", 9_000, 96)]);
   const { container } = render(<Tab itemId={7} />);
-  await vi.waitFor(() => expect(tab().querySelector(".prompt-size-total")?.textContent).toBe("41,000"));
+  await vi.waitFor(() => expect(tab().querySelector(".prompt-size-total")?.textContent).toBe("41k"));
   expect(description(tab())).toBe("Starting prompt: 41,000 characters, 1,296 lines");
   expect(tab().querySelector(".prompt-size")!.classList).toContain("red");
   expect(tab().querySelector(".prompt-size")!.getAttribute("aria-hidden")).toBe("true");
