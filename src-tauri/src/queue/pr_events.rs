@@ -1,4 +1,4 @@
-//! Acting on a pull request's changes: follow-ups, closing and archiving its item, and failures.
+//! Acting on a pull request's changes: follow-ups, closing and archiving its item, failures and comments.
 
 use super::*;
 
@@ -23,7 +23,7 @@ pub(super) fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, p
 
 /// Adds what `item`'s pull request `pr` (`number`, in `folder`) calls for: for an open pull request that merges by itself
 /// (`merges_itself`), its merge once its checks pass, its worker has finished (`merge_when_ready`, `worker_finished`) and
-/// it is not `held` back by a question for the user or missing screenshots, after which the next poll sees it merged and archives the item.
+/// it is not `held` back by a question for the user, missing screenshots or comments its worker is answering, after which the next poll sees it merged and archives the item.
 pub(super) fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, pr: &Value, held: bool) -> Result<(), String> {
     if merges_itself(item, pr) {
         let finished = worker_finished(&with_db(&app.state::<Db>(), |c| Ok(agent_of(c, item.clone())))?);
@@ -77,15 +77,41 @@ pub(super) fn close_worker(app: &AppHandle, item: &QueueItem, pane: &str) {
     }
 }
 
-/// Tells `item`'s worker that the checks (`checks`) of its pull request `pr` (`number`) failed (`tell_or_requeue`).
-pub(super) fn report_failure(app: &AppHandle, item: &QueueItem, number: i64, live: &std::collections::HashSet<String>, pr: &Value, checks: &Value) -> Result<(), String> {
+/// Tells `item`'s worker that the checks (`checks`) of its pull request `pr` (`number`) failed (`tell_or_requeue`), in one
+/// message with the `comments` that came in the same poll, so a requeued item's next worker gets both.
+pub(super) fn report_failure(app: &AppHandle, item: &QueueItem, number: i64, live: &std::collections::HashSet<String>, pr: &Value, checks: &Value, comments: &[WorkerComment]) -> Result<(), String> {
     let head = pr["headRefOid"].as_str().unwrap_or_default();
     let failing: Vec<&str> = checks["failing"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).collect();
-    let failure = prompts::fill(CHECKS_FAILED, &[("number", &number.to_string()), ("failing", &failing.join(", "))]);
-    if tell_or_requeue(app, item, live, &failure, head)? == Told::Worker {
+    let mut failure = prompts::fill(CHECKS_FAILED, &[("number", &number.to_string()), ("failing", &failing.join(", "))]);
+    if !comments.is_empty() {
+        failure = format!("{failure}\n\n{}", comments_message(number, comments));
+    }
+    let told = tell_or_requeue(app, item, live, &failure, head)?;
+    if told == Told::Worker {
         with_db(&app.state::<Db>(), |c| db::saw_checks(c, item.id, pr["url"].as_str().unwrap_or_default(), head))?;
     }
-    Ok(())
+    note_handed_over(app, item, comments, &told)
+}
+
+/// Gives `item`'s worker the new `comments` on its pull request `number` (`tell_or_requeue`). The commit whose failed
+/// checks were told stays `item`'s `checks_head`, so a failure on a later commit is still told. Gives back who got them:
+/// `Nobody` when there are none.
+pub(super) fn report_comments(app: &AppHandle, item: &QueueItem, number: i64, live: &std::collections::HashSet<String>, comments: &[WorkerComment]) -> Result<Told, String> {
+    if comments.is_empty() {
+        return Ok(Told::Nobody);
+    }
+    let told = tell_or_requeue(app, item, live, &comments_message(number, comments), item.checks_head.as_deref().unwrap_or_default())?;
+    note_handed_over(app, item, comments, &told)?;
+    Ok(told)
+}
+
+/// Records that `comments` went to `item`'s worker, unless no one was `told`: the next poll tries again.
+fn note_handed_over(app: &AppHandle, item: &QueueItem, comments: &[WorkerComment], told: &Told) -> Result<(), String> {
+    if comments.is_empty() || *told == Told::Nobody {
+        return Ok(());
+    }
+    let ids: Vec<String> = comments.iter().map(|c| c.id.clone()).collect();
+    with_db(&app.state::<Db>(), |c| db::hand_over_comments(c, item.id, &ids))
 }
 
 /// Who `tell_or_requeue` gave its message to.
