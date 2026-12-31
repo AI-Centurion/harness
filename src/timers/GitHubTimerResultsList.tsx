@@ -58,6 +58,14 @@ function Results({ results: r }: { results: GitHubTimerResults }) {
 
 // GitHub's conclusion in plain words, such as "timed out".
 function conclusionWords(conclusion: string | null) {
-  if (conclusion === null) return "running";
-  return { success: "succeeded", failure: "failed" }[conclusion] ?? conclusion.replaceAll("_", " ");
+  switch (conclusion) {
+    case null:
+      return "running";
+    case "success":
+      return "succeeded";
+    case "failure":
+      return "failed";
+    default:
+      return conclusion.replaceAll("_", " ");
+  }
 }
