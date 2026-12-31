@@ -6,7 +6,7 @@ export type Chain<T> = Nested<T>[];
 // Chains joined by files they change: `text` is the line over them, `files` every path two or more of them change.
 export type Overlap = { text: string; files: string[] };
 
-const listPaths = <T extends Nestable>(chain: Chain<T>) => new Set(chain.flatMap((r) => r.pr.files ?? []));
+const listPaths = <T extends Nestable>(chain: Chain<T>) => new Set(chain.flatMap(({ pr: { files = [] } }) => files));
 
 // The line over a set, such as "Both change vercel.json".
 function describeOverlap<T extends Nestable>(chains: Chain<T>[], files: string[]) {
