@@ -90,20 +90,32 @@ pub fn pull_request_comments(cwd: &Path, number: u64) -> Result<PullRequestComme
         }
         let mut next = Vec::new();
         for (connection, _) in &pages {
-            let nodes = pr[*connection]["nodes"].as_array().into_iter().flatten();
-            match *connection {
-                "reviewThreads" => found.review_threads.extend(nodes.map(review_thread)),
-                "reviews" => found.reviews.extend(nodes.map(pr_comment)),
-                _ => found.conversation.extend(nodes.map(pr_comment)),
-            }
-            let page = &pr[*connection]["pageInfo"];
-            if page["hasNextPage"] == true {
-                next.push((*connection, Some(page["endCursor"].as_str().ok_or("GitHub gave no cursor for the next page.")?.to_string())));
+            add_nodes(&mut found, connection, &pr[*connection]);
+            if let Some(cursor) = next_cursor(&pr[*connection]["pageInfo"])? {
+                next.push((*connection, Some(cursor)));
             }
         }
         pages = next;
     }
     Ok(found)
+}
+
+/// Adds the nodes of one page of `connection` (`page`) to `found`.
+fn add_nodes(found: &mut PullRequestComments, connection: &str, page: &Value) {
+    let nodes = page["nodes"].as_array().into_iter().flatten();
+    match connection {
+        "reviewThreads" => found.review_threads.extend(nodes.map(review_thread)),
+        "reviews" => found.reviews.extend(nodes.map(pr_comment)),
+        _ => found.conversation.extend(nodes.map(pr_comment)),
+    }
+}
+
+/// The cursor of the page after the one whose `pageInfo` is `page_info`; None on the last page.
+fn next_cursor(page_info: &Value) -> Result<Option<String>, String> {
+    if page_info["hasNextPage"] != true {
+        return Ok(None);
+    }
+    Ok(Some(page_info["endCursor"].as_str().ok_or("GitHub gave no cursor for the next page.")?.to_string()))
 }
 
 /// The answer to `comments_query` for the connections in `pages`, each after its cursor.

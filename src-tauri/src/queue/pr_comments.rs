@@ -3,7 +3,7 @@
 //! and the merge while it answers.
 
 use super::*;
-use crate::git::{PrComment, PullRequestComments, REPLY_MARKER};
+use crate::git::{PrComment, PullRequestComments, ReviewThread, REPLY_MARKER};
 
 /// What a worker is told about each comment (`PR_COMMENTS`).
 pub(super) const PR_COMMENTS: &str = prompts::text(include_str!("../../../prompts/messages/pr-comments.md"));
@@ -70,29 +70,33 @@ fn readable(comment: &PrComment) -> bool {
 /// people. A bot's answer to a worker's reply, an approval's text and a bot's conversation comment (coverage, deploys)
 /// call for none. A failed `can_write` fails it all, so no work starts on half the comments.
 pub(super) fn comments_to_hand_over(comments: &PullRequestComments, handed_over: &HashSet<String>, can_write: &mut dyn FnMut(&str) -> Result<bool, String>) -> Result<Vec<WorkerComment>, String> {
-    let mut found = Vec::new();
-    for thread in comments.review_threads.iter().filter(|t| !t.resolved) {
-        let place = match thread.line {
-            Some(line) => format!("{} line {line}", thread.path),
-            None => thread.path.clone(),
-        };
-        for (i, comment) in thread.comments.iter().enumerate() {
-            let answers_a_reply = i > 0 && thread.comments[i - 1].body.contains(REPLY_MARKER);
-            if readable(comment) && !(comment.author_is_bot && answers_a_reply) {
-                found.push(worker_comment(comment, &thread.id, &place));
-            }
-        }
-    }
+    let mut found: Vec<WorkerComment> = comments.review_threads.iter().filter(|t| !t.resolved).flat_map(inline_comments).collect();
     let reviews = comments.reviews.iter().filter(|r| readable(r) && !r.approves).map(|r| worker_comment(r, &r.id, "a review"));
     let conversation = comments.conversation.iter().filter(|c| readable(c) && !c.author_is_bot).map(|c| worker_comment(c, &c.id, "the conversation"));
     found.extend(reviews.chain(conversation));
-    let mut counted = Vec::new();
-    for comment in found.into_iter().filter(|c| !handed_over.contains(&c.id)) {
+    keep_bots_and_writers(found.into_iter().filter(|c| !handed_over.contains(&c.id)), can_write)
+}
+
+/// The comments of `thread` that may call for work: all that are `readable` but a bot's answer to a worker's reply.
+fn inline_comments(thread: &ReviewThread) -> Vec<WorkerComment> {
+    let place = match thread.line {
+        Some(line) => format!("{} line {line}", thread.path),
+        None => thread.path.clone(),
+    };
+    let answers_a_reply = |i: usize| i > 0 && thread.comments[i - 1].body.contains(REPLY_MARKER);
+    let calls_for_work = |(i, comment): &(usize, &PrComment)| readable(comment) && !(comment.author_is_bot && answers_a_reply(*i));
+    thread.comments.iter().enumerate().filter(calls_for_work).map(|(_, comment)| worker_comment(comment, &thread.id, &place)).collect()
+}
+
+/// Those of `comments` written by a bot or by someone who may write to the repository (`can_write`).
+fn keep_bots_and_writers(comments: impl Iterator<Item = WorkerComment>, can_write: &mut dyn FnMut(&str) -> Result<bool, String>) -> Result<Vec<WorkerComment>, String> {
+    let mut kept = Vec::new();
+    for comment in comments {
         if comment.author_is_bot || can_write(&comment.author)? {
-            counted.push(comment);
+            kept.push(comment);
         }
     }
-    Ok(counted)
+    Ok(kept)
 }
 
 fn worker_comment(comment: &PrComment, reply_id: &str, place: &str) -> WorkerComment {
