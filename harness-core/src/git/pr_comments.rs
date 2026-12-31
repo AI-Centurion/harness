@@ -153,6 +153,11 @@ fn pr_comment(node: &Value) -> PrComment {
 /// How long `can_write` trusts an answer.
 const PERMISSION_KEPT: Duration = Duration::from_secs(10 * 60);
 
+/// Whether `can_write` still trusts an answer GitHub gave `age` ago.
+pub(super) fn still_trusted(age: Duration) -> bool {
+    age < PERMISSION_KEPT
+}
+
 /// `can_write`'s answers, by repository folder and login, with when GitHub gave each.
 type PermissionAnswers = HashMap<(PathBuf, String), (Instant, bool)>;
 
@@ -166,7 +171,7 @@ pub fn can_write(cwd: &Path, login: &str) -> Result<bool, String> {
     }
     let key = (cwd.to_path_buf(), login.to_string());
     if let Some((at, answer)) = ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
-        if at.elapsed() < PERMISSION_KEPT {
+        if still_trusted(at.elapsed()) {
             return Ok(*answer);
         }
     }
