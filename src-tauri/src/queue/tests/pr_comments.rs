@@ -120,3 +120,23 @@ fn only_a_marked_reply_after_a_comment_answers_it() {
     let comments = PullRequestComments { conversation: vec![by("I1", "ada"), unmarked, elsewhere], ..Default::default() };
     assert!(awaits_answer(&comments, &given));
 }
+
+#[test]
+fn a_failure_message_carries_the_comments_of_the_same_poll() {
+    let comment = comment_for_worker("C1");
+    assert_eq!(failure_with_comments("Checks failed.".into(), 7, &[]), "Checks failed.");
+    let both = failure_with_comments("Checks failed.".into(), 7, std::slice::from_ref(&comment));
+    assert_eq!(both, format!("Checks failed.\n\n{}", comments_message(7, &[comment])));
+}
+
+#[test]
+fn comments_count_as_handed_over_only_when_someone_was_told() {
+    let comments = [comment_for_worker("C1"), comment_for_worker("C2")];
+    assert_eq!(handed_over_ids(&comments, &Told::Worker), ["C1", "C2"]);
+    assert_eq!(handed_over_ids(&comments, &Told::NextWorker), ["C1", "C2"]);
+    assert!(handed_over_ids(&comments, &Told::Nobody).is_empty());
+}
+
+fn comment_for_worker(id: &str) -> WorkerComment {
+    WorkerComment { id: id.into(), reply_id: id.into(), author: "will".into(), author_is_bot: false, place: "conversation".into(), body: "Fix it.".into(), url: format!("https://example.com/{id}") }
+}

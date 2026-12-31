@@ -82,10 +82,7 @@ pub(super) fn close_worker(app: &AppHandle, item: &QueueItem, pane: &str) {
 pub(super) fn report_failure(app: &AppHandle, item: &QueueItem, number: i64, live: &std::collections::HashSet<String>, pr: &Value, checks: &Value, comments: &[WorkerComment]) -> Result<(), String> {
     let head = pr["headRefOid"].as_str().unwrap_or_default();
     let failing: Vec<&str> = checks["failing"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).collect();
-    let mut failure = prompts::fill(CHECKS_FAILED, &[("number", &number.to_string()), ("failing", &failing.join(", "))]);
-    if !comments.is_empty() {
-        failure = format!("{failure}\n\n{}", comments_message(number, comments));
-    }
+    let failure = failure_with_comments(prompts::fill(CHECKS_FAILED, &[("number", &number.to_string()), ("failing", &failing.join(", "))]), number, comments);
     let told = tell_or_requeue(app, item, live, &failure, head)?;
     if told == Told::Worker {
         with_db(&app.state::<Db>(), |c| db::saw_checks(c, item.id, pr["url"].as_str().unwrap_or_default(), head))?;
@@ -107,11 +104,7 @@ pub(super) fn report_comments(app: &AppHandle, item: &QueueItem, number: i64, li
 
 /// Records that `comments` went to `item`'s worker, unless no one was `told`: the next poll tries again.
 fn note_handed_over(app: &AppHandle, item: &QueueItem, comments: &[WorkerComment], told: &Told) -> Result<(), String> {
-    if comments.is_empty() || *told == Told::Nobody {
-        return Ok(());
-    }
-    let ids: Vec<String> = comments.iter().map(|c| c.id.clone()).collect();
-    with_db(&app.state::<Db>(), |c| db::hand_over_comments(c, item.id, &ids))
+    with_db(&app.state::<Db>(), |c| db::hand_over_comments(c, item.id, &handed_over_ids(comments, told)))
 }
 
 /// Who `tell_or_requeue` gave its message to.
