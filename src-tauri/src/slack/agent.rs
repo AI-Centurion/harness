@@ -90,9 +90,10 @@ pub fn send(db: &Db, item: i64, text: &str) -> Result<(), String> {
     api::post_message(&token::access(db)?, &thread.channel, text, reply_ts)
 }
 
-/// The thread's projects, in the triager's order, each with the folders of its contexts.
+/// The thread's projects, in the triager's order, each with the folders of its contexts; archived ones too, as the
+/// triager and the user may pick them.
 pub(super) fn projects_of(conn: &Connection, thread: &SlackThread) -> Result<Vec<Project>, String> {
-    let all = db::list_projects(conn, false)?;
+    let all = db::list_projects(conn, true)?;
     let project = |p: &db::Project| Project { name: p.name.clone(), folders: p.project_contexts.iter().map(|f| f.path.clone()).collect() };
     Ok(thread.projects.iter().filter_map(|wanted| all.iter().find(|p| &p.id == wanted)).map(project).collect())
 }

@@ -46,6 +46,7 @@ export const PROJECTS = [
   { id: "api", name: "Billing API" },
   { id: "site", name: "Site" },
 ];
+export const SLACK_PROJECTS = PROJECTS.map((p) => ({ ...p, archived: false }));
 
 export const SHOWN: ShownPane = { kind: "log", key: "sid-x/tx", name: "Queue jump with Daniel", pane: "%3" };
 
@@ -104,7 +105,7 @@ export const empty = (chat: ChatInfo = SITE) => stub({ list: { ...LIST, chats: [
 
 export function chat(shared: SharedChatState, me: Whoami = OWNER_ME, more: { drawer?: boolean; selected?: string | null; onProject?: (id: string) => void; shown?: ShownPane | null } = {}) {
   const { shown = SHOWN, onProject = () => {}, ...rest } = more;
-  return view(<SharedChat shared={shared} projects={PROJECTS} onProject={onProject} {...rest} />, me, shown);
+  return view(<SharedChat shared={shared} projects={PROJECTS} slackProjects={SLACK_PROJECTS} onProject={onProject} {...rest} />, me, shown);
 }
 
 export function asPhone(run: () => void) {
@@ -146,7 +147,7 @@ export function header(shared: SharedChatState, from = 300) {
 
 export function drawer(over: Partial<SharedChatState>) {
   const shared = stub(over);
-  view(<ChatDrawer shared={shared} projects={PROJECTS} onProject={() => {}} />, GUEST_ME);
+  view(<ChatDrawer shared={shared} projects={PROJECTS} slackProjects={SLACK_PROJECTS} onProject={() => {}} />, GUEST_ME);
   return shared;
 }
 

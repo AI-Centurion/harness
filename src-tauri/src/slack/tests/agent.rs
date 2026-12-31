@@ -61,15 +61,17 @@ fn the_unseen_messages_are_those_after_the_line_and_all_of_them_before_claude_ha
 }
 
 #[test]
-fn claude_is_told_the_thread_s_projects_in_the_triager_s_order_with_their_folders() {
+fn claude_is_told_the_thread_s_projects_archived_ones_too_in_the_triager_s_order_with_their_folders() {
     let c = crate::db::open(":memory:").unwrap();
     let api = crate::db::create_project(&c, "Billing API").unwrap();
     let web = crate::db::create_project(&c, "Website").unwrap();
     crate::db::create_project(&c, "Unrelated").unwrap();
     crate::db::add_project_context(&c, &api.id, "/code/billing-api").unwrap();
+    crate::db::archive_project(&c, &web.id).unwrap();
     let t = SlackThread { projects: vec![web.id.clone(), api.id.clone(), "gone".into()], ..thread("thread") };
     let named: Vec<(String, Vec<String>)> = projects_of(&c, &t).unwrap().into_iter().map(|p| (p.name, p.folders)).collect();
     assert_eq!(named, [("Website".to_string(), vec![]), ("Billing API".to_string(), vec!["/code/billing-api".to_string()])]);
+    assert!(crate::db::list_projects(&c, true).unwrap().iter().find(|p| p.id == web.id).unwrap().archived);
 }
 
 #[test]

@@ -1,12 +1,11 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { type ChatProject } from "../chat/types";
 import { tabName } from "./channelName";
-import { type SlackThread } from "./types";
+import { type SlackProject, type SlackThread } from "./types";
 
 // Changes a Slack conversation's projects, which the triager picked: the ones Bring in Claude tells Claude about, the
-// first being where it works. The list is alphabetical; ticked projects keep their own order, and a newly ticked one
-// goes last.
-export function SlackProjectsDialog({ thread, projects, onSave, onClose }: { thread: SlackThread; projects: ChatProject[]; onSave: (projects: string[]) => Promise<unknown>; onClose: () => void }) {
+// first being where it works. The list is alphabetical, archived projects after the active ones and labelled as such;
+// ticked projects keep their own order, and a newly ticked one goes last.
+export function SlackProjectsDialog({ thread, projects, onSave, onClose }: { thread: SlackThread; projects: SlackProject[]; onSave: (projects: string[]) => Promise<unknown>; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [picked, setPicked] = useState(thread.projects);
   const [busy, setBusy] = useState(false);
@@ -25,16 +24,18 @@ export function SlackProjectsDialog({ thread, projects, onSave, onClose }: { thr
     }
   }
   const byName = [...projects].sort((a, b) => a.name.localeCompare(b.name));
+  const listed = [...byName.filter((p) => !p.archived), ...byName.filter((p) => p.archived)];
   return (
     <dialog ref={dialog} className="connect" aria-labelledby="slack-projects-title" onClose={onClose}>
       <form onSubmit={save}>
         <h2 id="slack-projects-title">Projects in {tabName(thread)}</h2>
         <p>Bring in Claude tells Claude about these projects, and starts it in the first one.</p>
         <ul className="list chat-context-list">
-          {byName.map((p) => (
+          {listed.map((p) => (
             <li key={p.id}>
               <label>
                 <input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} /> {p.name}
+                {p.archived && <span className="muted">Archived</span>}
               </label>
             </li>
           ))}

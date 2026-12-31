@@ -25,6 +25,10 @@ export type SlackThread = {
   read_ts: string | null;
 };
 
+// A project a Slack conversation can be about, as its projects' dialog lists it: archived ones too, which the triager
+// may also pick.
+export type SlackProject = { id: string; name: string; archived: boolean };
+
 // `mention`: the message calls on the user. `files`: the images attached to it. `forwarded`: the messages it forwards.
 export type SlackMessage = { ts: string; user: string; name: string; text: string; mention: boolean; files: SlackFile[]; forwarded: ForwardedSlackMessage[] };
 
