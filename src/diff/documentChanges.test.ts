@@ -124,3 +124,30 @@ test("items of an ordered list and an unordered one go in separate lists", () =>
   const changes = compareDocuments([], parseDocument("1. a\n2. b\n\n- c\n- d\n").blocks);
   expect(treeOf([changes[1], changes[3]], []).children.map((c) => ("ordered" in c ? c.ordered : null))).toEqual([true, false]);
 });
+
+test("an added item at the very start, in place of a removed paragraph, comes after it", () => {
+  expect(compareDocuments(parseDocument("x\n").blocks, parseDocument("- c\n").blocks).map((c) => c.status)).toEqual(["removed", "added"]);
+});
+
+// The longest common subsequence's length, the plain way.
+const longestShared = (a: string[], b: string[]): number =>
+  a.length === 0 || b.length === 0 ? 0 : a[0] === b[0] ? 1 + longestShared(a.slice(1), b.slice(1)) : Math.max(longestShared(a.slice(1), b), longestShared(a, b.slice(1)));
+
+test("the comparison keeps as many shared blocks as any could, and each document's blocks in order", () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const letters = () => Array.from({ length: 1 + Math.floor(random() * 7) }, () => "abcd"[Math.floor(random() * 4)]);
+  for (let run = 0; run < 150; run++) {
+    const [before, after] = [letters(), letters()];
+    const changes = compareDocuments(parseDocument(before.join("\n\n")).blocks, parseDocument(after.join("\n\n")).blocks);
+    const text = (c: (typeof changes)[number]) => c.block.key.split("\n")[1];
+    expect(changes.filter((c) => c.status === "same")).toHaveLength(longestShared(before, after));
+    expect(changes.filter((c) => c.status !== "added").map(text)).toEqual(before);
+    expect(changes.filter((c) => c.status !== "removed").map(text)).toEqual(after);
+  }
+});
+
+test("a removed paragraph goes first when that keeps an item shared, even where the item would go on the list before", () => {
+  const changes = compareDocuments(parseDocument("- a\n\np\n\n- z\n").blocks, parseDocument("- a\n- z\n").blocks);
+  expect(changes.map((c) => `${c.status} ${c.block.key.split("\n")[1]}`)).toEqual(["same - a", "removed p", "same - z"]);
+});
