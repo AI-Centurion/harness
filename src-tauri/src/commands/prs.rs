@@ -95,6 +95,13 @@ pub(crate) async fn pull_request_diff(app: AppHandle, cwd: String, number: u32) 
     tauri::async_runtime::spawn_blocking(move || fetch_pr_view(&app, &cwd, number)).await.map_err(|e| e.to_string())?
 }
 
+/// Pull request `number`'s state, head and checks from one `gh pr view` call (see `git::pull_request_status`), so a saved
+/// view can be checked against GitHub before `pull_request_diff` answers.
+#[tauri::command]
+pub(crate) async fn pull_request_status(cwd: String, number: u32) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || git::pull_request_status(Path::new(&cwd), number)).await.map_err(|e| e.to_string())?
+}
+
 /// One file's whole diff in pull request `number`, past the caps of its view (see `git::pull_request_file_diff`).
 #[tauri::command]
 pub(crate) async fn pull_request_file_diff(cwd: String, number: u32, path: String) -> Result<serde_json::Value, String> {

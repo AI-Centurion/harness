@@ -200,6 +200,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         commands::prs::swept_pull_requests,
         commands::prs::commented_pull_requests,
         commands::prs::pull_request_diff,
+        commands::prs::pull_request_status,
         commands::quality::code_quality_status,
         commands::prs::saved_pull_request_diff,
         commands::prs::pull_request_file_diff,

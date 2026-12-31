@@ -1,7 +1,10 @@
 import { type PullRequestDiff } from "./types";
 import { describeMergeBlock, hasConflicts } from "./describeMergeBlock";
 
-export type PrStatus = { label: string; tone: "quiet" | "ready" | "warning" | "merged" };
+export type PrStatus = { label: string; tone: "quiet" | "ready" | "warning" | "merged" | "checking" };
+
+// Shown, shimmering, while GitHub has not yet said where a saved pull request stands.
+export const CHECKING: PrStatus = { label: "Checking…", tone: "checking" };
 
 // Where the pull request stands, in a word or two: the first of these that holds. `quality` is the code quality ticket
 // it waits for, if any.
