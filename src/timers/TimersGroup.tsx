@@ -4,7 +4,7 @@ import { TimerIcon } from "../icons";
 import { Group } from "../project/Group";
 import { FileButton } from "../project/FileButton";
 import { Dot } from "../queue";
-import { useGitHubTimerResults } from "./githubResults";
+import { resultsOfTimer, useGitHubTimerResults } from "./githubResults";
 import { TimerStatusLine } from "./TimerStatusLine";
 import { subscribeTimers, type Timer, timerName, timersVersion } from "./timers";
 
@@ -44,7 +44,7 @@ export function TimersGroup({ project, open, rowKey, view, onView }: TimersGroup
               onOpen={() => onView({ session: rowKey, timer: t.id, label: timerName(t) })}
               dot={t.unread > 0 && <Dot kind="asking" label="Unread runs" />}
             />
-            <TimerStatusLine timer={t} results={Array.isArray(results) ? results.find((r) => r.timer === t.id) : undefined} />
+            <TimerStatusLine timer={t} results={resultsOfTimer(results, t.id)} />
           </li>
         ))}
       </ul>
