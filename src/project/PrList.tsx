@@ -31,7 +31,7 @@ const startsGroup = (rows: GroupedPr<FolderPr>[], i: number) => rows[i].heading 
 function renderOverlap(rows: GroupedPr<FolderPr>[], i: number, overlap: Overlap, renderRow: (row: GroupedPr<FolderPr>, i: number) => ReactNode) {
   if (rows.findIndex((r) => r.overlap === overlap) !== i) return null;
   return (
-    <PrOverlap key={`overlap:${prKey(rows[i].pr)}`} overlap={overlap}>
+    <PrOverlap key={`overlap:${prKey(rows[i].pr)}`}>
       {rows.map((r, j) => r.overlap === overlap && renderRow(r, j))}
     </PrOverlap>
   );

@@ -18,7 +18,7 @@ test("the grouping is chosen on the heading, saved per project, and read back", 
   expect(Array.from(select().options).map((o) => o.textContent)).toEqual(["Conflicts", "Repo", "Branch name", "Next step", "None"]);
   expect(select().value).toBe("files");
   // The same path in two repos is not shared.
-  expect(prList()).toEqual(["[Change the same file]", "(Both change x.ts)", "shared in alpha", "b2 in alpha", "[No overlap]", "shared in beta", "b4 in beta"]);
+  expect(prList()).toEqual(["[Change the same file]", "shared in alpha", "b2 in alpha", "[No overlap]", "shared in beta", "b4 in beta"]);
   choose("repo");
   expect(select().value).toBe("repo");
   expect(prList()).toEqual(["[alpha]", "shared", "b2", "[beta]", "shared", "b4"]);
@@ -68,7 +68,7 @@ test("a pull request hidden by only mine makes no file shared", async () => {
   await screen.findByText("b1");
   expect(prList()).toEqual(["[No overlap]", "b1", "b3"]);
   fireEvent.click(screen.getByText("Show all"));
-  expect(prList()).toEqual(["[Change the same file]", "(Both change x.ts)", "b1", "b2", "[No overlap]", "b3"]);
+  expect(prList()).toEqual(["[Change the same file]", "b1", "b2", "[No overlap]", "b3"]);
 });
 
 test("the heading's warning names the folders that gave each pull request error", async () => {
