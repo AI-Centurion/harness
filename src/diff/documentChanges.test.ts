@@ -155,3 +155,8 @@ test("a removed paragraph goes first when that keeps an item shared, even where 
 test("an added item after a paragraph, in place of a removed paragraph, comes after it", () => {
   expect(compareDocuments(parseDocument("x\n\np\n").blocks, parseDocument("x\n\n- c\n").blocks).map((c) => c.status)).toEqual(["same", "removed", "added"]);
 });
+
+test("a removed item later in a stretch goes before the added item of the same kind of list", () => {
+  const changes = compareDocuments(parseDocument("x\n\np\n\n- m\n- r\n").blocks, parseDocument("x\n\n- m\n- c\n").blocks);
+  expect(changes.map((c) => `${c.status} ${c.block.key.split("\n")[1]}`)).toEqual(["same x", "removed p", "same - m", "removed - r", "added - c"]);
+});
