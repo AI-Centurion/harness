@@ -19,7 +19,7 @@ test("the name shows no counts or marks when nothing waits", () => {
 
 test("the name carries the waiting, unread and queue counts, the production mark and the account tag", () => {
   row({
-    waiting: { questions: 2, prs: 1, blocked: false },
+    waiting: { questions: 2, clarifyItems: 0, prs: 1, blocked: false },
     unread: new Set(["a", "b"]),
     project: project({ queue: 3 }),
     productionQuality: true,
@@ -45,7 +45,7 @@ test("the name carries the waiting, unread and queue counts, the production mark
 });
 
 test("one waiting question, one queued item, and more than nine unread things", () => {
-  row({ waiting: { questions: 1, prs: 0, blocked: false }, unread: new Set(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]), project: project({ queue: 1 }) });
+  row({ waiting: { questions: 1, clarifyItems: 0, prs: 0, blocked: false }, unread: new Set(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]), project: project({ queue: 1 }) });
   expect(nameButton().querySelector(".waiting:not(.unread)")!.getAttribute("aria-label")).toBe("1 thing waiting for you: 1 question");
   const unread = nameButton().querySelector(".waiting.unread")!;
   expect(unread.textContent).toBe("9+");
@@ -59,7 +59,7 @@ test("nine unread things show as 9", () => {
 });
 
 test("pull requests alone make the waiting count", () => {
-  row({ waiting: { questions: 0, prs: 2, blocked: false } });
+  row({ waiting: { questions: 0, clarifyItems: 0, prs: 2, blocked: false } });
   expect(nameButton().querySelector(".waiting")!.getAttribute("aria-label")).toBe("2 things waiting for you: 2 pull requests ready to merge");
 });
 

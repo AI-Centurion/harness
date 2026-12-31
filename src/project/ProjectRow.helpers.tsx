@@ -76,7 +76,7 @@ export function row(over: Partial<Props> = {}, me: Whoami = OWNER) {
     project: project(),
     selected: false,
     rows: [],
-    waiting: { questions: 0, prs: 0, blocked: false },
+    waiting: { questions: 0, clarifyItems: 0, prs: 0, blocked: false },
     unread: new Set(),
     sessionsFetches: 0,
     sessionsBusy: false,
