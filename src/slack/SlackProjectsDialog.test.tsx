@@ -24,6 +24,32 @@ test("the Slack projects dialog lists archived projects after the active ones, l
   await waitFor(() => expect(onSave).toHaveBeenCalledWith(["api", "old"]));
 });
 
+test("unticking a project saves the rest, and a failed save shows its error and lets the user try again", async () => {
+  const onSave = vi.fn(async () => {
+    throw new Error("disk full");
+  });
+  render(<SlackProjectsDialog thread={{ ...BILLING_THREAD, projects: ["api", "site"] }} projects={PROJECTS} onSave={onSave} onClose={() => {}} />);
+  const dialog = screen.getByRole("dialog", { name: "Projects in billing" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Billing API" }));
+  const save = within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  fireEvent.click(save);
+  expect(await within(dialog).findByText("Error: disk full")).toBeTruthy();
+  expect(onSave).toHaveBeenCalledWith(["site"]);
+  expect(save.disabled).toBe(false);
+  expect((dialog as HTMLDialogElement).open).toBe(true);
+});
+
+test("Cancel closes the Slack projects dialog without saving, and an empty list says there are no projects", () => {
+  const onSave = vi.fn(async () => {});
+  const onClose = vi.fn();
+  render(<SlackProjectsDialog thread={BILLING_THREAD} projects={[]} onSave={onSave} onClose={onClose} />);
+  const dialog = screen.getByRole("dialog", { name: "Projects in billing" });
+  expect(within(dialog).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["No projects yet."]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(onSave).not.toHaveBeenCalled();
+});
+
 test("a Slack tab names an archived project it is about", () => {
   const thread = { ...BILLING_THREAD, projects: ["old", "api"] };
   const none = new Set<number>();
