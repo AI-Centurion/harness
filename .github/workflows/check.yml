@@ -31,6 +31,38 @@ jobs:
       # Hooks called after an early return pass the type check and crash the app on load.
       - run: npm run lint
 
+  stop-other-checks:
+    # The code needs another push once Type-check fails, so the checks still running only use up runners. Only Type-check
+    # does this: after a failed test, coverage or build check the others finish, so all their failures show together.
+    # A job of its own, as cancelling the run from inside Type-check could show Type-check as cancelled, not failed.
+    name: Stop the other checks
+    needs: typecheck
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel the pull request's unfinished runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$HEAD_REPOSITORY" != "$GITHUB_REPOSITORY" ]; then
+            echo "::notice::A pull request from a fork may not cancel runs; its other checks finish."
+            exit 0
+          fi
+          coverage_runs=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/actions/runs" \
+            -f event=pull_request -f head_sha="$HEAD_COMMIT" -f branch="$HEAD_BRANCH" -f per_page=100 \
+            --jq '.workflow_runs[] | select(.status != "completed" and (.path | test("/(cargo|npm)-coverage\\.yml"))) | .id')
+          # This run comes last, as cancelling it stops this job too.
+          for run in $coverage_runs "$GITHUB_RUN_ID"; do
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/cancel" ||
+              echo "::notice::Run $run was not cancelled; it may have finished already."
+          done
+
   ui-tests:
     name: UI tests (${{ matrix.part }} of 3)
     strategy:
