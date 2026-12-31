@@ -3,33 +3,45 @@ import type { Timer } from "./timers";
 
 // Where a GitHub timer runs and what its last change waits for, with the pull request to merge. Also shown for one that
 // moved to the Mac, until the repository's workflow no longer fires it. Nothing for a timer that only ever ran on the Mac.
-export function GitHubTimerState({ timer: t }: { timer: Timer }) {
-  const firedIn = t.leaving_repository || t.repository;
+export function GitHubTimerState({ timer }: { timer: Timer }) {
   return (
     <>
-      {t.repository && !t.removed && (
+      {timer.repository && !timer.removed && <RunsOnGitHub timer={timer} />}
+      <LastChange timer={timer} />
+      {timer.leaving_repository && !timer.removed && (
         <p className="muted">
-          Runs on GitHub: {t.repository}
-          {t.timezone && `, ${t.timezone} time`}
-          {t.secrets.length > 0 && `. Secrets: ${t.secrets.join(", ")}`}
+          Until that is merged it runs in {timer.leaving_repository}, and only then {timer.repository ? `in ${timer.repository}` : "on this Mac"}.
         </p>
       )}
-      {t.publish_error && <p className="error">The change could not be put in a pull request, and Harness tries again every 2 minutes: {t.publish_error}</p>}
-      {t.pull_request ? (
+    </>
+  );
+}
+
+function RunsOnGitHub({ timer }: { timer: Timer }) {
+  return (
+    <p className="muted">
+      Runs on GitHub: {timer.repository}
+      {timer.timezone && `, ${timer.timezone} time`}
+      {timer.secrets.length > 0 && `. Secrets: ${timer.secrets.join(", ")}`}
+    </p>
+  );
+}
+
+// How far the timer's last change is on its way to GitHub; nothing once it is in effect.
+function LastChange({ timer }: { timer: Timer }) {
+  return (
+    <>
+      {timer.publish_error && <p className="error">The change could not be put in a pull request, and Harness tries again every 2 minutes: {timer.publish_error}</p>}
+      {timer.pull_request ? (
         <p>
-          {t.removed ? "The timer is deleted once" : "The last change takes effect once"} its{" "}
-          <a href={t.pull_request} onClick={openLink}>
+          {timer.removed ? "The timer is deleted once" : "The last change takes effect once"} its{" "}
+          <a href={timer.pull_request} onClick={openLink}>
             pull request
           </a>{" "}
           is merged.
         </p>
       ) : (
-        t.unpublished_changes > 0 && !t.publish_error && <p>Harness is opening a pull request in {firedIn} for the last change.</p>
-      )}
-      {t.leaving_repository && !t.removed && (
-        <p className="muted">
-          Until that is merged it runs in {t.leaving_repository}, and only then {t.repository ? `in ${t.repository}` : "on this Mac"}.
-        </p>
+        timer.unpublished_changes > 0 && !timer.publish_error && <p>Harness is opening a pull request in {timer.leaving_repository || timer.repository} for the last change.</p>
       )}
     </>
   );
