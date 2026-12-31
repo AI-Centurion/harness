@@ -197,8 +197,7 @@
   .panel > .shut,
   .pr-status,
   .item.tree,
-  .pr-repository,
-  .pr-overlap > p {
+  .pr-repository {
     font-size: 14px;
   }
 
