@@ -1,9 +1,13 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { scrollToFirstUnread } from "./firstUnread";
 
+// Within this many pixels of the end, the list counts as at its end.
+const NEAR_END_PX = 24;
+
 // Places a chat's list each time the chat shows (`showing`: its id while it shows, else null): at the first line that
-// was unread, else at the end. A new line then takes it to the end. Returns what places it again, for when an image
-// loads and makes the list taller.
+// was unread, else at the end. A new line then takes it to the end, and so does the list getting shorter, as the
+// message box grows, while it was at its end. Returns what places it again, for when an image loads and makes the list
+// taller.
 export function useChatScroll(list: RefObject<HTMLElement | null>, showing: number | null, count: number) {
   const placedFor = useRef<number | null>(null);
   const atUnread = useRef(false);
@@ -16,5 +20,16 @@ export function useChatScroll(list: RefObject<HTMLElement | null>, showing: numb
     placedFor.current = showing;
     place();
   }, [showing, count]);
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    let atEnd = false;
+    const noteWhetherAtEnd = () => void (atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX);
+    noteWhetherAtEnd();
+    const o = new ResizeObserver(() => atEnd && el.scrollTo?.(0, el.scrollHeight));
+    el.addEventListener("scroll", noteWhetherAtEnd);
+    o.observe(el);
+    return () => (el.removeEventListener("scroll", noteWhetherAtEnd), o.disconnect());
+  }, [showing]);
   return place;
 }

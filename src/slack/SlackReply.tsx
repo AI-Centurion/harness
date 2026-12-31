@@ -1,5 +1,6 @@
 import { type FormEvent, useRef, useState } from "react";
 import { AddImageButton, ImageField, useImages } from "../images";
+import { MessageField } from "../chat/MessageField";
 import { invoke } from "../transport";
 import { channelName } from "./channelName";
 import { type SlackThread } from "./types";
@@ -10,7 +11,7 @@ import { useFocusedRefresh } from "./useFocusedRefresh";
 // `onSent` reads the tab's messages again so the reply shows at once. While the box has focus, the tab is read from
 // Slack every few seconds rather than at the back end's poll.
 export function SlackReply({ thread, onSent }: { thread: SlackThread; onSent?: () => void }) {
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const pictures = useImages(field);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,8 +38,8 @@ export function SlackReply({ thread, onSent }: { thread: SlackThread; onSent?: (
       <form className="chat-send slack-reply" onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={pictures.onDrop}>
         <ImageField state={pictures} disabled={busy} />
         <AddImageButton state={pictures} disabled={busy} />
-        <input
-          ref={field}
+        <MessageField
+          field={field}
           aria-label="Reply"
           placeholder={placeholder}
           value={text}
