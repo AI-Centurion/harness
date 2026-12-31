@@ -19,8 +19,15 @@ jobs:
     name: Type-check
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # For the last step, which cancels the coverage runs.
+      actions: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          # npm ci runs the packages' install scripts, which must not find a token that may cancel runs.
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -30,6 +37,38 @@ jobs:
       - run: npx tsc --noEmit
       # Hooks called after an early return pass the type check and crash the app on load.
       - run: npm run lint
+      # The code needs another push once Type-check fails, so the checks still running only use up runners. Only
+      # Type-check does this: after a failed test, coverage or build check the others finish, so all their failures show
+      # together. The token of a pull request from a fork may not cancel runs, so there the other checks finish.
+      - name: Cancel the unfinished coverage runs
+        if: failure() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          coverage_run_ids=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/actions/runs" \
+            -f event=pull_request -f head_sha="$HEAD_COMMIT" -f branch="$HEAD_BRANCH" -f per_page=100 \
+            --jq '.workflow_runs[] | select(.status != "completed" and (.path | test("/(cargo|npm)-coverage\\.yml"))) | .id')
+          for run_id in $coverage_run_ids; do
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/cancel" ||
+              echo "::notice::Run $run_id was not cancelled; it may have finished already."
+          done
+
+  stop-other-checks:
+    # A job of its own, as cancelling this run from inside Type-check could show Type-check as cancelled, not failed.
+    name: Stop the other checks
+    needs: typecheck
+    if: failure() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
 
   ui-tests:
     name: UI tests (${{ matrix.part }} of 3)
