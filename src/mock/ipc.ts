@@ -2,7 +2,7 @@
 // so the UI runs in a browser. A command with no answer here logs a warning and returns null, so a missing fixture
 // shows in the console and does not stop the page.
 import type { Channel, InvokeArgs } from "@tauri-apps/api/core";
-import { makeCappedFile, makePrDiff } from "./fixtures";
+import { makeCappedFile } from "./fixtures";
 import { README_TEXT } from "./markdownDocument";
 import { rawPromptAnswer } from "./rawPrompt";
 import type { Entry } from "../log";
@@ -22,6 +22,7 @@ import { githubAppAnswers } from "./githubApp";
 import { mainTokenAnswers } from "./mainToken";
 import { systemAnswers } from "./system";
 import { promptSizeAnswers } from "./promptSize";
+import { pullRequestPageAnswers } from "./pullRequestPage";
 import { RELEASE_HISTORY } from "./releases";
 import { timerAnswers } from "./timers";
 import { githubRunAnswers } from "./githubRuns";
@@ -103,13 +104,6 @@ const settings = {
   default_personas: PERSONAS,
   plugins: { org: ["security-review@acme"], yours: ["playwright@claude-plugins-official"], allowed: { worker: ["playwright@claude-plugins-official"] } },
 };
-
-// The pull request page's view of the scenario's pull request `number` in folder `cwd`; GitHub's error when there is none.
-function pullRequestDiff(s: Scenario, a: Args) {
-  const pr = s.prs[a.cwd as string]?.find((p) => p.number === a.number);
-  if (!pr) throw `no pull request #${a.number} in ${a.cwd}`;
-  return makePrDiff(pr);
-}
 
 // What the Add project context dialog offers: the repositories `gh` suggests, and the folders in the folders location.
 export const REPO_SUGGESTIONS = ["acme/widgets", "acme/gadgets", "acme/billing-api", "acme/harness", "other/notes"];
@@ -266,8 +260,6 @@ function answers(s: Scenario): Record<string, Answer> {
     dictation_start: nothing,
     dictation_finish: nothing,
     get_plugins: () => settings.plugins,
-    pull_request_diff: (a) => pullRequestDiff(s, a),
-    saved_pull_request_diff: nothing,
     pull_request_file_diff: () => ({ file: makeCappedFile() }),
     pull_request_text: () => README_TEXT,
     pending_merge: nothing,
@@ -309,6 +301,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...sharedAnswers(s.shared),
     ...followAnswers(s),
     ...promptSizeAnswers(() => s.items, () => s.projects),
+    ...pullRequestPageAnswers(s),
   };
 }
 
