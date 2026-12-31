@@ -47,3 +47,42 @@ fn a_missing_pull_request_is_an_error() {
     let dir = super::pr_diff::gh_repo("pr-comments-missing", &echo(&answer(Value::Null)));
     assert_eq!(pull_request_comments(&dir, 5).unwrap_err(), "GitHub has no pull request #5 here.");
 }
+
+/// The permission lookups the fake `gh` in `dir` was asked.
+fn lookups(dir: &Path) -> usize {
+    gh_calls(dir).iter().filter(|c| c.contains("/permission")).count()
+}
+
+#[test]
+fn write_maintain_and_admin_may_write_and_each_answer_is_kept() {
+    for (permission, writes) in [("write", true), ("maintain", true), ("admin", true), ("read", false), ("none", false)] {
+        let dir = super::pr_diff::gh_repo(&format!("can-write-{permission}"), &format!("echo {permission}"));
+        assert_eq!(can_write(&dir, "ada-2"), Ok(writes), "{permission}");
+        assert_eq!(can_write(&dir, "ada-2"), Ok(writes), "{permission}");
+        assert_eq!(lookups(&dir), 1, "{permission}");
+        assert_eq!(gh_calls(&dir)[0], "api repos/{owner}/{repo}/collaborators/ada-2/permission --jq .permission");
+    }
+}
+
+#[test]
+fn a_login_github_cannot_have_is_never_looked_up() {
+    let dir = super::pr_diff::gh_repo("can-write-odd", "echo admin");
+    assert_eq!(can_write(&dir, ""), Ok(false));
+    assert_eq!(can_write(&dir, "ada/../x"), Ok(false));
+    assert_eq!(can_write(&dir, "ada_b"), Ok(false));
+    assert_eq!(lookups(&dir), 0);
+}
+
+#[test]
+fn an_unknown_user_cannot_write_and_a_failed_lookup_is_asked_again() {
+    let dir = super::pr_diff::gh_repo("can-write-gone", "echo 'gh: Not Found (HTTP 404)' >&2; exit 1");
+    assert_eq!(can_write(&dir, "gone"), Ok(false));
+    assert_eq!(can_write(&dir, "gone"), Ok(false));
+    assert_eq!(lookups(&dir), 1);
+    let dir = super::pr_diff::gh_repo("can-write-down", "echo 'gh: GitHub is down' >&2; exit 1");
+    let error = can_write(&dir, "ada").unwrap_err();
+    assert!(error.starts_with("Could not ask GitHub whether ada may write to the repository: "), "{error}");
+    assert!(error.contains("GitHub is down"), "{error}");
+    assert!(can_write(&dir, "ada").is_err());
+    assert_eq!(lookups(&dir), 2);
+}
