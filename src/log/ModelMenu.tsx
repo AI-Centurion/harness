@@ -14,9 +14,9 @@ const modelLabel = (model: string) => model.replace(/^claude-/, "");
 // Why the agent's model cannot be switched from its pane; null when it can (set_agent_model in terminals.rs).
 export function modelLockedReason({ pane, onGitHub, accountKind }: ModelMenuAgent) {
   if (!pane) return "This agent has ended.";
+  if (accountKind === "deepseek") return "It runs on DeepSeek, which has one model.";
   if (onGitHub) return "It runs on GitHub, which keeps its model until its next start.";
   if (!pane.startsWith("json:")) return "In its terminal, type /model.";
-  if (accountKind === "deepseek") return "It runs on DeepSeek, which has one model.";
   return null;
 }
 

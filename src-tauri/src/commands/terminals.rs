@@ -124,11 +124,11 @@ pub(crate) async fn set_agent_model(db: State<'_, Db>, pane: String, model: Stri
         let pane = pane.clone();
         tauri::async_runtime::spawn_blocking(move || (switches_model_live(&pane), queue::pane_account(&pane))).await.map_err(|e| e.to_string())?
     };
-    if !live {
-        return Err("Only an agent running on this Mac without a terminal can change model here; in a terminal, type /model.".into());
-    }
     if account.map_or(Ok(accounts::Kind::Claude), |a| with_db(&db, |c| accounts::kind(c, &a)))? == accounts::Kind::DeepSeek {
         return Err("This agent runs on DeepSeek, which has one model.".into());
+    }
+    if !live {
+        return Err("Only an agent running on this Mac without a terminal can change model here; in a terminal, type /model.".into());
     }
     agent::set_model(&pane, &model)?;
     with_db(&db, |c| db::pane_item(c, &pane)?.map_or(Ok(()), |id| db::set_queue_choice(c, id, "model", &model)))

@@ -51,3 +51,8 @@ test("an agent with no model shows a menu only while it can switch", () => {
   rerender(<ModelMenu model={null} agent={{ ...background, pane: null }} onError={vi.fn()} />);
   expect(screen.queryByRole("combobox")).toBeNull();
 });
+
+test("DeepSeek's reason comes first, as /model in its terminal would not help either", () => {
+  render(<ModelMenu model="opus" agent={{ ...background, pane: "%7", accountKind: "deepseek" }} onError={vi.fn()} />);
+  expect(menu().title).toBe("It runs on DeepSeek, which has one model.");
+});
