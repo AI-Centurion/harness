@@ -10,7 +10,7 @@ export type TimerIssue = { number: number; title: string; url: string; updated: 
 
 // The results of the project's timers on GitHub, asked again every 5 minutes while `open`, and at once when `reload`
 // changes. An error message when none could be read, null until the first answer.
-export function useGitHubTimerResults(project: string, open: boolean, reload = 0): GitHubTimerResults[] | string | null {
+export function useGitHubTimerResults(project: string, open: boolean, reload?: number): GitHubTimerResults[] | string | null {
   const [results] = usePoll<GitHubTimerResults[]>("github_timer_results", "", open, 300_000, undefined, undefined, reload, project);
   return results;
 }

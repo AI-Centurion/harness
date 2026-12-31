@@ -5,7 +5,7 @@ import { type Timer, waitingFor } from "./timers";
 // results. Nothing for a timer on the Mac.
 export function TimerStatusLine({ timer, results }: { timer: Timer; results: GitHubTimerResults | undefined }) {
   const warning = results && resultsWarning(results);
-  if (warning) return <div className="timer-status warning" title={results.error ?? undefined}>{warning}</div>;
+  if (warning) return <div className="timer-status warning" title={results.error as string | undefined}>{warning}</div>;
   const waiting = waitingFor(timer);
   if (waiting) return <div className="timer-status">{waiting}</div>;
   if (!results?.workflow_state) return null;
