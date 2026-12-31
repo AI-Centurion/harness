@@ -178,3 +178,24 @@
 .hljs-deletion {
   background: var(--diff-del-bg);
 }
+
+/* The model beside the agent's name: a menu that looks like the label beside it until hovered; a plain label while
+   it cannot switch. */
+.log-model-menu {
+  min-width: 0;
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+.log-model-menu:not(:disabled):hover {
+  border-color: var(--border);
+}
+
+.log-model-menu:disabled {
+  appearance: none;
+  opacity: 1;
+}

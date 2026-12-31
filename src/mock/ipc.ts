@@ -247,6 +247,8 @@ function answers(s: Scenario): Record<string, Answer> {
     secret_requests: none,
     // The account kind of the project whose item runs in the pane, as the mock has no accounts per session.
     agent_account_kind: (a) => s.projects.find((p) => p.id === s.items.find((i) => i.worker_pane === a.pane)?.project_id)?.account_kind ?? "claude",
+    // Saves the picked model on the item whose agent runs in the pane, as terminals.rs `set_agent_model` does.
+    set_agent_model: (a) => void (s.items = s.items.map((i) => (i.worker_pane === a.pane ? { ...i, model: a.model as string } : i))),
     list_claude_accounts: () => s.accounts,
     list_paused_claude_accounts: none,
     list_claude_account_thresholds: () => thresholds(s, switchAt),
