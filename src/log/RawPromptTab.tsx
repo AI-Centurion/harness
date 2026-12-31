@@ -15,8 +15,8 @@ export function RawPromptTab({ selected, disabled, title, onClick, size, trimmed
   const sum = size && totals(size.sources);
   return (
     <span className="raw-prompt-tab">
-      <button role="tab" aria-selected={selected} disabled={disabled} aria-describedby={size ? `${id}-figures` : undefined} onClick={onClick}>
-        <span title={title}>Raw prompt</span>
+      <button role="tab" aria-selected={selected} disabled={disabled} title={size ? undefined : title} aria-describedby={size ? `${id}-figures` : undefined} onClick={onClick}>
+        <span title={size ? title : undefined}>Raw prompt</span>
         {sum && <PromptSizeDonut characters={sum.characters} />}
       </button>
       {size && sum && (
