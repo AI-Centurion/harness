@@ -1,0 +1,86 @@
+/* The box to write a comment in: under a Jira issue, and under a comment thread in Collaborate. */
+.comment-box {
+  margin-top: 16px;
+}
+
+.comment-box textarea {
+  width: 100%;
+  min-height: 80px;
+}
+
+.chat .comment-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 12px 8px;
+}
+
+.chat .comment-box textarea {
+  min-height: 48px;
+}
+
+.chat .comment-box .error {
+  align-self: stretch;
+  margin: 0;
+  color: var(--error);
+}
+
+/* A long title does not take the whole row. */
+.comment-tab {
+  max-width: 18em;
+}
+
+/* The thread's title, which opens the item in the browser. */
+.comment-about {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 6px 12px;
+  font-size: 12px;
+}
+
+.comment-about a {
+  overflow: hidden;
+  color: var(--fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comment-about .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.comment-line .chat-meta a {
+  color: inherit;
+}
+
+.comment-line[data-mine="true"] .chat-name {
+  color: var(--muted);
+}
+
+.comment-text {
+  overflow-wrap: anywhere;
+}
+
+/* The line above the first comment that was unread when the thread showed. */
+.comment-new {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+  color: var(--collab);
+  font-size: 11px;
+  list-style: none;
+}
+
+.comment-new::before,
+.comment-new::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--collab);
+}

@@ -72,9 +72,10 @@ export function view(ui: ReactNode, me: Whoami = OWNER_ME, shown: ShownPane | nu
   );
 }
 
-// The chats' state as useSharedChat gives it, with the open tab on Queue jump and every action a mock.
+// The chats' state as useSharedChat gives it, with the open tab on Queue jump and every action a mock. Picking a Slack or
+// comment tab goes to that kind's own pick.
 export function stub(over: Partial<SharedChatState> = {}): SharedChatState {
-  return {
+  const state: SharedChatState = {
     list: LIST,
     current: QUEUE_JUMP,
     chat: FULL,
@@ -83,6 +84,9 @@ export function stub(over: Partial<SharedChatState> = {}): SharedChatState {
     reload: vi.fn(),
     fold: { open: true, toggle: vi.fn(), show: vi.fn() },
     slack: { threads: [], asking: new Set<number>(), finished: new Set<number>(), waiting: new Set<number>(), anyWaiting: false, current: null, messages: [], firstUnreadTs: null, pick: vi.fn(), end: vi.fn(async () => {}), muteSender: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => SLACK_THREADS[0]), setProjects: vi.fn(async () => SLACK_THREADS[0]), refresh: vi.fn() },
+    comments: { threads: [], current: null, comments: [], firstUnreadId: null, pick: vi.fn(), end: vi.fn(async () => {}), reply: vi.fn(async () => {}), refresh: vi.fn() },
+    pickSlack: (id) => state.slack.pick(id),
+    pickComment: (id) => state.comments.pick(id),
     openSlack: vi.fn(),
     chatsOn: true,
     on: true,
@@ -98,6 +102,7 @@ export function stub(over: Partial<SharedChatState> = {}): SharedChatState {
     focus: QUEUE_JUMP,
     ...over,
   };
+  return state;
 }
 
 // The open tab's chat with nothing in it yet, its tab last when the list lacks it.

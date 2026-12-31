@@ -1,0 +1,90 @@
+// The comment tabs: the hook that reads them, their tabs in Collaborate, the thread's view and its reply box.
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { backend, button, calls, chat, stub, tab } from "../chat/chat.helpers";
+import { useSharedChat } from "../chat";
+import { COMMENT_THREADS, commentAnswers, THREAD_COMMENTS } from "../mock/comments";
+import { slackAnswers } from "../mock/slack";
+import { OWNER_ME } from "../mock/shared";
+import { CommentThreadView } from "./CommentThreadView";
+import { useCommentThreads } from "./useCommentThreads";
+
+const [WEB_91, ISSUE_57, PULL_63] = COMMENT_THREADS;
+
+const commentState = (over = {}) => ({ threads: COMMENT_THREADS, current: null, comments: [], firstUnreadId: null, pick: vi.fn(), end: vi.fn(async () => {}), reply: vi.fn(async () => {}), refresh: vi.fn(), ...over });
+
+test("the owner's comment threads are read, the first picked when asked, and a shown one marked read, its first unread comment kept", async () => {
+  backend(commentAnswers(true));
+  const { result } = renderHook(() => useCommentThreads(true, true, null, true, () => {}));
+  await waitFor(() => expect(result.current.current?.id).toBe(WEB_91.id));
+  await waitFor(() => expect(result.current.firstUnreadId).toBe("10003"));
+  await waitFor(() => expect(calls("read_comment_thread")).toEqual([{ id: WEB_91.id }]));
+  await waitFor(() => expect(result.current.threads[0].unread).toBe(0));
+  expect(result.current.firstUnreadId).toBe("10003");
+});
+
+test("a guest or reader reads no comment threads", async () => {
+  backend(commentAnswers(true));
+  const { result } = renderHook(() => useCommentThreads(false, true, null, true, () => {}));
+  await act(async () => {});
+  expect(result.current.threads).toEqual([]);
+  expect(calls("comment_threads")).toEqual([]);
+});
+
+test("ending the picked tab clears the pick and closes the tab", async () => {
+  backend(commentAnswers(true));
+  const picked = vi.fn();
+  const { result } = renderHook(() => useCommentThreads(true, false, ISSUE_57.id, false, picked));
+  await waitFor(() => expect(result.current.current?.id).toBe(ISSUE_57.id));
+  await act(() => result.current.end(ISSUE_57.id));
+  expect(picked).toHaveBeenCalledWith(null);
+  await waitFor(() => expect(result.current.threads.map((t) => t.id)).toEqual([WEB_91.id, PULL_63.id]));
+});
+
+test("the comment tabs sit between the Slack and the chat tabs, with a dot while unread, and the picked one shows its thread", () => {
+  backend();
+  const comments = commentState({ current: PULL_63, comments: THREAD_COMMENTS[PULL_63.id], firstUnreadId: "r3001" });
+  chat(stub({ comments }));
+  const names = screen.getAllByRole("tab").map((t) => t.textContent);
+  expect(names.slice(0, 3)).toEqual([`WEB-91 ${WEB_91.title}`, `#57 ${ISSUE_57.title}`, `#63 ${PULL_63.title}`]);
+  expect(screen.getAllByRole("img", { name: /unread/ }).map((d) => d.getAttribute("aria-label"))).toEqual(["1 unread", "2 unread"]);
+  expect(screen.getByRole("tab", { name: /^#63/ }).getAttribute("aria-selected")).toBe("true");
+  expect(tab("Queue jump").getAttribute("aria-selected")).toBe("false");
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect(document.querySelector(".comment-new")?.nextElementSibling?.textContent).toContain("Requested changes.");
+  fireEvent.click(screen.getByRole("link", { name: `#63 ${PULL_63.title}` }));
+  expect(calls("open_url")).toEqual([{ url: PULL_63.url }]);
+  fireEvent.click(tab(`#57 ${ISSUE_57.title}`));
+  expect(comments.pick).toHaveBeenCalledWith(ISSUE_57.id);
+  fireEvent.click(button(`End #63 ${PULL_63.title}`));
+  expect(comments.end).toHaveBeenCalledWith(PULL_63.id);
+});
+
+test("a reply that fails keeps its text and shows why; one that is posted clears the box", async () => {
+  backend();
+  const reply = vi.fn().mockRejectedValueOnce("GitHub refused the comment: HTTP 403.").mockResolvedValueOnce(undefined);
+  render(<CommentThreadView thread={ISSUE_57} comments={THREAD_COMMENTS[ISSUE_57.id]} firstUnreadId={null} onReply={reply} />);
+  const box = screen.getByRole("textbox", { name: "Add a comment" }) as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: "Fixed in #63." } });
+  fireEvent.click(button("Comment"));
+  expect(await screen.findByText("GitHub refused the comment: HTTP 403.")).toBeTruthy();
+  expect(box.value).toBe("Fixed in #63.");
+  fireEvent.click(button("Comment"));
+  await waitFor(() => expect(box.value).toBe(""));
+  expect(reply.mock.calls).toEqual([["Fixed in #63."], ["Fixed in #63."]]);
+  expect(document.querySelector(".comment-new")).toBeNull();
+});
+
+test("one tab is picked across chats, Slack and comments, and unread comment threads count in the heading", async () => {
+  backend({ ...slackAnswers(true), ...commentAnswers(true) });
+  const { result } = renderHook(() => useSharedChat(OWNER_ME, true, () => {}, () => {}, []));
+  await waitFor(() => expect(result.current.comments.threads.length).toBe(3));
+  await waitFor(() => expect(result.current.slack.threads.length).toBeGreaterThan(0));
+  act(() => result.current.pickComment(ISSUE_57.id));
+  expect([result.current.comments.current?.id, result.current.slack.current]).toEqual([ISSUE_57.id, null]);
+  const slackId = result.current.slack.threads[0].id;
+  act(() => result.current.pickSlack(slackId));
+  expect([result.current.comments.current, result.current.slack.current?.id]).toEqual([null, slackId]);
+  const unreadSlack = result.current.slack.threads.filter((t) => t.unread > 0).length;
+  expect(result.current.unreadConversations).toBe(unreadSlack + 2);
+});

@@ -76,8 +76,8 @@
   color: inherit;
 }
 
-/* Only a Slack conversation's tab shows its icon, apart from the chats. */
-.chat-tab:not(.slack-tab) .chat-tab-pick .icon {
+/* Only a Slack conversation's or a comment thread's tab shows its icon, apart from the chats. */
+.chat-tab:not(.slack-tab, .comment-tab) .chat-tab-pick .icon {
   display: none;
 }
 
