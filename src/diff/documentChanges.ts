@@ -7,32 +7,45 @@ import { type DiffLine } from "./types";
 // The file's text before the pull request: `head` with the diff's added lines taken out and its removed lines put back.
 // Null when the diff does not fit `head`: a line it numbers is not where it says.
 export function textBeforeChanges(head: string, lines: DiffLine[]): string | null {
-  const headLines = head.split("\n");
-  const before: string[] = [];
-  let next = 0; // The first head line not yet taken.
-  const takeUnchanged = (count: number) => {
-    if (count < 0 || next + count > headLines.length) return false;
-    before.push(...headLines.slice(next, (next += count)));
-    return true;
-  };
+  const rebuild: Rebuild = { headLines: head.split("\n"), before: [], next: 0 };
   for (const line of lines) {
     if (line.kind === "hunk") continue;
-    const text = line.text.slice(1);
-    if (line.kind === "del") {
-      if (!takeUnchanged(line.old! - 1 - before.length)) return null;
-      before.push(text);
-      continue;
-    }
-    const at = line.new! - 1;
-    if (headLines[at] !== text || !takeUnchanged(at - next)) return null;
-    next++;
-    if (line.kind === "ctx") {
-      if (line.old! !== before.length + 1) return null;
-      before.push(text);
-    }
+    const fits = line.kind === "del" ? putBackRemoved(rebuild, line) : passHeadLine(rebuild, line);
+    if (!fits) return null;
   }
-  takeUnchanged(headLines.length - next);
-  return before.join("\n");
+  takeUnchanged(rebuild, rebuild.headLines.length - rebuild.next);
+  return rebuild.before.join("\n");
+}
+
+// The text before the changes as far as it is rebuilt, and `next`, the first head line not yet taken.
+type Rebuild = { headLines: string[]; before: string[]; next: number };
+
+// Takes the next `count` head lines as unchanged; false when there are not as many.
+function takeUnchanged(rebuild: Rebuild, count: number) {
+  if (count < 0 || rebuild.next + count > rebuild.headLines.length) return false;
+  rebuild.before.push(...rebuild.headLines.slice(rebuild.next, (rebuild.next += count)));
+  return true;
+}
+
+// Puts a removed line back where its old line number says; false when that place is already past.
+function putBackRemoved(rebuild: Rebuild, line: DiffLine) {
+  if (!takeUnchanged(rebuild, line.old! - 1 - rebuild.before.length)) return false;
+  rebuild.before.push(line.text.slice(1));
+  return true;
+}
+
+// Steps past the head line an added or unchanged line names, keeping an unchanged one; false when the line is not
+// there in the head text, or an unchanged one is not at its old line number.
+function passHeadLine(rebuild: Rebuild, line: DiffLine) {
+  const text = line.text.slice(1);
+  const at = line.new! - 1;
+  if (rebuild.headLines[at] !== text || !takeUnchanged(rebuild, at - rebuild.next)) return false;
+  rebuild.next++;
+  if (line.kind === "ctx") {
+    if (line.old! !== rebuild.before.length + 1) return false;
+    rebuild.before.push(text);
+  }
+  return true;
 }
 
 // One part of a document that shows on its own: a top-level block, or one row of a table or item of a list (`place`:
@@ -66,38 +79,65 @@ export type BlockChange = { status: "same" | "added" | "removed"; block: Block }
 // differs, its removed blocks come before its added ones, except an added row or item that goes on the table or list
 // of the block before it, where the removed block is no row or item.
 export function compareDocuments(before: Block[], after: Block[]): BlockChange[] {
+  const [start, end] = countSharedEnds(before, after);
+  const changes: BlockChange[] = after.slice(0, start).map((block) => ({ status: "same", block }));
+  compareStretch(before.slice(start, before.length - end), after.slice(start, after.length - end), changes);
+  return changes.concat(after.slice(after.length - end).map((block) => ({ status: "same", block })));
+}
+
+// How many blocks both documents share at the start, and how many of the rest at the end.
+function countSharedEnds(before: Block[], after: Block[]): [number, number] {
   let start = 0;
   while (start < before.length && start < after.length && before[start].key === after[start].key) start++;
-  let [endBefore, endAfter] = [before.length, after.length];
-  while (endBefore > start && endAfter > start && before[endBefore - 1].key === after[endAfter - 1].key) [endBefore, endAfter] = [endBefore - 1, endAfter - 1];
-  const [n, m] = [endBefore - start, endAfter - start];
-  // shared[i * (m + 1) + j]: how many blocks the old stretch from i and the new one from j share.
-  const shared = new Uint32Array((n + 1) * (m + 1));
-  const at = (i: number, j: number) => shared[i * (m + 1) + j];
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      shared[i * (m + 1) + j] = before[start + i].key === after[start + j].key ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
+  let end = 0;
+  while (end < before.length - start && end < after.length - start && before[before.length - 1 - end].key === after[after.length - 1 - end].key) end++;
+  return [start, end];
+}
+
+// The differing middles of both documents, and how many blocks the old one from i and the new one from j share.
+type Stretch = { before: Block[]; after: Block[]; shared: (i: number, j: number) => number };
+
+// Adds to `changes` the blocks of the differing middles of both documents, in order.
+function compareStretch(before: Block[], after: Block[], changes: BlockChange[]) {
+  const stretch: Stretch = { before, after, shared: countShared(before, after) };
+  let [i, j] = [0, 0];
+  while (i < before.length || j < after.length) {
+    const status = nextStatus(stretch, i, j, changes.at(-1));
+    changes.push({ status, block: status === "removed" ? before[i] : after[j] });
+    if (status !== "added") i++;
+    if (status !== "removed") j++;
+  }
+}
+
+// For each i and j, how many blocks `before` from i and `after` from j share.
+function countShared(before: Block[], after: Block[]) {
+  const width = after.length + 1;
+  const shared = new Uint32Array((before.length + 1) * width);
+  const at = (i: number, j: number) => shared[i * width + j];
+  for (let i = before.length - 1; i >= 0; i--) {
+    for (let j = after.length - 1; j >= 0; j--) {
+      shared[i * width + j] = before[i].key === after[j].key ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
     }
   }
-  // Whether the removed block at i goes before the added one at j: when it keeps more blocks shared, or as many and
-  // the added one does not go on the table or list of the block before.
-  const removesFirst = (i: number, j: number) => {
-    const [sharedAfterRemoving, sharedAfterAdding] = [at(i + 1, j), at(i, j + 1)];
-    if (sharedAfterRemoving > sharedAfterAdding) return true;
-    if (sharedAfterRemoving < sharedAfterAdding) return false;
-    return !continuesContainer(changes.at(-1), after[start + j], before[start + i]);
-  };
-  const changes: BlockChange[] = after.slice(0, start).map((block) => ({ status: "same", block }));
-  let [i, j] = [0, 0];
-  while (i < n || j < m) {
-    if (i < n && j < m && before[start + i].key === after[start + j].key) {
-      changes.push({ status: "same", block: after[start + j++] });
-      i++;
-    } else if (i === n || (j < m && !removesFirst(i, j))) {
-      changes.push({ status: "added", block: after[start + j++] });
-    } else changes.push({ status: "removed", block: before[start + i++] });
-  }
-  return changes.concat(after.slice(endAfter).map((block) => ({ status: "same", block })));
+  return at;
+}
+
+// Whether the old block at i and the new one at j are the same, or which of them comes next.
+function nextStatus(stretch: Stretch, i: number, j: number, previous: BlockChange | undefined): BlockChange["status"] {
+  const { before, after } = stretch;
+  if (i < before.length && j < after.length && before[i].key === after[j].key) return "same";
+  if (i === before.length) return "added";
+  if (j === after.length) return "removed";
+  return removesFirst(stretch, i, j, previous) ? "removed" : "added";
+}
+
+// Whether the removed block at i goes before the added one at j: when it keeps more blocks shared, or as many and the
+// added one does not go on the table or list of the block before.
+function removesFirst({ before, after, shared }: Stretch, i: number, j: number, previous: BlockChange | undefined) {
+  const [sharedAfterRemoving, sharedAfterAdding] = [shared(i + 1, j), shared(i, j + 1)];
+  if (sharedAfterRemoving > sharedAfterAdding) return true;
+  if (sharedAfterRemoving < sharedAfterAdding) return false;
+  return !continuesContainer(previous, after[j], before[i]);
 }
 
 // Whether `added` goes on the table or list of the `previous` block, where the `removed` block in its place does not.

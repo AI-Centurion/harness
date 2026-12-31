@@ -37,36 +37,49 @@ export function documentParts({ changes, shown, definitions }: DocumentCompariso
 // numbered from the first, a run of added or removed blocks shares one `ins` or `del`, and every definition is there
 // for links to resolve.
 export function treeOf(changes: BlockChange[], definitions: ParsedDocument["definitions"]): Root {
-  const children: RootContent[] = [];
-  let group: { node: Table | List; container: Table | List } | null = null;
-  let changeBox = null as { status: BlockChange["status"]; children: RootContent[] } | null;
+  const tree: TreeInProgress = { children: [], group: null, changeBox: null };
   for (const change of changes) {
-    const { place } = change.block;
-    const node = marked(change);
-    if (!place) {
-      group = null;
-      if (change.status === "same") {
-        children.push(node);
-        changeBox = null;
-        continue;
-      }
-      if (changeBox?.status !== change.status) {
-        changeBox = { status: change.status, children: [] };
-        children.push(changeBoxNode(change.status, changeBox.children));
-      }
-      changeBox.children.push(node);
-      continue;
-    }
-    changeBox = null;
-    const { container, index } = place;
-    const continues = group && index > 0 && group.container.type === container.type && (container.type === "table" || container.ordered === (group.container as List).ordered);
-    if (!group || !continues) {
-      group = { node: emptyContainer(container, index), container };
-      children.push(group.node);
-    }
-    (group.node.children as RootContent[]).push(node);
+    if (change.block.place) addRowOrItem(tree, change, change.block.place);
+    else addBlock(tree, change);
   }
-  return { type: "root", children: [...children, ...definitions] };
+  return { type: "root", children: [...tree.children, ...definitions] };
+}
+
+// The top-level nodes so far, the table or list the last row or item went in (`node`, a copy of its `container`), and
+// the `ins` or `del` the last added or removed block went in.
+type TreeInProgress = {
+  children: RootContent[];
+  group: { node: Table | List; container: Table | List } | null;
+  changeBox: { status: BlockChange["status"]; children: RootContent[] } | null;
+};
+
+// Adds a block that is no row or item: on its own when unchanged, else in the `ins` or `del` of the run it is part of.
+function addBlock(tree: TreeInProgress, change: BlockChange) {
+  const node = marked(change);
+  tree.group = null;
+  if (change.status === "same") {
+    tree.children.push(node);
+    tree.changeBox = null;
+    return;
+  }
+  if (tree.changeBox?.status !== change.status) {
+    tree.changeBox = { status: change.status, children: [] };
+    tree.children.push(changeBoxNode(change.status, tree.changeBox.children));
+  }
+  tree.changeBox.children.push(node);
+}
+
+// Adds a row or item to the table or list the one before went in, when it follows on there, else to a new copy of its own.
+function addRowOrItem(tree: TreeInProgress, change: BlockChange, { container, index }: NonNullable<BlockChange["block"]["place"]>) {
+  const node = marked(change);
+  tree.changeBox = null;
+  const { group } = tree;
+  const continues = group && index > 0 && group.container.type === container.type && (container.type === "table" || container.ordered === (group.container as List).ordered);
+  if (!group || !continues) {
+    tree.group = { node: emptyContainer(container, index), container };
+    tree.children.push(tree.group.node);
+  }
+  (tree.group!.node.children as RootContent[]).push(node);
 }
 
 // An `ins` or `del` around added or removed blocks, with the class that marks them.
