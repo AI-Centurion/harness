@@ -1,0 +1,79 @@
+/* diff/DocumentChanges.tsx: a Markdown file's changes rendered as a document. An added part sits on the added-line
+   tint with a solid bar at its left; a removed one on the removed-line tint, struck through. The theme variables give
+   each theme its own tints. */
+.diff-document ins.document-added,
+.diff-document del.document-removed {
+  display: block;
+  margin: 4px 0;
+  padding: 1px 12px;
+  border-left: 4px solid var(--ok);
+  background: var(--diff-add-bg);
+  text-decoration: none;
+}
+
+.diff-document del.document-removed {
+  border-left-color: var(--error);
+  background: var(--diff-del-bg);
+  text-decoration: line-through;
+}
+
+.diff-document tr.document-added > td {
+  background: var(--diff-add-bg);
+}
+
+.diff-document tr.document-removed > td {
+  background: var(--diff-del-bg);
+  text-decoration: line-through;
+}
+
+.diff-document tr.document-added > td:first-child {
+  box-shadow: inset 4px 0 var(--ok);
+}
+
+.diff-document tr.document-removed > td:first-child {
+  box-shadow: inset 4px 0 var(--error);
+}
+
+.diff-document li.document-added,
+.diff-document li.document-removed {
+  padding-left: 8px;
+  background: var(--diff-add-bg);
+  box-shadow: inset 4px 0 var(--ok);
+}
+
+.diff-document li.document-removed {
+  background: var(--diff-del-bg);
+  box-shadow: inset 4px 0 var(--error);
+  text-decoration: line-through;
+}
+
+/* A stretch of unchanged blocks folded away: a full-width dashed bar that opens it. */
+.diff-document .document-fold {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  padding: 4px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  background: var(--quiet);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+}
+
+.diff-document .document-fold:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.diff-document .document-note {
+  margin: 4px 0 8px;
+  font-size: 12px;
+}
+
+@media (max-width: 700px) {
+  .diff-document {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+}
