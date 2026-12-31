@@ -24,6 +24,13 @@
   background: var(--unread);
   color: var(--on-fill);
   font-weight: 600;
+  white-space: nowrap;
+}
+
+/* New chat's keyboard shortcut, in the button's own color, lighter than its label. */
+.ask-open .shortcut-hint {
+  color: inherit;
+  opacity: 0.8;
 }
 
 .ask-open:hover {

@@ -16,6 +16,15 @@ test("names the queue and adds an item from New item", () => {
   expect(p.onNewItem).toHaveBeenCalledTimes(1);
 });
 
+test("New item shows its keyboard shortcut, hidden from its name, unless switched off", () => {
+  const { rerender } = show();
+  const hint = () => btn("New item").querySelector(".shortcut-hint");
+  expect(hint()?.textContent).toMatch(/^(⌘|Ctrl\+)N$/);
+  expect(hint()?.getAttribute("aria-hidden")).toBe("true");
+  rerender({ showShortcut: false });
+  expect(hint()).toBeNull();
+});
+
 test("a wide desktop shows the list, with no view buttons and nothing saved", () => {
   const { aside } = show();
   expect(aside.className).toBe("queue");

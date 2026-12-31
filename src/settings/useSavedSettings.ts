@@ -21,6 +21,7 @@ const saveArguments = (s: Settings) => ({
   autoUpdate: s.auto_update,
   keepAwake: s.keep_awake,
   chimes: s.chimes,
+  showShortcuts: s.show_shortcuts,
   showSystemProject: s.show_system_project,
   overnightEnabled: s.overnight_enabled,
   overnightThreshold: s.overnight_threshold,
@@ -72,7 +73,7 @@ export function useSavedSettings(onSaved: (s: Settings) => void) {
     const sent = shown.current;
     if (!sent || !stored.current || savesTheSame(sent, stored.current)) return true;
     try {
-      await invoke("save_settings", saveArguments(sent));
+      await invoke("save_settings", { settings: saveArguments(sent) });
     } catch (e) {
       setError(String(e));
       return false;

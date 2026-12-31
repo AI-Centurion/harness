@@ -44,6 +44,13 @@
   background: var(--unread);
   color: var(--on-fill);
   font-weight: 600;
+  white-space: nowrap;
+}
+
+/* New item's keyboard shortcut, in the button's own color, lighter than its label. */
+.queue-new .shortcut-hint {
+  color: inherit;
+  opacity: 0.8;
 }
 
 .queue-new:hover {

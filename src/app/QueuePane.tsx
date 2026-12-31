@@ -14,7 +14,7 @@ type Q = ReturnType<typeof useQueueState>;
 type W = ReturnType<typeof useWaiting>;
 
 // The queue column at the right, a drawer in narrow windows: its backdrop, its resize handle and the column.
-export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, ticket, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, archiveItemNow, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, openLink, chat }: {
+export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, ticket, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, archiveItemNow, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, showShortcuts, openLink, chat }: {
   context: Project;
   queueOpen: boolean;
   closeQueue: D["closeQueue"];
@@ -46,6 +46,8 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   archivedItem: Q["archivedItem"];
   openArchived: Q["openArchived"];
   openNewItem: Q["openNewItem"];
+  // Whether New item shows its keyboard shortcut (Settings' Show keyboard shortcuts on buttons).
+  showShortcuts: boolean;
   openLink: OpenTicketLink;
   chat?: ReactNode;
 }) {
@@ -90,6 +92,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
         openArchived={archivedItem?.item.id ?? null}
         onOpenArchived={(o) => (openArchived(o), closeQueue())}
         onNewItem={openNewItem}
+        showShortcut={showShortcuts}
         chat={chat}
       />
     </>
