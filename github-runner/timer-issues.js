@@ -82,7 +82,7 @@ export function timerIssues(api, { timer, runUrl, secrets }) {
       const listed = await everyPage(api, `/issues?state=open&labels=${label}&direction=asc`);
       const issues = listed.filter((issue) => !issue.pull_request && isTrusted(issue));
       return Promise.all(issues.map(async (issue) => ({
-        number: issue.number, title: issue.title, author: issue.user.login, created: issue.created_at, text: issue.body ?? "", latestComments: await commentsOf(issue),
+        number: issue.number, title: issue.title, author: issue.user.login, created: issue.created_at, text: issue.body || "", latestComments: await commentsOf(issue),
       })));
     },
     // Opens an issue with the text's first line as its title.
