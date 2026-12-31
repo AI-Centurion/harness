@@ -1,20 +1,13 @@
 import { type ReactNode } from "react";
-import { type View, type Worker, workOn } from "../util";
+import { type View, type Worker } from "../util";
 import { type FolderPr, prKey } from "./folderPr";
-import { type PrGrouping } from "./groupPrs";
+import { type GroupedPr } from "./groupPrs";
 import { type Verdicts } from "./types";
-import { PrMark, prStatus } from "./PrMark";
-import { PrBadges } from "./PrBadges";
 import { type ArrangedPrs } from "./arrangePrs";
-import { PrRow } from "./PrRow";
-import { RemoveButton } from "./RemoveButton";
-
-// A repo heading before a row whose repo differs from the row above it, and a grouping heading before a row whose repo
-// or heading differs.
-type Headed = { heading?: string; repo?: string };
-const startsRepo = (rows: Headed[], i: number) => rows[i].repo !== undefined && (i === 0 || rows[i - 1].repo !== rows[i].repo);
-const startsGroup = (rows: Headed[], i: number) =>
-  rows[i].heading !== undefined && (i === 0 || rows[i - 1].heading !== rows[i].heading || rows[i - 1].repo !== rows[i].repo);
+import { PrListHeading } from "./PrListHeading";
+import { PrOverlap } from "./PrOverlap";
+import { type Overlap } from "./overlaps";
+import { PrListRow } from "./PrListRow";
 
 // For each row, whether it sits under an expanded ancestor and whether it ends the blue block of an expanded pull request
 // (the block runs from the expanded row to its last descendant). Rows come ordered with their children after them.
@@ -30,13 +23,26 @@ export function blockOf(rows: { pr: FolderPr; depth: number }[], expanded: (p: F
   return roots.map(({ root, underExpanded }, i) => ({ underExpanded, inBlock: root >= 0, ends: root >= 0 && roots[i + 1]?.root !== root }));
 }
 
+type Block = ReturnType<typeof blockOf>[number];
+
+const startsGroup = (rows: GroupedPr<FolderPr>[], i: number) => rows[i].heading !== undefined && rows[i].heading !== rows[i - 1]?.heading;
+
+// A set's rows in one block, drawn at the first of them.
+function renderOverlap(rows: GroupedPr<FolderPr>[], i: number, overlap: Overlap, renderRow: (row: GroupedPr<FolderPr>, i: number) => ReactNode) {
+  if (rows.findIndex((r) => r.overlap === overlap) !== i) return null;
+  return (
+    <PrOverlap key={`overlap:${prKey(rows[i].pr)}`} overlap={overlap}>
+      {rows.map((r, j) => r.overlap === overlap && renderRow(r, j))}
+    </PrOverlap>
+  );
+}
+
 type PrListProps = {
-  rows: { pr: FolderPr; depth: number; heading?: string; repo?: string }[];
+  rows: GroupedPr<FolderPr>[];
   arranged: ArrangedPrs;
-  grouping: PrGrouping;
-  pre: (cwd: string) => string;
+  // A folder's repository name.
+  label: (cwd: string) => string;
   isOpen: (p: FolderPr) => boolean;
-  relevant: (p: FolderPr) => boolean;
   rowKey: string;
   onView: (v: View) => void;
   onWorker?: (id: number) => void;
@@ -55,48 +61,18 @@ type PrListProps = {
   children: ReactNode;
 };
 
-export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, below, agentIcons, isExpanded, under, removable, children }: PrListProps) {
-  const blocks = blockOf(rows, (p) => isExpanded?.(p) ?? false);
-  const statusOf = (p: FolderPr) => {
-    const status = prStatus(p, workOn(workers, p.headRefName));
-    return !agentIcons && status?.agent && under.get(prKey(p))?.some((w) => w.id === status.agent?.item) ? null : status;
-  };
+// What the rows need of the list.
+export type PrListRowProps = { row: GroupedPr<FolderPr>; block: Block; list: Omit<PrListProps, "rows" | "children"> & Required<Pick<PrListProps, "isExpanded">> };
+
+export function PrList({ rows, children, isExpanded = () => false, ...rest }: PrListProps) {
+  const list = { ...rest, isExpanded };
+  const blocks = blockOf(rows, isExpanded);
+  const renderRow = (row: GroupedPr<FolderPr>, i: number) => <PrListRow key={prKey(row.pr)} row={row} block={blocks[i]} list={list} />;
   return (
     <ul>
-      {rows.flatMap(({ pr: p, depth, heading, repo }, i) => [
-        ...(startsRepo(rows, i)
-          ? [
-              <li key={`repo:${repo}`} className="item pr-branch pr-repo" title={repo}>
-                <span className="label">{repo}</span>
-              </li>,
-            ]
-          : []),
-        ...(startsGroup(rows, i)
-          ? [
-              <li key={`heading:${repo}/${heading}`} className={`item pr-branch${repo === undefined ? "" : " pr-group"}`} title={heading}>
-                <span className="label">{heading}</span>
-              </li>,
-            ]
-          : []),
-        <PrRow
-          key={prKey(p)}
-          p={p}
-          depth={depth}
-          blockClass={[blocks[i].underExpanded && "in-block", blocks[i].ends && !isExpanded?.(p) && "block-end"].filter(Boolean).join(" ")}
-          relevant={relevant(p)}
-          current={isOpen(p)}
-          status={statusOf(p)}
-          ready={arranged.ready(p)}
-          onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
-          onOpenAgent={(item) => onWorker?.(item)}
-          remove={removable && <RemoveButton label={`Close #${p.number}`} />}
-          agentIcons={agentIcons?.(p)}
-        >
-          <PrMark p={p} agents={workOn(workers, p.headRefName)} />
-          <span className="label">{`${grouping === "branch" ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>
-          <PrBadges p={p} workers={workers} verdicts={verdicts} />
-        </PrRow>,
-        below(p, depth, blocks[i].inBlock && !blocks[i].ends ? "in-block" : ""),
+      {rows.flatMap((row, i) => [
+        startsGroup(rows, i) && <PrListHeading key={`heading:${row.heading}`} text={row.heading!} count={rows.filter((r) => r.heading === row.heading).length} />,
+        row.overlap ? renderOverlap(rows, i, row.overlap, renderRow) : renderRow(row, i),
       ])}
       {children}
     </ul>
