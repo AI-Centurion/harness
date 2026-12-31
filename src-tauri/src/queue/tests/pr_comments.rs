@@ -87,7 +87,7 @@ fn an_outdated_thread_without_a_line_names_only_its_file() {
 #[test]
 fn a_long_comment_is_cut_and_points_to_its_link() {
     let long = WorkerComment { id: "I1".into(), reply_id: "I1".into(), author: "ada".into(), author_is_bot: false, place: "the conversation".into(), body: "x".repeat(4001), url: "u".into() };
-    let message = comments_message(1, &[long.clone()]);
+    let message = comments_message(1, std::slice::from_ref(&long));
     assert!(message.contains(&format!("> {} [cut here: read the rest at the link]", "x".repeat(4000))));
     let exact = WorkerComment { body: "x".repeat(4000), ..long };
     assert!(!comments_message(1, &[exact]).contains("[cut here"));
