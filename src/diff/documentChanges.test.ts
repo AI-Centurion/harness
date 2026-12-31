@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { compareDocuments, parseDocument, shownBlocks, textBeforeChanges } from "./documentChanges";
-import { documentParts } from "./documentParts";
+import { documentParts, treeOf } from "./documentParts";
 import { type DiffLine } from "./types";
 
 const head = ["# Title", "", "one", "two", "three", "four", "five", ""].join("\n");
@@ -44,4 +44,56 @@ test("a change shows with one unchanged block either side and the heading above;
   const parts = documentParts({ changes, shown, definitions: [] }, new Set());
   expect(parts.map((p) => (p.folded ? `fold ${p.start}: ${p.lines}` : `shown ${p.start}`))).toEqual(["shown 0", "fold 1: 2", "shown 3", "fold 7: 1"]);
   expect(documentParts({ changes, shown, definitions: [] }, new Set([1])).map((p) => p.start)).toEqual([0, 7]);
+});
+
+test("removed lines numbered past the head text, or twice at one place, give nothing back", () => {
+  expect(textBeforeChanges(head, [{ kind: "del", text: "-x", old: 40 }])).toBeNull();
+  expect(textBeforeChanges(head, [{ kind: "del", text: "-x", old: 3 }, { kind: "del", text: "-y", old: 3 }])).toBeNull();
+});
+
+const partsHtml = (before: string, after: string) => {
+  const [old, now] = [parseDocument(before), parseDocument(after)];
+  const changes = compareDocuments(old.blocks, now.blocks);
+  const [part] = documentParts({ changes, shown: changes.map(() => true), definitions: [...now.definitions, ...old.definitions] }, new Set());
+  return part.folded ? null : part.tree;
+};
+
+test("shown items of an ordered list keep their numbers, and a new list starts at its first item", () => {
+  const tree = partsHtml("1. a\n2. b\n3. c\n", "1. a\n2. b\n3. C\n\n- x\n")!;
+  expect(tree.children.map((c) => [c.type, "ordered" in c ? c.ordered : null, "start" in c ? c.start : null, "children" in c ? c.children.length : 0])).toEqual([
+    ["list", true, 1, 4],
+    ["list", false, null, 1],
+  ]);
+  const later = treeOf(compareDocuments(parseDocument("1. a\n2. b\n3. c\n").blocks, parseDocument("1. a\n2. b\n3. C\n").blocks).slice(2), []);
+  expect(later.children.map((c) => ("start" in c ? c.start : null))).toEqual([3]);
+});
+
+test("a run of removed blocks shares one box, and the added ones after it another", () => {
+  const tree = partsHtml("a\n\nb\n", "c\n\nd\n")!;
+  expect(tree.children.map((c) => [c.data?.hName, "children" in c ? c.children.length : 0])).toEqual([
+    ["del", 2],
+    ["ins", 2],
+  ]);
+});
+
+test("a change with no heading above shows only its neighbours", () => {
+  const blocks = (text: string) => parseDocument(text).blocks;
+  expect(shownBlocks(compareDocuments(blocks("a\n\nb\n\nc\n\nd"), blocks("a\n\nB\n\nc\n\nd")))).toEqual([true, true, true, true, false]);
+});
+
+test("table rows shown without the first keep the table's header row", () => {
+  const changes = compareDocuments(parseDocument("| a |\n|---|\n| 1 |\n").blocks, parseDocument("| a |\n|---|\n| 2 |\n").blocks);
+  const [table] = treeOf(changes.slice(1), []).children;
+  expect("children" in table && table.children.length).toBe(3);
+});
+
+test("a table shown from its first row has that row as its header, once", () => {
+  const tree = partsHtml("| a |\n|---|\n| 1 |\n", "| A |\n|---|\n| 1 |\n")!;
+  expect(tree.children.map((c) => ("children" in c ? c.children.length : 0))).toEqual([1, 2]);
+});
+
+test("a removed image, by link or reference, and one with no alt text, shows only its alt text", () => {
+  const tree = partsHtml("![Logo](a.png) ![Ref][r] ![](b.png)\n\n[r]: c.png\n", "")!;
+  expect(JSON.stringify(tree.children[0])).not.toContain('"image');
+  expect(JSON.stringify(tree.children[0])).toContain('"value":"Ref"');
 });

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { backend, calls, prd, file, view, button } from "./DiffView.helpers";
+import { backend, calls, later, prd, file, view, button } from "./DiffView.helpers";
 import { FileDocument } from "./FileDocument";
 import { type DiffFile, type DiffLine } from "./types";
 
@@ -88,4 +88,20 @@ test("without the whole diff, or with one that does not fit, the whole document 
   capped.unmount();
   render(<FileDocument f={file({ path: "a.md", lines: [{ kind: "add", text: "+Other", new: 1 }] }) as DiffFile} source={source} />);
   expect(await screen.findByText("The diff does not match the file at the head commit, so this is the whole document.")).toBeTruthy();
+});
+
+test("a capped diff says while it loads, why it could not, and when the pull request no longer changes the file", async () => {
+  const whole = later<{ file: unknown }>();
+  backend({
+    pull_request_diff: () => prd({ files: [file({ path: "a.md", left: 3 }), file({ path: "b.md", left: 3 }), file({ path: "c.md", left: 3 })] }),
+    pull_request_text: () => "Text.",
+    pull_request_file_diff: ({ path }) => (path === "a.md" ? whole.promise : path === "b.md" ? Promise.reject("Too big") : { file: null }),
+  });
+  view();
+  await openDocument(/a\.md/);
+  expect(await screen.findByText("Loading…")).toBeTruthy();
+  await openDocument(/b\.md/);
+  expect(await screen.findByText("Could not load the diff: Too big")).toBeTruthy();
+  await openDocument(/c\.md/);
+  expect(await screen.findByText("The pull request no longer changes this file.")).toBeTruthy();
 });
