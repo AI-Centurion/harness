@@ -2,6 +2,28 @@
 
 use super::*;
 
+/// The fields of `gh pr view` that `pull_request_status` returns, plus the check rollup it reads `checks` from.
+const STATUS_FIELDS: &str = "number,title,body,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,autoMergeRequest";
+
+/// Pull request `n` as one `gh pr view` call gives `fields`, stopped while GitHub's rate limit is used up.
+fn view_pull_request(cwd: &Path, n: &str, fields: &str) -> Result<Value, String> {
+    limited()?;
+    let out = limit(cwd, run("gh", cwd, &["pr", "view", n, "--json", fields]))?;
+    serde_json::from_str(&out).map_err(|e| e.to_string())
+}
+
+/// What one `gh pr view` call tells of pull request `number`, in about a second: number, title, body, headRefName, headRefOid,
+/// baseRefName, url, state, isDraft, mergeable, mergeStateStatus and autoMergeRequest as `gh pr view` returns them, and
+/// `checks` as `pull_request_diff` gives them, with each running job's name for its step.
+pub fn pull_request_status(cwd: &Path, number: u32) -> Result<Value, String> {
+    let mut pr = view_pull_request(cwd, &number.to_string(), STATUS_FIELDS)?;
+    let rollup = pr.as_object_mut().and_then(|o| o.remove("statusCheckRollup"));
+    let rollup = rollup.as_ref().and_then(Value::as_array).map_or(&[][..], |v| v);
+    pr["checks"] = checks(rollup, &pr["headRefOid"]);
+    pr["checks"]["runs"] = runs(rollup, |_| None);
+    Ok(pr)
+}
+
 /// One pull request's number, title, body, headRefName, headRefOid, baseRefName, url, state, isDraft, mergeable, autoMergeRequest,
 /// mergeStateStatus, createdAt and author (`{login, name}`) as `gh pr view` returns them, with `autoMergeAllowed`: whether the
 /// repository allows auto-merge, `reviewRequested`: whether review is
@@ -9,33 +31,52 @@ use super::*;
 /// `checks` as `pull_requests` gives it, plus `runs` as `runs` gives it, `commits` as `commits` gives it (null if that failed), and
 /// `files`: the unified diff `gh pr diff` prints, as `parse_diff` parses it, or when GitHub refuses that for its size,
 /// GitHub's list of the files as `listed_files` reads it, `lacksScreenshots` as `pull_requests` gives it, and `mergeBlock` as `merge_block_value` gives it.
+/// After the first `gh pr view`, the calls that do not depend on each other run at once.
 pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     let n = number.to_string();
     let fields = "number,title,body,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,autoMergeRequest,createdAt,reviewDecision";
-    limited()?;
-    let out = limit(cwd, run("gh", cwd, &["pr", "view", &n, "--json", fields]))?;
-    let mut pr: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
+    let mut pr = view_pull_request(cwd, &n, fields)?;
     let rollup = pr.as_object_mut().and_then(|o| o.remove("statusCheckRollup"));
-    // If the login can't be read, `mine` is false and GitHub's refusal shows instead.
-    pr["mine"] = viewer(cwd).is_ok_and(|me| pr["author"]["login"] == me.as_str()).into();
-    pr["reviewers"] = reviewers(cwd, &n).unwrap_or(Value::Null);
-    let (base, head) = (pr["baseRefName"].as_str().unwrap_or_default().to_string(), pr["headRefName"].as_str().unwrap_or_default().to_string());
-    pr["commits"] = commits(cwd, &n, &base, &head).unwrap_or(Value::Null);
     let rollup = rollup.as_ref().and_then(Value::as_array).map_or(&[][..], |v| v);
-    pr["checks"] = checks(rollup, &pr["headRefOid"]);
-    // One REST call per running Actions job, for its current step; only here, not in the list poll.
-    pr["checks"]["runs"] = runs(rollup, |job| read_running_step(cwd, job));
-    // Fetched after headRefOid, so the diff may be newer than it; then the merge is refused, which is safe.
-    pr["files"] = read_diff_files(cwd, &n)?;
     let review = pr.as_object_mut().and_then(|o| o.remove("reviewDecision")).unwrap_or_default();
-    // A renamed file counts under its old path too.
-    let paths: Vec<String> = pr["files"].as_array().into_iter().flatten().flat_map(|f| [&f["path"], &f["from"]]).filter_map(|p| p.as_str().map(String::from)).collect();
-    pr["lacksScreenshots"] = needs_screenshots(&pr).into();
-    pr["mergeBlock"] = merge_block_value(cwd, &pr, review.as_str().unwrap_or_default(), rollup, paths.iter().map(String::as_str));
-    let requested = ask_review_requested(cwd, number);
-    pr["autoMergeAllowed"] = ask_auto_merge_allowed(cwd).into();
+    let (base, head) = (pr["baseRefName"].as_str().unwrap_or_default(), pr["headRefName"].as_str().unwrap_or_default());
+    let view = &pr;
+    let (mine, reviewers, commits, runs, requested, allowed, files) = std::thread::scope(|s| {
+        // If the login can't be read, `mine` is false and GitHub's refusal shows instead.
+        let mine = s.spawn(|| viewer(cwd).is_ok_and(|me| view["author"]["login"] == me.as_str()));
+        let reviewers = s.spawn(|| reviewers(cwd, &n).unwrap_or(Value::Null));
+        let commits = s.spawn(|| commits(cwd, &n, base, head).unwrap_or(Value::Null));
+        // One REST call per running Actions job, for its current step; only here, not in the list poll.
+        let runs = s.spawn(|| runs(rollup, |job| read_running_step(cwd, job)));
+        let requested = s.spawn(|| ask_review_requested(cwd, number));
+        let allowed = s.spawn(|| ask_auto_merge_allowed(cwd));
+        // Fetched after headRefOid, so the diff may be newer than it; then the merge is refused, which is safe.
+        let files = read_diff_files(cwd, &n).map(|files| {
+            // A renamed file counts under its old path too.
+            let paths: Vec<&str> = files.as_array().into_iter().flatten().flat_map(|f| [&f["path"], &f["from"]]).filter_map(Value::as_str).collect();
+            let lacks_screenshots = needs_screenshots(&files, view["body"].as_str().unwrap_or_default());
+            let merge_block = merge_block_value(cwd, view, review.as_str().unwrap_or_default(), rollup, paths.into_iter());
+            (lacks_screenshots, merge_block, files)
+        });
+        (joined(mine), joined(reviewers), joined(commits), joined(runs), joined(requested), joined(allowed), files)
+    });
+    let (lacks_screenshots, merge_block, files) = files?;
+    pr["mine"] = mine.into();
+    pr["reviewers"] = reviewers;
+    pr["commits"] = commits;
+    pr["checks"] = checks(rollup, &pr["headRefOid"]);
+    pr["checks"]["runs"] = runs;
+    pr["files"] = files;
+    pr["lacksScreenshots"] = lacks_screenshots.into();
+    pr["mergeBlock"] = merge_block;
+    pr["autoMergeAllowed"] = allowed.into();
     pr["reviewRequested"] = requested.into();
     Ok(pr)
+}
+
+/// What the thread `handle` returned, or its panic carried on.
+fn joined<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    handle.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 /// The step that running Actions job `job` is at, or None when it has none or cannot be read: one REST call per job.
@@ -56,11 +97,11 @@ fn read_diff_files(cwd: &Path, n: &str) -> Result<Value, String> {
     }
 }
 
-/// Whether `pr`, with its `files` as `read_diff_files` gives them, changes an interface file and its body neither shows
-/// it nor says why not.
-fn needs_screenshots(pr: &Value) -> bool {
-    let changes_ui = pr["files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).any(is_ui_file);
-    changes_ui && !shows_or_explains(pr["body"].as_str().unwrap_or_default())
+/// Whether a pull request with `files`, as `read_diff_files` gives them, changes an interface file and its `body` neither
+/// shows it nor says why not.
+fn needs_screenshots(files: &Value, body: &str) -> bool {
+    let changes_ui = files.as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()).any(is_ui_file);
+    changes_ui && !shows_or_explains(body)
 }
 
 /// Whether review of pull request `number` is asked of the `gh` user. review-requested also matches a team the user is on;
