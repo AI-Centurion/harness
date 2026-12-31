@@ -38,65 +38,73 @@ async function everyPage(api, path) {
   }
 }
 
+// Makes the timer's label when the repository does not have it yet.
+async function createLabel(api, timer) {
+  const label = timerLabel(timer);
+  try {
+    await api("GET", `/labels/${label}`);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    await api("POST", "/labels", { name: label, color: "d4c5f9", description: `Found by Harness timer ${timer}` });
+  }
+}
+
+// Issue `number`, when it is an open one labelled `label`.
+async function ownIssue(api, label, number) {
+  const issue = await api("GET", `/issues/${number}`);
+  const labelled = issue.labels.some((l) => l.name === label);
+  if (issue.pull_request || issue.state !== "open" || !labelled) throw new Error(`#${number} is not an open issue of this timer.`);
+  return issue;
+}
+
+async function commentsOf(api, issue) {
+  if (!issue.comments) return [];
+  const comments = await everyPage(api, `/issues/${issue.number}/comments`);
+  return comments.filter(isTrusted).slice(-LATEST_COMMENTS).map((c) => ({ author: c.user.login, created: c.created_at, text: c.body }));
+}
+
+// The open issues labelled `label`, oldest first, each with its latest comments; none of it from people who cannot
+// change the repository.
+async function openIssues(api, label) {
+  const listed = await everyPage(api, `/issues?state=open&labels=${label}&direction=asc`);
+  const issues = listed.filter((issue) => !issue.pull_request && isTrusted(issue));
+  return Promise.all(issues.map(async (issue) => ({
+    number: issue.number, title: issue.title, author: issue.user.login, created: issue.created_at, text: issue.body || "", latestComments: await commentsOf(api, issue),
+  })));
+}
+
+// The text's first line as a title, and the rest as the body; a first line too long for a title stays whole in the body.
+function splitFinding(text) {
+  const [first, ...rest] = text.trim().split("\n");
+  const title = first.replace(/^#+\s*/, "").trim();
+  const cut = title.length > LONGEST_TITLE;
+  return { title: cut ? `${title.slice(0, LONGEST_TITLE)}…` : title, body: cut ? text : rest.join("\n") };
+}
+
 // `secrets`: values no issue may hold. `runUrl`: the page of this run, linked from what it writes.
 export function timerIssues(api, { timer, runUrl, secrets }) {
   const label = timerLabel(timer);
   const signed = (text) => `${text.trim()}\n\n[Run of Harness timer ${timer}](${runUrl})`;
 
-  async function createLabel() {
-    try {
-      await api("GET", `/labels/${label}`);
-    } catch (error) {
-      if (error.status !== 404) throw error;
-      await api("POST", "/labels", { name: label, color: "d4c5f9", description: `Found by Harness timer ${timer}` });
-    }
-  }
-
-  // Issue `number`, when it is an open one of this timer.
-  async function own(number) {
-    const issue = await api("GET", `/issues/${number}`);
-    const labelled = issue.labels.some((l) => l.name === label);
-    if (issue.pull_request || issue.state !== "open" || !labelled) throw new Error(`#${number} is not an open issue of this timer.`);
-    return issue;
-  }
-
   async function comment({ issue, text }) {
     refuseSecrets(text, secrets);
     // The request is a file Claude's commands can write, and the number goes into the address asked.
     if (!Number.isInteger(issue)) throw new Error("The issue is not a number.");
-    await own(issue);
+    await ownIssue(api, label, issue);
     await api("POST", `/issues/${issue}/comments`, { body: signed(text) });
     return `Commented on issue #${issue}.`;
-  }
-
-  async function commentsOf(issue) {
-    if (!issue.comments) return [];
-    const comments = await everyPage(api, `/issues/${issue.number}/comments`);
-    return comments.filter(isTrusted).slice(-LATEST_COMMENTS).map((c) => ({ author: c.user.login, created: c.created_at, text: c.body }));
   }
 
   return {
     // The timer's open issues, oldest first, each with its latest comments; none of it from people who cannot change the
     // repository.
-    async open() {
-      const listed = await everyPage(api, `/issues?state=open&labels=${label}&direction=asc`);
-      const issues = listed.filter((issue) => !issue.pull_request && isTrusted(issue));
-      return Promise.all(issues.map(async (issue) => ({
-        number: issue.number, title: issue.title, author: issue.user.login, created: issue.created_at, text: issue.body || "", latestComments: await commentsOf(issue),
-      })));
-    },
+    open: () => openIssues(api, label),
     // Opens an issue with the text's first line as its title.
     async finding({ text }) {
       refuseSecrets(text, secrets);
-      const [first, ...rest] = text.trim().split("\n");
-      const title = first.replace(/^#+\s*/, "").trim();
-      const cut = title.length > LONGEST_TITLE;
-      await createLabel();
-      const issue = await api("POST", "/issues", {
-        title: cut ? `${title.slice(0, LONGEST_TITLE)}…` : title,
-        body: signed(cut ? text : rest.join("\n")),
-        labels: [label],
-      });
+      const { title, body } = splitFinding(text);
+      await createLabel(api, timer);
+      const issue = await api("POST", "/issues", { title, body: signed(body), labels: [label] });
       return `Opened issue #${issue.number}.`;
     },
     comment,
