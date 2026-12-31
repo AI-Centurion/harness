@@ -47,6 +47,7 @@ export function PrListRow({ row, block, list }: PrListRowProps) {
         agentIcons={agentIcons?.(p)}
       >
         <PrMark p={p} ready={arranged.ready(p)} agents={workOn(workers, p.headRefName)} />
+        <span className="pr-number">#{p.number}</span>
         <PrNames row={row} label={list.label} />
         <PrBadges p={p} workers={workers} verdicts={verdicts} />
       </PrRow>
