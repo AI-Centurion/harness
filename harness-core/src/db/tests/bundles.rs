@@ -57,26 +57,50 @@ fn editing_or_archiving_ends_nesting() {
 }
 
 #[test]
-fn a_nested_ticket_starts_with_its_lead_and_fails_alone() {
+fn a_nested_ticket_starts_with_its_lead_and_goes_back_to_todo_alone() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
     let ids = items(&conn, &p.id, 3);
     conn.execute("UPDATE queue_items SET state = 'queued'", []).unwrap();
     nest_item(&conn, ids[1], ids[0]).unwrap();
     nest_item(&conn, ids[2], ids[0]).unwrap();
-    assert!(start_nested(&conn, ids[1], "b1").unwrap());
-    assert!(!start_nested(&conn, ids[1], "b1").unwrap(), "already started");
-    assert!(start_nested(&conn, ids[2], "b2").unwrap());
+    assert!(start_nested(&conn, ids[1]).unwrap());
+    assert!(!start_nested(&conn, ids[1]).unwrap(), "already started");
+    assert!(start_nested(&conn, ids[2]).unwrap());
     let one = queue_item(&conn, ids[1]).unwrap();
-    assert_eq!((one.state.as_str(), one.branch.as_deref(), one.worker_pane.as_deref()), ("working", Some("b1"), None));
-    fail_nested(&conn, ids[1], "no").unwrap();
+    assert_eq!((one.state.as_str(), one.branch.as_deref(), one.worker_pane.as_deref()), ("working", None, None));
+    return_nested(&conn, ids[1], "no").unwrap();
     let one = queue_item(&conn, ids[1]).unwrap();
-    assert_eq!((one.state.as_str(), one.lead_id), ("work_failed", None));
+    assert_eq!((one.state.as_str(), one.lead_id, one.error.as_deref()), ("queued", None, Some("no")));
     requeue_nested(&conn, ids[2]).unwrap();
     let two = queue_item(&conn, ids[2]).unwrap();
-    assert_eq!((two.state.as_str(), two.branch.as_deref(), two.lead_id), ("queued", Some("b2"), Some(ids[0])));
-    start_nested(&conn, ids[2], "b2").unwrap();
+    assert_eq!((two.state.as_str(), two.lead_id), ("queued", Some(ids[0])));
+    start_nested(&conn, ids[2]).unwrap();
     unnest_bundle(&conn, ids[0]).unwrap();
     let two = queue_item(&conn, ids[2]).unwrap();
-    assert_eq!((two.state.as_str(), two.branch, two.lead_id), ("queued", None, None));
+    assert_eq!((two.state.as_str(), two.lead_id), ("queued", None));
+}
+
+#[test]
+fn the_lead_stays_the_item_that_opened_the_pull_request_its_tickets_share() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    // The nested ticket was added before its lead, so it has the lower id.
+    let ids = items(&conn, &p.id, 2);
+    let (nested, lead) = (ids[0], ids[1]);
+    conn.execute("UPDATE queue_items SET state = 'queued'", []).unwrap();
+    nest_item(&conn, nested, lead).unwrap();
+    conn.execute("UPDATE queue_items SET state = 'checks', pr_number = 10, pr_folder = '/repo', automerge = 1", []).unwrap();
+    assert_eq!(item_for_pr(&conn, "/repo", 10).unwrap(), Some(lead));
+    assert!(!merge_left_to_user(&conn, "/repo", 10).unwrap());
+    // A ticket in it that must not merge by itself holds the pull request.
+    conn.execute("UPDATE queue_items SET no_automerge = 1 WHERE id = ?1", [nested]).unwrap();
+    assert!(pr_waits_for_user(&conn, "/repo", 10).unwrap());
+    assert!(merge_left_to_user(&conn, "/repo", 10).unwrap());
+    // Archived with its lead, it stays nested, so the lead is still found.
+    archive_queue_item(&conn, nested, false).unwrap();
+    archive_queue_item(&conn, lead, false).unwrap();
+    let kept: Option<i64> = conn.query_row("SELECT lead_id FROM queue_items WHERE id = ?1", [nested], |r| r.get(0)).unwrap();
+    assert_eq!(kept, Some(lead));
+    assert_eq!(item_for_pr(&conn, "/repo", 10).unwrap(), Some(lead));
 }

@@ -34,7 +34,7 @@ pub fn made_in_production(conn: &Connection, folder: &str, number: i64) -> Resul
     let finishing = ["checks", "conflict", "change"].iter().chain(crate::queue::CODE_QUALITY).map(|k| format!("'{k}'")).collect::<Vec<_>>().join(", ");
     let sql = format!(
         "SELECT COALESCE((SELECT production FROM queue_items WHERE pr_folder = ?1 AND pr_number = ?2
-            AND (kind IS NULL OR kind NOT IN ({finishing})) ORDER BY id LIMIT 1), 0)"
+            AND (kind IS NULL OR kind NOT IN ({finishing})) ORDER BY {SHARES_LEAD_PR}, id LIMIT 1), 0)"
     );
     conn.query_row(&sql, params![folder, number], |r| r.get(0)).map_err(err)
 }

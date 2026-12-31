@@ -16,6 +16,10 @@ pub(super) fn worker_prompt(item: &QueueItem, branch: &str, resumed: bool, brief
     if let (Some("checks" | "conflict" | "change"), Some(n)) = (item.kind.as_deref(), item.pr_number) {
         prompt.push_str(&format!("\nThis item works on open pull request #{n}. Commit on top of `origin/{branch}` and push with `git push origin HEAD:{branch}`. Make no other branch and open no new pull request; report `done` with #{n}.\n"));
     }
+    // A queued item has an error only when a bundle's worker left it out of its pull request (bundles.rs).
+    if let Some(why) = item.error.as_deref().filter(|_| item.state == "queued") {
+        prompt.push_str(&format!("\nThis ticket was nested under another, whose worker left it out of its pull request: {why}\n"));
+    }
     if let Some(failure) = &item.pr_failure {
         prompt.push_str(&format!("\nThis item's pull request is open, and needs this since the last worker stopped. {failure}\nThen report `done` with the number again.\n"));
     }

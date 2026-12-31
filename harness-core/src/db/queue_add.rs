@@ -122,23 +122,24 @@ pub fn add_harness_item(conn: &Connection, project: &str, text: &str, model: Opt
     Ok(id)
 }
 
-/// Whether the first item that opened pull request `number` in `folder` (`item_for_pr`) must not merge by itself.
-pub fn pr_waits_for_user(conn: &Connection, folder: &str, number: i64) -> Result<bool, String> {
-    conn.query_row(
-        "SELECT COALESCE((SELECT no_automerge FROM queue_items WHERE pr_folder = ?1 AND pr_number = ?2 ORDER BY id LIMIT 1), 0)",
-        params![folder, number],
-        |r| r.get(0),
-    )
-    .map_err(err)
+/// SQL that is true for a `queue_items` row the pull request `?2` in folder `?1` carries: the item that opened it
+/// (`item_for_pr`) or a ticket nested under that item, done in the same pull request.
+fn carried_by_pr_sql() -> String {
+    format!("pr_folder = ?1 AND pr_number = ?2 AND ({}) IN (id, lead_id)", pr_opener_sql())
 }
 
-/// Whether pull request `number` in `folder` stays open until the user merges it: the first item that opened it, archived
-/// or not, must not merge by itself, or has automerge off after triage asked about it, which items that follow fixed steps
-/// (any `kind` but `change`) never are.
+/// Whether a ticket pull request `number` in `folder` carries (`carried_by_pr_sql`) must not merge by itself.
+pub fn pr_waits_for_user(conn: &Connection, folder: &str, number: i64) -> Result<bool, String> {
+    conn.query_row(&format!("SELECT COALESCE(MAX(no_automerge), 0) FROM queue_items WHERE {}", carried_by_pr_sql()), params![folder, number], |r| r.get(0))
+        .map_err(err)
+}
+
+/// Whether pull request `number` in `folder` stays open until the user merges it: a ticket it carries
+/// (`carried_by_pr_sql`), archived or not, must not merge by itself, or has automerge off after triage asked about it,
+/// which items that follow fixed steps (any `kind` but `change`) never are.
 pub fn merge_left_to_user(conn: &Connection, folder: &str, number: i64) -> Result<bool, String> {
     conn.query_row(
-        "SELECT COALESCE((SELECT no_automerge OR (NOT automerge AND COALESCE(kind, 'change') = 'change')
-            FROM queue_items WHERE pr_folder = ?1 AND pr_number = ?2 ORDER BY id LIMIT 1), 0)",
+        &format!("SELECT COALESCE(MAX(no_automerge OR (NOT automerge AND COALESCE(kind, 'change') = 'change')), 0) FROM queue_items WHERE {}", carried_by_pr_sql()),
         params![folder, number],
         |r| r.get(0),
     )

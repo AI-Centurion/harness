@@ -15,7 +15,7 @@ The brief:
 - name: a short name of three or four words, lowercase, like "add per-day charts". The work's branch is made from it.
 - description: one line, under 80 characters, naming what the work does, like a title.
 - files: the files the work will change, as paths from the project's folder, each followed by the part of it that changes in brackets: the functions, components or blocks of styles, like `src/App.tsx (QueueRow, blockers)`. Empty if you could not tell.
-- approach: how to do it, in short markdown: what to change in each file, and how to check it works: the existing checks, and running the app; no new tests. For a large or x-large item, list its pieces of work as task lines, `- [ ] <piece>`, each text different from the others. Group the boxes under headings (`### Phase 1: …`) only when the work has phases, each building on the one before. A paper cut or small item gets no boxes.
+- approach: how to do it, in short markdown: what to change in each file, and how to check it works: the existing checks, and running the app; no new tests. For a large or x-large item, list its pieces of work as task lines, `- [ ] <piece>`, each text different from the others. Group the boxes under headings (`### Phase 1: …`) only when the work has phases, each building on the one before. A paper cut or small item gets no boxes. The work is one pull request per repository it changes, and its phases and boxes are commits in it; ask for several pull requests only when the item's text asks for the work to be split.
 - persona: the persona that should do the work, from the list below, or an empty string for none.
 - model: the model to run it on, strongest first: fable, opus, sonnet, haiku. Start from the persona's own model, then move it:
   - Opus is the ceiling for ordinary coding work, including work whose cause is unknown, that crosses the back end and the user interface (Rust and the UI, say), or that touches tmux.
@@ -32,7 +32,7 @@ The brief:
   - multiSelect: true only when several options can be picked together.
   An item with questions waits until the user answers them, then comes back to you with the answers in its text; still write the rest of the brief from your best reading.
 - move_to: the id of another project, from the list at the end of the message, only when you are confident the work lives in that project's contexts and not in this project's. Harness then moves the item there without telling anyone, and that project's triager writes the brief; still fill in the rest of yours. Leave it out otherwise, and when in doubt.
-- nest_under: the id of one of this project's tickets in Todo or Overnight, from the list at the end of the message, only when this item should be done on the same branch as that ticket, by the same worker: it changes the same code and is small next to it. Harness then nests this item under it, and that ticket's worker opens a pull request for this item on top of its own. Leave it out otherwise, and when in doubt.
+- nest_under: the id of one of this project's tickets in Todo or Overnight, from the list at the end of the message, only when this item changes the same code as that ticket and is small next to it. Harness then nests this item under it, and that ticket's worker does this item too, on that ticket's branch and in its pull request. Leave it out otherwise, and when in doubt.
 - The brief never mentions other queue items or what blocks this one.
 
 When the message asks for changes to a brief, start from the current brief, change what the note asks and keep the rest.

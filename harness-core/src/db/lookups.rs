@@ -34,9 +34,19 @@ pub fn spawn_counts(conn: &Connection, project: &str) -> Result<Vec<(i64, String
     rows
 }
 
-/// The first item that opened pull request `number` in `folder`, archived or not.
+/// SQL that is true for a `queue_items` row nested under a lead with the same pull request: a ticket its lead's worker
+/// did in the lead's pull request. Ordering by it, then by id, puts the item that opened a pull request first.
+pub(super) const SHARES_LEAD_PR: &str = "EXISTS (SELECT 1 FROM queue_items l WHERE l.id = queue_items.lead_id AND l.pr_number = queue_items.pr_number)";
+
+/// SQL for the id of the item that opened pull request `?2` in folder `?1`, archived or not (`SHARES_LEAD_PR`).
+pub(super) fn pr_opener_sql() -> String {
+    format!("SELECT id FROM queue_items WHERE pr_folder = ?1 AND pr_number = ?2 ORDER BY {SHARES_LEAD_PR}, id LIMIT 1")
+}
+
+/// The item that opened pull request `number` in `folder`, archived or not: the first to record it, a ticket done in its
+/// lead's pull request coming after that lead.
 pub fn item_for_pr(conn: &Connection, folder: &str, number: i64) -> Result<Option<i64>, String> {
-    conn.query_row("SELECT MIN(id) FROM queue_items WHERE pr_folder = ?1 AND pr_number = ?2", params![folder, number], |r| r.get(0)).map_err(err)
+    conn.query_row(&format!("SELECT ({})", pr_opener_sql()), params![folder, number], |r| r.get(0)).map_err(err)
 }
 
 /// The working trees items other than `id` recorded for pull request `number` in `folder` or its branch `branch`,
