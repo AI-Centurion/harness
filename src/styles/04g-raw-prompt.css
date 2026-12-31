@@ -16,13 +16,26 @@
   gap: 6px;
 }
 
-/* A ring no taller than the tab's text, so the tab row keeps its height. */
+/* A ring with the total centred on it. It is taller than the tab's text, so negative block margins keep the tab row's
+   height. Its hover area reaches down to the tab's bottom edge, so the pointer can move into the list. */
 .prompt-size {
   --prompt-size-colour: var(--ok);
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: -5px 0;
   font-variant-numeric: tabular-nums;
+}
+
+.prompt-size::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 12px;
 }
 
 .prompt-size.amber {
@@ -34,14 +47,16 @@
 }
 
 .prompt-size svg {
-  width: 14px;
-  height: 14px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .prompt-size-track,
 .prompt-size-fill {
   fill: none;
-  stroke-width: 6;
+  stroke-width: 4;
 }
 
 .prompt-size-track {
@@ -55,7 +70,8 @@
 
 .prompt-size-total {
   color: var(--prompt-size-colour);
-  font-size: 12px;
+  position: relative;
+  font-size: 9px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -81,8 +97,10 @@
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
 }
 
-.raw-prompt-tab:hover .prompt-size-list,
-.raw-prompt-tab:focus-within .prompt-size-list {
+.raw-prompt-tab:has(.prompt-size:hover) .prompt-size-list,
+.raw-prompt-tab:has([role="tab"]:focus-visible) .prompt-size-list,
+.prompt-size-list:hover,
+.prompt-size-list:focus-within {
   display: block;
 }
 
