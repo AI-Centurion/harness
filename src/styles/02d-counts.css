@@ -112,10 +112,6 @@
   height: 6px;
 }
 
-.item.pr > .gutter {
-  left: calc(1px + var(--depth, 0) * 14px);
-}
-
 .fable {
   flex: none;
   margin-left: 4px;
