@@ -78,6 +78,14 @@ mod tests {
     }
 
     #[test]
+    fn a_time_days_ago_is_written_as_github_writes_times() {
+        let written = github_time_days_ago(7);
+        assert!(written.ends_with('Z') && written.len() == "2026-12-31T19:00:00Z".len(), "{written}");
+        let age = Utc::now() - DateTime::parse_from_rfc3339(&written).unwrap().with_timezone(&Utc);
+        assert_eq!(age.num_days(), 7);
+    }
+
+    #[test]
     fn the_time_zone_is_the_end_of_the_link() {
         assert_eq!(timezone_of(Path::new("/var/db/timezone/zoneinfo/America/Argentina/Salta")).as_deref(), Some("America/Argentina/Salta"));
         assert_eq!(timezone_of(Path::new("/etc/other")), None);

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use super::repository::*;
-use super::results::timer_results;
+use super::results::{recent_runs, timer_results};
 use super::workflow_file::TimerFiles;
 use crate::db::Timer;
 
@@ -163,6 +163,9 @@ fn runs_are_read_page_by_page_while_a_full_page_is_of_the_last_week() {
     assert_eq!(count("two-pages", &[("&page=1 ", &full), ("&page=2 ", "[]")]), (100, 2));
     assert_eq!(count("old-page", &[("&page=1 ", &full), ("&page=2 ", &old)]), (100, 2));
     assert_eq!(count("many-pages", &[(RUNS, &full)]), (1000, 10));
+    let from_then = home("just-a-week", &[("&page=1 ", &old), ("&page=2 ", "[]")]);
+    recent_runs(&from_then, "o/r", "2001-01-01T00:00:00Z").unwrap();
+    assert!(std::fs::read_to_string(from_then.join("gh-calls")).unwrap().contains("&page=2 "), "more runs may have started in that second");
 }
 
 #[test]

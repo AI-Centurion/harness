@@ -120,7 +120,7 @@ struct WorkflowState {
 }
 
 /// The workflow's last scheduled runs, newest first: at least those since `week_ago`, as far as GitHub gives them.
-fn recent_runs(home: &Path, repository: &str, week_ago: &str) -> Result<Vec<GitHubTimerRun>, String> {
+pub(super) fn recent_runs(home: &Path, repository: &str, week_ago: &str) -> Result<Vec<GitHubTimerRun>, String> {
     let mut runs: Vec<GitHubTimerRun> = vec![];
     for page in 1..=MOST_PAGES {
         let path = format!("actions/workflows/{TIMER_WORKFLOW}/runs?event=schedule&per_page={RUNS_PER_PAGE}&page={page}");
@@ -157,9 +157,9 @@ mod tests {
 
     #[test]
     fn a_timer_has_the_runs_whose_title_names_it_and_counts_a_week_of_them() {
-        let runs = [run(4, "Timers 1, 2", 10, None), run(3, "Timer 11", 9, Some("success")), run(2, "Timer 1", 8, Some("success")), run(1, "Timer 1", 1, Some("failure"))];
+        let runs = [run(4, "Timers 1, 2", 10, None), run(3, "Timer 11", 9, Some("success")), run(2, "Timer 1", 8, Some("success")), run(1, "Timer 1", 3, Some("failure"))];
         let (this_week, listed) = runs_of(1, &runs, WEEK_AGO);
-        assert_eq!((this_week, listed.iter().map(|r| r.id).collect::<Vec<_>>()), (2, vec![4, 2, 1]));
+        assert_eq!((this_week, listed.iter().map(|r| r.id).collect::<Vec<_>>()), (2, vec![4, 2, 1]), "one from just a week ago is listed, not counted");
         let many: Vec<GitHubTimerRun> = (0..24).map(|id| run(id, "Timer 1", 10, Some("success"))).collect();
         let (this_week, listed) = runs_of(1, &many, WEEK_AGO);
         assert_eq!((this_week, listed.len()), (24, RUNS_LISTED));

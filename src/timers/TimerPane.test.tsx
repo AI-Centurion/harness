@@ -146,6 +146,7 @@ test("Edit saves a new cron string and prompt; an unreadable cron string cannot 
   pane();
   await settle();
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(field("Cron string").getAttribute("spellcheck")).toBe("false");
   fireEvent.change(field("Cron string"), { target: { value: "every hour" } });
   expect(screen.getByText(/Write five fields/)).toBeTruthy();
   expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
@@ -182,6 +183,7 @@ test("the new-timer form adds the timer to the project and opens it; a refused o
   const onOpen = vi.fn();
   backend({ add_timer: (a) => (a.prompt === "bad" ? Promise.reject("The timer's prompt is empty.") : { ...timer, ...a, id: 9 }) });
   pane("new", onOpen);
+  expect(screen.getByLabelText("New timer").tabIndex).toBe(0);
   fireEvent.change(field("Prompt"), { target: { value: "bad" } });
   fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
   await settle();
