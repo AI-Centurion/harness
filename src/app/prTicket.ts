@@ -14,6 +14,7 @@ export function prTicket(view: View | null, project: Project, items: QueueItem[]
   const sharesLeadPr = (i: QueueItem) => owners.some((l) => l.id === i.lead_id && l.pr_number === i.pr_number);
   const ordered = [...owners.filter((i) => !sharesLeadPr(i)), ...owners.filter(sharesLeadPr)];
   // An item on it now comes before one that has moved on to another branch.
-  const onItNow = ordered.find((i) => i.pr_number === number || i.branch === pr.headRefName);
-  return (onItNow ?? ordered[0])?.id ?? null;
+  const onItNow = (i: QueueItem) => i.pr_number === number || i.branch === pr.headRefName;
+  const [ticket] = [...ordered.filter(onItNow), ...ordered];
+  return ticket ? ticket.id : null;
 }
