@@ -1,5 +1,5 @@
 //! Nesting a ticket under another of its project's Todo or Overnight tickets when the triager names one in
-//! `nest_under`, so one worker does both on stacked pull requests (db/bundles.rs).
+//! `nest_under`, so one worker does both in one pull request (db/bundles.rs).
 
 use super::*;
 

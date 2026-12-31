@@ -4,8 +4,13 @@ use super::*;
 
 /// Reads `item`'s pull request every `CHECKS_EVERY` and acts on it: fetch (`current_pr_folder`, `view_pr`), record
 /// (`note_pr_changes`, `note_waiting_for_answer`, `add_pr_follow_ups`), decide (`pr_outcome`), act. A pull request that lacks
-/// screenshots stays with its worker while that adds them (`worker_adds_screenshots`).
+/// screenshots stays with its worker while that adds them (`worker_adds_screenshots`). A ticket done in its lead's pull
+/// request takes the lead's state instead (shared_pr.rs).
 pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &std::collections::HashSet<String>) -> Result<(), String> {
+    let db = app.state::<Db>();
+    if let Some(lead) = with_db(&db, |c| Ok(shared_pr_lead(c, item)))? {
+        return with_db(&db, |c| follow_shared_pr(c, item, &lead));
+    }
     if !due_for_check(item.id) {
         return Ok(());
     }
@@ -18,20 +23,22 @@ pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueIt
     let waits_for_answer = note_waiting_for_answer(app, item, &pr)?;
     let lacks_screenshots = lacks_screenshots(projects, item, &folder, &pr);
     hold_auto_merge(app, item, &folder, number, &pr, lacks_screenshots)?;
-    add_pr_follow_ups(app, &folder, item, number, &pr, waits_for_answer || lacks_screenshots)?;
+    let nested_holds = with_db(&db, |c| nested_holds_merge(c, item))?;
+    add_pr_follow_ups(app, &folder, item, number, &pr, waits_for_answer || lacks_screenshots || nested_holds)?;
     let pane = item.worker_pane.as_deref().unwrap_or_default();
     let outcome = pr_outcome(&pr, &checks, item);
-    let db = app.state::<Db>();
     if matches!(outcome, PrOutcome::Review | PrOutcome::Wait) && worker_adds_screenshots(app, projects, item, number, &pr, lacks_screenshots, live)? {
         return Ok(());
     }
     match outcome {
         PrOutcome::Archive => {
             restack_bundle(app, item, &folder, &pr)?;
+            finish_shared_pr(app, item, number, false)?;
             return archive_checked_item(app, item, pane);
         }
         PrOutcome::KeepInReview => {
             restack_bundle(app, item, &folder, &pr)?;
+            finish_shared_pr(app, item, number, true)?;
             close_worker(app, item, pane);
             CHECKED.lock().unwrap_or_else(|e| e.into_inner()).remove(&item.id);
             return with_db(&db, |c| db::keep_merged_in_review(c, item.id, number));

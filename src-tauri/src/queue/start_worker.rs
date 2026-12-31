@@ -43,12 +43,13 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
         Some(b) => b,
         None => free_branch(Path::new(item.pr_folder.as_deref().unwrap_or(&folder)), &branch_base(&item)),
     };
+    let bundle = waiting_nested(&db, &item)?;
     if runs_on_github(&item.text) {
         let report = report_path(app, id)?;
         std::fs::create_dir_all(report.parent().unwrap_or(&data)).map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(&report);
-        let prompt = worker_prompt(&item, &branch, false, &brief(app, id));
-        let start = GithubStart { item: &item, project, agent_name: &name, branch: &branch, folder: item.pr_folder.as_deref().unwrap_or(&folder), prompt: &prompt };
+        let prompt = worker_prompt(&item, &branch, false, &brief(app, id)) + &bundle_prompt(&bundle, &|n| brief(app, n));
+        let start = GithubStart { item: &item, project, agent_name: &name, branch: &branch, folder: item.pr_folder.as_deref().unwrap_or(&folder), prompt: &prompt, bundle: &bundle };
         return start_github_worker(app, &start);
     }
     let repo = item.pr_folder.as_deref().unwrap_or(&folder);
@@ -65,14 +66,13 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
             crate::git::Take::Wait(_) | crate::git::Take::DiskFull(_) => return Ok(()),
         },
     };
-    let bundle = bundle_branches(&db, &item, Path::new(repo), &branch)?;
     let report = report_path(app, id)?;
     std::fs::create_dir_all(report.parent().unwrap_or(&data)).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&report);
 
     let parts = rules_parts(app, project, "Worker instructions", &worker_sections(&name, item.model.as_deref()))?;
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &rules_text(&parts))?.ok_or("The worker has no rules.")?;
-    let prompt = worker_prompt(&item, &branch, resumed, &brief(app, id)) + &bundle_prompt(&branch, &bundle, &|n| brief(app, n));
+    let prompt = worker_prompt(&item, &branch, resumed, &brief(app, id)) + &bundle_prompt(&bundle, &|n| brief(app, n));
 
     let session_id = uuid::Uuid::new_v4().to_string();
     let model = item.model.as_deref().filter(|m| tmux::MODELS.contains(m));
