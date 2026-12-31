@@ -4,5 +4,5 @@ import { FileDocument } from "./FileDocument";
 import { FileChanges } from "./FileChanges";
 
 export function FileBody({ f, source, document }: { f: DiffFile; source: FileSource; document: boolean }) {
-  return document ? <FileDocument source={source} path={f.path} /> : <FileChanges f={f} source={source} />;
+  return document ? <FileDocument f={f} source={source} /> : <FileChanges f={f} source={source} />;
 }
