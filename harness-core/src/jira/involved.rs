@@ -39,20 +39,25 @@ pub fn involved_issues(login: &Login, codes: &[String], since: &str, me: &str) -
     for raw in found {
         let key = raw["key"].as_str().unwrap_or_default().to_string();
         let url = issue_url(&login.account.site, &key);
-        let all = comments(login, &key, &url)?;
-        if involves(&raw["fields"], &all, me) {
-            items.push(found_item(&raw, key, url, &all, me));
+        let jira_comments = comments(login, &key, &url)?;
+        if involves(&raw["fields"], &jira_comments, me) {
+            items.push(found_item(&raw, key, url, &jira_comments, me));
         }
     }
     Ok(items)
 }
 
-/// Whether the issue with `fields` and comments `all` involves account `me`.
-fn involves(fields: &Value, all: &[Value], me: &str) -> bool {
+/// Whether the issue with `fields` and comments `jira_comments` involves account `me`.
+fn involves(fields: &Value, jira_comments: &[Value], me: &str) -> bool {
     fields["reporter"]["accountId"] == me
         || fields["assignee"]["accountId"] == me
         || mentions(&fields["description"]).iter().any(|id| id.as_str() == me)
-        || all.iter().any(|c| c["authorId"] == me || c["mentions"].as_array().is_some_and(|m| m.iter().any(|id| id.as_str() == Some(me))))
+        || jira_comments.iter().any(|c| c["authorId"] == me || mentions_account(c, me))
+}
+
+/// Whether Jira comment `comment`, as `comments` gives it, mentions account `me`.
+fn mentions_account(comment: &Value, me: &str) -> bool {
+    comment["mentions"].as_array().is_some_and(|ids| ids.iter().any(|id| id.as_str() == Some(me)))
 }
 
 /// Every comment on issue `key`, apps' left out, read now; `me`: the user's account id.
@@ -60,7 +65,7 @@ pub fn issue_comments(login: &Login, key: &str, me: &str) -> Result<Vec<ThreadCo
     Ok(thread_comments(&comments(login, key, &issue_url(&login.account.site, key))?, me))
 }
 
-fn found_item(raw: &Value, key: String, url: String, all: &[Value], me: &str) -> FoundItem {
+fn found_item(raw: &Value, key: String, url: String, jira_comments: &[Value], me: &str) -> FoundItem {
     FoundItem {
         source: JIRA.into(),
         place: key.split('-').next().unwrap_or_default().to_string(),
@@ -68,13 +73,13 @@ fn found_item(raw: &Value, key: String, url: String, all: &[Value], me: &str) ->
         kind: "issue".into(),
         title: text(&raw["fields"]["summary"]),
         url,
-        comments: thread_comments(all, me),
+        comments: thread_comments(jira_comments, me),
     }
 }
 
-/// Jira's comments `all`, as `comments` gives them, as thread comments, apps' left out.
-fn thread_comments(all: &[Value], me: &str) -> Vec<ThreadComment> {
-    all.iter()
+/// Jira's comments `jira_comments`, as `comments` gives them, as thread comments, apps' left out.
+fn thread_comments(jira_comments: &[Value], me: &str) -> Vec<ThreadComment> {
+    jira_comments.iter()
         .filter(|c| c["authorType"] != "app")
         .map(|c| ThreadComment {
             id: text(&c["id"]),

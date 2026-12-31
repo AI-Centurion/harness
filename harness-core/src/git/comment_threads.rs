@@ -47,19 +47,19 @@ fn item_of(hit: &Value) -> Option<FoundItem> {
     })
 }
 
-/// Every comment on issue or pull request `n` of `repo`, bots' left out, read now; `kind` is `issue` or `pull_request`.
-pub fn thread_comments(cwd: &Path, repo: &str, n: &str, kind: &str) -> Result<Vec<ThreadComment>, String> {
-    item_comments(cwd, repo, n, kind, &viewer(cwd)?)
+/// Every comment on issue or pull request `number` of `repo`, bots' left out, read now; `kind` is `issue` or `pull_request`.
+pub fn thread_comments(cwd: &Path, repo: &str, number: &str, kind: &str) -> Result<Vec<ThreadComment>, String> {
+    item_comments(cwd, repo, number, kind, &viewer(cwd)?)
 }
 
-/// Every comment on `n` of `repo`, oldest first: its conversation's and, on a pull request, its review summaries and
+/// Every comment on `number` of `repo`, oldest first: its conversation's and, on a pull request, its review summaries and
 /// the comments on its lines. `me`: the user's login.
-fn item_comments(cwd: &Path, repo: &str, n: &str, kind: &str, me: &str) -> Result<Vec<ThreadComment>, String> {
+fn item_comments(cwd: &Path, repo: &str, number: &str, kind: &str, me: &str) -> Result<Vec<ThreadComment>, String> {
     let read = |path: String| api_lines(cwd, &[&path, "--paginate", "--jq", ".[]"]);
-    let mut comments = comments_of("c", &read(format!("repos/{repo}/issues/{n}/comments"))?, me);
+    let mut comments = comments_of("c", &read(format!("repos/{repo}/issues/{number}/comments"))?, me);
     if kind == "pull_request" {
-        comments.extend(comments_of("r", &read(format!("repos/{repo}/pulls/{n}/reviews"))?, me));
-        comments.extend(comments_of("l", &read(format!("repos/{repo}/pulls/{n}/comments"))?, me));
+        comments.extend(comments_of("r", &read(format!("repos/{repo}/pulls/{number}/reviews"))?, me));
+        comments.extend(comments_of("l", &read(format!("repos/{repo}/pulls/{number}/comments"))?, me));
     }
     comments.sort_by(|a, b| a.created_at.cmp(&b.created_at));
     Ok(comments)
