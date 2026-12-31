@@ -4,7 +4,8 @@ import { tabName } from "./channelName";
 import { type SlackThread } from "./types";
 
 // Changes a Slack conversation's projects, which the triager picked: the ones Bring in Claude tells Claude about, the
-// first being where it works. Ticked projects stay in their order; a newly ticked one goes last.
+// first being where it works. The list is alphabetical; ticked projects keep their own order, and a newly ticked one
+// goes last.
 export function SlackProjectsDialog({ thread, projects, onSave, onClose }: { thread: SlackThread; projects: ChatProject[]; onSave: (projects: string[]) => Promise<unknown>; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [picked, setPicked] = useState(thread.projects);
@@ -23,13 +24,14 @@ export function SlackProjectsDialog({ thread, projects, onSave, onClose }: { thr
       setBusy(false);
     }
   }
+  const byName = [...projects].sort((a, b) => a.name.localeCompare(b.name));
   return (
     <dialog ref={dialog} className="connect" aria-labelledby="slack-projects-title" onClose={onClose}>
       <form onSubmit={save}>
         <h2 id="slack-projects-title">Projects in {tabName(thread)}</h2>
         <p>Bring in Claude tells Claude about these projects, and starts it in the first one.</p>
         <ul className="list chat-context-list">
-          {projects.map((p) => (
+          {byName.map((p) => (
             <li key={p.id}>
               <label>
                 <input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} /> {p.name}
