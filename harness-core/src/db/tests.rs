@@ -32,6 +32,7 @@ mod command_runs;
 mod github_runs;
 mod settings;
 mod merge_requests;
+mod pr_comments;
 
 /// Reads item `id` through `to_queue_item`, archived or not.
 fn read_item(conn: &Connection, id: i64) -> rusqlite::Result<QueueItem> {

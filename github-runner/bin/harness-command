@@ -40,6 +40,15 @@ case "$1" in
     shift
     exec node "$program/github-runner/item-command.js" "$@"
     ;;
+  comment)
+    shift
+    if [ "${1:-}" != reply ]; then
+      echo "harness-command comment ${1:-} is not available on a GitHub runner." >&2
+      exit 1
+    fi
+    shift
+    exec sh "$program/github-runner/comment-reply.sh" "$@"
+    ;;
   publish-images)
     shift
     exec sh "$program/harness-core/src/publish_images/publish.sh" "$@"
@@ -74,6 +83,10 @@ The commands a worker has on a GitHub runner:
   item tick <number> "<box text>"
                               Tick the one box in your item's brief whose text matches. Prints nothing when it
                               works. Asks the Mac, so it fails when the Mac cannot be reached.
+  comment reply <reply id> "<text>" [--resolve]
+                              Reply with <text> to a comment on your pull request, using the reply id Harness gave
+                              with it, marked so Harness does not take it for a new comment. With --resolve, also
+                              resolve its thread: only for one you fixed.
   coverage                    Measure the coverage of the files this branch's pull request changed, on the branch
                               and on the commit it starts from, and write it as a Coverage section with a
                               File | Before | After | Change table into the pull request's description, in place

@@ -626,4 +626,11 @@ pub(super) const MIGRATIONS: &[&str] = &[
      ALTER TABLE slack_threads ADD COLUMN holds_thread_replies INTEGER NOT NULL DEFAULT 0;
      UPDATE slack_threads SET harness_read_ts = (SELECT MAX(ts) FROM slack_messages m WHERE m.thread_id = slack_threads.id) WHERE unread = 0;
      UPDATE slack_threads SET holds_thread_replies = 1 WHERE direct = 0 AND in_thread = 0 AND reply_to = 'channel';",
+    // The comments on an item's pull request that were given to its worker (db/pr_comments.rs), so each goes once:
+    // GitHub's node id of the inline comment, review or conversation comment.
+    "CREATE TABLE pr_comments_handed_over (
+        item_id INTEGER NOT NULL,
+        comment_id TEXT NOT NULL,
+        PRIMARY KEY (item_id, comment_id)
+    );",
 ];
