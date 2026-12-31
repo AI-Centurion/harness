@@ -1,12 +1,12 @@
 import { openLink } from "../about/links";
-import { type GitHubTimerResults, resultsSummary, resultsWarning, useGitHubTimerResults } from "./githubResults";
+import { type GitHubTimerResults, resultsOfTimer, resultsSummary, resultsWarning, useGitHubTimerResults } from "./githubResults";
 import { shortTime, type Timer } from "./timers";
 
 // What the timer did on GitHub, read there: its open findings and its last runs, each a link, and a warning when GitHub
 // no longer fires it or its results cannot be read.
 export function GitHubTimerResultsList({ timer }: { timer: Timer }) {
   const results = useGitHubTimerResults(timer.project, true);
-  const own = Array.isArray(results) ? results.find((r) => r.timer === timer.id) : undefined;
+  const own = resultsOfTimer(results, timer.id);
   const workflow = `https://github.com/${timer.repository}/actions/workflows/claude-timers.yml`;
   return (
     <>

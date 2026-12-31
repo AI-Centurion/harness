@@ -15,6 +15,11 @@ export function useGitHubTimerResults(project: string, open: boolean, reload?: n
   return results;
 }
 
+// Timer `id`'s results among the answer of useGitHubTimerResults, when it has them.
+export function resultsOfTimer(results: GitHubTimerResults[] | string | null, id: number): GitHubTimerResults | undefined {
+  return Array.isArray(results) ? results.find((r) => r.timer === id) : undefined;
+}
+
 const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 // Why the timer may not run or its results are missing, for a warning; null when all is well.
