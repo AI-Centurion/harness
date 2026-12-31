@@ -62,6 +62,7 @@ test("a new timer runs on this Mac unless a repository is chosen, whose secrets 
 test("a secret the repository does not have is marked, and choosing another place drops the chosen secrets", async () => {
   await open();
   await press("Edit");
+  expect(has("Loading the repository's secrets…")).toBe(false);
   expect(screen.getByRole("checkbox", { name: "OLD_KEY not in the repository" })).toHaveProperty("checked", true);
   fireEvent.click(screen.getByRole("checkbox", { name: "OLD_KEY not in the repository" }));
   expect(screen.queryByText("OLD_KEY")).toBeNull();
@@ -72,12 +73,20 @@ test("a secret the repository does not have is marked, and choosing another plac
   expect(calls("update_timer")).toEqual([{ id: 1, cron: "0 7 * * *", prompt: "Check backups", repository: null, secrets: [] }]);
 });
 
+test("says the repository's secrets are loading until they come", async () => {
+  backend({ timer_secret_names: () => new Promise(() => {}) });
+  await open();
+  await press("Edit");
+  expect(has("Loading the repository's secrets…")).toBe(true);
+});
+
 test("a repository no longer in the project stays chosen, and what GitHub cannot answer is shown", async () => {
   timer = { ...timer, repository: "o/gone" };
   backend({ github_timer_options: () => Promise.reject("no project"), timer_secret_names: () => Promise.reject("offline") });
   await open();
   await press("Edit");
   expect(runsOn().value).toBe("o/gone");
+  expect(has("Loading the repository's secrets…")).toBe(false);
   expect([has("no project"), has("offline")]).toEqual([true, true]);
 });
 
