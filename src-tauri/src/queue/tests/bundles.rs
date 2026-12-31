@@ -187,3 +187,41 @@ fn a_pull_request_stacked_on_its_lead_s_waits_for_the_lead_to_merge() {
     let shared = QueueItem { pr_number: Some(10), ..n };
     assert!(busy_branches(&[lead, shared], "p").is_empty());
 }
+
+#[test]
+fn a_lead_starts_with_its_waiting_tickets_and_keeps_those_in_its_pull_request() {
+    let (c, p) = projects_db(&["A"]);
+    let lead = add_item(&c, &p[0], "queued");
+    let ids: Vec<i64> = (0..3).map(|_| add_item(&c, &p[0], "queued")).collect();
+    ids.iter().for_each(|id| db::nest_item(&c, *id, lead).unwrap());
+    c.execute("UPDATE queue_items SET state = 'checks', pr_number = 10 WHERE id = ?1", [ids[1]]).unwrap();
+    c.execute("UPDATE queue_items SET state = 'stopped' WHERE id = ?1", [ids[2]]).unwrap();
+    let db: Db = std::sync::Mutex::new(c);
+    let lead_item = with_db(&db, |c| db::queue_item(c, lead)).unwrap();
+    let bundle = waiting_nested(&db, &lead_item).unwrap();
+    assert_eq!(bundle.iter().map(|n| n.id).collect::<Vec<_>>(), [ids[0]]);
+    let c = db.lock().unwrap();
+    assert_eq!(state(&c, ids[1]), ("checks".into(), Some(lead)));
+    assert_eq!(state(&c, ids[2]), ("stopped".into(), None));
+    start_bundle(&c, &bundle).unwrap();
+    assert_eq!(state(&c, ids[0]), ("working".into(), Some(lead)));
+}
+
+#[test]
+fn a_done_ticket_with_no_folder_for_the_pull_request_goes_back_to_todo() {
+    let (c, lead, ids) = running_bundle(1);
+    finish_bundle(&c, lead, true, &format!("done\n#10\nT{} done\n", ids[0]), Some(10), None).unwrap();
+    let n = db::queue_item(&c, ids[0]).unwrap();
+    assert_eq!((n.state.as_str(), n.lead_id, n.error.as_deref()), ("queued", None, Some("Harness found no folder for the bundle's pull request.")));
+}
+
+#[test]
+fn a_ticket_in_its_lead_s_pull_request_stays_while_the_lead_waits_with_it() {
+    let (c, p) = projects_db(&["A"]);
+    let (l, n) = (add_item(&c, &p[0], "queued"), add_item(&c, &p[0], "queued"));
+    db::nest_item(&c, n, l).unwrap();
+    c.execute("UPDATE queue_items SET state = 'checks', pr_number = 10 WHERE id IN (?1, ?2)", [l, n]).unwrap();
+    let (lead, ticket) = (db::queue_item(&c, l).unwrap(), db::queue_item(&c, n).unwrap());
+    follow_shared_pr(&c, &ticket, &lead).unwrap();
+    assert_eq!(db::queue_item(&c, n).unwrap().state, "checks");
+}
