@@ -97,3 +97,30 @@ test("a removed image, by link or reference, and one with no alt text, shows onl
   expect(JSON.stringify(tree.children[0])).not.toContain('"image');
   expect(JSON.stringify(tree.children[0])).toContain('"value":"Ref"');
 });
+
+test("link and footnote definitions are not blocks, so a changed one changes nothing shown", () => {
+  const before = parseDocument("See [a][r] and[^n].\n\n[r]: https://a.example\n\n[^n]: Old note.\n");
+  const after = parseDocument("See [a][r] and[^n].\n\n[r]: https://b.example\n\n[^n]: New note.\n");
+  expect(after.definitions.map((d) => d.type)).toEqual(["definition", "footnoteDefinition"]);
+  expect(compareDocuments(before.blocks, after.blocks).map((c) => c.status)).toEqual(["same"]);
+});
+
+test("the comparison keeps the longest run of shared blocks wherever it starts", () => {
+  const statuses = (before: string[], after: string[]) =>
+    compareDocuments(parseDocument(before.join("\n\n")).blocks, parseDocument(after.join("\n\n")).blocks).map((c) => `${c.status} ${c.block.key.split("\n")[1]}`);
+  expect(statuses(["a", "x"], ["y", "a"])).toEqual(["added y", "same a", "removed x"]);
+  expect(statuses(["p", "a", "b", "q"], ["r", "a", "b", "s"])).toEqual(["removed p", "added r", "same a", "same b", "removed q", "added s"]);
+  expect(statuses(["a", "b", "c", "x"], ["y", "a", "b", "c"])).toEqual(["added y", "same a", "same b", "same c", "removed x"]);
+  expect(statuses(["x", "a", "b", "c"], ["a", "b", "c", "y"])).toEqual(["removed x", "same a", "same b", "same c", "added y"]);
+  expect(statuses(["k", "a", "m", "b", "n"], ["a", "z", "b"])).toEqual(["removed k", "same a", "removed m", "added z", "same b", "removed n"]);
+});
+
+test("a change at the end shows only the block before it", () => {
+  const blocks = (text: string) => parseDocument(text).blocks;
+  expect(shownBlocks(compareDocuments(blocks("a\n\nb\n\nc\n\nd"), blocks("a\n\nb\n\nc\n\nD")))).toEqual([false, false, true, true, true]);
+});
+
+test("items of an ordered list and an unordered one go in separate lists", () => {
+  const changes = compareDocuments([], parseDocument("1. a\n2. b\n\n- c\n- d\n").blocks);
+  expect(treeOf([changes[1], changes[3]], []).children.map((c) => ("ordered" in c ? c.ordered : null))).toEqual([true, false]);
+});

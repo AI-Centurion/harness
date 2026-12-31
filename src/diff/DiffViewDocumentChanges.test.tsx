@@ -30,6 +30,7 @@ test("a document shows its changed rows under the table's header, with the uncha
   await screen.findByText("Added at the end, see", { exact: false });
   const document = container.querySelector(".diff-document")!;
   const cells = (selector: string) => [...document.querySelectorAll(selector)].map((r) => r.textContent);
+  expect(calls("pull_request_file_diff")).toEqual([]);
   expect(cells("thead tr")).toEqual(["NameValue"]);
   expect(cells("tbody tr")).toEqual(["row66", "row77", "row7seven", "row88"]);
   expect(cells("tr.document-removed")).toEqual(["row77"]);
@@ -65,11 +66,12 @@ test("a document with no change that shows says so; a new one shows in full", as
   await openDocument(/new\.md/);
   expect((await screen.findByText("New")).closest("ins")).toBeNull();
   expect(container.querySelectorAll(".document-added")).toHaveLength(0);
+  expect(container.querySelector('[data-anchor="new.md"] .document-note')).toBeNull();
 });
 
 test("a capped diff is loaded whole before the comparison", async () => {
   backend({
-    pull_request_diff: () => prd({ files: [file({ path: "long.md", lines: lines.slice(0, 2), left: 6 })] }),
+    pull_request_diff: () => prd({ files: [file({ path: "long.md", lines: lines.slice(0, 7), left: 1 })] }),
     pull_request_text: () => head,
     pull_request_file_diff: () => ({ file: file({ path: "long.md", lines }) }),
   });
@@ -85,6 +87,7 @@ test("without the whole diff, or with one that does not fit, the whole document 
   const capped = render(<FileDocument f={file({ path: "a.md", left: 3 }) as DiffFile} source={source} />);
   expect(await screen.findByText("This diff is too long to compare here, so this is the whole document.")).toBeTruthy();
   expect(screen.getByText("Text.")).toBeTruthy();
+  expect(calls("pull_request_file_diff")).toEqual([]);
   capped.unmount();
   render(<FileDocument f={file({ path: "a.md", lines: [{ kind: "add", text: "+Other", new: 1 }] }) as DiffFile} source={source} />);
   expect(await screen.findByText("The diff does not match the file at the head commit, so this is the whole document.")).toBeTruthy();
@@ -104,4 +107,14 @@ test("a capped diff says while it loads, why it could not, and when the pull req
   expect(await screen.findByText("Could not load the diff: Too big")).toBeTruthy();
   await openDocument(/c\.md/);
   expect(await screen.findByText("The pull request no longer changes this file.")).toBeTruthy();
+});
+
+test("a file whose diff becomes capped after its text has loaded waits for the whole diff", async () => {
+  const whole = later<{ file: unknown }>();
+  backend({ pull_request_text: () => "Text.", pull_request_file_diff: () => whole.promise });
+  const source = { cwd: "/src/widgets", head: "aaa", base: "main", number: 5 };
+  const { rerender } = render(<FileDocument f={file({ path: "a.md" }) as DiffFile} source={source} />);
+  expect(await screen.findByText("No change shows in the document.")).toBeTruthy();
+  rerender(<FileDocument f={file({ path: "a.md", left: 3 }) as DiffFile} source={source} />);
+  expect(screen.getByText("Loading…")).toBeTruthy();
 });
