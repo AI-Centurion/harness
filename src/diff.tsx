@@ -8,4 +8,5 @@ export { SCREENSHOT_HOLD } from "./diff/ScreenshotHold";
 export { ChecksMark } from "./diff/ChecksMark";
 export { MarkIcon, type MarkTone, WARNING_PATH } from "./diff/MarkIcon";
 export { describeChecksPassedBlock } from "./diff/BlockedMergeMark";
+export { describeBlockedMerge } from "./diff/describeMergeBlock";
 export { RequestDialog } from "./diff/RequestDialog";
