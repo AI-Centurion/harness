@@ -3,7 +3,7 @@ use super::*;
 fn with_timer() -> (Connection, Timer) {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let timer = add_timer(&conn, &p.id, " 0 * * * * ", "  Check the logs.\n").unwrap();
+    let timer = add_timer(&conn, &p.id, TimerSettings::on_mac(" 0 * * * * ", "  Check the logs.\n")).unwrap();
     (conn, timer)
 }
 
@@ -20,10 +20,10 @@ fn a_timer_is_saved_trimmed_unpaused_and_with_its_next_fire() {
 #[test]
 fn a_bad_cron_string_or_an_empty_prompt_is_refused_on_add_and_on_update() {
     let (conn, t) = with_timer();
-    assert!(add_timer(&conn, &t.project, "hourly", "x").unwrap_err().contains("is not a cron string"));
-    assert_eq!(add_timer(&conn, &t.project, "* * * * *", " ").unwrap_err(), "The timer's prompt is empty.");
-    assert!(update_timer(&conn, t.id, "61 * * * *", "x").is_err());
-    let updated = update_timer(&conn, t.id, "*/5 * * * *", "New prompt").unwrap();
+    assert!(add_timer(&conn, &t.project, TimerSettings::on_mac("hourly", "x")).unwrap_err().contains("is not a cron string"));
+    assert_eq!(add_timer(&conn, &t.project, TimerSettings::on_mac("* * * * *", " ")).unwrap_err(), "The timer's prompt is empty.");
+    assert!(update_timer(&conn, t.id, TimerSettings::on_mac("61 * * * *", "x")).is_err());
+    let updated = update_timer(&conn, t.id, TimerSettings::on_mac("*/5 * * * *", "New prompt")).unwrap();
     assert_eq!((updated.cron.as_str(), updated.prompt.as_str()), ("*/5 * * * *", "New prompt"));
 }
 

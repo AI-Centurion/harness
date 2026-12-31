@@ -3,6 +3,9 @@
 ## Releases
 - Every push to `main` is released and tagged; never push a tag. The titles of the commits since the last tag set the version: `feat` gives a minor bump, any other type a patch.
 
+## Text on the screen
+- Keep it short. Put an explanation longer than one short sentence under an info icon (`src/HelpTip.tsx`), not in the page.
+
 ## Looking at the UI
 - For visual checks, run the UI in a headless browser on the mocked back end, so no window opens over the user's work; not the real app with screen control.
 - `npm run mock` opens `/mock.html`, the app with every command answered from fixtures in `src/mock/`. `?scenario=` picks the fixtures: `busy-queue` (the default), `empty`, `offline`, `guest` (busy-queue as an invited reader sees it), `new-project` (busy-queue on a project with no context yet, whose groups fill once one is added), or `many-pull-requests` (busy-queue on a project of three repositories with a pull request in every state). Add `&startup` to see the start-up animation, which it otherwise leaves out, `&follow=following` to follow someone in the shared chat, or `&follow=hidden` for the message an invited person gets when the presenter is on something they can't see. `&prsError` makes the harness folder's pull request list fail, for the warning on the Pull requests heading. `&promptSize=amber` or `&promptSize=red` turns the prompt size ring in the name of an agent's Raw prompt tab from green to amber or red. In that tab, dark-mode-toggle shows a worker's prompt before and after trimming, "Talking about the queue's design" a conversation's, and "Talking about invoice rounding" (DeepSeek) an agent with no copies.
