@@ -1,6 +1,6 @@
 import { fireEvent, render } from "@testing-library/react";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { type FolderPr } from "./folderPr";
+import { type FolderPr, prKey } from "./folderPr";
 import { type GroupedPr } from "./groupPrs";
 import { type ArrangedPrs } from "./arrangePrs";
 import { PrList } from "./PrList";
@@ -108,4 +108,21 @@ test("a long name keeps its last 16 letters apart, and a short one its second ha
   };
   expect(parts("feature/a-very-long-branch-name")).toEqual(["feature/a-very-l", "ong-branch-name"]);
   expect(parts("abcdef")).toEqual(["abc", "def"]);
+});
+
+test("a list that expands no pull request has no blue block", () => {
+  expect(draw([row(1), row(2, 1)], [], { isExpanded: undefined, removable: true })).toEqual(["pull-request:1:removable", "1:", "pull-request:2:removable", "2:"]);
+});
+
+test("a row keeps its checks line while an agent that is not working is listed under it", () => {
+  const checking = { ...row(1), pr: { ...pr(1), checks: { state: "pending", failing: [], running: [] } } as unknown as FolderPr };
+  const under = new Map([[prKey(checking.pr), [{ id: 5 }] as unknown as Parameters<typeof PrList>[0]["workers"]]]);
+  const { container } = drawList([checking], [], { under, agentIcons: undefined });
+  expect(container.querySelector(".pr-status")?.textContent).toContain("Running checks");
+});
+
+test("a row with nothing running has no status line while an agent is listed under it", () => {
+  const under = new Map([[prKey(pr(1)), [{ id: 5 }] as unknown as Parameters<typeof PrList>[0]["workers"]]]);
+  const { container } = drawList([row(1)], [], { under, agentIcons: undefined });
+  expect(container.querySelector(".pr-status")).toBeNull();
 });
