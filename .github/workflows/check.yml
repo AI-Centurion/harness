@@ -54,13 +54,13 @@ jobs:
             echo "::notice::A pull request from a fork may not cancel runs; its other checks finish."
             exit 0
           fi
-          coverage_runs=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/actions/runs" \
+          coverage_run_ids=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/actions/runs" \
             -f event=pull_request -f head_sha="$HEAD_COMMIT" -f branch="$HEAD_BRANCH" -f per_page=100 \
             --jq '.workflow_runs[] | select(.status != "completed" and (.path | test("/(cargo|npm)-coverage\\.yml"))) | .id')
           # This run comes last, as cancelling it stops this job too.
-          for run in $coverage_runs "$GITHUB_RUN_ID"; do
-            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/cancel" ||
-              echo "::notice::Run $run was not cancelled; it may have finished already."
+          for run_id in $coverage_run_ids "$GITHUB_RUN_ID"; do
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/cancel" ||
+              echo "::notice::Run $run_id was not cancelled; it may have finished already."
           done
 
   ui-tests:
