@@ -1,5 +1,5 @@
 import { Dot } from "../queue";
-import { queueLabel, unreadLabel, waitingLabel } from "./labels";
+import { queueLabel, unreadLabel, type WaitingCounts, waitingLabel } from "./labels";
 
 // The counts and marks after a project's name: things waiting, things unread, queued items, production quality,
 // and the account tag.
@@ -10,7 +10,7 @@ export function NameBadges({
   productionQuality,
   accountTag,
 }: {
-  waiting: { questions: number; prs: number; blocked: boolean };
+  waiting: WaitingCounts;
   unreadCount: number;
   queue: number;
   productionQuality: boolean;
