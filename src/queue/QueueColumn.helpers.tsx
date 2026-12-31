@@ -42,6 +42,7 @@ export const props = (over: Partial<Props> = {}): Props => ({
   openArchived: null,
   onOpenArchived: vi.fn(),
   onNewItem: vi.fn(),
+  showShortcut: true,
   ...over,
 });
 

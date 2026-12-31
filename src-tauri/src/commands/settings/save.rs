@@ -3,44 +3,9 @@
 use super::*;
 
 #[tauri::command(async)]
-#[allow(clippy::too_many_arguments, reason = "the page sends each field as an argument of its own")]
-pub(crate) fn save_settings(
-    app: AppHandle,
-    db: State<Db>,
-    rules: String,
-    folders_location: String,
-    notify_mac: bool,
-    auto_update: bool,
-    keep_awake: bool,
-    chimes: bool,
-    show_system_project: bool,
-    overnight_enabled: bool,
-    overnight_threshold: u8,
-    sharing: bool,
-    agents_at_once: usize,
-    working_trees_total: usize,
-    personas: Vec<personas::Persona>,
-    newer_pending: Vec<String>,
-    plugin_allowed: std::collections::BTreeMap<String, Vec<String>>,
-) -> Result<(), String> {
+pub(crate) fn save_settings(app: AppHandle, db: State<Db>, settings: SettingsToSave) -> Result<(), String> {
     let was_sharing = with_db(&db, remote::sharing_on)?;
-    let settings = SettingsToSave {
-        rules,
-        folders_location,
-        notify_mac,
-        auto_update,
-        keep_awake,
-        chimes,
-        show_system_project,
-        overnight_enabled,
-        overnight_threshold,
-        sharing,
-        agents_at_once,
-        working_trees_total,
-        personas,
-        newer_pending,
-        plugin_allowed,
-    };
+    let sharing = settings.sharing;
     save_settings_in(data_dir(&app), home(&app), &db, settings, awake::apply)?;
     if was_sharing != sharing {
         remote::switched(&app)?;
@@ -48,14 +13,18 @@ pub(crate) fn save_settings(
     Ok(())
 }
 
-/// What the Settings panel sends to `save_settings`.
-pub(super) struct SettingsToSave {
+/// What the Settings panel sends to `save_settings`, with the field names in camelCase (useSavedSettings.ts
+/// `saveArguments`).
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SettingsToSave {
     pub(super) rules: String,
     pub(super) folders_location: String,
     pub(super) notify_mac: bool,
     pub(super) auto_update: bool,
     pub(super) keep_awake: bool,
     pub(super) chimes: bool,
+    pub(super) show_shortcuts: bool,
     pub(super) show_system_project: bool,
     pub(super) overnight_enabled: bool,
     pub(super) overnight_threshold: u8,
@@ -91,6 +60,7 @@ pub(super) fn save_settings_in(
         (update::AUTO, settings.auto_update.to_string()),
         (awake::KEY, keep_awake.to_string()),
         (CHIMES, settings.chimes.to_string()),
+        (SHOW_SHORTCUTS, settings.show_shortcuts.to_string()),
         (SHOW_SYSTEM_PROJECT, settings.show_system_project.to_string()),
         (overnight::ENABLED, settings.overnight_enabled.to_string()),
         (overnight::THRESHOLD, settings.overnight_threshold.to_string()),

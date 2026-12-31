@@ -39,3 +39,13 @@ test("every page of a project's settings fits", async ({ page, isMobile }) => {
   await page.getByText("Project settings…").filter({ visible: true }).click();
   await checkPages(page, isMobile, PROJECT_PAGES, "project");
 });
+
+test("New chat and New item show their shortcuts until the setting is switched off", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the phone layout shows no shortcuts");
+  await open(page, isMobile);
+  const hints = page.locator(".ask-open .shortcut-hint, .queue-new .shortcut-hint");
+  await expect(hints).toHaveCount(2);
+  await page.locator(".settings-open").click();
+  await page.getByRole("switch", { name: "Show keyboard shortcuts on buttons" }).click();
+  await expect(hints).toHaveCount(0);
+});

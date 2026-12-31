@@ -40,7 +40,7 @@ export type N = ReturnType<typeof useNotificationTargets>;
 type S = ReturnType<typeof useSessions>;
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, drawers, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupCheck, projectCommands, projectDialog, paneTerminal, setPaneTerminal, showPane, agentPage, queue, personas, startConversation }: {
+export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, drawers, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupCheck, projectCommands, projectDialog, paneTerminal, setPaneTerminal, showPane, agentPage, queue, personas, startConversation, showShortcuts }: {
   // Questions and pull requests waiting for the user across all projects, shown on the buttons that open the sidebar.
   waitingTotal: number;
   // Collaborations with unread messages, on the queue button while they show under the queue.
@@ -84,6 +84,8 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
   queue: Pick<Q, "openNewItem" | "openTalk" | "metricsShown" | "beforeMetrics" | "briefId" | "setBriefId" | "setShowBrief" | "briefItem" | "archivedItem" | "openWorker" | "workerAsked" | "projectWorkers" | "allQueue" | "queueError" | "setQueueError" | "queueCall" | "queueBusy" | "setDeleteItem" | "setArchiveItem">;
   personas: Persona[] | null;
   startConversation: (p: Project, text: string, images: string[], model?: string) => Promise<boolean>;
+  // Whether New chat shows its keyboard shortcut (Settings' Show keyboard shortcuts on buttons).
+  showShortcuts: boolean;
 }) {
   const { navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth } = drawers;
   const { setup, setupLocked, endSetup } = setupCheck;
@@ -355,6 +357,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, dra
           <AskControls
             name={context.name}
             onTalk={openTalk}
+            showShortcut={showShortcuts}
             production={context.production}
             busy={busyProjects.has(context.id)}
             onToggleProduction={() => toggleQuality(context)}

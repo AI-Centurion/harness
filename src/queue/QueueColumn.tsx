@@ -69,6 +69,7 @@ export function QueueColumn({
   openArchived,
   onOpenArchived,
   onNewItem,
+  showShortcut,
   chat,
 }: {
   // The shared chat, under the queue (chat.tsx).
@@ -113,6 +114,8 @@ export function QueueColumn({
   // Notices of completed tickets whose issue could not be marked done, above the sections.
   issueErrors?: ReactNode;
   onNewItem: () => void;
+  // Whether New item shows its keyboard shortcut.
+  showShortcut: boolean;
   // The dragged desktop width, or null where the queue is an overlay.
   width: number | null;
 }) {
@@ -138,6 +141,7 @@ export function QueueColumn({
           busy={busy.project}
           onPause={() => call("set_queue_paused", { project, on: !paused })}
           onNewItem={onNewItem}
+          showShortcut={showShortcut}
         />
       )}
       <div ref={listEl} className="queue-tickets" inert={archive} {...handlers}>
