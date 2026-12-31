@@ -32,8 +32,8 @@ const ICONS: Record<Exclude<PrState["name"], "merged">, { tone: MarkTone; path: 
   checks: { tone: "neutral", path: "M1.5 6a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0M6 3.5V6l1.7 1" },
   // An eye.
   review: { tone: "neutral", path: "M1 6s2-3.5 5-3.5S11 6 11 6 9 9.5 6 9.5 1 6 1 6zM4.8 6a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0" },
-  // A closed padlock.
-  blocked: { tone: "neutral", path: "M2 5.5h8v5H2zM3.8 5.5V3.7a2.2 2.2 0 0 1 4.4 0v1.8" },
+  // A no entry sign: a ring with a bar.
+  blocked: { tone: "neutral", path: "M1.5 6a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0M3.5 6h5" },
   // An empty ring.
   open: { tone: "neutral", path: "M2.5 6a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0" },
 };
