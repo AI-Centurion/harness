@@ -8,6 +8,7 @@ import { calls } from "../test/invokeCalls";
 import { defaultProjectAnswers, sampleProject } from "../test/projectFixtures";
 import { FoldingProjectRow } from "./FoldingProjectRow.helpers";
 import { type OpenTicketRow, prCache, type Project, type PullRequest, type QueueItem, type Row, type Session, type View, type Worker } from "../util";
+import { type WaitingCounts } from "./labels";
 
 type Handler = (args: any) => unknown;
 
@@ -91,7 +92,7 @@ type Opts = {
   openTicketRow?: OpenTicketRow | null;
   unread?: Set<string>;
   selected?: boolean;
-  waiting?: { questions: number; prs: number; blocked: boolean };
+  waiting?: WaitingCounts;
   // Workers and End worker from the queue's own state, as App gives them, with the queue's error line under the row.
   queue?: boolean;
   prHere?: (cwd: string, pr: PullRequest) => boolean;
@@ -137,7 +138,7 @@ export function panel(o: Opts = {}) {
         project={project(o.project)}
         selected={selected}
         rows={rows}
-        waiting={o.waiting ?? { questions: 0, prs: 0, blocked: false }}
+        waiting={o.waiting ?? { questions: 0, clarifyItems: 0, prs: 0, blocked: false }}
         unread={o.unread ?? new Set()}
         busy={false}
         onSelect={cb.onSelect}

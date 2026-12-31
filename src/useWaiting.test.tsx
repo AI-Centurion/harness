@@ -77,3 +77,8 @@ test("a key stored as unopened is blue after a restart, whatever its rank", asyn
   await waitFor(() => expect([...result.current.unread(project)]).toEqual(["q\n1"]));
   expect(stored["q\n1"]).toBe(UNOPENED);
 });
+
+test("an item in Clarify counts as a question whose dot is in the queue pane", () => {
+  const { result } = mount([item(1, "clarify"), item(2, "queued")]);
+  expect(result.current.waiting(project)).toEqual({ questions: 1, clarifyItems: 1, prs: 0, blocked: false });
+});
