@@ -54,6 +54,10 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   When [tasks on GitHub](tasks-on-github.md) are set up, every task of the Code quality menu runs on a GitHub
   runner as a whole, Run all included, and starts no second run.
   The workflow starts Claude with the Actions secret `CLAUDE_CODE_OAUTH_TOKEN`, a token from `claude setup-token`.
+- Timers start a run of Claude each time a cron string matches: on this Mac as a conversation in the project, or on
+  GitHub in one of the project's repositories, also while the Mac is off. The findings of a timer on GitHub are issues
+  there; its row counts its runs and open findings. [Timers on GitHub](tasks-on-github.md#timers-on-github) covers setup,
+  secrets and limits.
 - Selecting a project opens its queue. The panel under the project lists its workers, pull requests,
   project context, files, branches and working trees.
 
@@ -279,6 +283,7 @@ with "Add repository…" are cloned into the project folder.
 
 ## Known limits
 
+- A timer on this Mac fires only while Harness is open; one it missed fires once when Harness opens.
 - A session not started inside tmux cannot be shown.
 - Each open terminal is an extra tmux client; with tmux's default `window-size latest`, typing in
   the app can resize the window in your other terminal.
