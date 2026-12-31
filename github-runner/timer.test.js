@@ -174,7 +174,7 @@ describe("a timer's run", () => {
       env: {
         PATH: `${bin}:${process.env.PATH}`, HOME: newFolder(), TIMER: "3", TIMER_RUN_FOLDER: runFolder, TIMER_KEPT_FOLDER: join(runFolder, "kept-folder"),
         TIMER_SECRETS: '{"API_KEY":"the-secret-value"}', GH_TOKEN: "the-github-token", CLAUDE_CODE_OAUTH_TOKEN: "the-claude-token",
-        GITHUB_REPOSITORY: "o/r", GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`, GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "7", ...env,
+        GITHUB_REPOSITORY: "o/r", GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`, GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "7", NODE_OPTIONS: process.env.NODE_OPTIONS, ...env,
       },
     });
     let log = "";
