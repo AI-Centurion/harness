@@ -115,6 +115,20 @@ test("a timer that moved to this Mac says where it runs until then, and one not 
   expect(has("Until that is merged it runs in o/r, and only then on this Mac.")).toBe(true);
 });
 
+test("a timer that moved to another repository says where it runs until then", async () => {
+  timer = { ...timer, leaving_repository: "o/old", timezone: null, secrets: [] };
+  await open();
+  expect(has("Runs on GitHub: o/r")).toBe(true);
+  expect(has("Until that is merged it runs in o/old, and only then in o/r.")).toBe(true);
+  expect(has(/is opening a pull request/)).toBe(false);
+});
+
+test("a deleted timer that moved says nothing of where it runs", async () => {
+  timer = { ...timer, removed: true, leaving_repository: "o/old" };
+  await open();
+  expect(has(/Runs on GitHub|Until that is merged/)).toBe(false);
+});
+
 test("a change that could not be published says why", async () => {
   timer = { ...timer, unpublished_changes: 1, publish_error: "GitHub refused" };
   await open();
