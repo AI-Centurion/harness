@@ -74,7 +74,7 @@ const SECRET_NAMES: Record<string, string[]> = { "me/harness": ["BACKUP_READ_KEY
 
 // What a change to a timer leaves behind when GitHub runs it: a pull request to merge.
 const published = (t: Timer): Timer => (t.repository ? { ...t, timezone: "Europe/Amsterdam", pull_request: "https://github.com/me/harness/pull/49" } : t);
-const settingsOf = (a: Args) => ({ cron: a.cron, prompt: a.prompt, repository: a.repository ?? null, secrets: a.secrets ?? [] }) as TimerSettings;
+const settingsOf = (a: Args) => ({ cron: a.cron, prompt: a.prompt, repository: a.repository || null, secrets: a.secrets || [] }) as TimerSettings;
 
 const finding = (id: number, run: number, text: string, ticket: number | null = null): TimerFinding => ({ id, run, text, created: "2026-12-01T11:00:00Z", ticket });
 const run = (id: number, started: string, answer: string | null, findings: TimerFinding[] = [], seen = false): TimerRun => ({ id, started, queue_item: 40 + id, answer, findings, seen });
@@ -123,7 +123,7 @@ export function timerAnswers(busy: boolean) {
     },
     github_timer_results: () => RESULTS,
     github_timer_options: () => GITHUB_TIMER_OPTIONS,
-    timer_secret_names: (a: Args) => SECRET_NAMES[a.repository as string] ?? [],
+    timer_secret_names: (a: Args) => SECRET_NAMES[a.repository as string] || [],
     timer_runs: (a: Args) => runs[a.id as number] ?? [],
     ticket_timer_finding: (a: Args) => void mapRuns((r) => ({ ...r, findings: r.findings.map((f) => (f.id === a.id ? { ...f, ticket: 90 } : f)) })),
     see_timer_run: (a: Args) => void mapRuns((r) => (r.id === a.id ? { ...r, seen: true } : r)),

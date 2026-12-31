@@ -34,7 +34,7 @@ export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps
     let stopped = false;
     const load = () =>
       invoke<Timer[]>("list_timers").then(
-        (all) => !stopped && setTimer(all.find((t) => t.id === id) ?? `There is no timer ${id}.`),
+        (all) => !stopped && setTimer(all.find((t) => t.id === id) || `There is no timer ${id}.`),
         (e) => !stopped && setTimer(String(e)),
       );
     load();
@@ -53,7 +53,7 @@ export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps
   const changed = (t: Timer) => (setTimer(t), timersChanged(), null);
   const pause = () => invoke<Timer>("pause_timer", { id, paused: !timer.paused }).then(changed).then(() => setError(null), (e) => setError(String(e)));
   // Answers with the timer while a repository's workflow may still fire it.
-  const remove = () => invoke<Timer | null>("delete_timer", { id }).then((kept) => (kept ? (setDeleting(false), changed(kept)) : (timersChanged(), onOpen(null))), (e) => setError(String(e)));
+  const remove = () => invoke<Timer | null>("delete_timer", { id }).then((kept) => (kept ? changed(kept) : (timersChanged(), onOpen(null))), (e) => setError(String(e)));
 
   return (
     <div className="pane timer-view">
