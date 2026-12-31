@@ -17,6 +17,7 @@ import { collaborateLabel, UnreadCount } from "./ChatButton";
 import { MIN_HEIGHT, useChatHeight } from "./useChatHeight";
 import { useHeadGrip } from "./useHeadGrip";
 import { type SharedChatState } from "./useSharedChat";
+import { MessageField } from "./MessageField";
 import { useChatScroll } from "./useChatScroll";
 import { ChatTabs } from "./ChatTabs";
 import { chatTabList } from "./chatTabList";
@@ -67,7 +68,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   const box = useRef<HTMLElement>(null);
   const grip = useHeadGrip(box, shared.fold, setHeight, save);
   const list = useRef<HTMLOListElement>(null);
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const dictation = useDictation(field, text, setText, setError);
   // Not kept with the project, as the text is not: a guest would read the owner's.
   const pictures = useImages(field);
@@ -204,7 +205,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
             <ImageField state={pictures} disabled={busy} />
             <AddImageButton state={pictures} disabled={busy} />
             <MicButton dictation={dictation} disabled={busy} />
-            <input ref={field} aria-label="Message" placeholder={placeholder(me, people)} value={text} onChange={(e) => (dictation.cancel(), setText(e.target.value))} onPaste={pictures.onPaste} />
+            <MessageField field={field} aria-label="Message" placeholder={placeholder(me, people)} value={text} onChange={(e) => (dictation.cancel(), setText(e.target.value))} onPaste={pictures.onPaste} />
             <button disabled={busy || (!text.trim() && !pictures.ready) || pictures.uploading}>{pictures.uploading ? "Uploading…" : "Send"}</button>
           </form>
         )}
