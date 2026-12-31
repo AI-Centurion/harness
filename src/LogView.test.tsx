@@ -155,9 +155,9 @@ test("the Raw prompt tab shows the starting prompt's size before it is opened, a
   view({ pane: "json:fix-it", kind: "json" });
   await settle();
   const tab = screen.getByRole("tab", { name: "Raw prompt" });
-  expect(tab.textContent).toBe("Raw prompt19,113");
+  expect(tab.textContent).toBe("Raw prompt20k");
   expect(calls("raw_prompt")).toEqual([]);
-  expect([...document.querySelectorAll(".log-tab-menu option")].map((o) => o.textContent)).toEqual(["Transcript", "Terminal", "Raw prompt · 19,113"]);
+  expect([...document.querySelectorAll(".log-tab-menu option")].map((o) => o.textContent)).toEqual(["Transcript", "Terminal", "Raw prompt · 20k"]);
   expect(screen.getByRole("tooltip").querySelector(".prompt-size-trimmed")).toBeNull();
   fireEvent.click(tab);
   await settle();

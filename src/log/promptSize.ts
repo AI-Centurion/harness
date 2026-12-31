@@ -19,6 +19,11 @@ export function promptSizeLevel(characters: number): PromptSizeLevel {
   return characters >= AMBER_CHARACTERS ? "amber" : "green";
 }
 
+// A character count in thousands, rounded up: 22,768 is "23k", 100 is "1k", 0 is "0".
+export function shortCharacters(characters: number): string {
+  return characters <= 0 ? "0" : `${Math.ceil(characters / 1000)}k`;
+}
+
 export function totals(sources: PromptSource[]) {
   return sources.reduce((t, s) => ({ characters: t.characters + s.characters, lines: t.lines + s.lines }), { characters: 0, lines: 0 });
 }

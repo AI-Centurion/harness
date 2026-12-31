@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../transport";
-import { FULL_CHARACTERS, promptSizeLevel, type PromptSize } from "./promptSize";
+import { FULL_CHARACTERS, promptSizeLevel, shortCharacters, type PromptSize } from "./promptSize";
 
 // The size of what item `itemId`'s agent started with (`prompt_size`), or null until the answer comes, when it fails,
 // or with no item.
@@ -17,7 +17,7 @@ export function usePromptSize(itemId: number | undefined): PromptSize | null {
   return size;
 }
 
-// A small ring that fills to 40,000 characters, green, amber or red, and the total characters beside it.
+// A small ring that fills to 40,000 characters, green, amber or red, and the total characters in thousands over it.
 export function PromptSizeDonut({ characters }: { characters: number }) {
   const filled = Math.min(characters / FULL_CHARACTERS, 1) * 100;
   return (
@@ -27,7 +27,7 @@ export function PromptSizeDonut({ characters }: { characters: number }) {
         <circle cx="18" cy="18" r="15.915" className="prompt-size-track" />
         {filled > 0 && <circle cx="18" cy="18" r="15.915" className="prompt-size-fill" strokeDasharray={`${filled} ${100 - filled}`} strokeDashoffset="25" />}
       </svg>
-      <span className="prompt-size-total">{characters.toLocaleString()}</span>
+      <span className="prompt-size-total">{shortCharacters(characters)}</span>
     </span>
   );
 }
