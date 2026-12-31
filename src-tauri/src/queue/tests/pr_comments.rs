@@ -100,3 +100,23 @@ fn only_items_on_their_own_pull_request_answer_its_comments() {
         assert_eq!(works_on_another_pr(&item), other, "{kind:?}");
     }
 }
+
+#[test]
+fn a_bots_answer_to_a_reply_that_opens_the_thread_sets_nothing_off() {
+    let comments = PullRequestComments { review_threads: vec![thread("T1", vec![reply("C1", "Note"), bot("C2")])], ..Default::default() };
+    assert!(handed(&comments, &[], &[]).is_empty());
+}
+
+#[test]
+fn only_a_marked_reply_after_a_comment_answers_it() {
+    let given: HashSet<String> = ["C1", "I1"].iter().map(|s| s.to_string()).collect();
+    // The user pasted a worker's reply, marker and all, into their own comment.
+    let quoting = PrComment { body: format!("Not like this:\n{REPLY_MARKER}"), ..by("C1", "ada") };
+    let comments = PullRequestComments { review_threads: vec![thread("T1", vec![quoting])], ..Default::default() };
+    assert!(awaits_answer(&comments, &given));
+    // A comment linking to I1 without the marker is the user's, and a marked one about another comment is no answer.
+    let unmarked = PrComment { body: "See https://x/I1".into(), ..by("I2", "ada") };
+    let elsewhere = reply("I3", "Reply to https://x/I9:");
+    let comments = PullRequestComments { conversation: vec![by("I1", "ada"), unmarked, elsewhere], ..Default::default() };
+    assert!(awaits_answer(&comments, &given));
+}
