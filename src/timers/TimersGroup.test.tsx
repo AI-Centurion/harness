@@ -79,3 +79,27 @@ test("a timer on GitHub says under its row what its last change waits for", asyn
   const under = (name: string) => screen.getByRole("button", { name }).nextElementSibling?.textContent;
   expect(["Running", "Waiting", "Deleted", "Offline", "Saved"].map(under)).toEqual([undefined, "Change waits for merge", "Deletion waits for merge", "Change not on GitHub yet", "Change on its way to GitHub"]);
 });
+
+test("a timer on GitHub shows its runs and open findings, and a warning before anything else", async () => {
+  const on = { repository: "o/r" };
+  const all = [timer(1, "Finds", on), timer(2, "Off", { ...on, pull_request: "https://github.com/o/r/pull/1" }), timer(3, "Unread", on), timer(4, "Unmerged", on)];
+  const result = { runs_this_week: 0, runs: [], findings: [], workflow_state: "active", error: null };
+  const results = [
+    { ...result, timer: 1, runs_this_week: 1, findings: [{}, {}] },
+    { ...result, timer: 2, workflow_state: "disabled_manually" },
+    { ...result, timer: 3, workflow_state: null, error: "HTTP 403" },
+    { ...result, timer: 4, workflow_state: null },
+  ];
+  vi.mocked(invoke).mockImplementation((async (cmd: string) => (cmd === "github_timer_results" ? results : all)) as typeof invoke);
+  render(<TimersGroup project={project} open rowKey="row" view={null} onView={vi.fn()} />);
+  await settle();
+  const under = (name: string) => screen.getByRole("button", { name }).nextElementSibling?.textContent;
+  expect(["Finds", "Off", "Unread", "Unmerged"].map(under)).toEqual(["1 run, 2 open findings", "Switched off on GitHub", "Results could not be read", undefined]);
+});
+
+test("GitHub is not asked for results when every timer runs on this Mac", async () => {
+  vi.mocked(invoke).mockImplementation((async () => [timer(1, "Check logs")]) as typeof invoke);
+  render(<TimersGroup project={project} open rowKey="row" view={null} onView={vi.fn()} />);
+  await settle();
+  expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).not.toContain("github_timer_results");
+});

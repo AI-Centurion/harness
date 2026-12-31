@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use chrono::{DateTime, Local, TimeDelta, Utc};
+use chrono::{DateTime, Local, SecondsFormat, TimeDelta, Utc};
 use croner::Cron;
 
 /// The shortest time GitHub leaves between two scheduled runs.
@@ -35,6 +35,11 @@ fn is_name_list(field: &str) -> bool {
 fn shortest_gap(cron: &Cron, after: DateTime<Utc>) -> Option<TimeDelta> {
     let times: Vec<_> = cron.iter_after(after.with_timezone(&Local)).take(TIMES_LOOKED_AT).collect();
     times.windows(2).map(|pair| pair[1].with_timezone(&Utc) - pair[0].with_timezone(&Utc)).min()
+}
+
+/// The time `days` days ago as GitHub writes times, so the two compare as text.
+pub fn github_time_days_ago(days: i64) -> String {
+    (Utc::now() - TimeDelta::days(days)).to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 
 /// This Mac's time zone, as `Europe/Amsterdam`: the end of the path /etc/localtime links to.

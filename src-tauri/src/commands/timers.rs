@@ -2,12 +2,15 @@
 //! Chat button uses start_conversation. Prompts, answers and findings may hold production details, so reads are
 //! Private and changes Write in access.rs.
 
+use std::collections::BTreeMap;
+
 use harness_core::timers::local_timezone;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::commands::queue::{record_add, spawn_triager, write_then_triage};
 use crate::db::{self, Timer, TimerRun, TimerSettings};
+use crate::github_actions::{timer_results, GitHubTimerResults};
 use crate::{home, with_db, Db};
 
 /// Every timer, of every project, oldest first.
@@ -83,6 +86,19 @@ pub(crate) fn timer_secret_names(app: AppHandle, project: String, repository: St
         return Err(format!("{repository} is not a repository of this project."));
     }
     crate::github_actions::secret_names(&home(&app)?, &repository)
+}
+
+/// The results of the timers of project `id` that run on GitHub, read there now.
+#[tauri::command(async)]
+pub(crate) fn github_timer_results(app: AppHandle, id: String) -> Result<Vec<GitHubTimerResults>, String> {
+    let home = home(&app)?;
+    let mut by_repository: BTreeMap<String, Vec<Timer>> = BTreeMap::new();
+    for timer in with_db(&app.state::<Db>(), |c| db::list_timers(c, Some(&id)))? {
+        if let Some(repository) = timer.repository.clone() {
+            by_repository.entry(repository).or_default().push(timer);
+        }
+    }
+    Ok(by_repository.iter().flat_map(|(repository, timers)| timer_results(&home, repository, timers)).collect())
 }
 
 /// Timer `id`'s runs, newest first, each with its findings and its agent's last answer: saved once its conversation

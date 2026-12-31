@@ -94,6 +94,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         commands::timers::delete_timer,
         commands::timers::github_timer_options,
         commands::timers::timer_secret_names,
+        commands::timers::github_timer_results,
         commands::timers::timer_runs,
         commands::timers::ticket_timer_finding,
         commands::timers::see_timer_run,

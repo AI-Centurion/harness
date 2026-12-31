@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 
+use serde_json::json;
+
 use crate::db::Timer;
 
 pub(crate) const TIMER_WORKFLOW: &str = "claude-timers.yml";
@@ -52,6 +54,22 @@ fn job_id(timer: &Timer) -> String {
     format!("timer-{}", timer.id)
 }
 
+pub(super) fn job_name(timer: i64) -> String {
+    format!("Timer {timer}")
+}
+
+/// The title of the runs `cron` starts, which names the timers that share it: `Timer 1` or `Timers 1, 3`.
+fn run_title(timers: &[&Timer], cron: &str) -> String {
+    let ids: Vec<String> = timers.iter().filter(|t| t.cron == cron).map(|t| t.id.to_string()).collect();
+    format!("Timer{} {}", if ids.len() > 1 { "s" } else { "" }, ids.join(", "))
+}
+
+/// The timers a run's title names, as `run_title` wrote it.
+pub(super) fn titled_timers(title: &str) -> Vec<i64> {
+    let ids = title.strip_prefix("Timers ").or_else(|| title.strip_prefix("Timer ")).unwrap_or_default();
+    ids.split(", ").filter_map(|id| id.parse().ok()).collect()
+}
+
 /// A timer's line under `schedule:`, with its time zone, so its local time stays the same when the clocks change.
 fn schedule(timer: &Timer) -> String {
     format!("    - cron: \"{}\"\n      timezone: \"{}\"\n", timer.cron, timer.timezone.as_deref().unwrap_or("UTC"))
@@ -64,7 +82,7 @@ fn job(timer: &Timer) -> String {
     let passed = if secrets.is_empty() { String::new() } else { format!("      TIMER_SECRETS: '{{{secrets}}}'\n") };
     format!(
         "  {}:
-    name: Timer {}
+    name: {}
     if: github.event.schedule == '{}'
     uses: AI-Centurion/harness/.github/workflows/claude-timer-shared.yml@main
     with:
@@ -73,7 +91,7 @@ fn job(timer: &Timer) -> String {
       CLAUDE_CODE_OAUTH_TOKEN: ${{{{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}}}
 {passed}",
         job_id(timer),
-        timer.id,
+        job_name(timer.id),
         timer.cron,
         timer.id
     )
@@ -86,11 +104,12 @@ fn workflow(timers: &[&Timer]) -> String {
             schedules.push(line);
         }
     }
+    let titles: BTreeMap<&str, String> = timers.iter().map(|t| (t.cron.as_str(), run_title(timers, &t.cron))).collect();
     let jobs: Vec<String> = timers.iter().map(|t| job(t)).collect();
     format!(
         "name: Claude timers
-# Harness tells the runs of its timers apart by it.
-run-name: Claude timers at ${{{{ github.event.schedule }}}}
+# The timers each cron string starts: Harness tells their runs apart by it.
+run-name: ${{{{ fromJSON('{}')[github.event.schedule] }}}}
 
 # Harness writes this file and the prompts in {PROMPTS}, and replaces them when one of its timers changes: change the
 # timer in Harness instead. docs/tasks-on-github.md in AI-Centurion/harness says how the timers run.
@@ -104,6 +123,7 @@ permissions:
 
 jobs:
 {}",
+        json!(titles),
         schedules.concat(),
         jobs.join("\n")
     )
@@ -125,6 +145,8 @@ mod tests {
         assert_eq!(workflow.matches("- cron: \"0 * * * *\"\n      timezone: \"Europe/Amsterdam\"\n").count(), 1);
         assert_eq!(workflow.matches("if: github.event.schedule == '0 * * * *'").count(), 2);
         assert_eq!(files.prompts.keys().collect::<Vec<_>>(), ["1.md", "2.md", "3.md"]);
+        assert!(workflow.contains(r#"run-name: ${{ fromJSON('{"0 * * * *":"Timers 1, 2","30 9 * * 1-5":"Timer 3"}')[github.event.schedule] }}"#));
+        assert_eq!(["Timers 1, 2", "Timer 3", "Claude timers"].map(titled_timers), [vec![1, 2], vec![3], vec![]]);
         assert!(workflow.contains("issues: write") && !workflow.contains("TIMER_SECRETS"));
     }
 

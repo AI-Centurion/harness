@@ -284,6 +284,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("delete_timer", Write),
     ("github_timer_options", Private),
     ("timer_secret_names", Private),
+    ("github_timer_results", Private),
     ("slack_thread_messages", Private),
     ("slack_image", Private),
     ("read_slack_thread", Write),

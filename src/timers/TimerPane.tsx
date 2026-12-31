@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { openLink } from "../about/links";
 import { Markdown } from "../markdown";
 import { invoke } from "../transport";
 import { plainCron, shortTime, type Timer, timerName, timersChanged } from "./timers";
+import { GitHubTimerResultsList } from "./GitHubTimerResultsList";
 import { GitHubTimerState } from "./GitHubTimerState";
 import { NewTimerPane } from "./NewTimerPane";
 import { TimerForm } from "./TimerForm";
@@ -102,14 +102,7 @@ export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps
             </details>
           </>
         )}
-        {timer.repository && (
-          <>
-            <h3>Runs on GitHub</h3>
-            <a href={`https://github.com/${timer.repository}/actions/workflows/claude-timers.yml`} onClick={openLink}>
-              Open the runs on GitHub
-            </a>
-          </>
-        )}
+        {timer.repository && <GitHubTimerResultsList timer={timer} />}
         {(!timer.repository || timer.last_fired) && (
           <>
             <h3>{timer.repository ? "Earlier runs on this Mac" : "Runs"}</h3>

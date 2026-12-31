@@ -5,6 +5,10 @@
   font-size: 11px;
 }
 
+.timer-status.warning {
+  color: var(--warn);
+}
+
 /* Timer pane: the cron and prompt form, the prompt folded under Details, and the runs, each folded to one row that
    opens on its answer and its findings, each finding with its buttons under it. */
 .timer-view h2 {
@@ -88,10 +92,24 @@
 }
 
 .timer-runs,
+.timer-results,
 .timer-findings {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.timer-results {
+  margin-bottom: 12px;
+}
+
+.timer-results li {
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+
+.timer-results .error {
+  padding: 0;
 }
 
 .timer-runs > li {
