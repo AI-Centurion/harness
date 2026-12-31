@@ -113,6 +113,7 @@ function WithQueue({ children }: { children: (q: QueueState) => ReactNode }) {
 }
 
 export function panel(o: Opts = {}) {
+  const succeed = async () => null;
   const cb = {
     onView: vi.fn(),
     onPrs: vi.fn(),
@@ -140,14 +141,14 @@ export function panel(o: Opts = {}) {
         unread={o.unread ?? new Set()}
         busy={false}
         onSelect={cb.onSelect}
-        onRename={async () => null}
-        onArchive={async () => null}
+        onRename={succeed}
+        onArchive={succeed}
         onDelete={() => {}}
         onAddContexts={cb.onAddContexts}
         onRemoveProjectContext={cb.onRemoveProjectContext}
         onAddFile={cb.onAddFile}
         onRemoveFile={cb.onRemoveFile}
-        onStopServer={async () => null}
+        onStopServer={succeed}
         onSettings={() => {}}
         onMetrics={() => {}}
         sessionsFetches={0}
