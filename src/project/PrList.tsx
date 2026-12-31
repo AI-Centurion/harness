@@ -1,16 +1,13 @@
 import { type ReactNode } from "react";
-import { type View, type Worker, workOn } from "../util";
+import { type View, type Worker } from "../util";
 import { type FolderPr, prKey } from "./folderPr";
 import { type GroupedPr } from "./groupPrs";
 import { type Verdicts } from "./types";
-import { PrMark, prStatus } from "./PrMark";
-import { PrBadges } from "./PrBadges";
 import { type ArrangedPrs } from "./arrangePrs";
 import { PrListHeading } from "./PrListHeading";
-import { PrName } from "./PrName";
 import { PrOverlap } from "./PrOverlap";
-import { PrRow } from "./PrRow";
-import { RemoveButton } from "./RemoveButton";
+import { type Overlap } from "./overlaps";
+import { PrListRow } from "./PrListRow";
 
 // For each row, whether it sits under an expanded ancestor and whether it ends the blue block of an expanded pull request
 // (the block runs from the expanded row to its last descendant). Rows come ordered with their children after them.
@@ -24,6 +21,20 @@ export function blockOf(rows: { pr: FolderPr; depth: number }[], expanded: (p: F
     return { root, underExpanded: ancestorRoot >= 0 };
   });
   return roots.map(({ root, underExpanded }, i) => ({ underExpanded, inBlock: root >= 0, ends: root >= 0 && roots[i + 1]?.root !== root }));
+}
+
+type Block = ReturnType<typeof blockOf>[number];
+
+const startsGroup = (rows: GroupedPr<FolderPr>[], i: number) => rows[i].heading !== undefined && rows[i].heading !== rows[i - 1]?.heading;
+
+// A set's rows in one block, drawn at the first of them.
+function renderOverlap(rows: GroupedPr<FolderPr>[], i: number, overlap: Overlap, renderRow: (row: GroupedPr<FolderPr>, i: number) => ReactNode) {
+  if (rows.findIndex((r) => r.overlap === overlap) !== i) return null;
+  return (
+    <PrOverlap key={`overlap:${prKey(rows[i].pr)}`} overlap={overlap}>
+      {rows.map((r, j) => r.overlap === overlap && renderRow(r, j))}
+    </PrOverlap>
+  );
 }
 
 type PrListProps = {
@@ -50,50 +61,18 @@ type PrListProps = {
   children: ReactNode;
 };
 
-export function PrList({ rows, arranged, label, isOpen, rowKey, onView, onWorker, workers, verdicts, below, agentIcons, isExpanded = () => false, under, removable, children }: PrListProps) {
-  const blocks = blockOf(rows, isExpanded);
-  const statusOf = (p: FolderPr) => {
-    const status = prStatus(p, workOn(workers, p.headRefName));
-    return !agentIcons && status?.agent && under.get(prKey(p))?.some((w) => w.id === status.agent?.item) ? null : status;
-  };
-  const renderRow = ({ pr: p, depth, repoPlace }: GroupedPr<FolderPr>, i: number) => [
-    <PrRow
-      key={prKey(p)}
-      p={p}
-      depth={depth}
-      blockClass={[blocks[i].underExpanded && "in-block", blocks[i].ends && !isExpanded(p) && "block-end"].filter(Boolean).join(" ")}
-      current={isOpen(p)}
-      status={statusOf(p)}
-      onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
-      onOpenAgent={(item) => onWorker?.(item)}
-      remove={removable && <RemoveButton label={`Close #${p.number}`} />}
-      agentIcons={agentIcons?.(p)}
-    >
-      <PrMark p={p} ready={arranged.ready(p)} agents={workOn(workers, p.headRefName)} />
-      <span className="pr-names">
-        <PrName name={repoPlace === "name" ? label(p.cwd) : p.headRefName} />
-        {repoPlace === "underName" && <span className="pr-repository" title={label(p.cwd)}>{label(p.cwd)}</span>}
-      </span>
-      <PrBadges p={p} workers={workers} verdicts={verdicts} />
-    </PrRow>,
-    below(p, depth, blocks[i].inBlock && !blocks[i].ends ? "in-block" : ""),
-  ];
+// What the rows need of the list.
+export type PrListRowProps = { row: GroupedPr<FolderPr>; block: Block; list: Omit<PrListProps, "rows" | "children"> };
+
+export function PrList({ rows, children, ...list }: PrListProps) {
+  const blocks = blockOf(rows, list.isExpanded ?? (() => false));
+  const renderRow = (row: GroupedPr<FolderPr>, i: number) => <PrListRow key={prKey(row.pr)} row={row} block={blocks[i]} list={list} />;
   return (
     <ul>
-      {rows.flatMap((row, i) => {
-        const { heading, overlap } = row;
-        const startsGroup = heading !== undefined && heading !== rows[i - 1]?.heading;
-        const startsOverlap = overlap !== undefined && rows.findIndex((r) => r.overlap === overlap) === i;
-        return [
-          startsGroup && <PrListHeading key={`heading:${heading}`} text={heading} count={rows.filter((r) => r.heading === heading).length} />,
-          startsOverlap && (
-            <PrOverlap key={`overlap:${prKey(row.pr)}`} overlap={overlap}>
-              {rows.flatMap((r, j) => (r.overlap === overlap ? renderRow(r, j) : []))}
-            </PrOverlap>
-          ),
-          ...(overlap ? [] : renderRow(row, i)),
-        ];
-      })}
+      {rows.flatMap((row, i) => [
+        startsGroup(rows, i) && <PrListHeading key={`heading:${row.heading}`} text={row.heading!} count={rows.filter((r) => r.heading === row.heading).length} />,
+        row.overlap ? renderOverlap(rows, i, row.overlap, renderRow) : renderRow(row, i),
+      ])}
       {children}
     </ul>
   );
