@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { item, show, li, section, btn, under, down, moveTo, up, dragSetup } from "./QueueColumn.helpers";
 
@@ -6,11 +6,10 @@ import { item, show, li, section, btn, under, down, moveTo, up, dragSetup } from
 
 const busyOn = (items: [number, string][], project = false) => ({ items: new Map(items), project });
 
-test("a row with a command running says it is busy and disables its buttons and menus, not its links", () => {
+test("a row with a command running says it is busy and disables its buttons, not its links", () => {
   show({ items: [item({ id: 81, state: "work_failed" }), item({ id: 83 }), item({ id: 84, state: "failed" })], busy: busyOn([[81, "retry_work"], [83, "x"], [84, "x"]]) });
   expect(li(81).getAttribute("aria-busy")).toBe("true");
   expect([btn("Retry", li(81)).disabled, btn("Delete", li(81)).disabled]).toEqual([true, true]);
-  expect(within(li(83)).getAllByRole("combobox").map((s) => (s as HTMLSelectElement).disabled)).toEqual([true, true]);
   expect(btn("Ticket", li(83)).disabled).toBe(false);
   expect(btn("Retry", li(84)).disabled).toBe(true);
 });

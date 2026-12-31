@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
 import { LogView } from "./log";
@@ -40,7 +40,8 @@ test("persona, model, tokens and the tabs share one row, with no Back to JSON bu
   const bar = screen.getByRole("tablist", { name: "Agent view" }).parentElement!;
   expect(bar.className).toBe("log-bar");
   expect(bar.textContent).toContain("Persona: dev");
-  expect(bar.textContent).toContain("opus-4");
+  const model = within(bar).getByRole("combobox", { name: "Model" }) as HTMLSelectElement;
+  expect([model.value, model.selectedOptions[0].textContent, model.disabled, model.title]).toEqual(["opus", "opus-4", true, "In its terminal, type /model."]);
   expect(bar.textContent).toContain("50k");
   expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Transcript", "Terminal", "Raw prompt"]);
   expect(screen.queryByRole("button", { name: "Back to JSON" })).toBeNull();
