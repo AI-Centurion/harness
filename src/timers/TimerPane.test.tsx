@@ -209,3 +209,32 @@ test("says so when the timer is gone, when it has no runs, or when its runs cann
   await settle();
   expect(screen.getByText("runs are locked")).toBeTruthy();
 });
+
+test("Cancel leaves the form without saving", async () => {
+  pane();
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.change(field("Prompt"), { target: { value: "Ping" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("textbox", { name: "Prompt" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Check logs" })).toBeTruthy();
+  expect(calls("update_timer")).toEqual([]);
+});
+
+test("says why the timer could not be read, paused or deleted", async () => {
+  backend({ list_timers: () => Promise.reject("database is locked") });
+  const { unmount } = pane();
+  await settle();
+  expect(screen.getByText("database is locked")).toBeTruthy();
+  unmount();
+  backend({ pause_timer: () => Promise.reject("cannot pause"), delete_timer: () => Promise.reject("cannot delete") });
+  pane();
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+  await settle();
+  expect(screen.getByText("cannot pause")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete timer" }));
+  await settle();
+  expect(screen.getByText("cannot delete")).toBeTruthy();
+});

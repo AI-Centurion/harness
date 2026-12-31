@@ -187,7 +187,7 @@ test("a timer GitHub switched off by hand says so, and results that cannot be re
 });
 
 test("results say they are loading until GitHub answers, and a single failed run is marked", async () => {
-  let answer = (_: GitHubTimerResults[]) => {};
+  let answer: (results: GitHubTimerResults[]) => void = () => {};
   backend({ github_timer_results: () => new Promise((resolve) => (answer = resolve)) });
   await open();
   expect(has("Loading results…")).toBe(true);
@@ -208,4 +208,10 @@ test("a succeeded run is muted", async () => {
   results = { ...results, runs: [{ url: "https://github.com/o/r/actions/runs/1", started: "2026-12-01T09:00:00Z", conclusion: "success" }] };
   await open();
   expect(screen.getByText("succeeded").className).toBe("muted");
+});
+
+test("a first change on its way to GitHub names the timer's own repository", async () => {
+  timer = { ...timer, unpublished_changes: 1 };
+  await open();
+  expect(has("Harness is opening a pull request in o/r for the last change.")).toBe(true);
 });
