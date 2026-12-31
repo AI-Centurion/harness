@@ -76,8 +76,9 @@ test("a tick is saved at once and applied, with the dialog still open and no Sav
 });
 
 test("the keyboard shortcuts switch shows the saved value, and switching it off is saved and applied", async () => {
-  expect(box(SHORTCUTS).checked).toBe(true);
+  expect([box(SHORTCUTS).checked, box(SHORTCUTS).disabled]).toEqual([true, false]);
   await tick(SHORTCUTS);
+  expect(box(SHORTCUTS).checked).toBe(false);
   expect(sent()).toMatchObject([{ showShortcuts: false }]);
   expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ show_shortcuts: false }));
 });

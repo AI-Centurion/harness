@@ -318,6 +318,8 @@ test("the sound switch is on and disabled while the settings load", async () => 
   await act(async () => {});
   const box = screen.getByRole("switch", { hidden: true, name: CHIMES }) as HTMLInputElement;
   expect([box.checked, box.disabled]).toEqual([true, true]);
+  const shortcuts = screen.getByRole("switch", { hidden: true, name: "Show keyboard shortcuts on buttons" }) as HTMLInputElement;
+  expect([shortcuts.checked, shortcuts.disabled]).toEqual([true, true]);
 });
 
 test("the sound switch shows the saved value, sends the one ticked, and silences the chime once saved", async () => {
