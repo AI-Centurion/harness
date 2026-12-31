@@ -12,6 +12,8 @@ pub(crate) struct Settings {
     pub(super) keep_awake: bool,
     /// Whether the app plays a chime when something new needs the user (useChimes.ts).
     pub(super) chimes: bool,
+    /// Whether the New chat and New item buttons show their keyboard shortcuts (newShortcut.ts).
+    pub(super) show_shortcuts: bool,
     /// Whether the sidebar lists the hidden System project, where every helper agent runs (db::SYSTEM_PROJECT).
     pub(super) show_system_project: bool,
     /// Whether idle projects get improvement tickets at 4 am (overnight.rs), and the weekly usage in percent at or
@@ -51,6 +53,8 @@ pub(super) const FREE_DISK_GB: &str = "free_disk_gb";
 
 /// The setting key of the chime switch; on unless saved as "false".
 pub(super) const CHIMES: &str = "chimes";
+/// The setting key of the Show keyboard shortcuts on buttons switch; on unless saved as "false".
+pub(super) const SHOW_SHORTCUTS: &str = "show_shortcuts";
 /// The setting key of the Show system project switch; off unless saved as "true".
 pub(super) const SHOW_SYSTEM_PROJECT: &str = "show_system_project";
 
