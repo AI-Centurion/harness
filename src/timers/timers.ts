@@ -3,7 +3,13 @@ import cronstrue from "cronstrue";
 // A project's timer (db/timers.rs): each time `cron` matches, Harness starts a conversation in the project with
 // `prompt`. Times are ISO strings in UTC; `next_fire` is null while paused. `unread` counts its unread
 // runs (`isUnread`).
-export type Timer = { id: number; project: string; cron: string; prompt: string; paused: boolean; created: string; last_fired: string | null; next_fire: string | null; unread: number };
+export type Timer = TimerSettings & { id: number; project: string; paused: boolean; created: string; last_fired: string | null; next_fire: string | null; unread: number } & GitHubTimerState;
+// What the form sets. With `repository`, as "owner/name", the timer runs on GitHub there, and its commands get that
+// repository's `secrets`, by name.
+export type TimerSettings = { cron: string; prompt: string; repository: string | null; secrets: string[] };
+// How far GitHub is with the timer: the zone its cron string is read in there, the repository that may still fire it
+// after it moved away, whether it is deleted but still fired, and what its last change waits for.
+export type GitHubTimerState = { timezone: string | null; leaving_repository: string | null; removed: boolean; unpublished_changes: number; pull_request: string | null; publish_error: string | null };
 // One issue a timer's run recorded with `harness-command timer finding`; `ticket` is the queue item its Create ticket made.
 export type TimerFinding = { id: number; run: number; text: string; created: string; ticket: number | null };
 // One fire of a timer (db/timer_runs.rs): `queue_item` is its conversation, `answer` its agent's last answer once
@@ -31,6 +37,14 @@ export function timerName(t: Timer) {
   const words = t.prompt.trim().split(/[.:;](?=\s|$)|\n/)[0].split(/\s+/);
   const name = words.length > NAME_WORDS ? `${words.slice(0, NAME_WORDS).join(" ")}…` : words.join(" ");
   return t.paused ? `${name} (paused)` : name;
+}
+
+// What the last change of timer `t` still waits for on GitHub, in a few words for its row; null when it is in effect.
+export function waitingFor(t: Timer): string | null {
+  const change = t.removed ? "Deletion" : "Change";
+  if (t.publish_error) return `${change} not on GitHub yet`;
+  if (t.pull_request) return `${change} waits for merge`;
+  return t.unpublished_changes > 0 ? `${change} on its way to GitHub` : null;
 }
 
 // The words that open a run's answer when it has an important error (db/timer_runs.rs `ATTENTION`).
