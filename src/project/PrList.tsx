@@ -62,10 +62,11 @@ type PrListProps = {
 };
 
 // What the rows need of the list.
-export type PrListRowProps = { row: GroupedPr<FolderPr>; block: Block; list: Omit<PrListProps, "rows" | "children"> };
+export type PrListRowProps = { row: GroupedPr<FolderPr>; block: Block; list: Omit<PrListProps, "rows" | "children"> & Required<Pick<PrListProps, "isExpanded">> };
 
-export function PrList({ rows, children, ...list }: PrListProps) {
-  const blocks = blockOf(rows, list.isExpanded ?? (() => false));
+export function PrList({ rows, children, isExpanded = () => false, ...rest }: PrListProps) {
+  const list = { ...rest, isExpanded };
+  const blocks = blockOf(rows, isExpanded);
   const renderRow = (row: GroupedPr<FolderPr>, i: number) => <PrListRow key={prKey(row.pr)} row={row} block={blocks[i]} list={list} />;
   return (
     <ul>

@@ -32,7 +32,7 @@ function PrNames({ row: { pr: p, repoPlace }, label }: { row: GroupedPr<FolderPr
 // One pull request in the list, and what `below` puts after it.
 export function PrListRow({ row, block, list }: PrListRowProps) {
   const { pr: p, depth } = row;
-  const { arranged, workers, verdicts, agentIcons, isExpanded = () => false } = list;
+  const { arranged, workers, verdicts, agentIcons, isExpanded } = list;
   return (
     <>
       <PrRow
