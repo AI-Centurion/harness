@@ -9,6 +9,7 @@ use crate::terminal::Terminals;
 use crate::{Db, with_db, home};
 use crate::commands::settings::data_dir;
 use crate::commands::prs::pane_action;
+use crate::commands::queue::switches_model_live;
 use crate::{accounts, agent, attachments, queue, secrets, sessions, setup, tmux};
 
 /// The project's own instructions under their heading, as a worker's rules hold them; empty when it has none.
@@ -110,6 +111,27 @@ fn is_exit(text: &str) -> bool {
 pub(crate) async fn agent_account_kind(db: State<'_, Db>, pane: String) -> Result<accounts::Kind, String> {
     let account = tauri::async_runtime::spawn_blocking(move || queue::pane_account(&pane)).await.map_err(|e| e.to_string())?;
     account.map_or(Ok(accounts::Kind::Claude), |a| with_db(&db, |c| accounts::kind(c, &a)))
+}
+
+/// Switches the agent in `pane` to `model` (one of tmux::MODELS) now, and saves it on its queue item, if it has one, so
+/// the item's badge and the agent's next start agree. Only for an agent on this Mac without a terminal, on Claude.
+#[tauri::command]
+pub(crate) async fn set_agent_model(db: State<'_, Db>, pane: String, model: String) -> Result<(), String> {
+    if !tmux::MODELS.contains(&model.as_str()) {
+        return Err(format!("There is no model named {model}."));
+    }
+    let (live, account) = {
+        let pane = pane.clone();
+        tauri::async_runtime::spawn_blocking(move || (switches_model_live(&pane), queue::pane_account(&pane))).await.map_err(|e| e.to_string())?
+    };
+    if !live {
+        return Err("Only an agent running on this Mac without a terminal can change model here; in a terminal, type /model.".into());
+    }
+    if account.map_or(Ok(accounts::Kind::Claude), |a| with_db(&db, |c| accounts::kind(c, &a)))? == accounts::Kind::DeepSeek {
+        return Err("This agent runs on DeepSeek, which has one model.".into());
+    }
+    agent::set_model(&pane, &model)?;
+    with_db(&db, |c| db::pane_item(c, &pane)?.map_or(Ok(()), |id| db::set_queue_choice(c, id, "model", &model)))
 }
 
 /// Presses Escape in a session's own tmux pane, to stop the task it is running.

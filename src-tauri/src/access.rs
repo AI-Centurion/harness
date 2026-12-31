@@ -351,6 +351,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("new_chat", Write),
     ("hold_queue_item", Write),
     ("interrupt_pane", Write),
+    ("set_agent_model", Write),
     ("create_invite_link", Write),
     ("leave_checks", Write),
     ("merge_pull_request", Write),
