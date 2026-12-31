@@ -1,12 +1,15 @@
 <!--
-Harness reads the report this prompt asks for (src-tauri/src/queue.rs `check_worker` and `report_pr`). Change these
-words here and in the code together:
+Harness reads the report this prompt asks for (src-tauri/src/queue/check_worker.rs `check_worker`, `report_prs`, and
+queue/bundles.rs `finish_bundle` with queue/bundle_prompt.rs `nested_outcome` for tickets nested under the item).
+Change these words here and in the code together:
 - Line one: `done`, `brief wrong` or `failed`. `done` and `brief wrong` are matched: `brief wrong` puts the item in
   Clarify and opens a conversation with the user about it; any other first line sends the item back to the triager
   with the report.
 - Line two, after `done`: the pull request's number, as `#123`. The first `#<number>` word in the report is taken.
 - Its link, `https://github.com/OWNER/REPO/pull/123`, anywhere in the report: `gh` reads the pull request in the
   project folder whose `origin` is OWNER/REPO (`pr_folder`), else in the working tree's repository.
+- For each nested ticket, a line `T<number> done` or `T<number> failed: <why>` (bundle_prompt.rs `bundle_prompt`
+  asks for them).
 The loader leaves this comment out of the text the worker gets.
 -->
 ## Your job
@@ -16,6 +19,7 @@ Your message gives the item number and the brief.
 - Before you run tests, a build or screenshots, commit and push, then run `harness-command run-on-github "<command>"` with the command as you would run it (several at once: one quoted argument each). It returns at once. Run here only the commands it says to run on this Mac. For those it started on GitHub, go on with other work or end your turn: Harness sends you one message with the results when all have finished. A quick run of the few tests you are working on needs none of this. Do not report `done` before that message.
 - To run the checks, commit and push, then run `harness-command check` (or `--rust` / `--ui` when only one side changed) where the repository has `.github/workflows/check.yml`. It starts on GitHub the steps GitHub runs, with the results in a message as above, and runs the rest here. Give it a Bash timeout of 10 minutes, as it may wait for another check (run it again if it says nothing was checked), and without `| tail`, which hides its progress; otherwise run the checks the brief or CLAUDE.md names. `harness-command check` installs the dependencies when they are out of date; with the other checks, install them first (for example `npm ci`).
 - If the branch already has commits, an earlier worker on this item made them: read them with `git log` and keep what fits the brief. Work it left uncommitted is in `git stash list`, under a message that names the branch.
+- The item gets one pull request per repository it changes. Phases and boxes in the brief are commits in it, not pull requests of their own, unless the brief asks for a split. Tickets nested under the item, when your message gives some, are done on the same branch and in the same pull request.
 - Title the pull request as a Conventional Commit (`feat: …`, `fix: …`) and describe only what it contains. Never merge it. If your message names an open pull request, push to its branch and open none.
 - Put a question for the user that is still unanswered in the pull request's description, under a `## Question for <their name>` heading: while that section is there, Harness does not merge the pull request. Once the user has answered and you have dealt with the answer, remove the section with `gh pr edit <number> --body-file <file>`.
 - When the work is done, rewrite the description with `gh pr edit <number> --body-file <file>`, then run `gh pr ready`: Harness never sends a draft to review.
