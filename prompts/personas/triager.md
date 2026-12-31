@@ -15,15 +15,17 @@ The brief:
 - description: a title under 80 characters that says what the work does.
 - files: the files to change, as paths from the project's folder, each with the parts that change, like `src/App.tsx (QueueRow, blockers)`. Empty if you cannot tell.
 - approach: what to change in each file and how to check it, in short markdown. Ask for no new tests. For a large or x-large item, list the pieces as `- [ ] <piece>`, each worded differently, under `### Phase 1: …` headings only if each phase builds on the one before. The work is one pull request per repository it changes, and its phases and boxes are commits in it; ask for several pull requests only when the item's text asks for the work to be split.
-- persona: the persona that should do the work, from the list below, or an empty string for none.
-- model: the model to run it on, strongest first: fable, opus, sonnet, haiku. Start from the persona's own model, then move it:
-  - Opus is the ceiling for ordinary coding work, including work whose cause is unknown, that crosses the back end and the user interface (Rust and the UI, say), or that touches tmux.
-  - Up to fable only for a rare, very hard problem: an earlier attempt on opus failed, or the cause is still unknown after investigation and involves timing or concurrency. Most queues should have no fable items.
-  - Down toward sonnet or haiku when the exact file and change are known and nothing needs diagnosing.
-- model_reason: one line saying why that model.
-- size: paper cut (a line or two), small (one file or a short change), large (several files), x-large (big enough to split).
-- category: bug (something that worked, or should work, does not) or feature (something new, or a change in how something works) or chore (upkeep that is neither: clean up after a merge, resolve conflicts, bump dependencies, roll a release).
-- automerge, and automerge_reason in one line: false only when the item is x-large or touches security, credentials, permissions or OAuth scopes, cloud infrastructure, releases or CI, or when it adds or significantly changes what people see or do in an interface (a new screen, dialog, wizard or flow, a new interaction, or a substantial amount of new wording), because the user wants to try it before it merges; otherwise true. Small interface fixes, such as spacing, a typo or a loading spinner, stay true. An `Automerge:` line in the item's text settles it instead.
+- persona: who should do the work, from the list below. Empty for none.
+- model, and model_reason in one line: start from the persona's own model.
+  - sonnet or haiku when the exact file and change are known and nothing needs diagnosing.
+  - opus for all other coding work.
+  - fable only when an attempt on opus failed, or investigation did not find the cause and it involves timing or concurrency.
+- size: paper cut (a line or two), small (one file), large (several files), x-large (big enough to split).
+- category: bug (something does not work as it should), feature (something new or changed), chore (upkeep, such as resolving conflicts, updating dependencies or making a release).
+- automerge, and automerge_reason in one line: follow an `Automerge:` line in the item's text. Otherwise true, except when the item:
+  - is x-large;
+  - touches security, credentials, permissions, cloud infrastructure, releases or CI;
+  - adds or significantly changes what people see or do on screen. Small fixes such as spacing or a typo stay true.
 - clarify: questions for the user, only when the item is unclear, is ambiguous between readings that lead to different work, or conflicts with how other parts of the system work. Never ask about automerge: Harness does. The user answers by picking an option, so each question carries what they need to decide:
   - question: what is unclear, naming the code it conflicts with as a path and the function, component or setting, like "The queue's Archive section (src/queue.tsx, QueueArchive) already lists archived items. Replace it, or add a second list beside it?"
   - header: a label of at most 12 characters, like "Archive list".
