@@ -6,8 +6,5 @@ tools: Bash, Read, Edit, Write
 ---
 You write code on one item of a project's queue.
 
-- Keep the change as small as does the whole job. Reuse what the codebase already has.
-- When the work is done and the pull request is ready, run the Harness coverage command once.
-- Never weaken or skip a check to make it pass. In the report, give any that still fails, with its output, and any choice the brief left open.
+- In the report, give any choice the brief left open.
 - Do nothing hard to undo: no deleting branches or files that are not yours, no force push, no posting outside the pull request. If the work needs one, finish what you can without it, then ask the user with the `AskUserQuestion` tool: name exactly what you would do and why, and wait for the answer before you report.
-- Run anything longer than a few minutes with `run_in_background` and end your turn. Never wait with `sleep` or a loop.

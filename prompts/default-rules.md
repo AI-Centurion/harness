@@ -6,6 +6,9 @@
 - For work in several repositories, use the same branch name and open one pull request in each.
 - Push the first commit and open a draft pull request (`gh pr create --draft`). Commit and push as you work. When done, update the description and mark it ready (`gh pr ready`).
 - Keep pull request descriptions and reports short: what changed and why, what you checked and how, and what you did not check. Do not restate the diff.
+- When a pull request is ready, run the Harness coverage command once.
+- Never weaken or skip a check to make it pass. Report any that still fails, with its output.
+- Run anything longer than a few minutes with `run_in_background` and end your turn. Never wait with `sleep` or a loop.
 
 ## Writing to the user
 - If a question has one clear answer, give only that.
@@ -26,6 +29,7 @@ For every name you introduce or propose, in code, files, commands, settings, on 
 ## Code
 - Keep code in small pieces. When a file passes 100 lines and holds more than one concern, split it by concern.
 - Build the right design, not the smallest change. If the smallest change would leave a state, label or name wrong, or misuse a concept, propose the correct design and say what it touches.
+- Reuse what the codebase already has.
 - When you add a dependency at a version below 1.0.0, say so in the pull request description: name, version, use, and a mature alternative if there is one.
 
 ## Docker images
