@@ -8,7 +8,9 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { takeRequests } from "./requests.js";
 import { githubApi, timerIssues } from "./timer-issues.js";
+import { parse } from "./timer-command.js";
 import { promptPath } from "./timer-prompt.js";
+import { refuseSecrets } from "./timer-secrets.js";
 import { runTurn } from "./timer-turn.js";
 
 const newFolder = () => mkdtempSync(join(tmpdir(), "harness-timer-pin-"));
@@ -33,6 +35,18 @@ afterEach(() => {
 describe("a timer's prompt", () => {
   it("is the timer's file in .github/claude-timers", () => {
     expect(promptPath("3")).toBe(".github/claude-timers/3.md");
+  });
+});
+
+describe("a timer's input, pinned", () => {
+  it("takes issue number 1, and names the argument that is no issue's number", () => {
+    expect(parse(["close", "1", "f"], () => "text")).toEqual({ verb: "close", issue: 1, text: "text" });
+    expect(() => parse(["comment", "#0", "f"], () => "text")).toThrow(new Error("#0 is not an issue's number."));
+  });
+
+  it("refuses a secret's line of eight characters, the shortest it checks", () => {
+    expect(() => refuseSecrets("the key is 12345678.", ["12345678"])).toThrow("holds a secret's value");
+    expect(() => refuseSecrets("the key is 1234567.", ["1234567"])).not.toThrow();
   });
 });
 
@@ -251,7 +265,7 @@ describe("a timer's run, in this process", () => {
     process.env = {
       PATH: `${bin}:${saved.env.PATH}`, HOME: newFolder(), TMPDIR: newFolder(), TIMER: "3", TIMER_RUN_FOLDER: runFolder, TIMER_KEPT_FOLDER: join(runFolder, "kept"),
       TIMER_SECRETS: '{"API_KEY":"the-secret-value"}', GH_TOKEN: "the-github-token", CLAUDE_CODE_OAUTH_TOKEN: "the-claude-token",
-      GITHUB_REPOSITORY: "o/r", GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`, GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "7", ...env,
+      GITHUB_REPOSITORY: "o/r", GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`, GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "7", NODE_OPTIONS: saved.env.NODE_OPTIONS, ...env,
     };
     await import("./timer.js");
     const kept = (file) => readFileSync(join(runFolder, "kept", file), "utf8");
