@@ -1,5 +1,5 @@
-import { render } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { fireEvent, render } from "@testing-library/react";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { type FolderPr } from "./folderPr";
 import { type GroupedPr } from "./groupPrs";
 import { type ArrangedPrs } from "./arrangePrs";
@@ -12,8 +12,13 @@ const pr = (number: number) =>
 const row = (number: number, depth = 0): GroupedPr<FolderPr> => ({ pr: pr(number), depth, repoPlace: undefined });
 
 // Each row's class and, after it, what `below` was given for it, as `below:<number>:<blockClass>`.
-const draw = (rows: GroupedPr<FolderPr>[], expanded: number[], props: { removable?: boolean } = {}) => {
-  const { container } = render(
+const draw = (rows: GroupedPr<FolderPr>[], expanded: number[], props: Partial<Parameters<typeof PrList>[0]> = {}) => {
+  const { container } = drawList(rows, expanded, props);
+  return [...container.querySelectorAll("ul > li")].map((li) => li.getAttribute("data-below") ?? `${li.getAttribute("data-anchor")}:${li.className}`);
+};
+
+const drawList = (rows: GroupedPr<FolderPr>[], expanded: number[], props: Partial<Parameters<typeof PrList>[0]>) =>
+  render(
     <PrList
       rows={rows}
       arranged={{ ready: () => false } as unknown as ArrangedPrs}
@@ -32,8 +37,25 @@ const draw = (rows: GroupedPr<FolderPr>[], expanded: number[], props: { removabl
       {null}
     </PrList>,
   );
-  return [...container.querySelectorAll("ul > li")].map((li) => li.getAttribute("data-below") ?? `${li.getAttribute("data-anchor")}:${li.className}`);
-};
+
+test("each heading counts the rows under it, and rows that overlap sit in one block under it", () => {
+  const overlap = { text: "Both change a.ts", files: ["a.ts"] };
+  const rows = [{ ...row(1), heading: "Same", overlap }, { ...row(2), heading: "Same", overlap }, { ...row(3), heading: "Same" }, { ...row(4), heading: "Rest" }];
+  const { container } = drawList(rows, [], {});
+  expect([...container.querySelectorAll(".pr-list-heading")].map((h) => h.textContent)).toEqual(["Same3", "Rest1"]);
+  const sets = [...container.querySelectorAll(".pr-overlap")];
+  expect(sets.map((s) => [...s.querySelectorAll(".pr-number")].map((n) => n.textContent))).toEqual([["#1", "#2"]]);
+});
+
+test("pressing a row's status line does nothing in a list that opens no agents", () => {
+  const onError = vi.fn((e: Event) => e.preventDefault());
+  window.addEventListener("error", onError);
+  onTestFinished(() => window.removeEventListener("error", onError));
+  const workers = [{ id: 5, branch: "b1", agent_working: true, worker_pane: "%5", state: "working", text: "Fix it" }] as unknown as Parameters<typeof PrList>[0]["workers"];
+  const { container } = drawList([row(1)], [], { workers, agentIcons: undefined });
+  fireEvent.click(container.querySelector("button.pr-status")!);
+  expect(onError).not.toHaveBeenCalled();
+});
 
 test("an expanded pull request's descendants sit in its blue block, and the last one ends it", () => {
   expect(draw([row(1), row(2, 1), row(3, 2), row(4)], [1], { removable: true })).toEqual([
