@@ -119,7 +119,7 @@ cd harness && npm install && npm run mock
 | **Production mode** | One switch per project adds strict rules: 100% test coverage of the changed functions, mutation testing and a limit on complexity. |
 | **Secrets kept out of chats** | An agent asks for a key by name. You paste it into Harness, and the agent gets only the path of a file. |
 | **Chats with your team** | Invite people to a chat about a project, and ask Claude in it. |
-| **Timers and overnight work** | Run a task on a schedule, queue items to start between 1 and 4 am when nothing else is in progress, or let idle projects get a clean-up pull request at 4 am. |
+| **Timers and overnight work** | Run a task on a schedule, on your Mac or on GitHub while it is off, queue items to start between 1 and 4 am when nothing else is in progress, or let idle projects get a clean-up pull request at 4 am. |
 | **Agents on GitHub** | Move tasks to GitHub's runners [once you set it up](docs/tasks-on-github.md). |
 
 [The guide](docs/guide.md) covers each part, and [this comparison](docs/comparison.md) shows what Harness adds to Claude Code.

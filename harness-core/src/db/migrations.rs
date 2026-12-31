@@ -626,6 +626,18 @@ pub(super) const MIGRATIONS: &[&str] = &[
      ALTER TABLE slack_threads ADD COLUMN holds_thread_replies INTEGER NOT NULL DEFAULT 0;
      UPDATE slack_threads SET harness_read_ts = (SELECT MAX(ts) FROM slack_messages m WHERE m.thread_id = slack_threads.id) WHERE unread = 0;
      UPDATE slack_threads SET holds_thread_replies = 1 WHERE direct = 0 AND in_thread = 0 AND reply_to = 'channel';",
+    // A timer that GitHub fires (db/github_timers.rs): its repository (NULL for this Mac), the names of the repository's
+    // secrets its runs get as a JSON list, and the time zone of its cron string there. Then what waits: the repository
+    // whose workflow still fires it after it moved away, whether it was deleted, how many changes no pull request
+    // holds yet, the pull request that waits for its merge, and why the last try to open one failed.
+    "ALTER TABLE timers ADD COLUMN repository TEXT;
+     ALTER TABLE timers ADD COLUMN secrets TEXT NOT NULL DEFAULT '[]';
+     ALTER TABLE timers ADD COLUMN timezone TEXT;
+     ALTER TABLE timers ADD COLUMN leaving_repository TEXT;
+     ALTER TABLE timers ADD COLUMN removed INTEGER NOT NULL DEFAULT 0;
+     ALTER TABLE timers ADD COLUMN unpublished_changes INTEGER NOT NULL DEFAULT 0;
+     ALTER TABLE timers ADD COLUMN pull_request TEXT;
+     ALTER TABLE timers ADD COLUMN publish_error TEXT;",
     // The comments on an item's pull request that were given to its worker (db/pr_comments.rs), so each goes once:
     // GitHub's node id of the inline comment, review or conversation comment.
     "CREATE TABLE pr_comments_handed_over (

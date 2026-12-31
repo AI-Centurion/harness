@@ -28,6 +28,7 @@ mod agent_prs;
 mod bundles;
 mod open;
 mod timers;
+mod github_timers;
 mod command_runs;
 mod github_runs;
 mod settings;

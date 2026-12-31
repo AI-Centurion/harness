@@ -49,6 +49,10 @@ case "$1" in
     shift
     exec sh "$program/github-runner/comment-reply.sh" "$@"
     ;;
+  timer)
+    shift
+    exec node "$program/github-runner/timer-command.js" "$@"
+    ;;
   publish-images)
     shift
     exec sh "$program/harness-core/src/publish_images/publish.sh" "$@"
@@ -87,6 +91,9 @@ The commands a worker has on a GitHub runner:
                               Reply with <text> to a comment on your pull request, using the reply id Harness gave
                               with it, marked so Harness does not take it for a new comment. With --resolve, also
                               resolve its thread: only for one you fixed.
+  timer finding <file> | timer comment <issue number> <file> | timer close <issue number> <file>
+                              Only in a timer's run: open an issue with the file's text, its first line the title;
+                              or comment on, or comment on and close, an open issue of this timer.
   coverage                    Measure the coverage of the files this branch's pull request changed, on the branch
                               and on the commit it starts from, and write it as a Coverage section with a
                               File | Before | After | Change table into the pull request's description, in place
