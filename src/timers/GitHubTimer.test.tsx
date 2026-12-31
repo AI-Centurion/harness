@@ -173,3 +173,15 @@ test("warns when GitHub switched the timers off, or when the results cannot be r
   await open();
   expect(has("Results could not be read: HTTP 403")).toBe(true);
 });
+
+test("a timer GitHub switched off by hand says so, and results that cannot be read at all say why", async () => {
+  results = { ...results, workflow_state: "disabled_manually" };
+  const { unmount } = render(<TimerPane project="p" id={1} onChat={vi.fn()} onRun={vi.fn()} onOpen={vi.fn()} />);
+  await settle();
+  expect(has("Switched off on GitHub.")).toBe(true);
+  unmount();
+  backend({ github_timer_results: () => Promise.reject("gh is not signed in") });
+  await open();
+  expect(has("gh is not signed in")).toBe(true);
+  expect(screen.getByRole("link", { name: "All runs on GitHub" })).toBeTruthy();
+});
