@@ -48,7 +48,6 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
         let report = report_path(app, id)?;
         std::fs::create_dir_all(report.parent().unwrap_or(&data)).map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(&report);
-        let bundle = with_db(&db, |c| keep_github_ready(c, bundle))?;
         let prompt = worker_prompt(&item, &branch, false, &brief(app, id)) + &bundle_prompt(&bundle, &|n| brief(app, n));
         let start = GithubStart { item: &item, project, agent_name: &name, branch: &branch, folder: item.pr_folder.as_deref().unwrap_or(&folder), prompt: &prompt, bundle: &bundle };
         return start_github_worker(app, &start);

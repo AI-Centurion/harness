@@ -19,7 +19,7 @@ pub(super) struct GithubStart<'a> {
     /// The project's main folder on this Mac.
     pub(super) folder: &'a str,
     pub(super) prompt: &'a str,
-    /// The tickets nested under the item that its worker does with it (`waiting_nested`, `keep_github_ready`).
+    /// The tickets nested under the item that its worker does with it (`waiting_nested`).
     pub(super) bundle: &'a [QueueItem],
 }
 
@@ -61,10 +61,7 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
         remove_worker_files(app, item.id);
         return Ok(());
     }
-    with_db(&db, |c| {
-        start_bundle(c, bundle)?;
-        db::set_agent_session(c, agent_name, &session_id)
-    })
+    with_db(&db, |c| start_bundle(c, bundle).and_then(|_| db::set_agent_session(c, agent_name, &session_id)))
 }
 
 /// Carries `item`'s session on in a new run, ending the one `pane` is on; `message` is what it is told first.

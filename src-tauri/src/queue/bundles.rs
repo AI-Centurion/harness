@@ -9,12 +9,15 @@ pub(super) fn waiting_nested(db: &Db, lead: &QueueItem) -> Result<Vec<QueueItem>
     let nested = with_db(db, |c| db::nested_items(c, lead.id))?;
     let (waiting, others): (Vec<_>, Vec<_>) = nested.into_iter().partition(|n| n.state == "queued");
     with_db(db, |c| others.iter().filter(|n| n.pr_number.is_none()).try_for_each(|n| db::unnest_item(c, n.id)))?;
-    Ok(waiting)
+    if !runs_on_github(&lead.text) {
+        return Ok(waiting);
+    }
+    with_db(db, |c| keep_github_ready(c, waiting))
 }
 
-/// The tickets of `bundle` (`waiting_nested`) that a worker on a runner can do. Each that cannot be done there
-/// (`github_blocker`) goes back to Todo on its own, saying why.
-pub(super) fn keep_github_ready(c: &rusqlite::Connection, bundle: Vec<QueueItem>) -> Result<Vec<QueueItem>, String> {
+/// The tickets of `bundle` that a worker on a runner can do. Each that cannot be done there (`github_blocker`) goes
+/// back to Todo on its own, saying why.
+fn keep_github_ready(c: &rusqlite::Connection, bundle: Vec<QueueItem>) -> Result<Vec<QueueItem>, String> {
     let (blocked, ready): (Vec<_>, Vec<_>) = bundle.into_iter().partition(|n| n.github_blocker.is_some());
     for n in &blocked {
         let reason = n.github_blocker.as_deref().unwrap_or_default();

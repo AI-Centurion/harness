@@ -131,10 +131,15 @@ fn a_finished_bundle_puts_done_tickets_in_the_lead_s_pull_request_and_the_rest_b
 #[test]
 fn a_ticket_that_cannot_run_on_github_leaves_a_bundle_whose_lead_runs_there() {
     let (c, lead, ids) = running_bundle(2);
-    c.execute("UPDATE queue_items SET state = 'queued', github_blocker = 'needs the Mac' WHERE id = ?1", [ids[1]]).unwrap();
-    let bundle = db::nested_items(&c, lead).unwrap();
-    let kept = keep_github_ready(&c, bundle).unwrap();
+    c.execute("UPDATE queue_items SET state = 'queued' WHERE lead_id = ?1", [lead]).unwrap();
+    c.execute("UPDATE queue_items SET github_blocker = 'needs the Mac' WHERE id = ?1", [ids[1]]).unwrap();
+    let db: Db = std::sync::Mutex::new(c);
+    let on_mac = with_db(&db, |c| db::queue_item(c, lead)).unwrap();
+    assert_eq!(waiting_nested(&db, &on_mac).unwrap().len(), 2);
+    let on_github = QueueItem { text: format!("{}\nWorker location: GitHub", on_mac.text), ..on_mac };
+    let kept = waiting_nested(&db, &on_github).unwrap();
     assert_eq!(kept.iter().map(|n| n.id).collect::<Vec<_>>(), [ids[0]]);
+    let c = db.lock().unwrap();
     let out = db::queue_item(&c, ids[1]).unwrap();
     assert_eq!((out.state.as_str(), out.lead_id), ("queued", None));
     assert!(out.error.unwrap().contains("needs the Mac"));
