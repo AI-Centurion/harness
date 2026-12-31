@@ -104,3 +104,38 @@ pub(crate) fn project_repositories(c: &rusqlite::Connection, project: &str) -> R
     repositories.dedup_by(|a, b| a.0 == b.0);
     Ok(repositories)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_timer_waits_while_github_does_not_yet_do_what_it_asks() {
+        assert!(!waits(&Timer { repository: Some("o/r".into()), ..Default::default() }));
+        for waiting in [
+            Timer { unpublished_changes: 1, ..Default::default() },
+            Timer { pull_request: Some("u".into()), ..Default::default() },
+            Timer { leaving_repository: Some("o/r".into()), ..Default::default() },
+            Timer { removed: true, ..Default::default() },
+        ] {
+            assert!(waits(&waiting), "{waiting:?}");
+        }
+    }
+
+    #[test]
+    fn a_projects_repositories_are_its_folders_on_github_each_once() {
+        let root = std::env::temp_dir().join(format!("harness-timer-repositories-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let conn = db::open(":memory:").unwrap();
+        let project = db::create_project(&conn, "p").unwrap().id;
+        for (name, origin) in [("b", Some("https://github.com/o/site.git")), ("a", Some("git@github.com:o/r.git")), ("copy", Some("https://github.com/o/r.git")), ("local", None)] {
+            let folder = root.join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            git::run("git", &folder, &["init", "-q"]).unwrap();
+            origin.map(|url| git::run("git", &folder, &["remote", "add", "origin", url]).unwrap());
+            db::add_project_context(&conn, &project, folder.to_str().unwrap()).unwrap();
+        }
+        assert_eq!(project_repositories(&conn, &project).unwrap(), [("o/r".into(), root.join("a")), ("o/site".into(), root.join("b"))]);
+        assert_eq!(project_repositories(&conn, "none").unwrap_err(), "There is no such project.");
+    }
+}
