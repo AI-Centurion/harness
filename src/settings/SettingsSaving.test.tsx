@@ -12,6 +12,7 @@ const LOADED = {
   auto_update: false,
   keep_awake: true,
   chimes: true,
+  show_shortcuts: true,
   show_system_project: false,
   overnight_enabled: false,
   overnight_threshold: 70,
@@ -54,7 +55,7 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 const refuse = (error: string) => () => Promise.reject(error);
-const sent = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === "save_settings").map(([, args]) => args as Record<string, unknown>);
+const sent = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === "save_settings").map(([, args]) => (args as { settings: Record<string, unknown> }).settings);
 const box = (name: string) => screen.getByRole("switch", { hidden: true, name }) as HTMLInputElement;
 const rules = () => screen.getByRole("textbox", { hidden: true, name: "Rules for agents" }) as HTMLTextAreaElement;
 const type = (text: string) => fireEvent.change(rules(), { target: { value: text } });
@@ -64,6 +65,7 @@ const tick = (name: string) => act(async () => void fireEvent.click(box(name)));
 const AWAKE = "Keep this Mac awake";
 const SYSTEM = "Show system project";
 const WORK = "Show the Work group";
+const SHORTCUTS = "Show keyboard shortcuts on buttons";
 
 test("a tick is saved at once and applied, with the dialog still open and no Save in it", async () => {
   await tick(SYSTEM);
@@ -71,6 +73,14 @@ test("a tick is saved at once and applied, with the dialog still open and no Sav
   expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ show_system_project: true }));
   expect(onClose).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { hidden: true, name: "Save" })).toBeNull();
+});
+
+test("the keyboard shortcuts switch shows the saved value, and switching it off is saved and applied", async () => {
+  expect([box(SHORTCUTS).checked, box(SHORTCUTS).disabled]).toEqual([true, false]);
+  await tick(SHORTCUTS);
+  expect(box(SHORTCUTS).checked).toBe(false);
+  expect(sent()).toMatchObject([{ showShortcuts: false }]);
+  expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ show_shortcuts: false }));
 });
 
 test("typing is saved once, after a pause", async () => {

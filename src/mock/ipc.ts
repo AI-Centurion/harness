@@ -79,6 +79,7 @@ const settings = {
   auto_update: true,
   keep_awake: false,
   chimes: true,
+  show_shortcuts: true,
   show_system_project: false,
   overnight_enabled: true,
   overnight_threshold: 70,
