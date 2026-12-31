@@ -1,3 +1,10 @@
+/* The line under a timer's row in the sidebar, such as what its last change waits for. */
+.timer-status {
+  padding: 0 16px 2px 11px;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+}
+
 /* Timer pane: the cron and prompt form, the prompt folded under Details, and the runs, each folded to one row that
    opens on its answer and its findings, each finding with its buttons under it. */
 .timer-view h2 {
@@ -34,6 +41,40 @@
 
 .timer-form p {
   margin: 0;
+}
+
+.timer-location {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.timer-secrets {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.timer-secrets label {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.timer-secrets input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
+
+.timer-secrets code {
+  overflow-wrap: anywhere;
 }
 
 .timer-text {

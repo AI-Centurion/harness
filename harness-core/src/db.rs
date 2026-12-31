@@ -54,6 +54,7 @@ mod issue_links;
 mod issue_views;
 mod jira_projects;
 mod timers;
+mod github_timers;
 mod timer_runs;
 mod pending_moves;
 mod command_runs;
@@ -109,6 +110,7 @@ pub use issue_links::*;
 pub use issue_views::*;
 pub use jira_projects::*;
 pub use timers::*;
+pub use github_timers::*;
 pub use timer_runs::*;
 use project_rows::*;
 
