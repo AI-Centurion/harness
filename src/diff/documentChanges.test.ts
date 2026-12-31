@@ -148,6 +148,10 @@ test("the comparison keeps as many shared blocks as any could, and each document
 });
 
 test("a removed paragraph goes first when that keeps an item shared, even where the item would go on the list before", () => {
-  const changes = compareDocuments(parseDocument("- a\n\np\n\n- z\n").blocks, parseDocument("- a\n- z\n").blocks);
-  expect(changes.map((c) => `${c.status} ${c.block.key.split("\n")[1]}`)).toEqual(["same - a", "removed p", "same - z"]);
+  const changes = compareDocuments(parseDocument("- a\n\np\n\n- z\n\nq\n").blocks, parseDocument("- a\n- z\n\nr\n").blocks);
+  expect(changes.map((c) => `${c.status} ${c.block.key.split("\n")[1]}`)).toEqual(["same - a", "removed p", "same - z", "removed q", "added r"]);
+});
+
+test("an added item after a paragraph, in place of a removed paragraph, comes after it", () => {
+  expect(compareDocuments(parseDocument("x\n\np\n").blocks, parseDocument("x\n\n- c\n").blocks).map((c) => c.status)).toEqual(["same", "removed", "added"]);
 });
