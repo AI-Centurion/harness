@@ -148,6 +148,24 @@ test("Raw prompt shows the error when the prompt cannot be read, and Loading unt
   vi.mocked(invoke).mockReset();
 });
 
+test("the Raw prompt tab shows the starting prompt's size before it is opened, and the trimmed sizes once it is", async () => {
+  const size = { saved: true, sources: [{ name: "Rules file", characters: 19_113, lines: 259 }] };
+  const diff = { kind: "copies", beforeCharacters: 1363, afterCharacters: 1087, rows: [] };
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "prompt_size" ? size : cmd === "raw_prompt" ? diff : cmd === "transcript_log" ? EMPTY_LOG : undefined));
+  view({ pane: "json:fix-it", kind: "json" });
+  await settle();
+  const tab = screen.getByRole("tab", { name: "Raw prompt" });
+  expect(tab.textContent).toBe("Raw prompt19,113");
+  expect(calls("raw_prompt")).toEqual([]);
+  expect([...document.querySelectorAll(".log-tab-menu option")].map((o) => o.textContent)).toEqual(["Transcript", "Terminal", "Raw prompt · 19,113"]);
+  expect(screen.getByRole("tooltip").querySelector(".prompt-size-trimmed")).toBeNull();
+  fireEvent.click(tab);
+  await settle();
+  expect(screen.getByRole("tooltip").querySelector(".prompt-size-trimmed")?.textContent).toBe("First request before trimming: 1,363 characters · After: 1,087");
+  expect(document.querySelector(".raw-prompt .prompt-size")).toBeNull();
+  vi.mocked(invoke).mockReset();
+});
+
 test("Raw prompt is hidden from a guest on a conversation, and shown on a task", () => {
   const guest = ({ children }: { children: ReactNode }) => <MeContext value={{ ...OWNER, access: "guest" }}>{children}</MeContext>;
   view({ conversation: true, wrapper: guest });
