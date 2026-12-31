@@ -16,12 +16,11 @@ import { PrErrors } from "./PrErrors";
 import { MergeControls } from "./MergeControls";
 import { ScreenshotHoldNote } from "./ScreenshotHold";
 import { ReviewMenu } from "./ReviewMenu";
-import { CHECKING, describePrStatus } from "./describePrStatus";
 import { type FactContext } from "./facts";
 import { PinnedFacts } from "./PinnedFacts";
 import { usePrPins } from "./usePrPins";
 import { InfoDropdown } from "./InfoDropdown";
-import { DiffFiles } from "./DiffFiles";
+import { CurrentActions, describeShownStatus, FilesOrLoading, listOutOfDateFacts } from "./outOfDate";
 import { repoLabel, useFolderRepos } from "../project/useFolderRepos";
 
 const formatPrRef = (repo: string | undefined, number: number) => `${repo ? `${repo} ` : ""}#${number}`;
@@ -29,12 +28,8 @@ const formatPrRef = (repo: string | undefined, number: number) => `${repo ? `${r
 // The worker kept for this pull request while its checks run, if any.
 const findChecksHolder = (workers: QueueItem[], branch: string) => workers.find((w) => w.state === "checks" && w.branch === branch && w.worker_pane);
 
-// While `firstLoad`, the saved view's state, checks and actions are not shown as current; while `headMoved`, nor are its
-// files, reviewers, commits and actions (usePullRequest).
+// `firstLoad` and `headMoved` as OutOfDate gives them.
 type PullRequestPageProps = DiffViewProps & { pr: PullRequestDiff; flow: MergeFlow; refreshError: string | null; firstLoad: boolean; headMoved: boolean };
-
-// The facts a saved view shows that may be out of date.
-const outOfDateFacts = (firstLoad: boolean, headMoved: boolean) => [...(firstLoad ? ["checks"] : []), ...(headMoved ? ["files", "reviewers", "commits"] : [])];
 
 // The loaded pull request: its heading, actions, pinned facts, description and files. A merged or closed pull request (a
 // child opened from its parent's commits) shows read-only, with only Open on GitHub, Chat and Info.
@@ -57,7 +52,7 @@ export function PullRequestPage({ project, name, cwd, number, workers, multi, ch
   const pins = usePrPins();
   const facts: FactContext = { pr, files, tokens, closed, busy: workOn(workers, pr.headRefName), onOpenPr, onWorker };
   const unpinned = pins.unpinned(closed);
-  const settled = !firstLoad && !headMoved;
+  const outOfDate = { firstLoad, headMoved };
   return (
     <div className="pane">
       <div className="diff" tabIndex={0} aria-label={`Changes in pull request ${ref}`}>
@@ -65,8 +60,10 @@ export function PullRequestPage({ project, name, cwd, number, workers, multi, ch
           <div className="pr-bar">
             <PrHeading pr={pr} reference={ref} loading={firstLoad} />
             <div className="actions">
-              {settled && <MergeControls pr={pr} flow={flow} quality={quality} request={request} buttons={buttons} />}
-              {settled && !closed && <ReviewMenu pr={pr} approval={approval} requestButton={requestDialog.button} onRequestChanges={requestDialog.show} />}
+              <CurrentActions outOfDate={outOfDate}>
+                <MergeControls pr={pr} flow={flow} quality={quality} request={request} buttons={buttons} />
+                {!closed && <ReviewMenu pr={pr} approval={approval} requestButton={requestDialog.button} onRequestChanges={requestDialog.show} />}
+              </CurrentActions>
               <button ref={chatDialog.button} className="open" onClick={() => (chat.onOpen(), chatDialog.show())}>
                 Chat
               </button>
@@ -76,10 +73,10 @@ export function PullRequestPage({ project, name, cwd, number, workers, multi, ch
           </div>
           <PrErrors errors={[flow.mergeError, approval.approveError, openError, pins.error, describeRefreshError(refreshError)]} />
           {!closed && pr.lacksScreenshots && <ScreenshotHoldNote />}
-          <PinnedFacts facts={facts} unpinned={[...unpinned, ...outOfDateFacts(firstLoad, headMoved)]} status={firstLoad ? CHECKING : describePrStatus(pr, quality)} />
+          <PinnedFacts facts={facts} unpinned={[...unpinned, ...listOutOfDateFacts(outOfDate)]} status={describeShownStatus(pr, quality, outOfDate)} />
         </header>
         {description && <div className="pr-description">{description}</div>}
-        {headMoved ? <p className="muted diff-note">Loading…</p> : <DiffFiles files={files} source={{ cwd, head: pr.headRefOid, base: pr.baseRefName, number }} />}
+        <FilesOrLoading outOfDate={outOfDate} files={files} source={{ cwd, head: pr.headRefOid, base: pr.baseRefName, number }} />
       </div>
       {requestDialog.open && (
         <RequestChangesDialog project={project} cwd={cwd} number={number} reference={ref} holder={holder} request={request} onSent={onSent} onClose={requestDialog.close} />
