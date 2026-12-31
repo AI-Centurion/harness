@@ -40,7 +40,7 @@ test("an error is in error, as text", async () => {
 
 test("new arguments drop the old answer until theirs comes, and a late answer to the old ones is dropped", async () => {
   const pending: Record<string, { resolve: (v: unknown) => void; reject: (e: unknown) => void }> = {};
-  vi.mocked(invoke).mockImplementation(((_: string, a: { project: string }) => new Promise((resolve, reject) => (pending[a.project] = { resolve, reject }))) as typeof invoke);
+  vi.mocked(invoke).mockImplementation(((_: string, a: { project: string }) => new Promise<unknown>((resolve, reject) => (pending[a.project] = { resolve, reject }))) as typeof invoke);
   const { result, rerender } = ask({ project: "p" });
   rerender({ c: "names", a: { project: "q" } });
   await act(async () => pending.p.resolve(["old"]));
@@ -68,7 +68,7 @@ test("another command is asked again", async () => {
 
 test("an answer to old arguments that comes after the new ones' answer does not replace it", async () => {
   const pending: Record<string, (v: unknown) => void> = {};
-  vi.mocked(invoke).mockImplementation(((_: string, a: { project: string }) => new Promise((resolve) => (pending[a.project] = resolve))) as typeof invoke);
+  vi.mocked(invoke).mockImplementation(((_: string, a: { project: string }) => new Promise<unknown>((resolve) => (pending[a.project] = resolve))) as typeof invoke);
   const { result, rerender } = ask({ project: "p" });
   rerender({ c: "names", a: { project: "q" } });
   await act(async () => pending.q(["new"]));
