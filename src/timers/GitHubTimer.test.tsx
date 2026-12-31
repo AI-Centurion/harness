@@ -48,7 +48,7 @@ const has = (text: string | RegExp) => screen.queryByText((_, e) => e?.tagName =
 
 test("a new timer runs on this Mac unless a repository is chosen, whose secrets can then be ticked", async () => {
   await open("new");
-  expect([...runsOn().options].map((o) => o.text)).toEqual(["This Mac", "GitHub, in o/r", "GitHub, in o/site"]);
+  expect([...runsOn().options].map((o) => o.text)).toEqual(["This Mac", "GitHub: o/r", "GitHub: o/site"]);
   expect(runsOn().value).toBe("");
   expect(calls("timer_secret_names")).toEqual([]);
   await choose("o/r");
@@ -83,7 +83,7 @@ test("a repository no longer in the project stays chosen, and what GitHub cannot
 
 test("shows where it runs, its secrets and its runs on GitHub, and no next run in another time zone", async () => {
   await open();
-  expect(has("Runs on GitHub, in o/r, by the clock of Asia/Tokyo. Its commands get OLD_KEY.")).toBe(true);
+  expect(has("Runs on GitHub: o/r, Asia/Tokyo time. Secrets: OLD_KEY")).toBe(true);
   expect(has(/Next run|Last run/)).toBe(false);
   expect(screen.queryByRole("heading", { name: "Earlier runs on this Mac" })).toBeNull();
   fireEvent.click(screen.getByRole("link", { name: "Open the runs on GitHub" }));
