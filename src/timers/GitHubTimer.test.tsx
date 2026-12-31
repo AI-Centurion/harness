@@ -215,3 +215,11 @@ test("a first change on its way to GitHub names the timer's own repository", asy
   await open();
   expect(has("Harness is opening a pull request in o/r for the last change.")).toBe(true);
 });
+
+test("a timer that ran on this Mac before keeps those runs under a heading of their own", async () => {
+  timer = { ...timer, last_fired: "2026-12-01T09:00:00Z" };
+  await open();
+  expect(screen.getByRole("heading", { name: "Earlier runs on this Mac" })).toBeTruthy();
+  expect(has("No runs yet.")).toBe(true);
+  expect(has(/Last run/)).toBe(false);
+});
