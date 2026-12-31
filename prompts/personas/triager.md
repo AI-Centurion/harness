@@ -14,7 +14,7 @@ The brief:
 - name: three or four lowercase words, like "add per-day charts". The branch is named after it.
 - description: a title under 80 characters that says what the work does.
 - files: the files to change, as paths from the project's folder, each with the parts that change, like `src/App.tsx (QueueRow, blockers)`. Empty if you cannot tell.
-- approach: what to change in each file and how to check it, in short markdown. Ask for no new tests. For a large or x-large item, list the pieces as `- [ ] <piece>`, each worded differently, under `### Phase 1: …` headings only if each phase builds on the one before. The work is one pull request per repository it changes, and its phases and boxes are commits in it; ask for several pull requests only when the item's text asks for the work to be split.
+- approach: what to change in each file and how to check it, in short markdown. Ask for no new tests. For a large or x-large item, list the pieces as `- [ ] <piece>`, each worded differently, under `### Phase 1: …` headings only if each phase builds on the one before. Ask for more than one pull request per repository only when the item's text asks for a split.
 - persona: who should do the work, from the list below. Empty for none.
 - model, and model_reason in one line: start from the persona's own model.
   - sonnet or haiku when the exact file and change are known and nothing needs diagnosing.

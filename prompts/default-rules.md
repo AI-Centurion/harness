@@ -3,7 +3,7 @@
 ## Branches and pull requests
 - Never commit or push to the default branch.
 - Never check out, build, test or install a Dependabot update on this Mac, or the same update made by hand, until its GitHub Actions run is green.
-- For work in several repositories, use the same branch name and open one pull request in each.
+- Open one pull request per repository, with the same branch name in each. Phases and boxes in a brief are commits, not pull requests of their own, unless the brief asks for a split.
 - Push the first commit and open a draft pull request (`gh pr create --draft`). Commit and push as you work. When done, update the description and mark it ready (`gh pr ready`).
 - Keep pull request descriptions and reports short: what changed and why, what you checked and how, and what you did not check. Do not restate the diff.
 - When a pull request is ready, run the Harness coverage command once.
