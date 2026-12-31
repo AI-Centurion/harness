@@ -14,7 +14,7 @@ export function DocumentChanges({ before, after, source, path }: { before: strin
     return { changes, shown: shownBlocks(changes), definitions: [...now.definitions, ...old.definitions] };
   }, [before, after]);
   const [opened, setOpened] = useState<Set<number>>(new Set());
-  const parts = useMemo(() => documentParts(comparison.changes, comparison.shown, opened, comparison.definitions), [comparison, opened]);
+  const parts = useMemo(() => documentParts(comparison, opened), [comparison, opened]);
   const changed = comparison.changes.some((c) => c.status !== "same");
   return (
     <div className="diff-document">

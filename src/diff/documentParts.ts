@@ -5,8 +5,11 @@ import { type BlockChange, type ParsedDocument } from "./documentChanges";
 // `lines` long in the source. `start` is the index of its first block, which names a fold to open.
 export type DocumentPart = { start: number; folded: false; tree: Root } | { start: number; folded: true; lines: number };
 
+// Two documents compared: their blocks in order, which of them show unfolded, and the definitions links may refer to.
+export type DocumentComparison = { changes: BlockChange[]; shown: boolean[]; definitions: ParsedDocument["definitions"] };
+
 // The document's stretches: each run of unchanged blocks that do not show is a fold, shown once its start is in `opened`.
-export function documentParts(changes: BlockChange[], shown: boolean[], opened: Set<number>, definitions: ParsedDocument["definitions"]): DocumentPart[] {
+export function documentParts({ changes, shown, definitions }: DocumentComparison, opened: Set<number>): DocumentPart[] {
   const parts: DocumentPart[] = [];
   const unfolded: BlockChange[] = [];
   let unfoldedStart = 0;
