@@ -58,10 +58,3 @@ test("an answer that comes after the panel closed still updates the cache", asyn
   expect(prCache.get(cwd)!.map((p) => p.number)).toEqual([1]);
   expect(r.onPrs).toHaveBeenCalledWith(cwd, [expect.objectContaining({ number: 1 })]);
 });
-
-test("Show all keeps the marks' column when a row has a mark", async () => {
-  backend({ pull_requests: () => [pr(1, { checks: { state: "passed", failing: [] } }), pr(2, { involved: false })] });
-  panel();
-  await screen.findByText("#1 b1");
-  expect(screen.getByText("Show all").closest("button")!.querySelector("span.mark")).toBeTruthy();
-});

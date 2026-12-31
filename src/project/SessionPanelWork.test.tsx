@@ -12,7 +12,7 @@ const tree = () => folder("r-tree");
 async function work(over: Parameters<typeof worker>[1] = {}) {
   backend({ pull_requests: () => [pr(1), pr(2)] });
   const p = panel({ workers: [worker(1, { branch: "b1", worktree: tree(), ...over }), worker(2)] });
-  await screen.findByText(/#1 b1/);
+  await screen.findByText(/b1/);
   return p;
 }
 
@@ -33,7 +33,7 @@ test("a pull request with an agent has a button that shows and hides the agent u
 
 test("a click on a pull request opens it and leaves its agents hidden", async () => {
   const p = await work();
-  fireEvent.click(screen.getByText(/#1 b1/));
+  fireEvent.click(screen.getByText(/b1/));
   expect(p.onView).toHaveBeenCalledWith(expect.objectContaining({ pr: 1, cwd: folder("r") }));
   expect(await button("Show the agents on #1")).toBeTruthy();
 });

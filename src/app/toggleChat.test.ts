@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { type ChatToggle, toggleChat } from "./toggleChat";
 
 function chat(state: Partial<ChatToggle> = {}) {
-  const c = { on: true, embedded: true, narrow: false, queueOpen: false, drawerOpen: false, setDrawerOpen: vi.fn(), fold: { open: true, toggle: vi.fn(), show: vi.fn() }, openQueue: vi.fn(), ...state };
+  const c = { on: true, embedded: true, narrow: false, queueOpen: false, queueClosed: false, drawerOpen: false, setDrawerOpen: vi.fn(), fold: { open: true, toggle: vi.fn(), show: vi.fn() }, openQueue: vi.fn(), showQueue: vi.fn(), ...state };
   toggleChat(c);
   return c;
 }

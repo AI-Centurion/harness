@@ -85,7 +85,7 @@ export function JiraProjectRows({ code, name, filters, mine, others, listing, on
       {mine && !mine.issues.length && !mine.error && <li className="muted jira-empty">{filterText ? "No open issues assigned to you match the filters." : "No open issues assigned to you."}</li>}
       {rows(mine, () => onListing({ ...listing, mine: listing.mine + ISSUES_PER_PAGE }), `Load more of your issues in ${name}`)}
       {rows(others, () => onListing({ ...listing, others: listing.others + ISSUES_PER_PAGE }), `Load more of the other issues in ${name}`)}
-      <ShowAllButton all={listing.all} gap={false} onClick={() => onListing({ ...listing, all: !listing.all })} />
+      <ShowAllButton all={listing.all} onClick={() => onListing({ ...listing, all: !listing.all })} />
     </>
   );
 }

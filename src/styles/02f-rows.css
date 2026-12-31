@@ -66,16 +66,41 @@
   padding-left: calc(10px + var(--depth, 0) * 14px);
 }
 
-/* The title takes the free width, so the badges after it sit at the right edge on every row, wrapped or not. */
-.item.pr .label {
+/* The name, with the repository under it, takes the free width, so what follows sits at the right edge on every row. */
+.pr-names {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-/* A pull request I am involved in shows its whole title, as on the phone; the others stay on one line. */
-.item.pr.relevant .label {
-  white-space: normal;
-  overflow-wrap: anywhere;
+/* Cut in its middle (PrName.tsx): the start gives way, with an ellipsis, and the end stays. */
+.pr-name {
+  display: flex;
+  white-space: pre;
+}
+
+.pr-name-start {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pr-name-end {
+  flex: none;
+}
+
+.pr-repository {
+  display: block;
+  overflow: hidden;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-number {
+  flex: none;
+  color: var(--sidebar-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .item.file {
@@ -130,8 +155,12 @@ button.item:hover {
   color: var(--warn);
 }
 
-.mark.open-pr-mark {
-  color: var(--icon);
+.mark.danger {
+  color: var(--error);
+}
+
+.mark.neutral {
+  color: var(--sidebar-muted);
 }
 
 .mark.merged {
