@@ -175,7 +175,8 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   queue items, never on conversations.
 - New item and Conversation buttons above every page of the project. New item opens the same box as the queue
   column and adds the item to the project's queue. Conversation starts a conversation with its own Claude, outside
-  the queue; its page opens by itself.
+  the queue; its page opens by itself. Ask it for a new UI feature or a redesign and it agrees a mockup with you
+  first (the `/harness:mockup` skill), then queues the work, which is built to match it.
 - Project context: the repositories and folders linked to the project.
 - Open pull requests with their CI state and marks for your reviews and comments.
 - Important files: the Markdown files in each project context and the `CLAUDE.md` files, shown rendered. With several project contexts they are grouped under a heading per project context.
