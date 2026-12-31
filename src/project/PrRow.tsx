@@ -14,8 +14,8 @@ type PrRowProps = {
   onOpenAgent: (item: number) => void;
   // A button after the row, such as the Work group's trash.
   remove?: ReactNode;
-  // The Work group's row: the button with the pull request's agents at its right end, and a spinner before its
-  // number while something runs, in place of the status line.
+  // The Work group's row: the button with the pull request's agents at its right end, and a spinner at the right end
+  // of the row while something runs, in place of the status line.
   agentIcons?: ReactNode;
   children: ReactNode;
 };
@@ -32,7 +32,6 @@ export function PrRow({ p, depth, blockClass, current, status, onOpen, onOpenAge
       >
         {children}
         {agentIcons !== undefined && status && <span className="spinner" role="img" aria-label={status.text} title={status.text} />}
-        <span className="pr-number">#{p.number}</span>
       </button>
       {agentIcons}
       {remove}
