@@ -213,3 +213,23 @@ fn pull_request_status_gives_one_views_fields_and_checks_with_each_running_jobs_
     let odd = gh_repo("pr-status-odd", "echo not-json\n");
     assert!(super::pull_request_status(&odd, 5).unwrap_err().contains("expected"));
 }
+
+#[test]
+fn pull_request_diff_lists_the_commits_with_the_base_merged_in_and_the_pull_requests_merged_in() {
+    let view = r#"{"number":5,"body":"","headRefOid":"abc","baseRefName":"main","headRefName":"b","state":"OPEN","author":{"login":"x"}}"#;
+    let commit = |sha: &str, message: &str, merged: &str| format!(r#"{{"oid":"{sha}","message":"{message}","date":"d","merged":{merged}}}"#);
+    let commits = [commit("c1", "Add", "null"), commit("c2", "Merge main", r#""m1""#), commit("c3", "Merge part", r#""m2""#), commit("c4", "Merge other", r#""m3""#)].join("\\n");
+    let pulls = r#"{"number":7,"title":"Part","url":"https://github.com/o/r/pull/7"}"#;
+    let script = viewed(view, "").replace(
+        "esac",
+        &format!("*pulls/5/commits*) printf '{commits}\\n' ;;\n*compare/main...m1*) echo behind ;;\n*compare/main...*) echo ahead ;;\n*commits/m2/pulls*) echo '{pulls}' ;;\n*commits/m3/pulls*) exit 1 ;;\nesac"),
+    );
+    let pr = super::pull_request_diff(&gh_repo("pr-diff-commits", &script), 5).unwrap();
+    let want = serde_json::json!([
+        { "oid": "c1", "message": "Add", "date": "d", "fromBase": null, "pr": null },
+        { "oid": "c2", "message": "Merge main", "date": "d", "fromBase": "main", "pr": null },
+        { "oid": "c3", "message": "Merge part", "date": "d", "fromBase": null, "pr": { "number": 7, "title": "Part", "url": "https://github.com/o/r/pull/7" } },
+        { "oid": "c4", "message": "Merge other", "date": "d", "fromBase": null, "pr": null },
+    ]);
+    assert_eq!(pr["commits"], want);
+}
