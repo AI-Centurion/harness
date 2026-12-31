@@ -1,13 +1,14 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
+import { ON_THIS_MAC } from "../mock/timers";
 import { toggleCollapsed } from "../util";
 import { TimersGroup } from "./TimersGroup";
 import { type Timer, timersChanged } from "./timers";
 
 let n = 0;
 let project = "";
-const timer = (id: number, prompt: string, over: Partial<Timer> = {}): Timer => ({ id, project, cron: "0 * * * *", prompt, paused: false, created: "", last_fired: null, next_fire: null, unread: 0, ...over });
+const timer = (id: number, prompt: string, over: Partial<Timer> = {}): Timer => ({ ...ON_THIS_MAC, id, project, cron: "0 * * * *", prompt, paused: false, created: "", last_fired: null, next_fire: null, unread: 0, ...over });
 
 beforeEach(() => {
   n++;
@@ -62,4 +63,19 @@ test("a timer with unread runs has a red dot, and the heading, open or folded, c
   await act(() => toggleCollapsed(`${project}/Timers`));
   const shut = screen.getByRole("button", { expanded: false });
   expect([shut.getAttribute("aria-label"), shut.querySelector(".waiting")!.textContent]).toEqual(["Timers, 3 hidden, 1 timer with unread runs", "1"]);
+});
+
+test("a timer on GitHub says under its row what its last change waits for", async () => {
+  const all = [
+    timer(1, "Running", { repository: "o/r" }),
+    timer(2, "Waiting", { repository: "o/r", pull_request: "https://github.com/o/r/pull/1" }),
+    timer(3, "Deleted", { repository: "o/r", removed: true, pull_request: "https://github.com/o/r/pull/1" }),
+    timer(4, "Offline", { repository: "o/r", unpublished_changes: 1, publish_error: "offline" }),
+    timer(5, "Saved", { repository: "o/r", unpublished_changes: 1 }),
+  ];
+  vi.mocked(invoke).mockImplementation((async () => all) as typeof invoke);
+  render(<TimersGroup project={project} open rowKey="row" view={null} onView={vi.fn()} />);
+  await settle();
+  const under = (name: string) => screen.getByRole("button", { name }).nextElementSibling?.textContent;
+  expect(["Running", "Waiting", "Deleted", "Offline", "Saved"].map(under)).toEqual([undefined, "Change waits for merge", "Deletion waits for merge", "Change not on GitHub yet", "Change on its way to GitHub"]);
 });

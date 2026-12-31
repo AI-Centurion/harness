@@ -1,0 +1,8 @@
+//! A repository's timers on GitHub: the workflow that fires them (timers/workflow_file.rs), and reading and changing it
+//! there in a pull request (timers/repository.rs). Pull requests are opened with this Mac's own `gh` login, as Harness's
+//! App may not change workflow files.
+
+mod repository;
+mod workflow_file;
+pub(crate) use repository::*;
+pub(crate) use workflow_file::*;
