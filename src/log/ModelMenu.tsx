@@ -7,7 +7,7 @@ import { MODELS, type AccountKind } from "../util";
 type ModelMenuAgent = { pane?: string | null; onGitHub?: boolean; accountKind: AccountKind };
 
 // The model a full id such as claude-opus-4-1, or an alias such as opus, belongs to; null for one not in MODELS.
-export const modelFamily = (model: string) => MODELS.find((m) => model === m || model.includes(`-${m}`)) ?? null;
+export const modelFamily = (model: string) => MODELS.find((m) => model === m || model.includes(`-${m}`)) || null;
 
 // A model as the pane shows it: claude-opus-4-1 as opus-4-1.
 export const modelLabel = (model: string) => model.replace(/^claude-/, "");
@@ -40,7 +40,7 @@ export function ModelMenu({ model, agent, onError }: { model: string | null | un
     });
   };
   return (
-    <select className="log-model-menu" aria-label="Model" title={locked ?? "Switch the agent's model"} disabled={!!locked} value={family ?? ""} onChange={(e) => pick(e.target.value)}>
+    <select className="log-model-menu" aria-label="Model" title={locked || "Switch the agent's model"} disabled={!!locked} value={family || ""} onChange={(e) => pick(e.target.value)}>
       {!family && <option value="">{shown ? modelLabel(shown) : "Model"}</option>}
       {MODELS.map((m) => (
         <option key={m} value={m}>
