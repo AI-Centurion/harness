@@ -9,7 +9,7 @@ test("Branches lists those without a pull request, with the folder's name when t
     pull_requests: ({ cwd }) => (cwd === a ? [pr(1)] : []),
   });
   panel({ cwds: [a, b] });
-  await screen.findByText("#1 b1");
+  await screen.findByText("b1");
   const rows = [...document.querySelectorAll("li.item.branch")];
   expect(rows.map((r) => [r.textContent, r.getAttribute("title")])).toEqual([
     ["alpha loose", "loose"],

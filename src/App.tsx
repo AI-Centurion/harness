@@ -339,7 +339,7 @@ export default function App() {
   const queueShown = !!context && !setup && !metricsShown;
   const chatEmbedded = queueShown && !phone;
   const shared = useSharedChat(me, chatEmbedded, openQueue, closeQueue, workers);
-  toggleChatRef.current = () => toggleChat({ on: shared.on, embedded: chatEmbedded, narrow: queueLayout.matches, queueOpen, drawerOpen: shared.open, setDrawerOpen: shared.setOpen, fold: shared.fold, openQueue });
+  toggleChatRef.current = () => toggleChat({ on: shared.on, embedded: chatEmbedded, narrow: queueLayout.matches, queueOpen, queueClosed: queueWidth < QUEUE_BREAKS.hide, drawerOpen: shared.open, setDrawerOpen: shared.setOpen, fold: shared.fold, openQueue, showQueue: () => setQueueWidth(500) });
   const shownPane = useState<ShownPane | null>(null);
   const chatProjects = active.map((p) => ({ id: p.id, name: p.name }));
   const slackProjects = visible.map((p) => ({ id: p.id, name: p.name, archived: p.archived }));

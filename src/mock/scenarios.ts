@@ -1,6 +1,7 @@
 // The fixture sets the mock back end (src/mock/ipc.ts) answers from, one per scenario, picked by `?scenario=` in the
 // address of /mock.html: busy-queue (the default), empty, offline, guest: busy-queue as someone invited to two of its chats,
-// or new-project: busy-queue on a project with no context yet.
+// new-project: busy-queue on a project with no context yet, or many-pull-requests: busy-queue on a project whose
+// pull requests cover every state and grouping.
 import type { Account, Project, PullRequest, QueueItem, Repo, Session } from "../util";
 import type { Entry } from "../log";
 import { SLACK_CLAUDE_LOG } from "./slack";
@@ -9,6 +10,7 @@ import { DARK_MODE_ISSUE } from "./jira";
 import { SYSTEM, SYSTEM_ITEMS, SYSTEM_LOGS } from "./system";
 import { ACCOUNTS, compactedLog, compactingLog, makeItem, makePr, makeProject, makeServer, makeSession } from "./fixtures";
 import { NEW_PROJECT_ID, newProject, newProjectPullRequests } from "./newProject";
+import { SHOP_PROJECT_ID, shopItems, shopProject, shopPullRequests } from "./manyPullRequests";
 import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, type Shared, makeShared } from "./shared";
 
 export type Scenario = {
@@ -35,7 +37,7 @@ export type Scenario = {
   closedPerHour: number[];
 };
 
-export const SCENARIOS = ["busy-queue", "empty", "offline", "guest", "new-project"] as const;
+export const SCENARIOS = ["busy-queue", "empty", "offline", "guest", "new-project", "many-pull-requests"] as const;
 export type ScenarioName = (typeof SCENARIOS)[number];
 
 // The time every fixture's dates count from; the Playwright checks fix the page's clock to it, so ages do not change.
@@ -215,7 +217,16 @@ const fresh: Scenario = {
   // No shared chat is open, so the sidebar lists every project.
   shared: makeShared(OWNER_ME, PEOPLE, DEVICES),
 };
-const byName: Record<ScenarioName, Scenario> = { "busy-queue": busy, empty, offline, guest, "new-project": fresh };
+const manyPullRequests: Scenario = {
+  ...busy,
+  name: "many-pull-requests",
+  projects: [shopProject(), ...projects],
+  items: [...items, ...shopItems()],
+  prs: { ...prs, ...shopPullRequests() },
+  selected: SHOP_PROJECT_ID,
+  shared: makeShared(OWNER_ME, PEOPLE, DEVICES),
+};
+const byName: Record<ScenarioName, Scenario> = { "busy-queue": busy, empty, offline, guest, "new-project": fresh, "many-pull-requests": manyPullRequests };
 
 // The scenario `?scenario=` names in `search` (a page address's query string); busy-queue when it names none or an
 // unknown one.
