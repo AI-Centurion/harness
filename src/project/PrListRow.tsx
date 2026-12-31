@@ -50,6 +50,7 @@ export function PrListRow({ row, block, list }: PrListRowProps) {
       >
         {ready && <span className="gutter"><Dot kind="ready" /></span>}
         <PrMark p={p} ready={ready} agents={workOn(workers, p.headRefName)} />
+        <span className="pr-number">#{p.number}</span>
         <PrNames row={row} label={list.label} />
         <PrBadges p={p} workers={workers} verdicts={verdicts} />
       </PrRow>

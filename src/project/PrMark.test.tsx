@@ -58,8 +58,8 @@ test("with several states, the one to fix first is drawn and the hover text name
   expect(icon(pr({ checks: checks("pending"), lacksScreenshots: true }))).toMatchObject({ label: HOLD, hover: [HOLD, "Checks running"] });
 });
 
-test("one that counts as ready keeps its tick while GitHub blocks the merge, with the reason in the hover text", () => {
-  expect(icon(pr({ mergeStateStatus: "BLOCKED", mergeBlock: "rule" }), true)).toMatchObject({ label: "Ready to merge", hover: ["Ready to merge", RULE] });
+test("one that counts as ready shows no tick while GitHub blocks the merge, with the reason in the hover text", () => {
+  expect(icon(pr({ mergeStateStatus: "BLOCKED", mergeBlock: "rule" }), true)).toMatchObject({ label: RULE, hover: [RULE] });
 });
 
 test("the hover text says that its agent waits, with none working and no checks running", () => {
