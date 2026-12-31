@@ -36,7 +36,7 @@ pub(super) struct CommentsForWorker {
 }
 
 /// Items that fix another item's pull request, or one Harness did not open: that item, or the user, has its comments.
-fn works_on_another_pr(item: &QueueItem) -> bool {
+pub(super) fn works_on_another_pr(item: &QueueItem) -> bool {
     matches!(item.kind.as_deref(), Some("conflict" | "checks" | "change"))
 }
 
