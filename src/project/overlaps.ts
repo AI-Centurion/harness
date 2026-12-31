@@ -16,32 +16,36 @@ function describeOverlap<T extends Nestable>(chains: Chain<T>[], files: string[]
   return `${open.length === 2 ? "Both" : `All ${open.length}`} change ${names}`;
 }
 
-// The chains of one repository split into those that change no file another one changes, and the sets of those that do.
-// Sets are connected: with A and B changing one file, and B and C another, all three are one set.
-export function findOverlaps<T extends Nestable>(chains: Chain<T>[]) {
-  const paths = new Map(chains.map((c) => [c, listPaths(c)]));
-  const sharedBy = (a: Chain<T>, b: Chain<T>) => [...paths.get(a)!].filter((f) => paths.get(b)!.has(f));
+// The files both chains change.
+type FindShared<T> = (a: Chain<T>, b: Chain<T>) => string[];
+
+// `chains` split into connected sets: with A and B sharing a file, and B and C another, all three are one set. Sets and
+// their chains keep the order of `chains`.
+function splitConnected<T>(chains: Chain<T>[], findShared: FindShared<T>) {
   const left = new Set(chains);
-  const alone: Chain<T>[] = [];
-  const sets: { chains: Chain<T>[]; overlap: Overlap }[] = [];
-  for (const first of chains) {
-    if (!left.delete(first)) continue;
+  return chains.flatMap((first) => {
+    if (!left.delete(first)) return [];
     const members = new Set([first]);
     // Grows as chains join it, so those that share a file with a later member join too.
     for (const member of members) {
       for (const other of left) {
-        if (!sharedBy(member, other).length) continue;
-        left.delete(other);
-        members.add(other);
+        if (findShared(member, other).length && left.delete(other)) members.add(other);
       }
     }
-    if (members.size === 1) {
-      alone.push(first);
-      continue;
-    }
-    const inSet = chains.filter((c) => members.has(c));
-    const files = [...new Set(inSet.flatMap((a, i) => inSet.slice(i + 1).flatMap((b) => sharedBy(a, b))))].sort();
-    sets.push({ chains: inSet, overlap: { text: describeOverlap(inSet, files), files } });
-  }
-  return { alone, sets };
+    return [chains.filter((c) => members.has(c))];
+  });
+}
+
+// The chains of one repository split into those that change no file another one changes, and the sets of those that do.
+export function findOverlaps<T extends Nestable>(chains: Chain<T>[]) {
+  const paths = new Map(chains.map((c) => [c, listPaths(c)]));
+  const findShared: FindShared<T> = (a, b) => [...paths.get(a)!].filter((f) => paths.get(b)!.has(f));
+  const connected = splitConnected(chains, findShared);
+  const sets = connected
+    .filter((set) => set.length > 1)
+    .map((set) => {
+      const files = [...new Set(set.flatMap((a, i) => set.slice(i + 1).flatMap((b) => findShared(a, b))))].sort();
+      return { chains: set, overlap: { text: describeOverlap(set, files), files } };
+    });
+  return { alone: connected.filter((set) => set.length === 1).flat(), sets };
 }
