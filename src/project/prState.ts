@@ -32,7 +32,7 @@ export function describePrState(p: FolderPr, ready: boolean, agents: AgentWork[]
   if (p.state === "MERGED") return { name: "merged", label: "Merged", hoverText: "Merged into its parent pull request" };
   const states = [...listProblems(p), ready && { name: "ready" as const, label: "Ready to merge" }, ...listWaits(p)].filter((s) => !!s);
   if (!states.length) states.push({ name: "open", label: "Open pull request, not ready to merge" });
-  const lines = states.map((s) => s.detail ?? s.label);
+  const lines = states.map(({ label, detail = label }) => detail);
   if (waitsOnAgents(p, agents)) lines.push("Its agent is waiting");
   return { name: states[0].name, label: states[0].label, hoverText: lines.join("\n") };
 }

@@ -50,8 +50,8 @@ type PrListProps = {
   children: ReactNode;
 };
 
-export function PrList({ rows, arranged, label, isOpen, rowKey, onView, onWorker, workers, verdicts, below, agentIcons, isExpanded, under, removable, children }: PrListProps) {
-  const blocks = blockOf(rows, (p) => isExpanded?.(p) ?? false);
+export function PrList({ rows, arranged, label, isOpen, rowKey, onView, onWorker, workers, verdicts, below, agentIcons, isExpanded = () => false, under, removable, children }: PrListProps) {
+  const blocks = blockOf(rows, isExpanded);
   const statusOf = (p: FolderPr) => {
     const status = prStatus(p, workOn(workers, p.headRefName));
     return !agentIcons && status?.agent && under.get(prKey(p))?.some((w) => w.id === status.agent?.item) ? null : status;
@@ -61,7 +61,7 @@ export function PrList({ rows, arranged, label, isOpen, rowKey, onView, onWorker
       key={prKey(p)}
       p={p}
       depth={depth}
-      blockClass={[blocks[i].underExpanded && "in-block", blocks[i].ends && !isExpanded?.(p) && "block-end"].filter(Boolean).join(" ")}
+      blockClass={[blocks[i].underExpanded && "in-block", blocks[i].ends && !isExpanded(p) && "block-end"].filter(Boolean).join(" ")}
       current={isOpen(p)}
       status={statusOf(p)}
       onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
@@ -83,7 +83,7 @@ export function PrList({ rows, arranged, label, isOpen, rowKey, onView, onWorker
       {rows.flatMap((row, i) => {
         const { heading, overlap } = row;
         const startsGroup = heading !== undefined && heading !== rows[i - 1]?.heading;
-        const startsOverlap = overlap !== undefined && overlap !== rows[i - 1]?.overlap;
+        const startsOverlap = overlap !== undefined && rows.findIndex((r) => r.overlap === overlap) === i;
         return [
           startsGroup && <PrListHeading key={`heading:${heading}`} text={heading} count={rows.filter((r) => r.heading === heading).length} />,
           startsOverlap && (
