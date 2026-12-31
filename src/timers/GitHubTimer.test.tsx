@@ -185,3 +185,27 @@ test("a timer GitHub switched off by hand says so, and results that cannot be re
   expect(has("gh is not signed in")).toBe(true);
   expect(screen.getByRole("link", { name: "All runs on GitHub" })).toBeTruthy();
 });
+
+test("results say they are loading until GitHub answers, and a single failed run is marked", async () => {
+  let answer = (_: GitHubTimerResults[]) => {};
+  backend({ github_timer_results: () => new Promise((resolve) => (answer = resolve)) });
+  await open();
+  expect(has("Loading results…")).toBe(true);
+  results = { ...results, workflow_state: null, runs: [{ url: "https://github.com/o/r/actions/runs/1", started: "2026-12-01T09:00:00Z", conclusion: "failure" }] };
+  await act(async () => answer([results]));
+  expect(has("Loading results…")).toBe(false);
+  expect(screen.getByRole("heading", { name: "Last runs" })).toBeTruthy();
+  expect(screen.getByText("failed").className).toBe("error");
+  expect(screen.getByRole("link", { name: "All runs on GitHub" })).toBeTruthy();
+});
+
+test("a timer with no runs has no Last runs", async () => {
+  await open();
+  expect(screen.queryByRole("heading", { name: "Last runs" })).toBeNull();
+});
+
+test("a succeeded run is muted", async () => {
+  results = { ...results, runs: [{ url: "https://github.com/o/r/actions/runs/1", started: "2026-12-01T09:00:00Z", conclusion: "success" }] };
+  await open();
+  expect(screen.getByText("succeeded").className).toBe("muted");
+});
