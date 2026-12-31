@@ -1,20 +1,11 @@
-import { baseName } from "../util";
 import { type Nestable, type Nested } from "./nestPrs";
 
 // A top pull request and those nested under it.
 export type Chain<T> = Nested<T>[];
-// Chains joined by files they change: `text` is the line over them, `files` every path two or more of them change.
-export type Overlap = { text: string; files: string[] };
+// Marks the chains of one set that change the same files; each set has its own.
+export type Overlap = symbol;
 
 const listPaths = <T extends Nestable>(chain: Chain<T>) => new Set(chain.flatMap(({ pr: { files = [] } }) => files));
-
-// The line over a set, such as "Both change vercel.json".
-function describeOverlap<T extends Nestable>(chains: Chain<T>[], files: string[]) {
-  const names = `${baseName(files[0])}${files.length > 1 ? ` and ${files.length - 1} more file${files.length > 2 ? "s" : ""}` : ""}`;
-  const open = chains.flat().filter((r) => r.pr.state !== "MERGED");
-  if (!open.every((r) => files.every((f) => r.pr.files?.includes(f)))) return `Overlap in ${names}`;
-  return `${open.length === 2 ? "Both" : `All ${open.length}`} change ${names}`;
-}
 
 // The files both chains change.
 type FindShared<T> = (a: Chain<T>, b: Chain<T>) => string[];
@@ -43,9 +34,6 @@ export function findOverlaps<T extends Nestable>(chains: Chain<T>[]) {
   const connected = splitConnected(chains, findShared);
   const sets = connected
     .filter((set) => set.length > 1)
-    .map((set) => {
-      const files = [...new Set(set.flatMap((a, i) => set.slice(i + 1).flatMap((b) => findShared(a, b))))].sort();
-      return { chains: set, overlap: { text: describeOverlap(set, files), files } };
-    });
+    .map((set) => ({ chains: set, overlap: Symbol("overlap") }));
   return { alone: connected.filter((set) => set.length === 1).flat(), sets };
 }
