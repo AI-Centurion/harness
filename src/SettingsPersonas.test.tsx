@@ -30,6 +30,7 @@ function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], o
         auto_update: false,
         keep_awake: true,
         chimes: true,
+        show_shortcuts: true,
         overnight_enabled: false,
         overnight_threshold: 70,
         sharing: true,
@@ -83,7 +84,7 @@ type Sent = { personas: Persona[]; newerPending: string[]; pluginAllowed: Record
 // Closes the dialog, which stores what was typed just before, and returns the last values sent; undefined when none were.
 async function saved() {
   await act(async () => void fireEvent.click(screen.getByRole("button", { hidden: true, name: "Close" })));
-  return vi.mocked(invoke).mock.calls.filter(([c]) => c === "save_settings").at(-1)?.[1] as Sent;
+  return (vi.mocked(invoke).mock.calls.filter(([c]) => c === "save_settings").at(-1)?.[1] as { settings: Sent } | undefined)?.settings as Sent;
 }
 
 const openPersona = (name: string) => fireEvent.click(inPanel(`Open ${name}`));
@@ -317,6 +318,8 @@ test("the sound switch is on and disabled while the settings load", async () => 
   await act(async () => {});
   const box = screen.getByRole("switch", { hidden: true, name: CHIMES }) as HTMLInputElement;
   expect([box.checked, box.disabled]).toEqual([true, true]);
+  const shortcuts = screen.getByRole("switch", { hidden: true, name: "Show keyboard shortcuts on buttons" }) as HTMLInputElement;
+  expect([shortcuts.checked, shortcuts.disabled]).toEqual([true, true]);
 });
 
 test("the sound switch shows the saved value, sends the one ticked, and silences the chime once saved", async () => {

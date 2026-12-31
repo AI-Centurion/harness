@@ -6,14 +6,14 @@ import { SettingsIcon } from "../../settings/window/SettingsIcon";
 import { ReadOnlyChip } from "../../readonly";
 import { QUALITY_HELP, QualityLabel } from "./QualityLabel";
 
-// onTalk: opens the New chat dialog. busy: a command runs on the project, so the Production switch does nothing until it
+// onTalk: opens the New chat dialog. showShortcut: New chat shows its keyboard shortcut. busy: a command runs on the project, so the Production switch does nothing until it
 // ends; aria-disabled, not disabled, so the switch keeps focus.
-export type AskProps = { onTalk: () => void; production: boolean; busy: boolean; onToggleProduction: () => void };
+export type AskProps = { onTalk: () => void; showShortcut: boolean; production: boolean; busy: boolean; onToggleProduction: () => void };
 
 // The selected project's name, its Chat button and the Production switch, over every view of the
 // project (the phone layout hides the row for AskMenu).
 // On wide windows the buttons that reopen a closed sidebar (start) or queue (end) sit on this row too.
-export function AskControls({ name, onTalk, production, busy, onToggleProduction, start, end }: AskProps & { name: string; start: ReactNode; end: ReactNode }) {
+export function AskControls({ name, onTalk, showShortcut, production, busy, onToggleProduction, start, end }: AskProps & { name: string; start: ReactNode; end: ReactNode }) {
   const readOnly = isReadOnly(useMe());
   return (
     <div className="ask-bar" role="group" aria-label="Chat and production quality" data-tauri-drag-region>
@@ -22,6 +22,7 @@ export function AskControls({ name, onTalk, production, busy, onToggleProduction
       {readOnly && <ReadOnlyChip />}
       <button className="ask-open" title={`${TALK_HINT} (${newShortcut(true)})`} onClick={onTalk}>
         New chat
+        {showShortcut && <span className="shortcut-hint" aria-hidden="true">{newShortcut(true)}</span>}
       </button>
       <div className="quality-row">
         <button role="switch" className="quality-switch" aria-checked={production} aria-disabled={busy || undefined} aria-label="Production quality" aria-describedby="quality-help-bar" onClick={() => !busy && onToggleProduction()}>
