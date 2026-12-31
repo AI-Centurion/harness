@@ -82,3 +82,35 @@ fn save_settings_takes_the_largest_tree_count() {
     assert_eq!(result, Ok(()));
     assert_eq!(setting(&db.lock().unwrap(), queue::WORKING_TREES_TOTAL).as_deref(), Some("16"));
 }
+
+#[test]
+fn the_settings_panel_sends_its_fields_in_camel_case() {
+    let sent = serde_json::json!({
+        "rules": "Be brief.",
+        "foldersLocation": "~/code",
+        "notifyMac": true,
+        "autoUpdate": false,
+        "keepAwake": true,
+        "chimes": false,
+        "showShortcuts": false,
+        "showSystemProject": true,
+        "overnightEnabled": true,
+        "overnightThreshold": 40,
+        "sharing": false,
+        "agentsAtOnce": 2,
+        "workingTreesTotal": 9,
+        "personas": [],
+        "newerPending": ["writer"],
+        "pluginAllowed": { "writer": ["p@market"] },
+    });
+    let s: SettingsToSave = serde_json::from_value(sent).unwrap();
+    assert_eq!((s.rules.as_str(), s.folders_location.as_str()), ("Be brief.", "~/code"));
+    assert_eq!(
+        (s.notify_mac, s.auto_update, s.keep_awake, s.chimes, s.show_shortcuts, s.show_system_project, s.overnight_enabled, s.sharing),
+        (true, false, true, false, false, true, true, false)
+    );
+    assert_eq!((s.overnight_threshold, s.agents_at_once, s.working_trees_total), (40, 2, 9));
+    assert!(s.personas.is_empty());
+    assert_eq!(s.newer_pending, ["writer"]);
+    assert_eq!(s.plugin_allowed, BTreeMap::from([("writer".to_string(), vec!["p@market".to_string()])]));
+}

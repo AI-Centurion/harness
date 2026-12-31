@@ -55,7 +55,7 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 const refuse = (error: string) => () => Promise.reject(error);
-const sent = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === "save_settings").map(([, args]) => args as Record<string, unknown>);
+const sent = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === "save_settings").map(([, args]) => (args as { settings: Record<string, unknown> }).settings);
 const box = (name: string) => screen.getByRole("switch", { hidden: true, name }) as HTMLInputElement;
 const rules = () => screen.getByRole("textbox", { hidden: true, name: "Rules for agents" }) as HTMLTextAreaElement;
 const type = (text: string) => fireEvent.change(rules(), { target: { value: text } });

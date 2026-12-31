@@ -84,7 +84,7 @@ type Sent = { personas: Persona[]; newerPending: string[]; pluginAllowed: Record
 // Closes the dialog, which stores what was typed just before, and returns the last values sent; undefined when none were.
 async function saved() {
   await act(async () => void fireEvent.click(screen.getByRole("button", { hidden: true, name: "Close" })));
-  return vi.mocked(invoke).mock.calls.filter(([c]) => c === "save_settings").at(-1)?.[1] as Sent;
+  return (vi.mocked(invoke).mock.calls.filter(([c]) => c === "save_settings").at(-1)?.[1] as { settings: Sent } | undefined)?.settings as Sent;
 }
 
 const openPersona = (name: string) => fireEvent.click(inPanel(`Open ${name}`));
