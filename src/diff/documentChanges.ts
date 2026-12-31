@@ -102,7 +102,7 @@ function compareStretch(before: Block[], after: Block[], changes: BlockChange[])
   const stretch: Stretch = { before, after, shared: countShared(before, after) };
   let [i, j] = [0, 0];
   while (i < before.length || j < after.length) {
-    const status = nextStatus(stretch, i, j, changes.at(-1));
+    const status = chooseNextStatus(stretch, i, j, changes.at(-1));
     changes.push({ status, block: status === "removed" ? before[i] : after[j] });
     if (status !== "added") i++;
     if (status !== "removed") j++;
@@ -123,17 +123,17 @@ function countShared(before: Block[], after: Block[]) {
 }
 
 // Whether the old block at i and the new one at j are the same, or which of them comes next.
-function nextStatus(stretch: Stretch, i: number, j: number, previous: BlockChange | undefined): BlockChange["status"] {
+function chooseNextStatus(stretch: Stretch, i: number, j: number, previous: BlockChange | undefined): BlockChange["status"] {
   const { before, after } = stretch;
   if (i < before.length && j < after.length && before[i].key === after[j].key) return "same";
   if (i === before.length) return "added";
   if (j === after.length) return "removed";
-  return removesFirst(stretch, i, j, previous) ? "removed" : "added";
+  return isRemovedFirst(stretch, i, j, previous) ? "removed" : "added";
 }
 
 // Whether the removed block at i goes before the added one at j: when it keeps more blocks shared, or as many and the
 // added one does not go on the table or list of the block before.
-function removesFirst({ before, after, shared }: Stretch, i: number, j: number, previous: BlockChange | undefined) {
+function isRemovedFirst({ before, after, shared }: Stretch, i: number, j: number, previous: BlockChange | undefined) {
   const [sharedAfterRemoving, sharedAfterAdding] = [shared(i + 1, j), shared(i, j + 1)];
   if (sharedAfterRemoving > sharedAfterAdding) return true;
   if (sharedAfterRemoving < sharedAfterAdding) return false;

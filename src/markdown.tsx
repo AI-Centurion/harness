@@ -180,10 +180,10 @@ function LoadedImage({ cacheKey, load, alt }: { cacheKey: string; load: () => Pr
 }
 
 // What ReactMarkdown parses: `text`, or for a parse tree that is already built, nothing, with a plugin that gives the tree.
-const markdownSource = (text: string, tree: Root | undefined) => (tree ? { remarkPlugins: [() => () => tree], source: "" } : { remarkPlugins: MD_PLUGINS, source: text });
+const chooseMarkdownSource = (text: string, tree: Root | undefined) => (tree ? { remarkPlugins: [() => () => tree], source: "" } : { remarkPlugins: MD_PLUGINS, source: text });
 
 // The HTML plugins: none without `html`, and for a document's changes a sanitiser that keeps their classes.
-const rehypePluginsFor = (html: boolean | undefined, tree: Root | undefined) => (html ? (tree ? MD_CHANGES_HTML_PLUGINS : MD_HTML_PLUGINS) : undefined);
+const chooseRehypePlugins = (html: boolean | undefined, tree: Root | undefined) => (html ? (tree ? MD_CHANGES_HTML_PLUGINS : MD_HTML_PLUGINS) : undefined);
 
 // `cwd`: the repository of the pull request whose description or file this is; only then are images shown. `file`: the
 // repository file this text is, so its relative image links show the repository's images at the same commit. `tree`: a
@@ -198,10 +198,10 @@ function Markdown({ text, html, cwd, file, tree }: { text: string; html?: boolea
     };
     return { ...MD_COMPONENTS, img };
   }, [cwd, file?.reference, file?.path]);
-  const { remarkPlugins, source } = useMemo(() => markdownSource(text, tree), [text, tree]);
+  const { remarkPlugins, source } = useMemo(() => chooseMarkdownSource(text, tree), [text, tree]);
   return (
     <div className="md">
-      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePluginsFor(html, tree)} components={components}>{source}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={chooseRehypePlugins(html, tree)} components={components}>{source}</ReactMarkdown>
     </div>
   );
 }

@@ -19,7 +19,7 @@ export function FileDocument({ f, source }: { f: DiffFile; source: FileSource })
   const wholeDocument = (note?: string) => <WholeDocument text={head.text!} source={source} path={f.path} note={note} />;
   if (f.status === "added") return wholeDocument();
   if (capped && source.number === undefined) return wholeDocument("This diff is too long to compare here, so this is the whole document.");
-  const lines = capped ? linesOfWholeDiff(whole) : f.lines;
+  const lines = capped ? readWholeDiffLines(whole) : f.lines;
   if (!Array.isArray(lines)) return lines;
   const before = textBeforeChanges(head.text, lines);
   if (before === null) return wholeDocument("The diff does not match the file at the head commit, so this is the whole document.");
@@ -27,7 +27,7 @@ export function FileDocument({ f, source }: { f: DiffFile; source: FileSource })
 }
 
 // The whole diff's lines, or what shows while it loads or once it could not be had.
-function linesOfWholeDiff(whole: WholeDiff): DiffLine[] | ReactElement {
+function readWholeDiffLines(whole: WholeDiff): DiffLine[] | ReactElement {
   if (whole && typeof whole === "object" && "error" in whole) return <p className="error diff-note">Could not load the diff: {whole.error}</p>;
   if (!whole || whole === "loading") return <p className="muted diff-note">Loading…</p>;
   if (!whole.file) return <p className="muted diff-note">The pull request no longer changes this file.</p>;
