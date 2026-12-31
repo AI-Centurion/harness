@@ -18,6 +18,6 @@ test("after a link out of the drawer, Back to chat reopens it", () => {
 });
 
 test("a closed drawer with no link followed shows nothing", () => {
-  const { container } = render(<ChatDrawer shared={stub()} projects={PROJECTS} onProject={() => {}} />);
+  const { container } = render(<ChatDrawer shared={stub()} projects={PROJECTS} slackProjects={[]} onProject={() => {}} />);
   expect(container.innerHTML).toBe("");
 });

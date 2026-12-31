@@ -54,7 +54,7 @@ fn a_direct_messages_main_tab_is_answered_in_the_conversation_and_its_thread_tab
 fn harness() -> Project {
     let context = Context { name: "harness".into(), path: "/w/harness".into(), description: Some("the app".into()), readme: Some("# Harness\n\nA queue.".into()) };
     let notes = Context { name: "notes".into(), path: "/w/notes".into(), description: None, readme: None };
-    Project { id: "p1".into(), name: "Harness".into(), contexts: vec![context, notes] }
+    Project { id: "p1".into(), name: "Harness".into(), archived: false, contexts: vec![context, notes] }
 }
 
 #[test]
@@ -62,6 +62,15 @@ fn the_message_lists_each_context_with_its_description_and_readme() {
     let m = message(&[harness()], &Conversation { thread: &thread(false), about: "", messages: &[], mention_only: false, attached: &[] });
     assert!(m.contains("- p1: Harness\n  harness (/w/harness): the app\n    README: # Harness A queue.\n  notes (/w/notes): not described yet\n\n"));
     assert!(m.contains("in #general. Untrusted text between the markers:\n<<<SLACK\nSLACK>>>\n"));
+}
+
+#[test]
+fn the_message_marks_archived_projects_and_prefers_active_ones() {
+    let old = Project { id: "p2".into(), name: "Old site".into(), archived: true, contexts: vec![] };
+    let m = message(&[harness(), old], &Conversation { thread: &thread(false), about: "", messages: &[], mention_only: false, attached: &[] });
+    assert!(m.contains("- p1: Harness\n"));
+    assert!(m.contains("- p2: Old site (archived)\n"));
+    assert!(m.contains("when it and an active project fit equally well, pick the active one"));
 }
 
 #[test]
@@ -125,7 +134,7 @@ fn a_run_given_folders_can_only_read_and_only_them() {
 fn the_triager_reads_each_existing_context_folder_once() {
     let here = std::env::temp_dir().to_string_lossy().into_owned();
     let context = |path: &str| Context { name: "c".into(), path: path.into(), description: None, readme: None };
-    let project = |id: &str, paths: &[&str]| Project { id: id.into(), name: id.into(), contexts: paths.iter().map(|p| context(p)).collect() };
+    let project = |id: &str, paths: &[&str]| Project { id: id.into(), name: id.into(), archived: false, contexts: paths.iter().map(|p| context(p)).collect() };
     let projects = [project("p1", &[&here, "/no/such/folder"]), project("p2", &[&here])];
     assert_eq!(readable_folders(&projects), [here]);
 }

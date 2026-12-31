@@ -48,7 +48,7 @@ pub fn pending(app: &AppHandle, token: &str) -> Result<(), String> {
 }
 
 fn ask(app: &AppHandle, token: &str, thread: &SlackThread, messages: &[SlackMessage]) -> Result<Answer, String> {
-    let projects = with_db(&app.state::<Db>(), |c| db::visible_projects(c, false))?;
+    let projects = with_db(&app.state::<Db>(), |c| db::visible_projects(c, true))?;
     let listed = projects.iter().map(|p| seen_by_triager(&app.state::<Db>(), p)).collect::<Result<Vec<_>, String>>()?;
     let about = if thread.direct { String::new() } else { channel::about(token, &thread.channel) };
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
@@ -113,7 +113,7 @@ pub fn seen_by_triager(db: &Db, project: &db::Project) -> Result<Project, String
         let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| f.path.clone());
         contexts.push(Context { name, path: f.path.clone(), description: description(&entries), readme: readme(folder) });
     }
-    Ok(Project { id: project.id.clone(), name: project.name.clone(), contexts })
+    Ok(Project { id: project.id.clone(), name: project.name.clone(), archived: project.archived, contexts })
 }
 
 /// The shape of the triager's answer.

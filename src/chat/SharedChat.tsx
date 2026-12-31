@@ -7,6 +7,7 @@ import { AddImageButton, ImageField, useImages, withImages } from "../images";
 import { isReadOnly, useMe } from "../sharing";
 import { invoke } from "../transport";
 import { Fold } from "../queue";
+import { type SlackProject } from "../slack/types";
 import { QUEUE_LINK, usePhone } from "../util";
 import { type ChatInfo, type ChatMessage, type ChatProject } from "./types";
 import { useShownPane } from "./shownPane";
@@ -35,9 +36,10 @@ import { useSlackClaudePane } from "../slack/useSlackClaudePane";
 import { FollowControls, FollowMeButton } from "../follow/FollowControls";
 
 // `drawer`: a drawer from the right, not under the queue. `projects`: the projects this window knows, to name a chat's
-// context and pick a new one. `selected`: the project shown, the context a new chat starts with. `onProject` opens a
+// context and pick a new one. `slackProjects`: the projects a Slack conversation can be about, archived ones too.
+// `selected`: the project shown, the context a new chat starts with. `onProject` opens a
 // project named in the context.
-export function SharedChat({ shared, projects, selected = null, drawer = false, onProject }: { shared: SharedChatState; projects: ChatProject[]; selected?: string | null; drawer?: boolean; onProject: (id: string) => void }) {
+export function SharedChat({ shared, projects, slackProjects, selected = null, drawer = false, onProject }: { shared: SharedChatState; projects: ChatProject[]; slackProjects: SlackProject[]; selected?: string | null; drawer?: boolean; onProject: (id: string) => void }) {
   const me = useMe();
   const phone = usePhone();
   const owner = !isReadOnly(me);
@@ -122,7 +124,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
     reload();
   }
 
-  const slackTabs = useSlackTabs({ threads: shared.slack.threads, waiting: shared.slack.waiting, asking: shared.slack.asking, finished: shared.slack.finished, current: slack, projects, onPick: shared.slack.pick, onEnd: (id) => run(() => shared.slack.end(id)), onProjects: shared.slack.setProjects });
+  const slackTabs = useSlackTabs({ threads: shared.slack.threads, waiting: shared.slack.waiting, asking: shared.slack.asking, finished: shared.slack.finished, current: slack, projects: slackProjects, onPick: shared.slack.pick, onEnd: (id) => run(() => shared.slack.end(id)), onProjects: shared.slack.setProjects });
   const chatTabs = chatTabList({
     chats: shared.chatsOn ? shared.list.chats : [],
     current,

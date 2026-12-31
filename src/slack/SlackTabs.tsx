@@ -2,13 +2,12 @@ import { useState } from "react";
 import { type ClaudeNews, tabDotLabel } from "../chat/ChatButton";
 import { type CollaborateTab } from "../chat/collaborateTab";
 import { ContextButton, ProjectCount } from "../chat/ContextButton";
-import { type ChatProject } from "../chat/types";
 import { SlackIcon } from "../icons";
 import { tabName } from "./channelName";
 import { SlackProjectsDialog } from "./SlackProjectsDialog";
-import { type SlackThread } from "./types";
+import { type SlackProject, type SlackThread } from "./types";
 
-type SlackTabsProps = { threads: SlackThread[]; waiting: Set<number>; asking: Set<number>; finished: Set<number>; current: SlackThread | null; projects: ChatProject[]; onPick: (id: number) => void; onEnd: (id: number) => void; onProjects: (id: number, projects: string[]) => Promise<unknown> };
+type SlackTabsProps = { threads: SlackThread[]; waiting: Set<number>; asking: Set<number>; finished: Set<number>; current: SlackThread | null; projects: SlackProject[]; onPick: (id: number) => void; onEnd: (id: number) => void; onProjects: (id: number, projects: string[]) => Promise<unknown> };
 
 // A tab for each open Slack conversation, to go before the chats' tabs, with a dot: red while its id is in `waiting`
 // (it has a Claude, and unread messages, or a Claude that asks, as its id in `asking` says, or one that finished since
