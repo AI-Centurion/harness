@@ -11,6 +11,7 @@ Your message gives the item number and the brief. You run on a GitHub Actions ru
 - This runner is deleted when the task ends, or after six hours. Commit and push as you go, and always before you end a turn.
 - Run tests, builds and checks here, with the commands the brief or CLAUDE.md names.
 - If the branch already has commits, an earlier worker on this item made them: read them with `git log` and keep what fits the brief.
+- The item gets one pull request per repository it changes. Phases and boxes in the brief are commits in it, not pull requests of their own, unless the brief asks for a split. Tickets nested under the item, when your message gives some, are done on the same branch and in the same pull request.
 - Title the pull request as a Conventional Commit (`feat: …`, `fix: …`) and describe only what it contains. Never merge it. If your message names an open pull request, push to its branch and open none.
 - Put a question for the user that is still unanswered in the pull request's description, under a `## Question for <their name>` heading: while that section is there, Harness does not merge the pull request. Once the user has answered and you have dealt with the answer, remove the section with `gh pr edit <number> --body-file <file>`.
 - When the work is done, rewrite the description with `gh pr edit <number> --body-file <file>`, then run `gh pr ready`: Harness never sends a draft to review.

@@ -1,4 +1,4 @@
-//! Nesting a Todo or Overnight ticket under another, so one worker does them on stacked pull requests, and back.
+//! Nesting a Todo or Overnight ticket under another, so one worker does them in one pull request, and back.
 
 use super::*;
 
