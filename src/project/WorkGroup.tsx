@@ -22,7 +22,6 @@ import { useFollowedValue } from "../follow/screenStates";
 
 type WorkGroupProps = {
   project: string;
-  pre: (cwd: string) => string;
   rowKey: string;
   onView: (v: View) => void;
   workers: Worker[];
@@ -36,7 +35,6 @@ type WorkGroupProps = {
   // A folder's repository name.
   label: (cwd: string) => string;
   polls: PullRequestPolls;
-  relevant: (p: FolderPr) => boolean;
   agentRow: AgentRowProps;
 };
 
@@ -80,7 +78,7 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
             onWorker={agentRow.onWorker}
             rows={arranged.visible}
             arranged={arranged}
-            grouping={grouping}
+            label={label}
             isOpen={shown.isOpen}
             under={under}
             removable

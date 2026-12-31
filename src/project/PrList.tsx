@@ -1,20 +1,16 @@
 import { type ReactNode } from "react";
 import { type View, type Worker, workOn } from "../util";
 import { type FolderPr, prKey } from "./folderPr";
-import { type PrGrouping } from "./groupPrs";
+import { type GroupedPr } from "./groupPrs";
 import { type Verdicts } from "./types";
 import { PrMark, prStatus } from "./PrMark";
 import { PrBadges } from "./PrBadges";
 import { type ArrangedPrs } from "./arrangePrs";
+import { PrListHeading } from "./PrListHeading";
+import { PrName } from "./PrName";
+import { PrOverlap } from "./PrOverlap";
 import { PrRow } from "./PrRow";
 import { RemoveButton } from "./RemoveButton";
-
-// A repo heading before a row whose repo differs from the row above it, and a grouping heading before a row whose repo
-// or heading differs.
-type Headed = { heading?: string; repo?: string };
-const startsRepo = (rows: Headed[], i: number) => rows[i].repo !== undefined && (i === 0 || rows[i - 1].repo !== rows[i].repo);
-const startsGroup = (rows: Headed[], i: number) =>
-  rows[i].heading !== undefined && (i === 0 || rows[i - 1].heading !== rows[i].heading || rows[i - 1].repo !== rows[i].repo);
 
 // For each row, whether it sits under an expanded ancestor and whether it ends the blue block of an expanded pull request
 // (the block runs from the expanded row to its last descendant). Rows come ordered with their children after them.
@@ -31,12 +27,11 @@ export function blockOf(rows: { pr: FolderPr; depth: number }[], expanded: (p: F
 }
 
 type PrListProps = {
-  rows: { pr: FolderPr; depth: number; heading?: string; repo?: string }[];
+  rows: GroupedPr<FolderPr>[];
   arranged: ArrangedPrs;
-  grouping: PrGrouping;
-  pre: (cwd: string) => string;
+  // A folder's repository name.
+  label: (cwd: string) => string;
   isOpen: (p: FolderPr) => boolean;
-  relevant: (p: FolderPr) => boolean;
   rowKey: string;
   onView: (v: View) => void;
   onWorker?: (id: number) => void;
@@ -55,49 +50,50 @@ type PrListProps = {
   children: ReactNode;
 };
 
-export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, below, agentIcons, isExpanded, under, removable, children }: PrListProps) {
+export function PrList({ rows, arranged, label, isOpen, rowKey, onView, onWorker, workers, verdicts, below, agentIcons, isExpanded, under, removable, children }: PrListProps) {
   const blocks = blockOf(rows, (p) => isExpanded?.(p) ?? false);
   const statusOf = (p: FolderPr) => {
     const status = prStatus(p, workOn(workers, p.headRefName));
     return !agentIcons && status?.agent && under.get(prKey(p))?.some((w) => w.id === status.agent?.item) ? null : status;
   };
+  const renderRow = ({ pr: p, depth, repoPlace }: GroupedPr<FolderPr>, i: number) => [
+    <PrRow
+      key={prKey(p)}
+      p={p}
+      depth={depth}
+      blockClass={[blocks[i].underExpanded && "in-block", blocks[i].ends && !isExpanded?.(p) && "block-end"].filter(Boolean).join(" ")}
+      current={isOpen(p)}
+      status={statusOf(p)}
+      onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
+      onOpenAgent={(item) => onWorker?.(item)}
+      remove={removable && <RemoveButton label={`Close #${p.number}`} />}
+      agentIcons={agentIcons?.(p)}
+    >
+      <PrMark p={p} ready={arranged.ready(p)} agents={workOn(workers, p.headRefName)} />
+      <span className="pr-names">
+        <PrName name={repoPlace === "name" ? label(p.cwd) : p.headRefName} />
+        {repoPlace === "underName" && <span className="pr-repository" title={label(p.cwd)}>{label(p.cwd)}</span>}
+      </span>
+      <PrBadges p={p} workers={workers} verdicts={verdicts} />
+    </PrRow>,
+    below(p, depth, blocks[i].inBlock && !blocks[i].ends ? "in-block" : ""),
+  ];
   return (
     <ul>
-      {rows.flatMap(({ pr: p, depth, heading, repo }, i) => [
-        ...(startsRepo(rows, i)
-          ? [
-              <li key={`repo:${repo}`} className="item pr-branch pr-repo" title={repo}>
-                <span className="label">{repo}</span>
-              </li>,
-            ]
-          : []),
-        ...(startsGroup(rows, i)
-          ? [
-              <li key={`heading:${repo}/${heading}`} className={`item pr-branch${repo === undefined ? "" : " pr-group"}`} title={heading}>
-                <span className="label">{heading}</span>
-              </li>,
-            ]
-          : []),
-        <PrRow
-          key={prKey(p)}
-          p={p}
-          depth={depth}
-          blockClass={[blocks[i].underExpanded && "in-block", blocks[i].ends && !isExpanded?.(p) && "block-end"].filter(Boolean).join(" ")}
-          relevant={relevant(p)}
-          current={isOpen(p)}
-          status={statusOf(p)}
-          ready={arranged.ready(p)}
-          onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
-          onOpenAgent={(item) => onWorker?.(item)}
-          remove={removable && <RemoveButton label={`Close #${p.number}`} />}
-          agentIcons={agentIcons?.(p)}
-        >
-          <PrMark p={p} agents={workOn(workers, p.headRefName)} />
-          <span className="label">{`${grouping === "branch" ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>
-          <PrBadges p={p} workers={workers} verdicts={verdicts} />
-        </PrRow>,
-        below(p, depth, blocks[i].inBlock && !blocks[i].ends ? "in-block" : ""),
-      ])}
+      {rows.flatMap((row, i) => {
+        const { heading, overlap } = row;
+        const startsGroup = heading !== undefined && heading !== rows[i - 1]?.heading;
+        const startsOverlap = overlap !== undefined && overlap !== rows[i - 1]?.overlap;
+        return [
+          startsGroup && <PrListHeading key={`heading:${heading}`} text={heading} count={rows.filter((r) => r.heading === heading).length} />,
+          startsOverlap && (
+            <PrOverlap key={`overlap:${prKey(row.pr)}`} overlap={overlap}>
+              {rows.flatMap((r, j) => (r.overlap === overlap ? renderRow(r, j) : []))}
+            </PrOverlap>
+          ),
+          ...(overlap ? [] : renderRow(row, i)),
+        ];
+      })}
       {children}
     </ul>
   );

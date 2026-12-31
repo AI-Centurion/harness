@@ -65,7 +65,7 @@ test("my or my agents' pull requests with failed checks or a conflict add one it
     ],
   });
   const first = panel({ cwds: [cwd] });
-  await screen.findByText("#1 b1");
+  await screen.findByText("b1");
   const items = [
     { cwd, kind: "checks", number: 1, title: "Title 1", branch: "b1", note: "lint, test" },
     { cwd, kind: "conflict", number: 2, title: "Title 2", branch: "b2", note: "" },
@@ -79,7 +79,7 @@ test("my or my agents' pull requests with failed checks or a conflict add one it
   // The same head commits again: nothing new. A pull request gone from the list leaves the record.
   backend({ pull_requests: () => [pr(2, { mine: true, headRefOid: "h2", mergeable: "CONFLICTING", checks: { state: "failed", failing: ["build"] } })] });
   panel({ cwds: [cwd] });
-  await screen.findByText("#2 b2");
+  await screen.findByText("b2");
   await settle();
   expect(calls("add_finishing_item")).toEqual(items);
   const told = JSON.parse(localStorage.getItem("checksTold")!);
@@ -102,7 +102,7 @@ test("a failing add_finishing_item shows in the queue's error line, and a failin
   });
   try {
     panel({ cwds: [cwd], queue: true });
-    await screen.findByText("#1 b1");
+    await screen.findByText("b1");
     await settle();
     expect(screen.getByRole("alert").textContent).toBe("The failed checks on #1 could not be queued for fixing: no queue");
     expect(calls("add_finishing_item")).toHaveLength(1);
@@ -116,5 +116,5 @@ test("cached pull requests show at once, before the folder answers", async () =>
   prCache.set(cwd, [pr(8)]);
   backend({ pull_requests: () => new Promise(() => {}) });
   panel({ cwds: [cwd] });
-  expect(await screen.findByText("#8 b8")).toBeTruthy();
+  expect(await screen.findByText("b8")).toBeTruthy();
 });

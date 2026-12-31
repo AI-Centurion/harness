@@ -80,6 +80,18 @@ test("busy-queue's Work group shows a pull request's agent and the agent's worki
   await expect(nav).toHaveScreenshot("busy-queue-work.png");
 });
 
+for (const grouping of ["files", "repo", "branch", "next", "none"]) {
+  test(`many-pull-requests' Work group grouped by ${grouping}`, async ({ page }) => {
+    await open(page, "many-pull-requests&work");
+    if (await page.locator(".nav-open-button").isVisible()) await openSidebarDrawer(page);
+    const nav = page.locator("#nav");
+    await nav.getByRole("combobox", { name: "Group pull requests by" }).selectOption(grouping);
+    await withinWidth(page, nav.locator(".pr-name-end, .pr-number"));
+    await checkLayout(page);
+    await expect(nav).toHaveScreenshot(`many-pull-requests-${grouping}.png`);
+  });
+}
+
 test("the About dialog links a fork contributor's GitHub profile on their change's row", async ({ page }) => {
   await open(page, "busy-queue");
   if (await page.locator(".nav-open-button").isVisible()) await page.locator(".nav-open-button").click();

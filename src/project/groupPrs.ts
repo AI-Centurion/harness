@@ -1,12 +1,20 @@
 import { baseName } from "../util";
-import { type Nestable, type Nested, nestPrs } from "./nestPrs";
+import { type Nestable, nestPrs } from "./nestPrs";
+import { type Chain, findOverlaps, type Overlap } from "./overlaps";
+import { NEXT_STEPS, type NextStep } from "./prState";
 
-export type PrGrouping = "files" | "repo" | "branch";
-export const PR_GROUPINGS: [PrGrouping, string][] = [["files", "Conflicts"], ["repo", "Repo"], ["branch", "Branch name"]];
+export type PrGrouping = "files" | "repo" | "branch" | "next" | "none";
+export const PR_GROUPINGS: [PrGrouping, string][] = [["files", "Conflicts"], ["repo", "Repo"], ["branch", "Branch name"], ["next", "Next step"], ["none", "None"]];
 
-// One folder's pull requests nested, then split into chains: a top pull request and those nested under it.
+// Where a row says which repository its pull request is in: as its name, under its name, or nowhere, when the heading
+// says it or the project has only one.
+export type RepoPlace = "name" | "underName" | undefined;
+export type GroupedPr<T> = { pr: T; depth: number; heading?: string; repoPlace: RepoPlace; overlap?: Overlap };
+type Group<T> = { heading?: string; repoPlace: RepoPlace; overlap?: Overlap; chains: Chain<T>[] };
+
+// `prs` nested (`nestPrs`), then split into chains.
 function splitChains<T extends Nestable>(prs: T[]) {
-  const chains: Nested<T>[][] = [];
+  const chains: Chain<T>[] = [];
   for (const r of nestPrs(prs, () => true)) {
     if (r.depth === 0) chains.push([r]);
     else chains[chains.length - 1].push(r);
@@ -14,64 +22,38 @@ function splitChains<T extends Nestable>(prs: T[]) {
   return chains;
 }
 
-// For each chain, whether it changes a file another chain changes.
-function findFileSharing<T extends Nestable>(chains: Nested<T>[][]) {
-  const paths = chains.map((c) => new Set(c.flatMap((r) => r.pr.files ?? [])));
-  const count = new Map<string, number>();
-  for (const set of paths) for (const f of set) count.set(f, (count.get(f) ?? 0) + 1);
-  return paths.map((set) => [...set].some((f) => count.get(f)! > 1));
+// The "files" grouping: each set of chains that change the same files, repository by repository, then the rest.
+function groupByFiles<T extends Nestable>(prs: T[], cwds: string[], repoPlace: RepoPlace): Group<T>[] {
+  const repos = cwds.map((cwd) => findOverlaps(splitChains(prs.filter((p) => p.cwd === cwd))));
+  return [
+    ...repos.flatMap((r) => r.sets.map((s) => ({ ...s, heading: "Change the same file", repoPlace }))),
+    { heading: "No overlap", repoPlace, chains: repos.flatMap((r) => r.alone) },
+  ];
 }
 
-// One folder's rows for the "files" grouping: the chains that share no file, then those that do.
-function groupRepoByFiles<T extends Nestable>(prs: T[], cwd: string, multi: boolean, label: (cwd: string) => string) {
-  const chains = splitChains(prs.filter((p) => p.cwd === cwd));
-  const sharesFiles = findFileSharing(chains);
-  const repo = multi ? label(cwd) : undefined;
-  const group = (sharing: boolean, heading: string) => chains.filter((_, i) => sharesFiles[i] === sharing).flatMap((c) => c.map((r) => ({ ...r, heading, repo })));
-  return [...group(false, "No shared files"), ...group(true, "Shared files")];
+// The "branch" grouping: each branch that several repositories have a pull request on, whose rows are not nested, then
+// the rest, with no heading when there is no such branch.
+function groupByBranch<T extends Nestable>(prs: T[], repoPlace: RepoPlace): Group<T>[] {
+  const isShared = (p: T) => prs.some((q) => q.cwd !== p.cwd && q.headRefName === p.headRefName);
+  const branches = [...new Set(prs.filter(isShared).map((p) => p.headRefName))];
+  return [
+    ...branches.map((heading): Group<T> => ({ heading, repoPlace: "name", chains: nestPrs(prs.filter((p) => p.headRefName === heading), () => false).map((r) => [r]) })),
+    { heading: branches.length ? "In one repository only" : undefined, repoPlace, chains: splitChains(prs.filter((p) => !isShared(p))) },
+  ];
 }
 
-type Ordering<T> = { ordered: T[]; headingOf: (p: T) => string | undefined };
-
-// The "repo" grouping: by repo in `cwds` order, under the repo's name when there are several.
-function orderByRepo<T extends Nestable>(prs: T[], cwds: string[], multi: boolean, label: (cwd: string) => string): Ordering<T> {
-  return {
-    ordered: [...prs].sort((a, b) => cwds.indexOf(a.cwd) - cwds.indexOf(b.cwd)),
-    headingOf: (p) => (multi ? label(p.cwd) : undefined),
-  };
+function groupChains<T extends Nestable>(prs: T[], mode: PrGrouping, cwds: string[], nextStepOf: (p: T) => NextStep, label: (cwd: string) => string): Group<T>[] {
+  const repoPlace = cwds.length > 1 ? "underName" : undefined;
+  if (mode === "files") return groupByFiles(prs, cwds, repoPlace);
+  if (mode === "branch") return groupByBranch(prs, repoPlace);
+  if (mode === "repo") return cwds.map((cwd) => ({ heading: label(cwd), repoPlace: undefined, chains: splitChains(prs.filter((p) => p.cwd === cwd)) }));
+  const chains = splitChains(prs);
+  if (mode === "none") return [{ repoPlace, chains }];
+  return NEXT_STEPS.map((step) => ({ heading: step, repoPlace, chains: chains.filter(([top]) => nextStepOf(top.pr) === step) }));
 }
 
-// The "branch" grouping: each shared branch's pull requests together under its name, then the rest.
-function orderByBranch<T extends Nestable>(prs: T[], sharesBranch: (p: T) => boolean): Ordering<T> {
-  const anyShared = prs.some(sharesBranch);
-  return {
-    ordered: [
-      ...prs.flatMap((p, _, all) => {
-        if (!sharesBranch(p)) return [];
-        const onBranch = all.filter((q) => q.headRefName === p.headRefName);
-        return onBranch[0] === p ? onBranch : [];
-      }),
-      ...prs.filter((p) => !sharesBranch(p)),
-    ],
-    headingOf: (p) => (sharesBranch(p) ? p.headRefName : anyShared ? "Not grouped" : undefined),
-  };
-}
-
-// `prs` ordered and nested (`nestPrs`) for the Pull requests list, each row with the heading it sits under and, in
-// "files", the repo heading above that; a nested row has its top row's headings. Headings are left out where they
-// would tell nothing (one repo, an empty group, no shared branch). "files": by repo in `cwds` order, then the chains
-// (a top pull request and those nested under it) that change no file another chain in the repo changes, then the
-// rest. "repo": by repo in `cwds` order. "branch": pull requests of different repos on the same branch together under
-// its name, the rest after them under "Not grouped".
-export function groupPrs<T extends Nestable>(prs: T[], mode: PrGrouping, cwds: string[], label: (cwd: string) => string = baseName): { pr: T; depth: number; heading?: string; repo?: string }[] {
-  const multi = cwds.length > 1;
-  if (mode === "files") return cwds.flatMap((cwd) => groupRepoByFiles(prs, cwd, multi, label));
-  const sharesBranch = (p: T) => mode === "branch" && multi && prs.some((q) => q.cwd !== p.cwd && q.headRefName === p.headRefName);
-  const { ordered, headingOf } = mode === "repo" ? orderByRepo(prs, cwds, multi, label) : orderByBranch(prs, sharesBranch);
-  // Shared-branch groups keep their place under the branch's name; the others nest under the pull request they go into.
-  let top: string | undefined;
-  return nestPrs(ordered, (p) => !sharesBranch(p)).map((n) => {
-    if (n.depth === 0) top = headingOf(n.pr);
-    return { ...n, heading: top };
-  });
+// `prs` ordered for the list, each with the heading it sits under, if any. A pull request nested under the one it goes
+// into stays there, in the group of the top one. An empty group has no rows, so no heading.
+export function groupPrs<T extends Nestable>(prs: T[], mode: PrGrouping, cwds: string[], nextStepOf: (p: T) => NextStep, label: (cwd: string) => string = baseName): GroupedPr<T>[] {
+  return groupChains(prs, mode, cwds, nextStepOf, label).flatMap(({ chains, ...group }) => chains.flat().map((r) => ({ ...r, ...group })));
 }

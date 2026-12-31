@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { backend, folder, pr, worker, panel, heading, settle } from "./SessionPanel.helpers";
+import { backend, folder, pr, worker, panel, heading, settle, prButton } from "./SessionPanel.helpers";
 
 test("collapsed groups give their counts and dots", async () => {
   const cwd = folder("r");
@@ -14,7 +14,7 @@ test("collapsed groups give their counts and dots", async () => {
     workers: [worker(1), worker(2, { agent_asking: true })],
     project: { project_contexts: [{ path: "/ctx", tmux_session: null }], files: ["/elsewhere/x.md"] },
   });
-  await screen.findByText("#1 b1");
+  await screen.findByText("b1");
   await screen.findByText("README.md");
   for (const g of ["Pull requests", "Agents", "Project context", "Important files", "Artifacts", "Branches", "Working trees"]) {
     fireEvent.click(heading(g));
@@ -71,10 +71,10 @@ test("collapsed Agents puts each agent and its held tree under its pull request'
     worker(4, { pr_number: 3, pr_folder: cwd }),
   ];
   panel({ cwds: [cwd], workers });
-  await screen.findByText("#1 b1");
+  await screen.findByText("b1");
   // The agents' list right after a pull request's row, if any.
   const underPr = (label: string) => {
-    const next = screen.getByText(label).closest("li")!.nextElementSibling;
+    const next = prButton(label).closest("li")!.nextElementSibling;
     return next?.classList.contains("pr-agents") ? next : null;
   };
   expect(document.querySelector(".pr-agents")).toBeNull();
@@ -82,12 +82,12 @@ test("collapsed Agents puts each agent and its held tree under its pull request'
   fireEvent.click(heading("Working trees"));
   fireEvent.click(heading("Agents"));
   await screen.findByRole("button", { name: /^Agents/, expanded: false });
-  expect(underPr("#1 b1")!.textContent).toContain("Worker 1");
+  expect(underPr("b1")!.textContent).toContain("Worker 1");
   expect(document.querySelector(".pr-status")).toBeNull();
-  const second = underPr("#2 b2")!;
+  const second = underPr("b2")!;
   expect(second.textContent).toContain("b2"); // a conversation on a pull request shows its branch
   expect(second.querySelector(".nested-tree")!.getAttribute("title")).toBe(chatTree);
-  expect(underPr("#3 b3")).toBeNull();
+  expect(underPr("b3")).toBeNull();
   expect(screen.queryByText("Worker 3")).toBeNull();
   expect(screen.queryByText("Worker 4")).toBeNull();
   // The heading counts every agent, including those under a pull request row.
