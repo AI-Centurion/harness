@@ -123,7 +123,6 @@ export function SessionPanel(props: SessionPanelProps) {
         {workView ? (
           <WorkGroup
             project={project}
-            pre={pre}
             rowKey={rowKey}
             onView={onView}
             workers={workers}
@@ -134,14 +133,12 @@ export function SessionPanel(props: SessionPanelProps) {
             repoErrors={repoErrors}
             label={label}
             polls={polls}
-            relevant={relevant}
             agentRow={agentRow}
           />
         ) : (
           <>
             <PullRequestsGroup
               project={project}
-              pre={pre}
               rowKey={rowKey}
               onView={onView}
               onWorker={props.onWorker}
@@ -151,7 +148,6 @@ export function SessionPanel(props: SessionPanelProps) {
               repoErrors={repoErrors}
               label={label}
               polls={polls}
-              relevant={relevant}
               under={under}
               below={(p, depth) => <PrAgents key={`agents:${prKey(p)}`} depth={depth} agents={under.get(prKey(p))} homeward={homeward} home={agentsHead} {...agentRow} />}
             />

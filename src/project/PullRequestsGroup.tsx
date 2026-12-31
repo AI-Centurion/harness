@@ -15,7 +15,6 @@ import { type ShownPrs } from "./useShownPrs";
 
 type PullRequestsGroupProps = {
   project: string;
-  pre: (cwd: string) => string;
   rowKey: string;
   onView: (v: View) => void;
   onWorker?: (id: number) => void;
@@ -27,7 +26,6 @@ type PullRequestsGroupProps = {
   // A folder's repository name.
   label: (cwd: string) => string;
   polls: PullRequestPolls;
-  relevant: (p: FolderPr) => boolean;
   // What sits under a pull request's row: its agents while Agents is collapsed.
   below: (p: FolderPr, depth: number) => ReactNode;
   under: Map<string, Worker[]>;
@@ -52,7 +50,7 @@ export function PullRequestsGroup({ project, shown, polls, repoErrors, label, ..
     >
       <PrNotes loading={!loaded && !errors.length} polls={polls} />
       {loaded && arranged.visible && (
-        <PrList {...props} rows={arranged.visible} arranged={arranged} grouping={grouping} isOpen={shown.isOpen}>
+        <PrList {...props} rows={arranged.visible} arranged={arranged} label={label} isOpen={shown.isOpen}>
           <PrListFoot arranged={arranged} all={shown.all} onToggle={() => shown.setAll(!shown.all)} />
         </PrList>
       )}

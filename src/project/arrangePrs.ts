@@ -1,6 +1,7 @@
-import { type OpenTicketRow, type PrVisibility, type View, type Worker, workOn } from "../util";
+import { type OpenTicketRow, type PrVisibility, type View, type Worker } from "../util";
 import { type FolderPr } from "./folderPr";
 import { groupPrs, type PrGrouping } from "./groupPrs";
+import { findNextStep } from "./prState";
 import { filterPrs } from "./prFilters";
 import { hasWorkingAgent } from "./agentPrs";
 import { type FolderRepo } from "./types";
@@ -12,10 +13,6 @@ export function makeOpenPrTest(view: View | null, rowKey: string, openTicketRow:
   const openPr = openTicketRow ? openTicketRow.pr : viewPr;
   return (p: FolderPr) => openPr?.number === p.number && openPr.cwd === p.cwd;
 }
-
-// All listed pull requests, not only the first few, so titles do not shift when the list expands.
-const needsMarkGap = (shownPrs: FolderPr[] | undefined, workers: Worker[]) =>
-  !!shownPrs && shownPrs.some((p) => p.checks.state !== "none" || p.mergeable === "CONFLICTING" || workOn(workers, p.headRefName).length > 0);
 
 type PrArrangement = {
   prs: FolderPr[] | undefined;
@@ -39,14 +36,13 @@ export function arrangePrs({ prs, mode, loaded, relevant, isOpen, all, grouping,
   const hasOthers = !!prs && loaded && prs.some((p) => mode(p.cwd) === "relevant" && !relevant(p));
   // Ready to merge, while no agent on it is mid-turn.
   const ready = (p: FolderPr) => relevant(p) && !!p.readyToMerge && !hasWorkingAgent(p, workers, repoList);
-  const nested = shownPrs && groupPrs(shownPrs, grouping, cwds, label);
+  const nested = shownPrs && groupPrs(shownPrs, grouping, cwds, (p) => findNextStep(p, ready(p)), label);
   return {
     visible: nested,
     hasOthers,
     ready,
     count: nested?.length,
     dot: shownPrs?.some(ready) ? ("ready" as const) : undefined,
-    markGap: needsMarkGap(shownPrs, workers),
   };
 }
 export type ArrangedPrs = ReturnType<typeof arrangePrs>;
