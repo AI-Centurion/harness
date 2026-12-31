@@ -1,0 +1,77 @@
+import { render } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { type FolderPr } from "./folderPr";
+import { type GroupedPr } from "./groupPrs";
+import { type ArrangedPrs } from "./arrangePrs";
+import { PrList } from "./PrList";
+import { PrRow } from "./PrRow";
+
+const pr = (number: number) =>
+  ({ number, title: `Title ${number}`, cwd: "/repo", headRefName: `b${number}`, state: "OPEN", checks: { state: "passed", failing: [], running: [] } }) as unknown as FolderPr;
+const row = (number: number, depth = 0): GroupedPr<FolderPr> => ({ pr: pr(number), depth, repoPlace: "none" });
+
+// Each row's class and, after it, what `below` was given for it, as `below:<number>:<blockClass>`.
+const draw = (rows: GroupedPr<FolderPr>[], expanded: number[], props: { removable?: boolean } = {}) => {
+  const { container } = render(
+    <PrList
+      rows={rows}
+      arranged={{ ready: () => false } as unknown as ArrangedPrs}
+      label={() => "repo"}
+      isOpen={() => false}
+      rowKey="s"
+      onView={() => {}}
+      workers={[]}
+      verdicts={[]}
+      under={new Map()}
+      agentIcons={() => <span />}
+      isExpanded={(p) => expanded.includes(p.number)}
+      below={(p, _depth, blockClass) => <li key={`below:${p.number}`} data-below={`${p.number}:${blockClass}`} />}
+      {...props}
+    >
+      {null}
+    </PrList>,
+  );
+  return [...container.querySelectorAll("ul > li")].map((li) => li.getAttribute("data-below") ?? `${li.getAttribute("data-anchor")}:${li.className}`);
+};
+
+test("an expanded pull request's descendants sit in its blue block, and the last one ends it", () => {
+  expect(draw([row(1), row(2, 1), row(3, 2), row(4)], [1], { removable: true })).toEqual([
+    "pull-request:1:removable",
+    "1:in-block",
+    "pull-request:2:removable in-block",
+    "2:in-block",
+    "pull-request:3:removable in-block block-end",
+    "3:",
+    "pull-request:4:removable",
+    "4:",
+  ]);
+});
+
+test("an expanded pull request with no descendants ends its own block without the end class, which its agents carry", () => {
+  expect(draw([row(1), row(2)], [1], { removable: true })).toEqual(["pull-request:1:removable", "1:", "pull-request:2:removable", "2:"]);
+});
+
+test("an expanded descendant at the end of the block does not take the end class", () => {
+  expect(draw([row(1), row(2, 1)], [1, 2], { removable: true })).toEqual(["pull-request:1:removable", "1:in-block", "pull-request:2:removable in-block", "2:"]);
+});
+
+const drawRow = (props: Partial<Parameters<typeof PrRow>[0]>) =>
+  render(
+    <PrRow p={pr(7)} depth={0} current={false} status={null} onOpen={() => {}} onOpenAgent={() => {}} {...props}>
+      name
+    </PrRow>,
+  ).container;
+
+test("a removable row with no block class has only the removable class", () => {
+  expect(drawRow({ remove: <span /> }).querySelector("li")!.className).toBe("removable");
+});
+
+test("a Work row with no status shows no spinner", () => {
+  expect(drawRow({ agentIcons: <span /> }).querySelector(".spinner")).toBeNull();
+});
+
+test("a Work row with a status shows a spinner labelled with it, and no status line", () => {
+  const row = drawRow({ agentIcons: <span />, status: { text: "Checks running" } as Parameters<typeof PrRow>[0]["status"] });
+  expect(row.querySelector(".spinner")!.getAttribute("aria-label")).toBe("Checks running");
+  expect(row.querySelectorAll("li > *")).toHaveLength(2);
+});
