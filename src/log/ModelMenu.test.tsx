@@ -56,3 +56,8 @@ test("DeepSeek's reason comes first, as /model in its terminal would not help ei
   render(<ModelMenu model="opus" agent={{ ...background, pane: "%7", accountKind: "deepseek" }} onError={vi.fn()} />);
   expect(menu().title).toBe("It runs on DeepSeek, which has one model.");
 });
+
+test("a model outside MODELS keeps its own name as the first option", () => {
+  render(<ModelMenu model="claude-deepseek-chat" agent={background} onError={vi.fn()} />);
+  expect(shown()).toEqual(["", "deepseek-chat"]);
+});
