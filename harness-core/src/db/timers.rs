@@ -84,7 +84,7 @@ fn timer_columns() -> String {
 }
 
 fn to_timer(r: &Row) -> rusqlite::Result<Timer> {
-    let mut timer = Timer {
+    let on_mac = Timer {
         id: r.get("id")?,
         project: r.get("project")?,
         cron: r.get("cron")?,
@@ -92,8 +92,15 @@ fn to_timer(r: &Row) -> rusqlite::Result<Timer> {
         paused: r.get("paused")?,
         created: r.get("created")?,
         last_fired: r.get("last_fired")?,
-        next_fire: None,
         unread: r.get("unread")?,
+        ..Default::default()
+    };
+    add_github_columns(on_mac, r).map(|timer| Timer { next_fire: next_fire(&timer), ..timer })
+}
+
+/// `timer` with where row `r` says it runs on GitHub, and what it waits for there.
+fn add_github_columns(timer: Timer, r: &Row) -> rusqlite::Result<Timer> {
+    Ok(Timer {
         repository: r.get("repository")?,
         secrets: serde_json::from_str(&r.get::<_, String>("secrets")?).unwrap_or_default(),
         timezone: r.get("timezone")?,
@@ -102,9 +109,8 @@ fn to_timer(r: &Row) -> rusqlite::Result<Timer> {
         unpublished_changes: r.get("unpublished_changes")?,
         pull_request: r.get("pull_request")?,
         publish_error: r.get("publish_error")?,
-    };
-    timer.next_fire = next_fire(&timer);
-    Ok(timer)
+        ..timer
+    })
 }
 
 /// When `timer` fires next; None while it is paused or deleted, and when GitHub reads its times in another time zone than
