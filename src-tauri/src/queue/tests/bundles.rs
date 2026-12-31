@@ -182,7 +182,7 @@ fn a_pull_request_stacked_on_its_lead_s_waits_for_the_lead_to_merge() {
     let n = on(nested(2, 1, "review"), "nest", 11);
     assert_eq!(busy_branches(&[lead.clone(), n.clone()], "p"), ["nest"]);
     // Once the lead merged and left the queue, the stacked pull request may merge.
-    assert!(busy_branches(&[n.clone()], "p").is_empty());
+    assert!(busy_branches(std::slice::from_ref(&n), "p").is_empty());
     // A ticket done in the lead's pull request holds nothing back.
     let shared = QueueItem { pr_number: Some(10), ..n };
     assert!(busy_branches(&[lead, shared], "p").is_empty());

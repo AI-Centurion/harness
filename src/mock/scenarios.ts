@@ -53,7 +53,7 @@ const projects: Project[] = [
     project_contexts: [{ path: HARNESS, tmux_session: null }],
     automatic: true,
     production: true,
-    queue: 14,
+    queue: 15,
     usage: [12, 30],
     servers: [
       makeServer(1, "harness", "mock-preview", "http://127.0.0.1:8767", { branch: "server-list-branch-titles" }),
