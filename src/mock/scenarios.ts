@@ -53,7 +53,7 @@ const projects: Project[] = [
     project_contexts: [{ path: HARNESS, tmux_session: null }],
     automatic: true,
     production: true,
-    queue: 14,
+    queue: 15,
     usage: [12, 30],
     servers: [
       makeServer(1, "harness", "mock-preview", "http://127.0.0.1:8767", { branch: "server-list-branch-titles" }),
@@ -127,12 +127,15 @@ const items: QueueItem[] = [
   item({ project_id: "api", state: "talking", name: "invoice-rounding", description: "Talking about invoice rounding", agent_working: false, agent_name: "quiet-wren", worker_pane: "%7", worker_session_id: "sid-invoice-rounding", agent_kind: "terminal" }),
 ];
 
-// A bundle: two tickets nested under keyboard-shortcuts, which its worker does on pull requests stacked on its own.
+// A bundle: two tickets nested under keyboard-shortcuts, which its worker does on its branch and in its pull request.
 const shortcuts = items.find((i) => i.name === "keyboard-shortcuts")!.id;
 items.push(
   item({ state: "queued", name: "shortcut-help", description: "List the queue's keyboard shortcuts in Help", size: "small", lead_id: shortcuts }),
   item({ state: "triaging", text: "Let j and k move between queue items", description: null, category: null, size: null, model: null, lead_id: shortcuts }),
 );
+// A ticket an earlier bundle's worker left out of its pull request: back in Todo on its own, saying why.
+const leftOut = item({ state: "queued", name: "shortcut-cheat-sheet", description: "Print a cheat sheet of the queue's shortcuts", size: "small" });
+items.push({ ...leftOut, error: `The bundle's worker could not do it: T${leftOut.id} failed: printing needs a print stylesheet, which the app does not have yet` });
 items.push(...SYSTEM_ITEMS);
 // Waits for a place on this Mac, so Todo's heading shows the full limits.
 items.push(item({ state: "queued", name: "remember-window-size", description: "Open the window at the size it was closed at", size: "small" }));

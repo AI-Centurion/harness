@@ -19,16 +19,16 @@ pub(super) struct GithubStart<'a> {
     /// The project's main folder on this Mac.
     pub(super) folder: &'a str,
     pub(super) prompt: &'a str,
+    /// The tickets nested under the item that its worker does with it (`waiting_nested`).
+    pub(super) bundle: &'a [QueueItem],
 }
 
 /// Starts the item's worker on a runner. It takes no working tree: its branch is checked out on the runner.
 pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Result<(), String> {
-    let GithubStart { item, project, agent_name, branch, folder, prompt } = *start;
+    let GithubStart { item, project, agent_name, branch, folder, prompt, bundle } = *start;
     check_ready(app, item, Path::new(folder))?;
     github_actions::check_workflow_inputs(Path::new(folder))?;
     let db = app.state::<Db>();
-    // Tickets nested under it run on their own: a worker on a runner does one.
-    with_db(&db, |c| db::nested_items(c, item.id)?.iter().try_for_each(|n| db::unnest_item(c, n.id)))?;
     let data = data_dir(app)?;
     let session_id = uuid::Uuid::new_v4().to_string();
     let parts = rules_parts(app, project, command_help_on_github(), "Worker instructions", &github_sections(agent_name))?;
@@ -61,7 +61,7 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
         remove_worker_files(app, item.id);
         return Ok(());
     }
-    with_db(&db, |c| db::set_agent_session(c, agent_name, &session_id))
+    with_db(&db, |c| start_bundle(c, bundle).and_then(|_| db::set_agent_session(c, agent_name, &session_id)))
 }
 
 /// Carries `item`'s session on in a new run, ending the one `pane` is on; `message` is what it is told first.
