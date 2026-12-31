@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
 import { QueueColumn } from "../queue";
@@ -101,6 +101,5 @@ test("a click on a list row outside its controls opens what the card opens; its 
   expect(p.onOpen).toHaveBeenLastCalledWith(q.id, true);
   expect(p.onOpen).toHaveBeenCalledTimes(3);
   fireEvent.click(btn("Retry", li(failed.id)));
-  fireEvent.click(within(li(queued.id)).getByRole("combobox", { name: "Model" }));
   expect(p.onOpen).toHaveBeenCalledTimes(3);
 });

@@ -39,7 +39,7 @@ test("the note names the owner from the window's whoami", () => {
 });
 
 const agentPage = (me?: Whoami) => {
-  const page = <LogView sessionId="s1" transcript="s1" agent={{ name: "Fix it", working: false, pane: "%7", persona: "dev", model: null, tokens: null, contextWindow: null }} />;
+  const page = <LogView sessionId="s1" transcript="s1" agent={{ name: "Fix it", working: false, pane: "json:fix-it", persona: "dev", model: "claude-opus-4", tokens: null, contextWindow: null }} />;
   return render(me ? <MeContext.Provider value={me}>{page}</MeContext.Provider> : page);
 };
 
@@ -47,6 +47,8 @@ test("for read access an agent's page shows the note and no message box", () => 
   agentPage(GUEST_ME);
   expect(screen.queryByRole("textbox", { name: "Message to Fix it" })).toBeNull();
   expect(screen.getByText(/Only Will can message Claude here/)).toBeTruthy();
+  expect(screen.queryByRole("combobox", { name: "Model" })).toBeNull();
+  expect(screen.getByText("opus-4")).toBeTruthy();
 });
 
 test("for the owner an agent's page keeps its message box", () => {

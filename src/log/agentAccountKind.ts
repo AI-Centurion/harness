@@ -3,9 +3,10 @@ import { poll } from "../transport";
 import { type AccountKind } from "../util";
 
 const DEEPSEEK_IMAGES = "This conversation runs on DeepSeek, whose model can't read images.";
-// Why the agent in `pane` cannot be sent images: it runs on DeepSeek (asked when the pane changes and each minute, as
-// Automatic can move it to another account); null on Claude or with no pane.
-export function useImagesBlocked(pane: string | null | undefined) {
+
+// The kind of account the agent in `pane` runs on (asked when the pane changes and each minute, as Automatic can move
+// it to another account); Claude with no pane.
+export function useAgentAccountKind(pane: string | null | undefined) {
   const [kind, setKind] = useState<AccountKind>("claude");
   useEffect(() => {
     setKind("claude");
@@ -19,5 +20,8 @@ export function useImagesBlocked(pane: string | null | undefined) {
       clearInterval(timer);
     };
   }, [pane]);
-  return kind === "deepseek" ? DEEPSEEK_IMAGES : null;
+  return kind;
 }
+
+// Why an agent on an account of `kind` cannot be sent images: its model on DeepSeek can't read them; null on Claude.
+export const imagesBlockedReason = (kind: AccountKind) => (kind === "deepseek" ? DEEPSEEK_IMAGES : null);
