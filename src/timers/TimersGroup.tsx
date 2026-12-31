@@ -4,7 +4,9 @@ import { TimerIcon } from "../icons";
 import { Group } from "../project/Group";
 import { FileButton } from "../project/FileButton";
 import { Dot } from "../queue";
-import { subscribeTimers, type Timer, timerName, timersVersion, waitingFor } from "./timers";
+import { useGitHubTimerResults } from "./githubResults";
+import { TimerStatusLine } from "./TimerStatusLine";
+import { subscribeTimers, type Timer, timerName, timersVersion } from "./timers";
 
 type TimersGroupProps = { project: string; open: boolean; rowKey: string; view: View | null; onView: (v: View) => void };
 
@@ -14,6 +16,7 @@ export function TimersGroup({ project, open, rowKey, view, onView }: TimersGroup
   const reload = useSyncExternalStore(subscribeTimers, timersVersion);
   const [result, fetches, busy] = usePoll<Timer[]>("list_timers", "", open, 30000, undefined, undefined, reload);
   const timers = Array.isArray(result) ? result.filter((t) => t.project === project) : [];
+  const results = useGitHubTimerResults(project, open && timers.some((t) => t.repository), reload);
   const unread = timers.filter((t) => t.unread > 0).length;
   const current = view?.session === rowKey ? view.timer : undefined;
   return (
@@ -41,7 +44,7 @@ export function TimersGroup({ project, open, rowKey, view, onView }: TimersGroup
               onOpen={() => onView({ session: rowKey, timer: t.id, label: timerName(t) })}
               dot={t.unread > 0 && <Dot kind="asking" label="Unread runs" />}
             />
-            {waitingFor(t) && <div className="timer-status">{waitingFor(t)}</div>}
+            <TimerStatusLine timer={t} results={Array.isArray(results) ? results.find((r) => r.timer === t.id) : undefined} />
           </li>
         ))}
       </ul>

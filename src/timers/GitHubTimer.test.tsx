@@ -3,10 +3,12 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ON_THIS_MAC } from "../mock/timers";
+import type { GitHubTimerResults } from "./githubResults";
 import { TimerPane } from "./TimerPane";
 import type { Timer } from "./timers";
 
 let timer: Timer;
+let results: GitHubTimerResults;
 const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
 const PULL_REQUEST = "https://github.com/o/r/pull/7";
 
@@ -14,6 +16,7 @@ function backend(over: Record<string, (a: any) => unknown> = {}) {
   const all: Record<string, (a: any) => unknown> = {
     list_timers: () => [timer],
     timer_runs: () => [],
+    github_timer_results: () => [results],
     github_timer_options: () => ({ repositories: ["o/r", "o/site"], timezone: "Europe/Amsterdam" }),
     timer_secret_names: (a) => (a.repository === "o/r" ? ["LOGS_TOKEN"] : []),
     add_timer: (a) => ({ ...timer, ...a, id: 9 }),
@@ -25,6 +28,7 @@ function backend(over: Record<string, (a: any) => unknown> = {}) {
 
 beforeEach(() => {
   timer = { ...ON_THIS_MAC, id: 1, project: "p", cron: "0 7 * * *", prompt: "Check backups", paused: false, created: "2026-12-01T09:00:00Z", last_fired: null, next_fire: null, unread: 0, repository: "o/r", secrets: ["OLD_KEY"], timezone: "Asia/Tokyo" };
+  results = { timer: 1, runs_this_week: 0, runs: [], findings: [], workflow_state: "active", error: null };
   vi.mocked(invoke).mockClear();
   backend();
 });
@@ -86,7 +90,7 @@ test("shows where it runs, its secrets and its runs on GitHub, and no next run i
   expect(has("Runs on GitHub: o/r, Asia/Tokyo time. Secrets: OLD_KEY")).toBe(true);
   expect(has(/Next run|Last run/)).toBe(false);
   expect(screen.queryByRole("heading", { name: "Earlier runs on this Mac" })).toBeNull();
-  fireEvent.click(screen.getByRole("link", { name: "Open the runs on GitHub" }));
+  fireEvent.click(screen.getByRole("link", { name: "All runs on GitHub" }));
   expect(calls("open_url")).toEqual([{ url: "https://github.com/o/r/actions/workflows/claude-timers.yml" }]);
 });
 
@@ -120,4 +124,29 @@ test("a change that could not be published says why", async () => {
   await open();
   expect(has(/tries again every 2 minutes: GitHub refused$/)).toBe(true);
   expect(has(/is opening a pull request/)).toBe(false);
+});
+
+test("lists its open findings and last runs as links", async () => {
+  results = {
+    ...results,
+    runs_this_week: 24,
+    findings: [{ number: 7, title: "Disk is full", url: "https://github.com/o/r/issues/7", updated: "2026-12-01T09:00:00Z" }],
+    runs: [null, "failure", "success", "timed_out"].map((conclusion, i) => ({ url: `https://github.com/o/r/actions/runs/${i}`, started: "2026-12-01T09:00:00Z", conclusion })),
+  };
+  await open();
+  expect(has("24 runs in the last 7 days, 1 open finding, last run failed")).toBe(true);
+  expect(screen.getByRole("link", { name: "#7 Disk is full" }).getAttribute("href")).toBe("https://github.com/o/r/issues/7");
+  expect(screen.getAllByRole("link", { name: /2026/ }).map((a) => a.nextElementSibling?.textContent)).toEqual(["running", "failed", "succeeded", "timed out"]);
+});
+
+test("warns when GitHub switched the timers off, or when the results cannot be read", async () => {
+  results = { ...results, workflow_state: "disabled_inactivity" };
+  const { unmount } = render(<TimerPane project="p" id={1} onChat={vi.fn()} onRun={vi.fn()} onOpen={vi.fn()} />);
+  await settle();
+  expect(has(/switched this repository's timers off/)).toBe(true);
+  expect(screen.getByRole("link", { name: "Switch the timers on again on GitHub" })).toBeTruthy();
+  unmount();
+  results = { ...results, error: "HTTP 403" };
+  await open();
+  expect(has("Results could not be read: HTTP 403")).toBe(true);
 });

@@ -1,7 +1,9 @@
 // The timer commands: in busy-queue the harness project has an hourly log check with a flagged run and a findings-only
 // run, both unread, and a quiet one; a paused nightly check with an unread findings-only run and a flagged run already
-// seen; and a timer on GitHub whose change waits for its pull request. The other scenarios have none. Adding, changing, pausing and deleting change the list; Create ticket marks the
+// seen; and three timers on GitHub: one whose change waits for its pull request, one with open findings, and one in a
+// repository whose timers GitHub switched off. The other scenarios have none. Adding, changing, pausing and deleting change the list; Create ticket marks the
 // finding; clicking an unread run marks it seen.
+import type { GitHubTimerResults, GitHubTimerRun } from "../timers/githubResults";
 import type { GitHubTimerOptions } from "../timers/TimerLocation";
 import { type GitHubTimerState, isUnread, type Timer, type TimerFinding, type TimerRun, type TimerSettings } from "../timers/timers";
 
@@ -49,6 +51,22 @@ export const TIMERS: Timer[] = [
     timezone: "Europe/Amsterdam",
     pull_request: "https://github.com/me/harness/pull/48",
   }),
+  timer({ id: 4, cron: "0 * * * *", prompt: "Read the API's logs for new errors", last_fired: null, repository: "me/harness", secrets: ["LOGS_TOKEN"], timezone: "Europe/Amsterdam" }),
+  timer({ id: 5, cron: "0 9 * * 1", prompt: "Check the site for broken links", last_fired: null, next_fire: "2026-12-07T09:00:00Z", repository: "me/harness-site", timezone: "Europe/Amsterdam" }),
+];
+
+const githubRun = (number: number, started: string, conclusion: string | null = "success"): GitHubTimerRun => ({ url: `https://github.com/me/harness/actions/runs/${number}`, started, conclusion });
+const RESULTS: GitHubTimerResults[] = [
+  { timer: 3, runs_this_week: 0, runs: [], findings: [], workflow_state: "active", error: null },
+  {
+    timer: 4,
+    runs_this_week: 24,
+    runs: [githubRun(903, "2026-12-01T11:04:00Z", null), githubRun(902, "2026-12-01T10:06:00Z"), githubRun(901, "2026-12-01T09:03:00Z", "failure"), githubRun(900, "2026-12-01T08:05:00Z")],
+    findings: [{ number: 63, title: "POST /login answers 500 when the session store times out", url: "https://github.com/me/harness/issues/63", updated: "2026-12-01T10:08:00Z" }],
+    workflow_state: "active",
+    error: null,
+  },
+  { timer: 5, runs_this_week: 0, runs: [githubRun(700, "2026-09-28T09:05:00Z")], findings: [], workflow_state: "disabled_inactivity", error: null },
 ];
 
 const GITHUB_TIMER_OPTIONS: GitHubTimerOptions = { repositories: ["me/harness", "me/harness-site"], timezone: "Europe/Amsterdam" };
@@ -81,7 +99,7 @@ export const RUNS: Record<number, TimerRun[]> = {
 export function timerAnswers(busy: boolean) {
   let timers = busy ? TIMERS : [];
   let runs = busy ? RUNS : {};
-  let next = 4;
+  let next = 6;
   const find = (id: unknown) => timers.find((t) => t.id === id) ?? Promise.reject(`There is no timer ${id}.`);
   const unread = (t: Timer) => (runs[t.id] ?? []).filter(isUnread).length;
   const mapRuns = (f: (r: TimerRun) => TimerRun) => (runs = Object.fromEntries(Object.entries(runs).map(([id, rs]) => [id, rs.map(f)])));
@@ -103,6 +121,7 @@ export function timerAnswers(busy: boolean) {
       timers = timers.filter((t) => t.id !== a.id);
       return null;
     },
+    github_timer_results: () => RESULTS,
     github_timer_options: () => GITHUB_TIMER_OPTIONS,
     timer_secret_names: (a: Args) => SECRET_NAMES[a.repository as string] ?? [],
     timer_runs: (a: Args) => runs[a.id as number] ?? [],
