@@ -143,6 +143,63 @@ For an App that already exists, or to create one yourself:
 - GitHub ends a job after six hours; Harness starts another that resumes the session. Its servers
   are listed as stopped until Claude starts them again there.
 
+## Timers on GitHub
+A timer can run on GitHub Actions in one of the project's repositories. It then fires and runs while the Mac is off:
+neither the Mac, the relay nor the GitHub App takes part. A timer on this Mac works as before.
+
+### Set one up
+1. In the project's **Timers** group press **+** and choose the repository under **Runs on**, or run
+   `harness-command timer add "<cron>" <prompt file> --github <owner/name> [--secret <NAME>]...`.
+2. Tick the repository's secrets the timer's commands need. Harness reads only their names.
+3. Merge the pull request Harness opens. The timer starts then.
+
+Changing, pausing, moving and deleting go through a pull request too. Harness keeps one open per repository, from the
+branch `harness-claude-timers`, and replaces what is in it at each change. Until it is merged GitHub fires the timer as
+it was: to stop one at once, disable the **Claude timers** workflow on the repository's Actions page.
+
+A timer moved to another place starts there once the first repository's workflow no longer has it, so it never runs in
+both. A deleted one stays in the list until then.
+
+Harness opens the pull request with the Mac's own `gh` login. GitHub lets a login change workflow files only with the
+`workflow` permission: `gh auth refresh --scopes workflow` adds it.
+
+### What is in the repository
+- `.github/workflows/claude-timers.yml`: the schedules of all the repository's timers, and a job for each that calls
+  `claude-timer-shared.yml` on Harness's `main`. Harness writes the whole file, so change a timer in Harness.
+- `.github/claude-timers/<number>.md`: each timer's prompt. On a public repository everyone can read it.
+
+Let one Mac manage a repository's timers: a second one would replace the first one's file.
+
+### What a run gets
+- The repository's default branch, and `.github/actions/claude-worker-setup` when the repository has it.
+- Claude, signed in with the secret `CLAUDE_CODE_OAUTH_TOKEN`. Harness saves it as it opens the pull request, unless the
+  repository has one of its own, [as for tasks](#the-claude-account-of-a-run).
+- The ticked secrets, as environment variables of Claude's commands. GitHub masks their values in the log, and
+  `harness-command` refuses an issue that holds one. Claude itself can read them, so use keys that can only read.
+- No GitHub login: a run cannot push or open pull requests.
+- A folder that is kept between runs, for notes to compare with. It is an artifact of the workflow, so everyone who can
+  read the repository can download it. It is kept for 90 days after the last run; keep it small, as each run saves a copy.
+- At most two hours. When a run takes longer than the time between two, the next one waits for it.
+
+### Findings
+A finding is an issue labelled `harness-timer-<number>`. Each run is given its timer's open issues: it comments on one
+that still holds, closes one that is gone, and opens one only for a new problem. Everyone who can read the repository can
+read them. The rules tell Claude to leave out secrets and private data, but no program checks for private data: keep a
+timer that reads customer data in a private repository.
+
+Claude sees only issues and comments by the workflow itself and by the repository's owner, members and collaborators.
+
+Harness shows the runs of the last 7 days and the open findings under the timer, and links to both. It starts no
+conversation for them. Nothing Claude says goes into the Actions log.
+
+### When GitHub fires
+- In the Mac's time zone as it was when the pull request was opened. All timers of a repository share it.
+- Often some minutes late, and at busy times GitHub can skip a run.
+- At most every 5 minutes. Harness refuses a shorter interval.
+- In a public repository, GitHub switches the workflow off after 60 days without activity in the repository. Harness then
+  shows a warning on the timer, with a link to the page where you switch it on again.
+- Also for an archived project: pause or delete its timers first.
+
 ## Docker images
 Agents build and test a repository's Docker images on a GitHub runner, so the Mac needs no Docker:
 

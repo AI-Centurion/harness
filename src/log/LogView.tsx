@@ -30,7 +30,7 @@ import { RawPrompt } from "./RawPrompt";
 import { RawPromptTab } from "./RawPromptTab";
 import { usePromptSize } from "./PromptSizeDonut";
 import type { TrimmedSize } from "./PromptSizeList";
-import { totals } from "./promptSize";
+import { shortCharacters, totals } from "./promptSize";
 
 const TIMESTAMPS_KEY = "logTimestamps";
 
@@ -139,7 +139,7 @@ export function LogView({
     },
     ...(!hasRawPrompt
       ? []
-      : [{ id: "raw", label: promptSize ? `Raw prompt · ${totals(promptSize.sources).characters.toLocaleString()}` : "Raw prompt", run: () => pick("raw"), disabled: switching, title: leave }]),
+      : [{ id: "raw", label: promptSize ? `Raw prompt · ${shortCharacters(totals(promptSize.sources).characters)}` : "Raw prompt", run: () => pick("raw"), disabled: switching, title: leave }]),
   ];
   // The share of its context window the agent's context holds, as Claude Code's status line shows it.
   const used = agent.tokens != null && agent.contextWindow ? Math.min(1, agent.tokens / agent.contextWindow) : null;

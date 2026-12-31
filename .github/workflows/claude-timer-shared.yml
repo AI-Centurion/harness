@@ -1,0 +1,103 @@
+name: Shared Claude timer
+
+# One run of a Harness timer, without a Mac (github-runner/timer.js). A repository's claude-timers.yml calls this file on
+# Harness's main at each of its timers' times. A `./` path here is in the calling repository's checkout, so Harness's own
+# files are fetched.
+on:
+  workflow_call:
+    inputs:
+      timer:
+        description: The timer's number; its prompt is .github/claude-timers/<number>.md
+        required: true
+        type: string
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+      TIMER_SECRETS:
+        # In one secret, as a shared workflow takes only secrets it names itself.
+        description: The secrets the timer's prompt needs, as a JSON object of names and values
+        required: false
+
+permissions:
+  # For the kept folder of the timer's last run.
+  actions: read
+  contents: read
+  issues: write
+
+jobs:
+  claude:
+    name: Claude
+    runs-on: ubuntu-24.04
+    # One run of a timer at a time: a second waits, so both do not open the same issue.
+    concurrency:
+      group: claude-timer-${{ inputs.timer }}
+      cancel-in-progress: false
+    env:
+      TIMER: ${{ inputs.timer }}
+      KEPT_FOLDER_ARTIFACT: claude-timer-${{ inputs.timer }}-folder
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Outside the checkout, as is all the run writes.
+      - name: Fetch the runner program
+        run: |
+          program="$RUNNER_TEMP/runner-program"
+          git init -q "$program"
+          git -C "$program" fetch -q --depth 1 --filter=blob:none https://github.com/AI-Centurion/harness main
+          git -C "$program" checkout -q FETCH_HEAD -- github-runner package.json prompts/timer-on-github.md
+          echo "TIMER_RUN_FOLDER=$RUNNER_TEMP/timer-run" >> "$GITHUB_ENV"
+          echo "TIMER_KEPT_FOLDER=$RUNNER_TEMP/timer-run/kept-folder" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # The same preparation as for a task on GitHub (claude-worker-shared.yml).
+      - name: Run the repository's own setup
+        if: hashFiles('.github/actions/claude-worker-setup/action.yml') != ''
+        uses: ./.github/actions/claude-worker-setup
+      # CLAUDE_CODE_SUBPROCESS_ENV_SCRUB makes Claude sandbox its commands, which needs these and user namespaces.
+      - name: Install Claude's sandbox tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.352
+      # An artifact, as GitHub drops a cache unused for 7 days. Only from a run on this branch of this repository: a pull
+      # request from a fork can upload an artifact of the same name.
+      - name: Restore the folder kept between runs
+        id: restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$TIMER_KEPT_FOLDER"
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$KEPT_FOLDER_ARTIFACT&per_page=100" --jq '
+            [.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == env.GITHUB_REF_NAME
+              and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+            | max_by(.created_at) | .workflow_run.id // empty')
+          if [ -n "$run" ]; then
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$KEPT_FOLDER_ARTIFACT" --dir "$TIMER_KEPT_FOLDER"
+          fi
+      - name: Run the timer's Claude
+        # Here and not on the job, so a run that takes too long still saves its folder.
+        timeout-minutes: 120
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: 1
+          GH_TOKEN: ${{ github.token }}
+          TIMER_SECRETS: ${{ secrets.TIMER_SECRETS }}
+        run: node "$RUNNER_TEMP/runner-program/github-runner/timer.js"
+      # Also when Claude failed, but not when the last folder could not be restored: an empty one would take its place.
+      - name: Save the folder kept between runs
+        if: always() && steps.restore.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.KEPT_FOLDER_ARTIFACT }}
+          path: ${{ env.TIMER_KEPT_FOLDER }}
+          include-hidden-files: true
+          if-no-files-found: ignore
+          # The most GitHub allows a public repository.
+          retention-days: 90
+          # For a run started again.
+          overwrite: true
