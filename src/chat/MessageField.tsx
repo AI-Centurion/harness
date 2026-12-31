@@ -14,9 +14,11 @@ export function MessageField({ field, value, onKeyDown, ...props }: MessageField
     const box = field.current;
     const panel = box?.closest(".chat");
     if (!box || !panel) return;
-    const observer = new ResizeObserver(() => fitToText(box));
+    // A frame later, as a folding panel takes its height from what is in it, the box among them.
+    let frame = 0;
+    const observer = new ResizeObserver(() => (cancelAnimationFrame(frame), (frame = requestAnimationFrame(() => fitToText(box)))));
     observer.observe(panel);
-    return () => observer.disconnect();
+    return () => (cancelAnimationFrame(frame), observer.disconnect());
   }, []);
   const sendOnEnter = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     onKeyDown?.(e);

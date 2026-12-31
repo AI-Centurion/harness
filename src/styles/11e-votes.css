@@ -172,11 +172,6 @@
   overflow: hidden;
 }
 
-/* An empty box stays one line, its placeholder cut off at the edge: a textarea's placeholder takes no ellipsis. */
-.chat-send > textarea:placeholder-shown {
-  white-space: nowrap;
-}
-
 .chat-send button {
   padding: 3px 6px;
   border: 0;
