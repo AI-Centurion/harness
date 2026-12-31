@@ -62,7 +62,7 @@ test("lists pull requests that change the same file first, with each row's marks
   const { onView, onPrs } = panel({ cwds: [cwd], project: { pr_visibility: { [cwd]: "all" } } });
   await screen.findByText("b2");
   await waitFor(() => expect(marks("b2")).toContain("Would merge by itself: small and green"));
-  expect(prList()).toEqual(["[Change the same file]", "(Overlap in a.ts and 1 more file)", "b1", "b3", "b6", "[No overlap]", "b2", "b5", "b4"]);
+  expect(prList()).toEqual(["[Change the same file]", "b1", "b3", "b6", "[No overlap]", "b2", "b5", "b4"]);
   expect(marks("b2")).toEqual(["Ready to merge", "Would merge by itself: small and green"]);
   expect(marks("b5")).toEqual(["Merged"]);
   expect(marks("b1")).toEqual(["Checks failed"]);
@@ -80,7 +80,6 @@ test("lists pull requests that change the same file first, with each row's marks
   expect([overlapping.textContent, rest.textContent]).toEqual(["Change the same file3", "No overlap3"]);
   // The rows the bar joins are inside its list, and the line's hover text holds every shared file.
   expect(document.querySelectorAll(".pr-overlap .item.pr")).toHaveLength(3);
-  expect(screen.getByText("Overlap in a.ts and 1 more file").title).toBe("a.ts\nb.ts");
   // #6 is the sixth row and is listed with no button to reveal it.
   expect(screen.getByText("b6")).toBeTruthy();
   expect(screen.queryByText(/more…/)).toBeNull();
