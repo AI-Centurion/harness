@@ -9,8 +9,9 @@ export function GitHubTimerState({ timer: t }: { timer: Timer }) {
     <>
       {t.repository && !t.removed && (
         <p className="muted">
-          Runs on GitHub, in {t.repository}
-          {t.timezone && `, by the clock of ${t.timezone}`}.{t.secrets.length > 0 && ` Its commands get ${t.secrets.join(", ")}.`}
+          Runs on GitHub: {t.repository}
+          {t.timezone && `, ${t.timezone} time`}
+          {t.secrets.length > 0 && `. Secrets: ${t.secrets.join(", ")}`}
         </p>
       )}
       {t.publish_error && <p className="error">The change could not be put in a pull request, and Harness tries again every 2 minutes: {t.publish_error}</p>}

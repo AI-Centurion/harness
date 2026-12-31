@@ -43,6 +43,12 @@
   margin: 0;
 }
 
+.timer-location {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .timer-secrets {
   display: flex;
   flex-direction: column;
