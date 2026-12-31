@@ -1,5 +1,6 @@
-//! Bundles: tickets nested under a lead ticket (`lead_id`), which one worker does together on stacked pull requests.
-//! Only the lead takes a place in the queue; its nested tickets start, and wait for its pull request to merge, with it.
+//! Bundles: tickets nested under a lead ticket (`lead_id`), which one worker does together on the lead's branch and in its
+//! pull request. Only the lead takes a place in the queue; its nested tickets start, and wait for its pull request to
+//! merge, with it.
 
 use super::*;
 
@@ -62,15 +63,15 @@ pub fn nested_items(conn: &Connection, lead: i64) -> Result<Vec<QueueItem>, Stri
     items
 }
 
-/// Ends the bundle `lead` leads: its tickets are nested under nothing, and those it took to In progress without a
-/// pane of their own go back to Todo with no branch.
+/// Ends the bundle `lead` leads: its live tickets are nested under nothing, and those it took to In progress without a
+/// pane of their own go back to Todo. Archived tickets stay nested, so their pull request still names the lead as the
+/// item that opened it (lookups.rs `SHARES_LEAD_PR`).
 pub fn unnest_bundle(conn: &Connection, lead: i64) -> Result<(), String> {
     conn.execute(
         &format!(
             "UPDATE queue_items SET lead_id = NULL, updated_at = {NOW},
-                branch = CASE WHEN state = 'working' AND worker_pane IS NULL THEN NULL ELSE branch END,
                 state = CASE WHEN state = 'working' AND worker_pane IS NULL THEN 'queued' ELSE state END
-             WHERE lead_id = ?1"
+             WHERE lead_id = ?1 AND archived_at IS NULL"
         ),
         [lead],
     )
@@ -78,30 +79,31 @@ pub fn unnest_bundle(conn: &Connection, lead: i64) -> Result<(), String> {
     .map_err(err)
 }
 
-/// Hands queued nested ticket `id` to its lead's worker, which does it on `branch`; it has no pane of its own. False
-/// when it is no longer queued and nested.
-pub fn start_nested(conn: &Connection, id: i64, branch: &str) -> Result<bool, String> {
+/// Hands queued nested ticket `id` to its lead's worker, which does it on the lead's branch; it has no pane and no
+/// branch of its own. False when it is no longer queued and nested.
+pub fn start_nested(conn: &Connection, id: i64) -> Result<bool, String> {
     let n = conn
         .execute(
-            &format!("UPDATE queue_items SET state = 'working', branch = ?2, error = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'queued' AND lead_id IS NOT NULL"),
-            params![id, branch],
+            &format!("UPDATE queue_items SET state = 'working', error = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'queued' AND lead_id IS NOT NULL"),
+            [id],
         )
         .map_err(err)?;
     Ok(n > 0)
 }
 
-/// Nested ticket `id`, which its lead's worker had, waits in Todo again under the same lead, keeping its branch for the
-/// next worker: the lead is queued to start again.
+/// Nested ticket `id`, which its lead's worker had, waits in Todo again under the same lead: the lead is queued to start
+/// again.
 pub fn requeue_nested(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute(&format!("UPDATE queue_items SET state = 'queued', updated_at = {NOW} WHERE id = ?1 AND state = 'working'"), [id])
         .map(|_| ())
         .map_err(err)
 }
 
-/// Nested ticket `id` failed while the rest of its bundle went on: Work failed with `error`, out of the bundle.
-pub fn fail_nested(conn: &Connection, id: i64, error: &str) -> Result<(), String> {
+/// Nested ticket `id` was left out of its lead's pull request: it waits in Todo as a ticket of its own, out of the
+/// bundle, with why in `error`, which the queue shows and its next worker is told.
+pub fn return_nested(conn: &Connection, id: i64, error: &str) -> Result<(), String> {
     conn.execute(
-        &format!("UPDATE queue_items SET state = 'work_failed', error = ?2, lead_id = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'working'"),
+        &format!("UPDATE queue_items SET state = 'queued', error = ?2, lead_id = NULL, updated_at = {NOW} WHERE id = ?1 AND state IN ('queued', 'working')"),
         params![id, error],
     )
     .map(|_| ())

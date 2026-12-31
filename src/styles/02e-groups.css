@@ -195,14 +195,7 @@
   margin-top: 10px;
 }
 
-/* Pull requests that change the same files: a line that names the file, and a bar along their rows. */
-.pr-overlap > p {
-  margin: 0;
-  padding: 1px 16px 1px 11px;
-  color: var(--warn);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
+/* Pull requests that change the same files: a bar along their rows. */
 
 .pr-overlap > ul {
   position: relative;
