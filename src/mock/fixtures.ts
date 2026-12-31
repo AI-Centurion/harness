@@ -3,6 +3,7 @@
 // vitest tests build their data from these; each takes the fields that differ from the defaults.
 import type { PullRequestDiff } from "../diff";
 import type { Entry } from "../log";
+import { README_FILE } from "./markdownDocument";
 import type { Account, Project, PullRequest, QueueItem, Server, Session } from "../util";
 
 export const makeProject = (id: string, name: string, over: Partial<Project> = {}): Project => ({
@@ -244,6 +245,7 @@ export const makePrDiff = (pr: PullRequest, over: Partial<PullRequestDiff> = {})
       ],
     },
     makeCappedFile(6),
+    README_FILE,
     { path: "docs/logo.png", from: "docs/logo.png", status: "", binary: true, add: 0, del: 0, left: 0, lines: [] },
   ],
   commits: [],
