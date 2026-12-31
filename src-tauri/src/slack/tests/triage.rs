@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::super::channel::described;
 use super::super::locked;
-use super::super::triage::{answer, mentions_alone, readable_folders, seen_by_triager};
+use super::super::triage::{answer, mentions_alone, projects_to_pick_from, readable_folders, seen_by_triager};
 use super::super::triage_prompt::{description, message, readme, Context, Conversation, Project};
 use crate::db::{ContextEntry, ForwardedSlackMessage, SlackFile, SlackMessage, SlackThread};
 
@@ -55,6 +55,18 @@ fn harness() -> Project {
     let context = Context { name: "harness".into(), path: "/w/harness".into(), description: Some("the app".into()), readme: Some("# Harness\n\nA queue.".into()) };
     let notes = Context { name: "notes".into(), path: "/w/notes".into(), description: None, readme: None };
     Project { id: "p1".into(), name: "Harness".into(), archived: false, contexts: vec![context, notes] }
+}
+
+#[test]
+fn the_triager_picks_from_archived_projects_but_not_hidden_ones() {
+    let c = crate::db::open(":memory:").unwrap();
+    let active = crate::db::create_project(&c, "Active").unwrap();
+    let old = crate::db::create_project(&c, "Old").unwrap();
+    crate::db::archive_project(&c, &old.id).unwrap();
+    crate::db::system_project(&c).unwrap();
+    let ids: Vec<String> = projects_to_pick_from(&c).unwrap().into_iter().map(|p| p.id).collect();
+    assert_eq!(ids.len(), 2);
+    assert!(ids.contains(&active.id) && ids.contains(&old.id));
 }
 
 #[test]
