@@ -10,7 +10,10 @@ export function prTicket(view: View | null, project: Project, items: QueueItem[]
   const listed = [...(prCache.get(cwd) ?? []), ...(swept[cwd]?.prs ?? [])].find((p) => p.number === number);
   const pr = listed ?? { number, headRefName: "", url: "" };
   const owners = makePrOwners([project], items, (c) => swept[c]?.github ?? undefined)(cwd, pr);
+  // A ticket done in its lead's pull request comes after that lead.
+  const sharesLeadPr = (i: QueueItem) => owners.some((l) => l.id === i.lead_id && l.pr_number === i.pr_number);
+  const ordered = [...owners.filter((i) => !sharesLeadPr(i)), ...owners.filter(sharesLeadPr)];
   // An item on it now comes before one that has moved on to another branch.
-  const onItNow = owners.find((i) => i.pr_number === number || i.branch === pr.headRefName);
-  return (onItNow ?? owners[0])?.id ?? null;
+  const onItNow = ordered.find((i) => i.pr_number === number || i.branch === pr.headRefName);
+  return (onItNow ?? ordered[0])?.id ?? null;
 }
