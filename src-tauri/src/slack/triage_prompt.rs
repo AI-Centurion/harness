@@ -15,6 +15,8 @@ const README_CHARS: usize = 1500;
 pub struct Project {
     pub id: String,
     pub name: String,
+    /// Archived: the triager may pick it, but prefers an active project that fits as well.
+    pub archived: bool,
     pub contexts: Vec<Context>,
 }
 
@@ -41,7 +43,8 @@ pub struct Conversation<'a> {
 pub fn message(projects: &[Project], conversation: &Conversation) -> String {
     let mut out = String::from("Projects (id, name, then each of its contexts with its folder, what it holds and how its README starts):\n");
     for p in projects {
-        out += &format!("- {}: {}\n", p.id, p.name);
+        let archived = if p.archived { " (archived)" } else { "" };
+        out += &format!("- {}: {}{archived}\n", p.id, p.name);
         p.contexts.iter().for_each(|c| out += &context(c));
     }
     out += &format!("\n{CHECK}\n");
@@ -69,7 +72,8 @@ const CHECK: &str = "Before you pick a project, search its folders with Grep and
 conversation uses: client and company names, sites and domains, services, repositories, commands, error messages, and \
 the actions people ask about, such as publish or deploy. Pick it only \
 when they turn up there or its description plainly covers the work; leave out a project whose folders have none of \
-them. You can read those folders and nothing else.";
+them. A project marked archived is one the user no longer works on often: when it and an active project fit equally \
+well, pick the active one. You can read those folders and nothing else.";
 
 fn context(c: &Context) -> String {
     let description = one_line(c.description.as_deref().unwrap_or("not described yet"));

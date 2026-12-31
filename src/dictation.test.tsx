@@ -292,7 +292,7 @@ function chat() {
   const shared = { list: { chats: [info], sharing: true }, current: info, chat: { chat: info, messages: CHATS[0].messages, invites: [], votes: [] }, fold: { open: true, toggle: () => {}, show: () => {} }, slack: { threads: [], current: null, messages: [] }, chatsOn: true, reload: () => {}, unreadBy: {} } as unknown as SharedChatState;
   return render(
     <MeContext.Provider value={OWNER_ME}>
-      <SharedChat shared={shared} projects={[]} onProject={() => {}} />
+      <SharedChat shared={shared} projects={[]} slackProjects={[]} onProject={() => {}} />
     </MeContext.Provider>,
   );
 }

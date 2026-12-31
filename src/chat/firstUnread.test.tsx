@@ -28,7 +28,7 @@ test("a chat that shows starts at the first line others posted after the last on
   // The owner had seen up to line 3; line 4 is the owner's own, so Daniel's line 6 is the first unread.
   const ui = (shared: SharedChatState) => (
     <MeContext.Provider value={OWNER_ME}>
-      <SharedChat shared={shared} projects={[]} onProject={() => {}} />
+      <SharedChat shared={shared} projects={[]} slackProjects={[]} onProject={() => {}} />
     </MeContext.Provider>
   );
   const { rerender } = render(ui(stub({ seenAtOpen: 3 })));
