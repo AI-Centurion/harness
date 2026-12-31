@@ -25,7 +25,7 @@ test("the state line names the state, the category and the overnight and paused 
     ["queue-kind kind-bug", "Bug"],
     ["queue-kind kind-paused", "Paused"],
   ]);
-  await rerender({ item: item({ state: "review", category: "chore" }) });
+  await rerender({ item: item({ state: "review", category: "chore", pr_number: 5 }) });
   expect(stateLine().className).toBe("queue-state review");
   expect(stateLine().textContent).toBe("Waiting to mergeChore");
 });
