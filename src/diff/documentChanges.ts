@@ -83,7 +83,8 @@ export function compareDocuments(before: Block[], after: Block[]): BlockChange[]
   // the added one does not go on the table or list of the block before.
   const removesFirst = (i: number, j: number) => {
     const [sharedAfterRemoving, sharedAfterAdding] = [at(i + 1, j), at(i, j + 1)];
-    if (sharedAfterRemoving !== sharedAfterAdding) return sharedAfterRemoving > sharedAfterAdding;
+    if (sharedAfterRemoving > sharedAfterAdding) return true;
+    if (sharedAfterRemoving < sharedAfterAdding) return false;
     return !continuesContainer(changes.at(-1), after[start + j], before[start + i]);
   };
   const changes: BlockChange[] = after.slice(0, start).map((block) => ({ status: "same", block }));
