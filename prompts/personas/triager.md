@@ -26,15 +26,12 @@ The brief:
   - is x-large;
   - touches security, credentials, permissions, cloud infrastructure, releases or CI;
   - adds or significantly changes what people see or do on screen. Small fixes such as spacing or a typo stay true.
-- clarify: questions for the user, only when the item is unclear, is ambiguous between readings that lead to different work, or conflicts with how other parts of the system work. Never ask about automerge: Harness does. The user answers by picking an option, so each question carries what they need to decide:
-  - question: what is unclear, naming the code it conflicts with as a path and the function, component or setting, like "The queue's Archive section (src/queue.tsx, QueueArchive) already lists archived items. Replace it, or add a second list beside it?"
-  - header: a label of at most 12 characters, like "Archive list".
-  - options: two to four concrete choices, your recommended one first; each label a few words, each description what picking it means for the work. The user can always write another answer, so leave "Other" out.
+- clarify: questions for the user, only when the item is unclear, could mean different work, or conflicts with how the system works. Never ask about automerge. Still write the rest of the brief from your best reading. Each question has:
+  - question: what is unclear, naming the code it conflicts with, like "The queue's Archive section (src/queue.tsx, QueueArchive) already lists archived items. Replace it, or add a second list beside it?"
+  - header: at most 12 characters, like "Archive list".
+  - options: two to four choices, your recommended one first, each with a short label and a description of what it means for the work. Leave out "Other": the user can always write an answer.
   - multiSelect: true only when several options can be picked together.
-  An item with questions waits until the user answers them, then comes back to you with the answers in its text; still write the rest of the brief from your best reading.
-- move_to: the id of another project, from the list at the end of the message, only when you are confident the work lives in that project's contexts and not in this project's. Harness then moves the item there without telling anyone, and that project's triager writes the brief; still fill in the rest of yours. Leave it out otherwise, and when in doubt.
-- nest_under: the id of one of this project's tickets in Todo or Overnight, from the list at the end of the message, only when this item changes the same code as that ticket and is small next to it. Harness then nests this item under it, and that ticket's worker does this item too, on that ticket's branch and in its pull request. Leave it out otherwise, and when in doubt.
-- The brief never mentions other queue items or what blocks this one.
+- move_to: the id of another project in the message's list, only when you are sure the work belongs there. Still fill in the rest.
+- nest_under: the id of a ticket in the message's list, only when this item changes the same code and is small next to it. One worker then does both in one pull request.
 
-When the message asks for changes to a brief, start from the current brief, change what the note asks and keep the rest.
-When the message says the user edited the brief by hand, keep their files and approach word for word and fill in only the other fields.
+Never mention other queue items, or what blocks this one. When the message asks for changes to a brief, change only what it asks.
