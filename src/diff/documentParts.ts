@@ -11,17 +11,19 @@ export type DocumentComparison = { changes: BlockChange[]; shown: boolean[]; def
 // The document's stretches: each run of unchanged blocks that do not show is a fold, shown once its start is in `opened`.
 export function documentParts({ changes, shown, definitions }: DocumentComparison, opened: Set<number>): DocumentPart[] {
   const parts: DocumentPart[] = [];
-  const unfolded: BlockChange[] = [];
-  let unfoldedStart = 0;
+  let unfolded: { start: number; changes: BlockChange[] } | null = null;
   const endUnfolded = () => {
-    if (unfolded.length) parts.push({ start: unfoldedStart, folded: false, tree: treeOf(unfolded.splice(0), definitions) });
+    if (unfolded) parts.push({ start: unfolded.start, folded: false, tree: treeOf(unfolded.changes, definitions) });
+    unfolded = null;
   };
-  for (let start = 0, end = 0; start < changes.length; start = end) {
-    while (end < changes.length && shown[end] === shown[start]) end++;
+  for (let start = 0, end; start < changes.length; start = end) {
+    // Past the last block, `shown[end]` is undefined, which ends the stretch.
+    end = start;
+    while (shown[end] === shown[start]) end++;
     const stretch = changes.slice(start, end);
     if (shown[start] || opened.has(start)) {
-      if (!unfolded.length) unfoldedStart = start;
-      unfolded.push(...stretch);
+      unfolded ??= { start, changes: [] };
+      unfolded.changes.push(...stretch);
     } else {
       endUnfolded();
       parts.push({ start, folded: true, lines: stretch.reduce((sum, c) => sum + c.block.lines, 0) });
@@ -39,9 +41,9 @@ export function treeOf(changes: BlockChange[], definitions: ParsedDocument["defi
   let group: { node: Table | List; container: Table | List } | null = null;
   let changeBox = null as { status: BlockChange["status"]; children: RootContent[] } | null;
   for (const change of changes) {
-    const { container, index } = change.block;
+    const { place } = change.block;
     const node = marked(change);
-    if (!container) {
+    if (!place) {
       group = null;
       if (change.status === "same") {
         children.push(node);
@@ -56,6 +58,7 @@ export function treeOf(changes: BlockChange[], definitions: ParsedDocument["defi
       continue;
     }
     changeBox = null;
+    const { container, index } = place;
     const continues = group && index > 0 && group.container.type === container.type && (container.type === "table" || container.ordered === (group.container as List).ordered);
     if (!group || !continues) {
       group = { node: emptyContainer(container, index), container };
@@ -73,7 +76,7 @@ const changeBoxNode = (status: BlockChange["status"], children: RootContent[]) =
 // A copy of `container` with none of its children, from child `index` on: a table keeps its header row.
 function emptyContainer(container: Table | List, index: number): Table | List {
   if (container.type === "table") return { ...container, children: index > 0 ? [container.children[0]] : [] };
-  return { ...container, start: container.ordered ? (container.start ?? 1) + index : container.start, children: [] };
+  return { ...container, start: container.ordered ? container.start! + index : container.start, children: [] };
 }
 
 // A changed row or item marked with a class; other blocks are marked by the `ins` or `del` they go in. A removed block
@@ -81,12 +84,12 @@ function emptyContainer(container: Table | List, index: number): Table | List {
 function marked({ status, block }: BlockChange): RootContent {
   if (status === "same") return block.node;
   const node = status === "removed" ? withAltText(block.node) : block.node;
-  if (!block.container) return node;
+  if (!block.place) return node;
   return { ...node, data: { ...node.data, hProperties: { className: [`document-${status}`] } } } as RootContent;
 }
 
 function withAltText<T extends Nodes>(node: T): T {
-  if (node.type === "image" || node.type === "imageReference") return { type: "text", value: node.alt ?? "" } as T;
+  if (node.type === "image" || node.type === "imageReference") return { type: "text", value: node.alt! } as T;
   if ("children" in node) return { ...node, children: node.children.map((child) => withAltText(child)) };
   return node;
 }

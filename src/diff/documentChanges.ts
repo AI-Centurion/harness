@@ -35,9 +35,9 @@ export function textBeforeChanges(head: string, lines: DiffLine[]): string | nul
   return before.join("\n");
 }
 
-// One part of a document that shows on its own: a top-level block, or one row of a table or item of a list
-// (`container`, where it is child number `index`). `key` is its kind and source text, equal for equal blocks.
-export type Block = { node: RootContent; key: string; lines: number; container?: Table | List; index: number };
+// One part of a document that shows on its own: a top-level block, or one row of a table or item of a list (`place`:
+// the table or list, where it is child number `index`). `key` is its kind and source text, equal for equal blocks.
+export type Block = { node: RootContent; key: string; lines: number; place?: { container: Table | List; index: number } };
 export type ParsedDocument = { blocks: Block[]; definitions: (Definition | FootnoteDefinition)[] };
 
 const parser = unified().use(remarkParse).use(remarkGfm);
@@ -47,13 +47,13 @@ export function parseDocument(text: string): ParsedDocument {
   const root = parser.parse(text) as Root;
   const blocks: Block[] = [];
   const definitions: ParsedDocument["definitions"] = [];
-  const add = (node: RootContent, container?: Table | List, index = 0) => {
+  const add = (node: RootContent, place?: Block["place"]) => {
     const { start, end } = node.position!;
-    blocks.push({ node, container, index, key: `${node.type}\n${text.slice(start.offset, end.offset)}`, lines: end.line - start.line + 1 });
+    blocks.push({ node, place, key: `${node.type}\n${text.slice(start.offset, end.offset)}`, lines: end.line - start.line + 1 });
   };
   for (const node of root.children) {
     if (node.type === "definition" || node.type === "footnoteDefinition") definitions.push(node);
-    else if (node.type === "table" || node.type === "list") node.children.forEach((child, i) => add(child, node, i));
+    else if (node.type === "table" || node.type === "list") node.children.forEach((child, index) => add(child, { container: node, index }));
     else add(node);
   }
   return { blocks, definitions };
@@ -89,16 +89,16 @@ export function compareDocuments(before: Block[], after: Block[]): BlockChange[]
     if (i < n && j < m && before[start + i].key === after[start + j].key) {
       changes.push({ status: "same", block: after[start + j++] });
       i++;
-    } else if (i < n && (j === m || removesFirst(i, j))) {
-      changes.push({ status: "removed", block: before[start + i++] });
-    } else changes.push({ status: "added", block: after[start + j++] });
+    } else if (i === n || (j < m && !removesFirst(i, j))) {
+      changes.push({ status: "added", block: after[start + j++] });
+    } else changes.push({ status: "removed", block: before[start + i++] });
   }
   return changes.concat(after.slice(endAfter).map((block) => ({ status: "same", block })));
 }
 
 // Whether `added` goes on the table or list of the `previous` block, where the `removed` block in its place does not.
 const continuesContainer = (previous: BlockChange | undefined, added: Block, removed: Block) =>
-  added.container !== undefined && previous?.status !== "removed" && previous?.block.container === added.container && removed.container?.type !== added.container.type;
+  added.place !== undefined && previous?.status !== "removed" && previous?.block.place?.container === added.place.container && removed.place?.container.type !== added.place.container.type;
 
 // Which blocks show unfolded: each change, the unchanged block either side of it, and the nearest heading above it.
 export function shownBlocks(changes: BlockChange[]): boolean[] {
