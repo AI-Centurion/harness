@@ -37,7 +37,7 @@ test("files: overlapping ones of every repository first, each set with its own l
   ];
   const same = "Change the same file";
   expect(rows("files", list)).toEqual([`${same} 0 one-a`, `${same} 0 one-b`, `${same} 0 two-a`, `${same} 0 two-b`, "No overlap 0 one-alone"]);
-  expect(group("files", list).map((r) => r.overlap?.text)).toEqual(["Both change x.ts", "Both change x.ts", "Both change y.ts", "Both change y.ts", undefined]);
+  expect(group("files", list).map((r) => r.overlap).map((o, i, all) => o && all.indexOf(o) === i ? "first" : o ? "same" : undefined)).toEqual(["first", "same", "first", "same", undefined]);
 });
 
 test("files: the same file in two repositories is no overlap", () => {
