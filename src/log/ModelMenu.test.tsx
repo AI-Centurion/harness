@@ -16,6 +16,7 @@ test("a pick shows at once, switches the agent, and stays until the agent's mode
   vi.mocked(invoke).mockResolvedValue(undefined);
   const { rerender } = render(<ModelMenu model="claude-opus-4-1" agent={background} onError={vi.fn()} />);
   expect(shown()).toEqual(["opus", "opus-4-1"]);
+  expect([...menu().options].map((o) => o.textContent)).toEqual(["fable", "opus-4-1", "sonnet", "haiku"]);
   expect(menu().disabled).toBe(false);
   fireEvent.change(menu(), { target: { value: "sonnet" } });
   expect(shown()).toEqual(["sonnet", "sonnet"]);
