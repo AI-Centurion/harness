@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
+import { ON_THIS_MAC } from "../mock/timers";
 import { TimerPane } from "./TimerPane";
 import type { Timer, TimerRun } from "./timers";
 
@@ -21,7 +22,7 @@ function backend(over: Record<string, (a: any) => unknown> = {}) {
 }
 
 beforeEach(() => {
-  timer = { id: 1, project: "p", cron: "0 * * * *", prompt: "Check logs\n\n1. the API\n   - its `500s`", paused: false, created: "2026-12-01T09:00:00Z", last_fired: null, next_fire: "2026-12-01T10:00:00Z", unread: 1 };
+  timer = { ...ON_THIS_MAC, id: 1, project: "p", cron: "0 * * * *", prompt: "Check logs\n\n1. the API\n   - its `500s`", paused: false, created: "2026-12-01T09:00:00Z", last_fired: null, next_fire: "2026-12-01T10:00:00Z", unread: 1 };
   runs = [
     { id: 2, started: "2026-12-01T10:00:00Z", queue_item: 40, answer: "NEEDS ATTENTION: disk is full\n\n- api-1", findings: [{ id: 5, run: 2, text: "Disk full", created: "2026-12-01T10:00:00Z", ticket: null }], seen: false },
     { id: 1, started: "2026-12-01T09:00:00Z", queue_item: null, answer: "no issues", findings: [], seen: false },
@@ -145,6 +146,7 @@ test("Edit saves a new cron string and prompt; an unreadable cron string cannot 
   pane();
   await settle();
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(field("Cron string").getAttribute("spellcheck")).toBe("false");
   fireEvent.change(field("Cron string"), { target: { value: "every hour" } });
   expect(screen.getByText(/Write five fields/)).toBeTruthy();
   expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
@@ -152,7 +154,7 @@ test("Edit saves a new cron string and prompt; an unreadable cron string cannot 
   fireEvent.change(field("Prompt"), { target: { value: "Ping" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await settle();
-  expect(calls("update_timer")).toEqual([{ id: 1, cron: "*/5 * * * *", prompt: "Ping" }]);
+  expect(calls("update_timer")).toEqual([{ id: 1, cron: "*/5 * * * *", prompt: "Ping", repository: null, secrets: [] }]);
   expect(screen.getByRole("heading", { name: "Ping" })).toBeTruthy();
   expect(screen.getByText("Every 5 minutes")).toBeTruthy();
 });
@@ -181,6 +183,7 @@ test("the new-timer form adds the timer to the project and opens it; a refused o
   const onOpen = vi.fn();
   backend({ add_timer: (a) => (a.prompt === "bad" ? Promise.reject("The timer's prompt is empty.") : { ...timer, ...a, id: 9 }) });
   pane("new", onOpen);
+  expect(screen.getByLabelText("New timer").tabIndex).toBe(0);
   fireEvent.change(field("Prompt"), { target: { value: "bad" } });
   fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
   await settle();
@@ -188,7 +191,7 @@ test("the new-timer form adds the timer to the project and opens it; a refused o
   fireEvent.change(field("Prompt"), { target: { value: "Check logs" } });
   fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
   await settle();
-  expect(calls("add_timer").at(-1)).toEqual({ project: "p", cron: "0 * * * *", prompt: "Check logs" });
+  expect(calls("add_timer").at(-1)).toEqual({ project: "p", cron: "0 * * * *", prompt: "Check logs", repository: null, secrets: [] });
   expect(onOpen).toHaveBeenCalledWith(9);
 });
 
@@ -207,4 +210,33 @@ test("says so when the timer is gone, when it has no runs, or when its runs cann
   pane();
   await settle();
   expect(screen.getByText("runs are locked")).toBeTruthy();
+});
+
+test("Cancel leaves the form without saving", async () => {
+  pane();
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.change(field("Prompt"), { target: { value: "Ping" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("textbox", { name: "Prompt" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Check logs" })).toBeTruthy();
+  expect(calls("update_timer")).toEqual([]);
+});
+
+test("says why the timer could not be read, paused or deleted", async () => {
+  backend({ list_timers: () => Promise.reject("database is locked") });
+  const { unmount } = pane();
+  await settle();
+  expect(screen.getByText("database is locked")).toBeTruthy();
+  unmount();
+  backend({ pause_timer: () => Promise.reject("cannot pause"), delete_timer: () => Promise.reject("cannot delete") });
+  pane();
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+  await settle();
+  expect(screen.getByText("cannot pause")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete timer" }));
+  await settle();
+  expect(screen.getByText("cannot delete")).toBeTruthy();
 });

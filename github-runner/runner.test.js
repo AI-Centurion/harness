@@ -295,7 +295,7 @@ describe("harness-command on the runner", () => {
 
   it("prints a help that lists every command it runs", () => {
     const help = execFileSync(command, ["--help"], { encoding: "utf8" });
-    for (const name of ["worktree", "run-on-github", "server", "screenshot", "publish-images", "automerge stop", "item open-boxes", "item tick", "coverage"]) expect(help).toContain(`\n  ${name}`);
+    for (const name of ["worktree", "run-on-github", "server", "screenshot", "publish-images", "automerge stop", "item open-boxes", "item tick", "timer finding", "coverage"]) expect(help).toContain(`\n  ${name}`);
     for (const args of [["-h"], []]) expect(execFileSync(command, args, { encoding: "utf8" })).toBe(help);
   });
 

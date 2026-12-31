@@ -1,4 +1,5 @@
-//! The schedules of project timers (db/timers.rs): checking a cron string, and whether a timer is due.
+//! The schedules of project timers (db/timers.rs): checking a cron string, for this Mac or for GitHub (timers/github.rs),
+//! and whether a timer is due.
 
 use std::str::FromStr;
 
@@ -7,6 +8,9 @@ use croner::Cron;
 use rusqlite::Connection;
 
 use crate::db;
+
+mod github;
+pub use github::*;
 
 /// Parses `cron`, a 5-field cron string (minute, hour, day of month, month, day of week) read in local time; an error
 /// that says why it is not one.
@@ -27,7 +31,8 @@ pub fn due(cron: &str, since: DateTime<Utc>, now: DateTime<Utc>) -> bool {
     next_after(cron, since).is_some_and(|next| next <= now)
 }
 
-/// The timers to fire now: unpaused, of a project that is neither archived nor hidden, and `due`.
+/// The timers this Mac is to fire now: unpaused, not GitHub's, of a project that is neither archived nor hidden, and
+/// `due`.
 pub fn due_timers(conn: &Connection) -> Result<Vec<db::Timer>, String> {
     due_at(conn, Utc::now())
 }
@@ -36,7 +41,7 @@ pub fn due_timers(conn: &Connection) -> Result<Vec<db::Timer>, String> {
 fn due_at(conn: &Connection, now: DateTime<Utc>) -> Result<Vec<db::Timer>, String> {
     let projects = db::visible_projects(conn, false)?;
     let since = |t: &db::Timer| parse_time(t.last_fired.as_deref().unwrap_or(&t.created));
-    let fires = |t: &db::Timer| !t.paused && projects.iter().any(|p| p.id == t.project) && since(t).is_some_and(|s| due(&t.cron, s, now));
+    let fires = |t: &db::Timer| t.runs_on_mac() && !t.paused && projects.iter().any(|p| p.id == t.project) && since(t).is_some_and(|s| due(&t.cron, s, now));
     Ok(db::list_timers(conn, None)?.into_iter().filter(fires).collect())
 }
 
@@ -88,14 +93,16 @@ mod tests {
     fn only_an_unpaused_timer_of_a_listed_project_whose_time_has_come_is_due() {
         let conn = db::open(":memory:").unwrap();
         let (p, gone) = (db::create_project(&conn, "p").unwrap().id, db::create_project(&conn, "gone").unwrap().id);
-        let every = db::add_timer(&conn, &p, "* * * * *", "x").unwrap().id;
-        let paused = db::add_timer(&conn, &p, "* * * * *", "x").unwrap().id;
+        let every = db::add_timer(&conn, &p, db::TimerSettings::on_mac("* * * * *", "x")).unwrap().id;
+        let paused = db::add_timer(&conn, &p, db::TimerSettings::on_mac("* * * * *", "x")).unwrap().id;
         db::set_timer_paused(&conn, paused, true).unwrap();
-        db::add_timer(&conn, &gone, "* * * * *", "x").unwrap();
+        db::add_timer(&conn, &gone, db::TimerSettings::on_mac("* * * * *", "x")).unwrap();
         db::archive_project(&conn, &gone).unwrap();
+        let on_github = db::TimerSettings { repository: Some("o/r".into()), ..db::TimerSettings::on_mac("0 * * * *", "x") };
+        db::add_timer(&conn, &p, on_github).unwrap();
         let ids = |now| due_at(&conn, now).unwrap().iter().map(|t| t.id).collect::<Vec<_>>();
         assert!(ids(Utc::now()).is_empty());
-        let later = Utc::now() + chrono::Duration::minutes(2);
+        let later = Utc::now() + chrono::Duration::hours(2);
         assert_eq!(ids(later), [every]);
         db::record_timer_run(&conn, every).unwrap();
         assert!(ids(Utc::now()).is_empty());

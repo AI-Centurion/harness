@@ -43,6 +43,10 @@ case "$1" in
     shift
     exec node "$program/github-runner/item-command.js" "$@"
     ;;
+  timer)
+    shift
+    exec node "$program/github-runner/timer-command.js" "$@"
+    ;;
   publish-images)
     shift
     exec sh "$program/harness-core/src/publish_images/publish.sh" "$@"

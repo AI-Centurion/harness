@@ -40,6 +40,12 @@ is on in Settings (src-tauri/src/overnight.rs): `overnight/deklonk.md` for every
 `overnight/security.md` on Fable for a Production project. The security item adds one queue item per finding, which
 only a worker on Fable may do.
 
+## Timers on GitHub
+
+`timer-on-github.md` holds the rules of a timer's run on GitHub. It is not compiled into the app:
+`github-runner/timer.js` reads it from Harness's `main` on the runner and leaves out the comment at its top. The run's
+first message, the timer's prompt and its open issues, comes from `github-runner/timer-prompt.js`.
+
 ## Deklonk on GitHub
 
 `production.md`, `briefs/deklonk.md` and `overnight/deklonk.md` each have the agent start the deklonk skill on

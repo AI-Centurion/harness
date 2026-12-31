@@ -174,6 +174,7 @@ fn start_background_work(app: &mut App) {
     watch_usage(app.handle().clone());
     overnight::start(app.handle().clone());
     timers::start(app.handle().clone());
+    timers::start_publishing(app.handle().clone());
     command_costs::start(app.handle().clone());
     backup::start(app.handle().clone());
     merged_sync::start(app.handle().clone());

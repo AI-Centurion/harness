@@ -117,14 +117,14 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     },
     HarnessCommand {
         name: "timer add",
-        usage: "timer add \"<cron>\" <prompt file>",
-        about: "Add a timer to this project: each time the 5-field cron string <cron> matches (local time; \"0 * * * *\" is every hour, on the hour), Harness starts a conversation in the project with the file's text. Prints the timer's number.",
+        usage: "timer add \"<cron>\" <prompt file> [--github <owner/name>] [--secret <NAME>]...",
+        about: "Add a timer to this project: each time the 5-field cron string <cron> matches (local time; \"0 * * * *\" is every hour, on the hour), Harness starts a conversation in the project with the file's text. Prints the timer's number. With --github, GitHub Actions fires it in that repository, also while this Mac is off, and its findings are issues there: the Harness app opens a pull request for it. --secret names a secret of that repository its runs may read.",
         run: |a| print(cli::timer_add(a)),
     },
     HarnessCommand {
         name: "timer remove",
         usage: "timer remove <timer>",
-        about: "Remove timer <timer> with its findings.",
+        about: "Remove timer <timer> with its findings; one on GitHub once the pull request the Harness app opens for it is merged.",
         run: |a| print(cli::timer_remove(a)),
     },
     HarnessCommand {

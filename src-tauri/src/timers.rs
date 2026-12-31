@@ -1,6 +1,7 @@
 //! Fires project timers (db/timers.rs): about once a minute, each due timer (harness_core::timers `due_timers`)
 //! records a run and starts a conversation in its project with its prompt, told how to report what it finds. The
-//! conversation ends once its agent answers (run_end.rs).
+//! conversation ends once its agent answers (run_end.rs). A timer on GitHub is fired there, and only published from here
+//! (publish.rs).
 
 use std::time::Duration;
 
@@ -8,7 +9,9 @@ use tauri::{AppHandle, Manager};
 
 use crate::{db, queue, with_db, Db};
 
+mod publish;
 mod run_end;
+pub(crate) use publish::*;
 pub use run_end::*;
 
 /// Looks for due timers every minute, and fires each.
