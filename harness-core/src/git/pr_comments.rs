@@ -182,10 +182,9 @@ pub fn can_write(cwd: &Path, login: &str) -> Result<bool, String> {
         return Ok(false);
     }
     let key = (cwd.to_path_buf(), login.to_string());
-    if let Some((at, answer)) = ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
-        if still_trusted(at.elapsed()) {
-            return Ok(*answer);
-        }
+    let kept = ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).get(&key).filter(|(at, _)| still_trusted(at.elapsed())).map(|(_, answer)| *answer);
+    if let Some(answer) = kept {
+        return Ok(answer);
     }
     let answer = match run("gh", cwd, &["api", &format!("repos/{{owner}}/{{repo}}/collaborators/{login}/permission"), "--jq", ".permission"]) {
         Ok(permission) => matches!(permission.trim(), "admin" | "maintain" | "write"),
