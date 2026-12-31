@@ -86,3 +86,9 @@ fn an_unknown_user_cannot_write_and_a_failed_lookup_is_asked_again() {
     assert!(can_write(&dir, "ada").is_err());
     assert_eq!(lookups(&dir), 2);
 }
+
+#[test]
+fn an_answer_is_trusted_for_under_ten_minutes() {
+    assert!(still_trusted(Duration::from_secs(599)));
+    assert!(!still_trusted(Duration::from_secs(600)));
+}
