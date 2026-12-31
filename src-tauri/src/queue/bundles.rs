@@ -68,12 +68,23 @@ pub(super) fn finish_bundle(c: &rusqlite::Connection, lead: i64, done: bool, rep
     if !done {
         return db::unnest_bundle(c, lead);
     }
-    for n in db::nested_items(c, lead)?.iter().filter(|n| n.state == "working" && n.worker_pane.is_none()) {
-        match (nested_outcome(report, n.id, lead_pr), folder) {
-            (Ok(number), Some(folder)) => db::await_checks(c, n.id, number, folder)?,
-            (Ok(_), None) => db::return_nested(c, n.id, "Harness found no folder for the bundle's pull request.")?,
-            (Err(why), _) => db::return_nested(c, n.id, &why)?,
-        }
+    for n in db::nested_items(c, lead)?.iter().filter(|n| works_with_lead(n)) {
+        finish_nested(c, n.id, nested_outcome(report, n.id, lead_pr), folder)?;
     }
     Ok(())
+}
+
+/// Whether nested ticket `n` is In progress with its lead's worker, having no pane of its own.
+fn works_with_lead(n: &QueueItem) -> bool {
+    n.state == "working" && n.worker_pane.is_none()
+}
+
+/// Moves nested ticket `id` on as its lead's report says (`outcome`, from `nested_outcome`): to its checks on the pull
+/// request in `folder`, else back to Todo on its own, with why.
+fn finish_nested(c: &rusqlite::Connection, id: i64, outcome: Result<i64, String>, folder: Option<&str>) -> Result<(), String> {
+    match (outcome, folder) {
+        (Ok(number), Some(folder)) => db::await_checks(c, id, number, folder),
+        (Ok(_), None) => db::return_nested(c, id, "Harness found no folder for the bundle's pull request."),
+        (Err(why), _) => db::return_nested(c, id, &why),
+    }
 }

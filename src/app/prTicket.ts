@@ -10,11 +10,19 @@ export function prTicket(view: View | null, project: Project, items: QueueItem[]
   const listed = [...(prCache.get(cwd) ?? []), ...(swept[cwd]?.prs ?? [])].find((p) => p.number === number);
   const pr = listed ?? { number, headRefName: "", url: "" };
   const owners = makePrOwners([project], items, (c) => swept[c]?.github ?? undefined)(cwd, pr);
-  // A ticket done in its lead's pull request comes after that lead.
+  return pickTicketId(putLeadsFirst(owners), number, pr.headRefName);
+}
+
+// `owners` with each ticket done in its lead's pull request moved after that lead.
+function putLeadsFirst(owners: QueueItem[]) {
   const sharesLeadPr = (i: QueueItem) => owners.some((l) => l.id === i.lead_id && l.pr_number === i.pr_number);
-  const ordered = [...owners.filter((i) => !sharesLeadPr(i)), ...owners.filter(sharesLeadPr)];
-  // An item on it now comes before one that has moved on to another branch.
-  const onItNow = (i: QueueItem) => i.pr_number === number || i.branch === pr.headRefName;
-  const [ticket] = [...ordered.filter(onItNow), ...ordered];
+  return [...owners.filter((i) => !sharesLeadPr(i)), ...owners.filter(sharesLeadPr)];
+}
+
+// The id of the first of `owners` on pull request `number` (branch `branch`) now, as an item on it now comes before one
+// that has moved on to another branch; else of the first of them; null for none.
+function pickTicketId(owners: QueueItem[], number: number, branch: string) {
+  const onItNow = (i: QueueItem) => i.pr_number === number || i.branch === branch;
+  const [ticket] = [...owners.filter(onItNow), ...owners];
   return ticket ? ticket.id : null;
 }
