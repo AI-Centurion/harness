@@ -50,14 +50,14 @@ async function createLabel(api, timer) {
 }
 
 // Issue `number`, when it is an open one labelled `label`.
-async function ownIssue(api, label, number) {
+async function readOwnIssue(api, label, number) {
   const issue = await api("GET", `/issues/${number}`);
   const labelled = issue.labels.some((l) => l.name === label);
   if (issue.pull_request || issue.state !== "open" || !labelled) throw new Error(`#${number} is not an open issue of this timer.`);
   return issue;
 }
 
-async function commentsOf(api, issue) {
+async function readTrustedComments(api, issue) {
   if (!issue.comments) return [];
   const comments = await everyPage(api, `/issues/${issue.number}/comments`);
   return comments.filter(isTrusted).slice(-LATEST_COMMENTS).map((c) => ({ author: c.user.login, created: c.created_at, text: c.body }));
@@ -65,11 +65,11 @@ async function commentsOf(api, issue) {
 
 // The open issues labelled `label`, oldest first, each with its latest comments; none of it from people who cannot
 // change the repository.
-async function openIssues(api, label) {
+async function listOpenIssues(api, label) {
   const listed = await everyPage(api, `/issues?state=open&labels=${label}&direction=asc`);
   const issues = listed.filter((issue) => !issue.pull_request && isTrusted(issue));
   return Promise.all(issues.map(async (issue) => ({
-    number: issue.number, title: issue.title, author: issue.user.login, created: issue.created_at, text: issue.body || "", latestComments: await commentsOf(api, issue),
+    number: issue.number, title: issue.title, author: issue.user.login, created: issue.created_at, text: issue.body || "", latestComments: await readTrustedComments(api, issue),
   })));
 }
 
@@ -90,7 +90,7 @@ export function timerIssues(api, { timer, runUrl, secrets }) {
     refuseSecrets(text, secrets);
     // The request is a file Claude's commands can write, and the number goes into the address asked.
     if (!Number.isInteger(issue)) throw new Error("The issue is not a number.");
-    await ownIssue(api, label, issue);
+    await readOwnIssue(api, label, issue);
     await api("POST", `/issues/${issue}/comments`, { body: signed(text) });
     return `Commented on issue #${issue}.`;
   }
@@ -98,7 +98,7 @@ export function timerIssues(api, { timer, runUrl, secrets }) {
   return {
     // The timer's open issues, oldest first, each with its latest comments; none of it from people who cannot change the
     // repository.
-    open: () => openIssues(api, label),
+    open: () => listOpenIssues(api, label),
     // Opens an issue with the text's first line as its title.
     async finding({ text }) {
       refuseSecrets(text, secrets);
