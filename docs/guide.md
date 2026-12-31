@@ -158,10 +158,12 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 - Agents, each showing its transcript. An agent running in its own tmux pane has a message
   field under its transcript, and a research agent's page (its name starts with `research-`) shows only its question,
   its answers and your messages, as a conversation.
-- An agent's Raw prompt tab shows what it started with. At the top, a ring gives the number of lines and, beside it,
-  the number of characters from Harness's rules, the persona, the instruction files and the first message, without
-  Claude Code's own text; hover for each source's characters and lines. It turns amber from 20,000 characters and red,
-  with the ring full, from 40,000. Below, two columns: the first request before Trim prompts cut it on the left, with
+- An agent's Raw prompt tab shows what it started with. The tab's name is followed by a small ring and the number of
+  characters from Harness's rules, the persona, the instruction files and the first message, without Claude Code's own
+  text; hover over the tab for each source's characters and lines, and, once the tab has been opened, the first
+  request's size before and after trimming. It turns amber from 20,000 characters and red, with the ring full, from
+  40,000. On a phone the drop-down's Raw prompt entry gives the number of characters. The tab shows two columns: the
+  first request before Trim prompts cut it on the left, with
   the cut lines coloured, and after it on the right, with the added lines coloured and each part named by its source
   ("Claude Code's own" for text from none). A phone shows one side at a time, with a Before / After switch. When
   Harness kept no copies (Trim prompts off, a DeepSeek account, an older version, or a GitHub runner that could not

@@ -27,6 +27,10 @@ import { SlackReplyContext } from "../slack/SendToSlack";
 import { useSlackReply } from "../slack/useSlackReply";
 import { useFollowedState, useFollowedValue } from "../follow/screenStates";
 import { RawPrompt } from "./RawPrompt";
+import { RawPromptTab } from "./RawPromptTab";
+import { usePromptSize } from "./PromptSizeDonut";
+import type { TrimmedSize } from "./PromptSizeList";
+import { totals } from "./promptSize";
 
 const TIMESTAMPS_KEY = "logTimestamps";
 
@@ -68,6 +72,9 @@ export function LogView({
   const readOnly = isReadOnly(me);
   // A conversation's prompt stays private from people invited to a chat (guest.rs).
   const hasRawPrompt = itemId !== undefined && !(conversation && me.access === "guest");
+  const promptSize = usePromptSize(hasRawPrompt ? itemId : undefined);
+  // The first request's size before and after trimming, once the Raw prompt tab has loaded it for this item.
+  const [trimmed, setTrimmed] = useState<{ itemId: number; size: TrimmedSize } | null>(null);
   const slackReply = useSlackReply(itemId, !readOnly);
   useShowPane({ kind: "log", key: logKey(sessionId, transcript), name: agent.name, pane: agent.pane ?? null });
   const [text, setText] = useDraft(project, `log:${sessionId}`);
@@ -130,7 +137,9 @@ export function LogView({
       disabled: switching || !(agent.pane && (!background || handoff)),
       title: !agent.pane ? "This agent has no tmux pane" : !background ? undefined : handoff ? "Stop the background run and go on in a terminal" : "This agent runs without a terminal",
     },
-    ...(!hasRawPrompt ? [] : [{ id: "raw", label: "Raw prompt", run: () => pick("raw"), disabled: switching, title: leave }]),
+    ...(!hasRawPrompt
+      ? []
+      : [{ id: "raw", label: promptSize ? `Raw prompt · ${totals(promptSize.sources).characters.toLocaleString()}` : "Raw prompt", run: () => pick("raw"), disabled: switching, title: leave }]),
   ];
   // The share of its context window the agent's context holds, as Claude Code's status line shows it.
   const used = agent.tokens != null && agent.contextWindow ? Math.min(1, agent.tokens / agent.contextWindow) : null;
@@ -355,11 +364,15 @@ export function LogView({
         {onTerminal && (
           <>
             <span className="log-tabs" role="tablist" aria-label="Agent view">
-              {tabs.map((t) => (
-                <button key={t.id} role="tab" aria-selected={shown === t.id} disabled={t.disabled} title={t.title} onClick={t.run}>
-                  {t.label}
-                </button>
-              ))}
+              {tabs.map((t) =>
+                t.id === "raw" ? (
+                  <RawPromptTab key={t.id} selected={shown === t.id} disabled={t.disabled} title={t.title} onClick={t.run} size={promptSize} trimmed={trimmed && trimmed.itemId === itemId ? trimmed.size : null} />
+                ) : (
+                  <button key={t.id} role="tab" aria-selected={shown === t.id} disabled={t.disabled} title={t.title} onClick={t.run}>
+                    {t.label}
+                  </button>
+                ),
+              )}
             </span>
             {/* The phone's tabs (10-phone.css): the shown tab's name, the others in its drop-down. */}
             <select className="log-tab-menu" aria-label="Agent view" value={shown} disabled={switching} onChange={(e) => tabs.find((t) => t.id === e.target.value)?.run()}>
@@ -402,7 +415,7 @@ export function LogView({
           </div>
         </div>
       )}
-      {shown === "raw" && hasRawPrompt && itemId !== undefined && <RawPrompt itemId={itemId} />}
+      {shown === "raw" && hasRawPrompt && itemId !== undefined && <RawPrompt itemId={itemId} onTrimmed={(size) => setTrimmed({ itemId, size })} />}
       {/* Hidden, not unmounted, behind the other tabs, so the log keeps its place and the box its text. */}
       <div className="pane" hidden={shown !== "transcript"}>
         {error && <p className="error">{error}</p>}
