@@ -26,7 +26,7 @@ test("only a Markdown file that is still there has the code and document switch"
   expect(switchOf(/a\.txt/)).toBeNull();
 });
 
-test("the switch opens the file as its document at the head commit, and back to its changed lines", async () => {
+test("the switch opens the file's changes as a document at the head commit, and back to its changed lines", async () => {
   const text = later<string>();
   backend({
     pull_request_diff: () => prd({ files: [file({ path: "docs/README.md", lines: [{ kind: "add", text: "+# Title", new: 1 }] })] }),
@@ -36,8 +36,8 @@ test("the switch opens the file as its document at the head commit, and back to 
   await screen.findByText(/Add things/);
   const toggle = switchOf(/README\.md/)!;
   expect(toggle.getAttribute("aria-checked")).toBe("false");
-  expect(toggle.getAttribute("aria-label")).toBe("Show as document");
-  expect(toggle.title).toBe("Show the document");
+  expect(toggle.getAttribute("aria-label")).toBe("Show the changes as a document");
+  expect(toggle.title).toBe("Show the changes as a document");
   fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-checked")).toBe("true");
   expect(toggle.title).toBe("Show the changed lines");
@@ -45,7 +45,7 @@ test("the switch opens the file as its document at the head commit, and back to 
   expect(screen.getByText("Loading…")).toBeTruthy();
   expect(calls("pull_request_text")).toEqual([{ cwd: "/src/widgets", reference: "aaa", path: "docs/README.md" }]);
   await act(async () => text.resolve("# Title\n\nSome *words*."));
-  expect(container.querySelector(".diff-document h1")!.textContent).toBe("Title");
+  expect(container.querySelector(".diff-document ins.document-added h1")!.textContent).toBe("Title");
   expect(container.querySelector(".diff-body")).toBeNull();
   fireEvent.click(toggle);
   expect(container.querySelector(".diff-document")).toBeNull();
@@ -73,7 +73,7 @@ test("a document that cannot be loaded says why, and a closed one drops its late
 
 test("a document's relative image shows the repository's image at the head commit", async () => {
   backend({
-    pull_request_diff: () => prd({ files: [file({ path: "docs/guide.md" })] }),
+    pull_request_diff: () => prd({ files: [file({ path: "docs/guide.md", lines: [{ kind: "add", text: "+![Shot](../img/shot.png)", new: 1 }] })] }),
     pull_request_text: () => "![Shot](../img/shot.png)",
     pull_request_file_image: () => "data:image/png;base64,AAAA",
   });
