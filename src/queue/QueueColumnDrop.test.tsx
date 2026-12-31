@@ -37,14 +37,13 @@ test("a row under the pointer that takes no drop counts as its section", () => {
   expect(p.call).toHaveBeenCalledWith("start_queue_item", { id: 51 });
 });
 
-test("only a left mouse press on a movable row, outside menus and links, starts a drag", () => {
+test("only a left mouse press on a movable row starts a drag", () => {
   const { tickets, p } = dragSetup();
   under(li(51));
   const tries: [Element, Partial<PointerEventInit>][] = [
     [li(52), { button: 2 }],
     [li(52), { pointerType: "touch" }],
     [li(54), {}],
-    [li(52).querySelector("select")!, {}],
     [tickets.querySelector("h3")!, {}],
   ];
   for (const [el, over] of tries) {

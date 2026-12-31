@@ -1,4 +1,4 @@
-import { itemTitle, type Persona, type QueueBusy, type QueueCall, type QueueItem, useVerdicts } from "../util";
+import { itemTitle, type QueueBusy, type QueueCall, type QueueItem, useVerdicts } from "../util";
 import { type OpenTicketLink } from "./openTicketLink";
 import { type QueueDrag } from "./rowClasses";
 
@@ -30,7 +30,6 @@ export type RowContext = {
   openLink: OpenTicketLink;
   drag: QueueDrag | null;
   unread: Set<string>;
-  personas: Persona[] | null;
   verdicts: Verdict[];
   call: QueueCall;
   busy: QueueBusy;

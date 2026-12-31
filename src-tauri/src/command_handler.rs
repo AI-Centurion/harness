@@ -237,6 +237,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         commands::terminals::send_to_pane,
         commands::terminals::interrupt_pane,
         commands::terminals::agent_account_kind,
+        commands::terminals::set_agent_model,
         commands::files::save_attachment,
         commands::files::read_attachment,
         commands::files::read_claude_image,

@@ -22,7 +22,8 @@ import { touch } from "./touch";
 import { useTrail } from "./useTrail";
 import { useUserScroll } from "./useUserScroll";
 import { onTopLine } from "./caretLine";
-import { useImagesBlocked } from "./useImagesBlocked";
+import { imagesBlockedReason, useAgentAccountKind } from "./agentAccountKind";
+import { ModelMenu, modelLabel } from "./ModelMenu";
 import { SlackReplyContext } from "../slack/SendToSlack";
 import { useSlackReply } from "../slack/useSlackReply";
 import { useFollowedState, useFollowedValue } from "../follow/screenStates";
@@ -90,7 +91,8 @@ export function LogView({
   // Position in the sent messages while Up/Down recalls them (null = not recalling) and the draft to return to.
   const recall = useRef<number | null>(null);
   const draft = useRef("");
-  const pictures = useImages(box, project, `log:${sessionId}`, useImagesBlocked(agent.pane));
+  const accountKind = useAgentAccountKind(agent.pane);
+  const pictures = useImages(box, project, `log:${sessionId}`, imagesBlockedReason(accountKind));
   const dictation = useDictation(box, text, setText, setSendError, sessionId);
   const [loaded, setLoaded] = useState<LoadedLog | null>(null);
   const log = useMemo(() => loaded && shownEntries(loaded), [loaded]);
@@ -355,7 +357,9 @@ export function LogView({
         {onTerminal && (conversation ? <ConversationIcon name={agent.agentName} /> : <AgentIcon label="Queue worker" onGitHub={agent.onGitHub} />)}
         {agent.githubEndsAt != null && <GitHubJobTimeLeft endsAt={agent.githubEndsAt} />}
         {agent.persona && <span className="persona">Persona: {agent.persona}</span>}
-        {agent.model && <span className="persona">{agent.model.replace(/^claude-/, "")}</span>}
+        {readOnly
+          ? agent.model && <span className="persona">{modelLabel(agent.model)}</span>
+          : <ModelMenu model={agent.model} agent={{ pane: agent.pane, onGitHub: agent.onGitHub, accountKind }} onError={setSendError} />}
         {agent.tokens != null && (
           <span className="persona" title={used === null ? undefined : `${Math.round(used * 100)}% of its ${Math.round(agent.contextWindow! / 1000)}k context window used`}>
             {Math.round(agent.tokens / 1000)}k

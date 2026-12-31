@@ -18,7 +18,6 @@ export const props = (over: Partial<Props> = {}): Props => ({
   name: "Harness",
   items: [],
   error: null,
-  personas: null,
   phone: false,
   width: null,
   open: null,
