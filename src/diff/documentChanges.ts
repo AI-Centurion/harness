@@ -81,8 +81,11 @@ export function compareDocuments(before: Block[], after: Block[]): BlockChange[]
   }
   // Whether the removed block at i goes before the added one at j: when it keeps more blocks shared, or as many and
   // the added one does not go on the table or list of the block before.
-  const removesFirst = (i: number, j: number) =>
-    at(i + 1, j) > at(i, j + 1) || (at(i + 1, j) === at(i, j + 1) && !continuesContainer(changes.at(-1), after[start + j], before[start + i]));
+  const removesFirst = (i: number, j: number) => {
+    const [sharedAfterRemoving, sharedAfterAdding] = [at(i + 1, j), at(i, j + 1)];
+    if (sharedAfterRemoving !== sharedAfterAdding) return sharedAfterRemoving > sharedAfterAdding;
+    return !continuesContainer(changes.at(-1), after[start + j], before[start + i]);
+  };
   const changes: BlockChange[] = after.slice(0, start).map((block) => ({ status: "same", block }));
   let [i, j] = [0, 0];
   while (i < n || j < m) {
