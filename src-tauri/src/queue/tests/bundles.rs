@@ -225,3 +225,12 @@ fn a_ticket_in_its_lead_s_pull_request_stays_while_the_lead_waits_with_it() {
     follow_shared_pr(&c, &ticket, &lead).unwrap();
     assert_eq!(db::queue_item(&c, n).unwrap().state, "checks");
 }
+
+#[test]
+fn a_lead_s_report_leaves_alone_a_ticket_still_waiting_in_todo() {
+    let (c, lead, ids) = running_bundle(1);
+    db::requeue_nested(&c, ids[0]).unwrap();
+    finish_bundle(&c, lead, true, "done\n#10\n", Some(10), Some("/repo")).unwrap();
+    let n = db::queue_item(&c, ids[0]).unwrap();
+    assert_eq!((n.state.as_str(), n.lead_id, n.error), ("queued", Some(lead), None));
+}
