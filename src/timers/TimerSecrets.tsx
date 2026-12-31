@@ -12,7 +12,7 @@ type TimerSecretsProps = {
 // have is marked, as its runs would get an empty value.
 export function TimerSecrets({ project, repository, chosen, onChange }: TimerSecretsProps) {
   const { answer: existing, error } = useAnswer<string[]>("timer_secret_names", { project, repository });
-  const names = [...new Set([...(existing ?? []), ...chosen])].sort();
+  const names = [...new Set([...(existing || []), ...chosen])].sort();
   const toggle = (name: string) => onChange(chosen.includes(name) ? chosen.filter((c) => c !== name) : [...chosen, name]);
   return (
     <fieldset className="timer-secrets">

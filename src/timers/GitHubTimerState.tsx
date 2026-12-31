@@ -4,7 +4,7 @@ import type { Timer } from "./timers";
 // Where a GitHub timer runs and what its last change waits for, with the pull request to merge. Also shown for one that
 // moved to the Mac, until the repository's workflow no longer fires it. Nothing for a timer that only ever ran on the Mac.
 export function GitHubTimerState({ timer: t }: { timer: Timer }) {
-  const firedIn = t.leaving_repository ?? t.repository;
+  const firedIn = t.leaving_repository || t.repository;
   return (
     <>
       {t.repository && !t.removed && (

@@ -20,7 +20,7 @@ export type GitHubTimerOptions = { repositories: string[]; timezone: string | nu
 export function TimerLocation({ project, repository, secrets, onChange }: TimerLocationProps) {
   const id = useId();
   const { answer: options, error } = useAnswer<GitHubTimerOptions>("github_timer_options", { project });
-  const repositories = options?.repositories ?? [];
+  const repositories = options?.repositories || [];
   // A repository that left the project stays shown until another is chosen.
   const shown = repository && !repositories.includes(repository) ? [...repositories, repository] : repositories;
   return (
@@ -29,12 +29,12 @@ export function TimerLocation({ project, repository, secrets, onChange }: TimerL
         <label htmlFor={id}>Runs on</label>
         <HelpTip about="Runs on">
           <p>On GitHub a timer also runs while this Mac is off.</p>
-          <p>GitHub reads the cron string in the time zone {options?.timezone ?? "of this Mac"}. It runs a timer at most every 5 minutes, and often starts some minutes late.</p>
+          <p>GitHub reads the cron string in the time zone {options?.timezone || "of this Mac"}. It runs a timer at most every 5 minutes, and often starts some minutes late.</p>
           <p>What a run finds becomes an issue, which everyone who can read the repository can see.</p>
           <p>Saving opens a pull request in the repository. The change takes effect once it is merged.</p>
         </HelpTip>
       </div>
-      <select id={id} value={repository ?? ""} onChange={(e) => onChange({ repository: e.target.value || null, secrets: [] })}>
+      <select id={id} value={repository || ""} onChange={(e) => onChange({ repository: e.target.value || null, secrets: [] })}>
         <option value="">This Mac</option>
         {shown.map((name) => (
           <option key={name} value={name}>
