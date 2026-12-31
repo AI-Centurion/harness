@@ -1,6 +1,6 @@
 import { openLink, type QueueItem } from "../util";
 import { DOT_LABELS } from "./Dot";
-import { CATEGORY_LABEL, QUEUE_LABEL } from "./labels";
+import { CATEGORY_LABEL, queueLabel } from "./labels";
 import { asksUser, isUnreadItem } from "./ItemOrbs";
 
 // The item being dragged and where it would land: before the row `before`, or at the bottom of section `to`; or nested
@@ -23,7 +23,7 @@ export function rowClass(item: QueueItem, movable: boolean, drag: QueueDrag | nu
 
 export function tileTitle(item: QueueItem, unread: Set<string>) {
   const kind = item.category && CATEGORY_LABEL[item.category];
-  return [`T${item.id}`, item.agent_blocked || (asksUser(item) && DOT_LABELS.asking), isUnreadItem(item, unread) && "Unread", QUEUE_LABEL[item.state], kind, item.model, item.persona, item.size, item.automerge_stop_reason && `Automerge stopped: ${item.automerge_stop_reason}`].filter(Boolean).join(", ");
+  return [`T${item.id}`, item.agent_blocked || (asksUser(item) && DOT_LABELS.asking), isUnreadItem(item, unread) && "Unread", queueLabel(item), kind, item.model, item.persona, item.size, item.automerge_stop_reason && `Automerge stopped: ${item.automerge_stop_reason}`].filter(Boolean).join(", ");
 }
 
 // An item's pull request: in Harness when its folder, or another folder that is a checkout of its repository, is on

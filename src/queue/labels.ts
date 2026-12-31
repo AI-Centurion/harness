@@ -23,4 +23,7 @@ export const QUEUE_LABEL: Record<QueueItem["state"], string> = {
   clarify: "Questions for you",
 };
 
+// The state's label for an item: a review item with no pull request waits for the user's review, not to be merged.
+export const queueLabel = (item: QueueItem) => (item.state === "review" && !item.pr_number && !item.pr_url ? "Waiting for review" : QUEUE_LABEL[item.state]);
+
 export const TALK_HINT = "A conversation with its own Claude, outside the queue, that answers your questions and, when you ask, edits files, runs commands, commits and opens pull requests. It is listed under Agents until you end it.";
