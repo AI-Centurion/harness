@@ -21,6 +21,7 @@ const saveArguments = (s: Settings) => ({
   autoUpdate: s.auto_update,
   keepAwake: s.keep_awake,
   chimes: s.chimes,
+  showShortcuts: s.show_shortcuts,
   showSystemProject: s.show_system_project,
   overnightEnabled: s.overnight_enabled,
   overnightThreshold: s.overnight_threshold,

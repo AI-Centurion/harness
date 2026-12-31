@@ -28,6 +28,14 @@ export function GeneralPage(props: Props) {
         <ThemeSetting settings={settings} save={save} />
         <WorkViewSwitch settings={settings} save={save} />
         <SwitchRow
+          icon="keyboard"
+          name="Show keyboard shortcuts on buttons"
+          help={<HelpTip about="Show keyboard shortcuts on buttons">Shows the keys that open New chat and New item on those buttons.</HelpTip>}
+          disabled={!settings}
+          on={settings?.show_shortcuts ?? true}
+          setOn={(on) => save({ show_shortcuts: on })}
+        />
+        <SwitchRow
           icon="gauge"
           name="Show system project"
           help={
