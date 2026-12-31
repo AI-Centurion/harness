@@ -1,5 +1,6 @@
 import { type FormEvent, type MouseEvent, useRef, useState } from "react";
 import { ResizeHandle } from "../app/ResizeHandle";
+import { isMac } from "../app/Sidebar";
 import { ChatContextDialog, InviteDialog } from "../dialogs";
 import { MicButton, useDictation } from "../dictation";
 import { PlusIcon } from "../icons";
@@ -156,6 +157,7 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
           ) : (
             <button aria-expanded={open} aria-controls="chat-body" aria-label={open ? "Collaborate" : collaborateLabel(shared.unreadConversations, shared.slack.anyWaiting)}>
               Collaborate
+              {isMac && <span className="shortcut-hint" aria-hidden="true">⌘⇧C</span>}
               {!open && <UnreadCount n={shared.unreadConversations + readButWaiting} />}
             </button>
           )}
