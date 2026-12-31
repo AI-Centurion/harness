@@ -32,3 +32,11 @@ test("a nested pull request's files count for its chain; a merged one is not cou
   expect(describe(chain("a", ["x"], { cwd: "/r", headRefName: "done", state: "MERGED" }), chain("b", ["x"])).sets).toEqual(["a b: Both change x (x)"]);
   expect(describe(chain("a", ["x"], nested))).toEqual({ alone: "a", sets: [] });
 });
+
+test("an open nested pull request with no files makes the line claim no file for all", () => {
+  expect(describe(chain("a", ["x"], { cwd: "/r", headRefName: "child" }), chain("b", ["x"])).sets).toEqual(["a b: Overlap in x (x)"]);
+});
+
+test("a set's files are only those two of its chains share, not one chain's own", () => {
+  expect(describe(chain("a", ["x", "y"]), chain("b", ["y", "z"])).sets).toEqual(["a b: Both change y (y)"]);
+});

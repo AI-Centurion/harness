@@ -74,3 +74,8 @@ test("a row names its repository where the heading does not, with several reposi
   }
   expect(new Set(places("repo"))).toEqual(new Set([undefined]));
 });
+
+test("branch: a shared branch's rows are not nested, even one into the branch itself", () => {
+  const list = [pr("one-shared", "s", "/x/one"), pr("one-into-s", "s", "/x/one", "s"), pr("two-shared", "s", "/x/two")];
+  expect(rows("branch", list)).toEqual(["s 0 one-shared", "s 0 one-into-s", "s 0 two-shared"]);
+});

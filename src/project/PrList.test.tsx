@@ -4,11 +4,12 @@ import { type FolderPr } from "./folderPr";
 import { type GroupedPr } from "./groupPrs";
 import { type ArrangedPrs } from "./arrangePrs";
 import { PrList } from "./PrList";
+import { PrName } from "./PrName";
 import { PrRow } from "./PrRow";
 
 const pr = (number: number) =>
   ({ number, title: `Title ${number}`, cwd: "/repo", headRefName: `b${number}`, state: "OPEN", checks: { state: "passed", failing: [], running: [] } }) as unknown as FolderPr;
-const row = (number: number, depth = 0): GroupedPr<FolderPr> => ({ pr: pr(number), depth, repoPlace: "none" });
+const row = (number: number, depth = 0): GroupedPr<FolderPr> => ({ pr: pr(number), depth, repoPlace: undefined });
 
 // Each row's class and, after it, what `below` was given for it, as `below:<number>:<blockClass>`.
 const draw = (rows: GroupedPr<FolderPr>[], expanded: number[], props: { removable?: boolean } = {}) => {
@@ -74,4 +75,15 @@ test("a Work row with a status shows a spinner labelled with it, and no status l
   const row = drawRow({ agentIcons: <span />, status: { text: "Checks running" } as Parameters<typeof PrRow>[0]["status"] });
   expect(row.querySelector(".spinner")!.getAttribute("aria-label")).toBe("Checks running");
   expect(row.querySelectorAll("li > *")).toHaveLength(2);
+});
+
+test("a long name keeps its last 16 letters apart, and a short one its second half", () => {
+  const parts = (name: string) => {
+    const { container, unmount } = render(<PrName name={name} />);
+    const text = [".pr-name-start", ".pr-name-end"].map((c) => container.querySelector(c)!.textContent);
+    unmount();
+    return text;
+  };
+  expect(parts("feature/a-very-long-branch-name")).toEqual(["feature/a-very-l", "ong-branch-name"]);
+  expect(parts("abcdef")).toEqual(["abc", "def"]);
 });
