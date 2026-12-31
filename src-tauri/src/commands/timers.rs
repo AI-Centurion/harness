@@ -2,6 +2,8 @@
 //! Chat button uses start_conversation. Prompts, answers and findings may hold production details, so reads are
 //! Private and changes Write in access.rs.
 
+use harness_core::timers::local_timezone;
+use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::commands::queue::{record_add, spawn_triager, write_then_triage};
@@ -59,16 +61,25 @@ fn published(app: &AppHandle, timer: Timer) -> Result<Timer, String> {
     with_db(&app.state::<Db>(), |c| db::timer(c, timer.id))
 }
 
-/// The GitHub repositories of `project`, as `owner/name`, in which its timers can run.
+/// Where `project`'s timers can run on GitHub.
+#[derive(Serialize)]
+pub(crate) struct GitHubTimerOptions {
+    /// Its GitHub repositories, as `owner/name`.
+    repositories: Vec<String>,
+    /// The time zone GitHub will read their cron strings in: this Mac's, as `Europe/Amsterdam`.
+    timezone: Option<String>,
+}
+
 #[tauri::command(async)]
-pub(crate) fn timer_repositories(db: State<Db>, project: String) -> Result<Vec<String>, String> {
-    Ok(with_db(&db, |c| crate::timers::project_repositories(c, &project))?.into_iter().map(|(name, _)| name).collect())
+pub(crate) fn github_timer_options(db: State<Db>, project: String) -> Result<GitHubTimerOptions, String> {
+    let repositories = with_db(&db, |c| crate::timers::project_repositories(c, &project))?.into_iter().map(|(name, _)| name).collect();
+    Ok(GitHubTimerOptions { repositories, timezone: local_timezone() })
 }
 
 /// The names of the secrets `repository`, one of `project`'s, has for a timer; never their values.
 #[tauri::command(async)]
 pub(crate) fn timer_secret_names(app: AppHandle, project: String, repository: String) -> Result<Vec<String>, String> {
-    if !timer_repositories(app.state::<Db>(), project)?.contains(&repository) {
+    if !github_timer_options(app.state::<Db>(), project)?.repositories.contains(&repository) {
         return Err(format!("{repository} is not a repository of this project."));
     }
     crate::github_actions::secret_names(&home(&app)?, &repository)

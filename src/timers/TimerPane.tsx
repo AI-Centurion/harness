@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
+import { openLink } from "../about/links";
 import { Markdown } from "../markdown";
 import { invoke } from "../transport";
 import { plainCron, shortTime, type Timer, timerName, timersChanged } from "./timers";
+import { GitHubTimerState } from "./GitHubTimerState";
+import { NewTimerPane } from "./NewTimerPane";
 import { TimerForm } from "./TimerForm";
 import { TimerRuns } from "./TimerRuns";
 import { StartChatButton } from "../StartChatButton";
@@ -19,7 +22,7 @@ type TimerPaneProps = {
 };
 
 // A timer: its cron string in plain words, its prompt folded under Details, its runs, and the buttons that edit,
-// pause and delete it.
+// pause and delete it. A deleted timer that a repository's workflow still fires stays, without the buttons.
 export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps) {
   const [timer, setTimer] = useState<Timer | string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -29,12 +32,16 @@ export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps
   useEffect(() => {
     if (id === "new") return;
     let stopped = false;
-    invoke<Timer[]>("list_timers").then(
-      (all) => !stopped && setTimer(all.find((t) => t.id === id) ?? `There is no timer ${id}.`),
-      (e) => !stopped && setTimer(String(e)),
-    );
+    const load = () =>
+      invoke<Timer[]>("list_timers").then(
+        (all) => !stopped && setTimer(all.find((t) => t.id === id) ?? `There is no timer ${id}.`),
+        (e) => !stopped && setTimer(String(e)),
+      );
+    load();
+    const poll = setInterval(load, 30000);
     return () => {
       stopped = true;
+      clearInterval(poll);
     };
   }, [id]);
 
@@ -45,7 +52,8 @@ export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps
   // Saves the change the server answered with, so the pane and the sidebar show it.
   const changed = (t: Timer) => (setTimer(t), timersChanged(), null);
   const pause = () => invoke<Timer>("pause_timer", { id, paused: !timer.paused }).then(changed).then(() => setError(null), (e) => setError(String(e)));
-  const remove = () => invoke("delete_timer", { id }).then(() => (timersChanged(), onOpen(null)), (e) => setError(String(e)));
+  // Answers with the timer while a repository's workflow may still fire it.
+  const remove = () => invoke<Timer | null>("delete_timer", { id }).then((kept) => (kept ? (setDeleting(false), changed(kept)) : (timersChanged(), onOpen(null))), (e) => setError(String(e)));
 
   return (
     <div className="pane timer-view">
@@ -53,28 +61,32 @@ export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps
         <h2>{timerName(timer)}</h2>
         <div className="actions">
           <StartChatButton text={timerChatText(timer)} onChat={onChat} />
-          {!editing && <button onClick={() => setEditing(true)}>Edit</button>}
-          <button onClick={pause}>{timer.paused ? "Resume" : "Pause"}</button>
-          {deleting ? (
+          {!timer.removed && (
             <>
-              <button onClick={() => setDeleting(false)}>Keep</button>
-              <button className="primary" onClick={remove}>
-                Delete timer
-              </button>
+              {!editing && <button onClick={() => setEditing(true)}>Edit</button>}
+              <button onClick={pause}>{timer.paused ? "Resume" : "Pause"}</button>
+              {deleting ? (
+                <>
+                  <button onClick={() => setDeleting(false)}>Keep</button>
+                  <button className="primary" onClick={remove}>
+                    Delete timer
+                  </button>
+                </>
+              ) : (
+                <button onClick={() => setDeleting(true)}>Delete</button>
+              )}
             </>
-          ) : (
-            <button onClick={() => setDeleting(true)}>Delete</button>
           )}
         </div>
       </header>
       <div className="log" tabIndex={0} aria-label={`Timer ${timer.id}`}>
         {error && <p className="error">{error}</p>}
-        {editing ? (
+        {editing && !timer.removed ? (
           <TimerForm
-            cron={timer.cron}
-            prompt={timer.prompt}
+            project={project}
+            settings={{ cron: timer.cron, prompt: timer.prompt, repository: timer.repository, secrets: timer.secrets }}
             submit="Save"
-            onSave={(cron, prompt) => invoke<Timer>("update_timer", { id, cron, prompt }).then((t) => (setEditing(false), changed(t)), String)}
+            onSave={(settings) => invoke<Timer>("update_timer", { id, ...settings }).then((t) => (setEditing(false), changed(t)), String)}
             onCancel={() => setEditing(false)}
           />
         ) : (
@@ -82,40 +94,39 @@ export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps
             <p>
               <code>{timer.cron}</code> {plainCron(timer.cron)}
             </p>
-            <p className="muted">
-              {timer.paused ? "Paused." : `Next run ${shortTime(timer.next_fire)}.`} Last run {shortTime(timer.last_fired)}.
-            </p>
+            <p className="muted">{timerTimes(timer)}</p>
+            <GitHubTimerState timer={timer} />
             <details className="timer-details">
               <summary>Details</summary>
               <Markdown text={timer.prompt} />
             </details>
           </>
         )}
-        <h3>Runs</h3>
-        <TimerRuns project={project} timer={timer.id} onChat={onChat} onRun={onRun} />
+        {timer.repository && (
+          <>
+            <h3>Runs on GitHub</h3>
+            <a href={`https://github.com/${timer.repository}/actions/workflows/claude-timers.yml`} onClick={openLink}>
+              Open the runs on GitHub
+            </a>
+          </>
+        )}
+        {(!timer.repository || timer.last_fired) && (
+          <>
+            <h3>{timer.repository ? "Earlier runs on this Mac" : "Runs"}</h3>
+            <TimerRuns project={project} timer={timer.id} onChat={onChat} onRun={onRun} />
+          </>
+        )}
       </div>
     </div>
   );
+}
+
+// When the timer runs next and ran last. The Mac knows neither of a timer on GitHub in another time zone than its own.
+function timerTimes(t: Timer) {
+  const next = t.next_fire ? `Next run ${shortTime(t.next_fire)}.` : "";
+  const last = t.repository ? "" : `Last run ${shortTime(t.last_fired)}.`;
+  return `${t.paused ? "Paused." : next} ${last}`.trim();
 }
 
 // What a chat about a timer starts with: its name, its schedule and the prompt each run gets.
 const timerChatText = (t: Timer) => `About the Harness timer "${timerName(t)}", which runs on the schedule ${t.cron}${plainCron(t.cron) ? ` (${plainCron(t.cron)})` : ""} with this prompt:\n\n${t.prompt}`;
-
-// The form that adds a timer to the project, then opens it.
-function NewTimerPane({ project, onOpen }: Pick<TimerPaneProps, "project" | "onOpen">) {
-  return (
-    <div className="pane timer-view">
-      <header className="diff-head">
-        <h2>New timer</h2>
-      </header>
-      <div className="log" tabIndex={0} aria-label="New timer">
-        <TimerForm
-          cron="0 * * * *"
-          prompt=""
-          submit="Add timer"
-          onSave={(cron, prompt) => invoke<Timer>("add_timer", { project, cron, prompt }).then((t) => (timersChanged(), onOpen(t.id), null), String)}
-        />
-      </div>
-    </div>
-  );
-}

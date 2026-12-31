@@ -4,7 +4,7 @@ import { TimerIcon } from "../icons";
 import { Group } from "../project/Group";
 import { FileButton } from "../project/FileButton";
 import { Dot } from "../queue";
-import { subscribeTimers, type Timer, timerName, timersVersion } from "./timers";
+import { subscribeTimers, type Timer, timerName, timersVersion, waitingFor } from "./timers";
 
 type TimersGroupProps = { project: string; open: boolean; rowKey: string; view: View | null; onView: (v: View) => void };
 
@@ -41,6 +41,7 @@ export function TimersGroup({ project, open, rowKey, view, onView }: TimersGroup
               onOpen={() => onView({ session: rowKey, timer: t.id, label: timerName(t) })}
               dot={t.unread > 0 && <Dot kind="asking" label="Unread runs" />}
             />
+            {waitingFor(t) && <div className="timer-status">{waitingFor(t)}</div>}
           </li>
         ))}
       </ul>

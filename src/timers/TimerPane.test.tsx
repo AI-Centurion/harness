@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
+import { ON_THIS_MAC } from "../mock/timers";
 import { TimerPane } from "./TimerPane";
 import type { Timer, TimerRun } from "./timers";
 
@@ -21,7 +22,7 @@ function backend(over: Record<string, (a: any) => unknown> = {}) {
 }
 
 beforeEach(() => {
-  timer = { id: 1, project: "p", cron: "0 * * * *", prompt: "Check logs\n\n1. the API\n   - its `500s`", paused: false, created: "2026-12-01T09:00:00Z", last_fired: null, next_fire: "2026-12-01T10:00:00Z", unread: 1 };
+  timer = { ...ON_THIS_MAC, id: 1, project: "p", cron: "0 * * * *", prompt: "Check logs\n\n1. the API\n   - its `500s`", paused: false, created: "2026-12-01T09:00:00Z", last_fired: null, next_fire: "2026-12-01T10:00:00Z", unread: 1 };
   runs = [
     { id: 2, started: "2026-12-01T10:00:00Z", queue_item: 40, answer: "NEEDS ATTENTION: disk is full\n\n- api-1", findings: [{ id: 5, run: 2, text: "Disk full", created: "2026-12-01T10:00:00Z", ticket: null }], seen: false },
     { id: 1, started: "2026-12-01T09:00:00Z", queue_item: null, answer: "no issues", findings: [], seen: false },
@@ -152,7 +153,7 @@ test("Edit saves a new cron string and prompt; an unreadable cron string cannot 
   fireEvent.change(field("Prompt"), { target: { value: "Ping" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await settle();
-  expect(calls("update_timer")).toEqual([{ id: 1, cron: "*/5 * * * *", prompt: "Ping" }]);
+  expect(calls("update_timer")).toEqual([{ id: 1, cron: "*/5 * * * *", prompt: "Ping", repository: null, secrets: [] }]);
   expect(screen.getByRole("heading", { name: "Ping" })).toBeTruthy();
   expect(screen.getByText("Every 5 minutes")).toBeTruthy();
 });
@@ -188,7 +189,7 @@ test("the new-timer form adds the timer to the project and opens it; a refused o
   fireEvent.change(field("Prompt"), { target: { value: "Check logs" } });
   fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
   await settle();
-  expect(calls("add_timer").at(-1)).toEqual({ project: "p", cron: "0 * * * *", prompt: "Check logs" });
+  expect(calls("add_timer").at(-1)).toEqual({ project: "p", cron: "0 * * * *", prompt: "Check logs", repository: null, secrets: [] });
   expect(onOpen).toHaveBeenCalledWith(9);
 });
 

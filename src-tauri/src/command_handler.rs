@@ -92,7 +92,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         commands::timers::update_timer,
         commands::timers::pause_timer,
         commands::timers::delete_timer,
-        commands::timers::timer_repositories,
+        commands::timers::github_timer_options,
         commands::timers::timer_secret_names,
         commands::timers::timer_runs,
         commands::timers::ticket_timer_finding,
