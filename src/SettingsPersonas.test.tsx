@@ -30,6 +30,7 @@ function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], o
         auto_update: false,
         keep_awake: true,
         chimes: true,
+        show_shortcuts: true,
         overnight_enabled: false,
         overnight_threshold: 70,
         sharing: true,
