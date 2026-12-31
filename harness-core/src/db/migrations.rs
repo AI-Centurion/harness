@@ -639,4 +639,16 @@ pub(super) const MIGRATIONS: &[&str] = &[
      ALTER TABLE timers ADD COLUMN unpublished_changes INTEGER NOT NULL DEFAULT 0;
      ALTER TABLE timers ADD COLUMN pull_request TEXT;
      ALTER TABLE timers ADD COLUMN publish_error TEXT;",
+    // Comment threads (db/comment_threads.rs): a Jira issue, GitHub issue or GitHub pull request that involves the
+    // user, shown in its own tab in Collaborate and never to guests (src-tauri/src/comment_threads.rs). `source` is
+    // `jira` or `github`, `place` the Jira project key or the repository as `owner/name`, `item` the issue key or
+    // number, and `project` the Harness project it was found through. `read_at`: the comments created after it are
+    // unread; an ended thread opens again when a comment from someone else is created after it. Comment times are UTC
+    // in db.rs's `NOW` format, so they compare as text.
+    "CREATE TABLE comment_threads (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, place TEXT NOT NULL,
+        item TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL, project TEXT NOT NULL,
+        created_at TEXT NOT NULL, read_at TEXT, ended_at TEXT, UNIQUE (source, place, item));
+    CREATE TABLE comment_thread_comments (thread_id INTEGER NOT NULL, comment_id TEXT NOT NULL, author TEXT NOT NULL,
+        mine INTEGER NOT NULL, body TEXT NOT NULL, url TEXT NOT NULL, created_at TEXT NOT NULL,
+        PRIMARY KEY (thread_id, comment_id));",
 ];

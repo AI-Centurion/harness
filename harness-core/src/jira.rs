@@ -4,6 +4,7 @@
 mod document;
 mod document_from_text;
 mod filters;
+mod involved;
 mod issues;
 mod projects;
 mod request;
@@ -16,6 +17,7 @@ mod transitions;
 mod tests;
 
 pub use filters::{check_filters, epics, IssueFilters};
+pub use involved::{involved_issues, my_account_id};
 pub use issues::{add_comment, issue, search_issues, Assigned, IssuePage};
 pub use projects::search_projects;
 pub use sign_in::sign_in;
