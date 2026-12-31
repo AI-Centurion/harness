@@ -136,6 +136,8 @@ mod tests {
             db::add_project_context(&conn, &project, folder.to_str().unwrap()).unwrap();
         }
         assert_eq!(project_repositories(&conn, &project).unwrap(), [("o/r".into(), root.join("a")), ("o/site".into(), root.join("b"))]);
+        db::archive_project(&conn, &project).unwrap();
+        assert_eq!(project_repositories(&conn, &project).unwrap().len(), 2, "its timers may still wait for GitHub");
         assert_eq!(project_repositories(&conn, "none").unwrap_err(), "There is no such project.");
     }
 }
