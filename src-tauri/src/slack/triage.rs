@@ -13,6 +13,7 @@
 
 use std::path::Path;
 
+use rusqlite::Connection;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
@@ -48,7 +49,7 @@ pub fn pending(app: &AppHandle, token: &str) -> Result<(), String> {
 }
 
 fn ask(app: &AppHandle, token: &str, thread: &SlackThread, messages: &[SlackMessage]) -> Result<Answer, String> {
-    let projects = with_db(&app.state::<Db>(), |c| db::visible_projects(c, true))?;
+    let projects = with_db(&app.state::<Db>(), projects_to_pick_from)?;
     let listed = projects.iter().map(|p| seen_by_triager(&app.state::<Db>(), p)).collect::<Result<Vec<_>, String>>()?;
     let about = if thread.direct { String::new() } else { channel::about(token, &thread.channel) };
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
@@ -68,6 +69,11 @@ fn ask(app: &AppHandle, token: &str, thread: &SlackThread, messages: &[SlackMess
         }
     }
     run(messages, false)
+}
+
+/// The projects the triager picks from: archived ones too, but not hidden ones.
+pub fn projects_to_pick_from(conn: &Connection) -> Result<Vec<db::Project>, String> {
+    db::visible_projects(conn, true)
 }
 
 /// The images in `messages` the triager is shown, in order, with their Slack file ids; one that could not be
