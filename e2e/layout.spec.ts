@@ -85,8 +85,10 @@ for (const grouping of ["files", "repo", "branch", "next", "none"]) {
     await open(page, "many-pull-requests&work");
     if (await page.locator(".nav-open-button").isVisible()) await openSidebarDrawer(page);
     const nav = page.locator("#nav");
-    await nav.getByRole("combobox", { name: "Group pull requests by" }).selectOption(grouping);
-    await withinWidth(page, nav.locator(".pr-name-end, .pr-number"));
+    // The folded projects have the same list, hidden.
+    const openProject = nav.locator(".slide[data-open=true]").filter({ has: page.locator(".pr-grouping") });
+    await openProject.locator(".pr-grouping").selectOption(grouping);
+    await withinWidth(page, openProject.locator(".pr-name-end, .pr-number"));
     await checkLayout(page);
     await expect(nav).toHaveScreenshot(`many-pull-requests-${grouping}.png`);
   });
