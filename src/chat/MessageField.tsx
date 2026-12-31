@@ -14,9 +14,9 @@ export function MessageField({ field, value, onKeyDown, ...props }: MessageField
     const box = field.current;
     const panel = box?.closest(".chat");
     if (!box || !panel) return;
-    const o = new ResizeObserver(() => fitToText(box));
-    o.observe(panel);
-    return () => o.disconnect();
+    const observer = new ResizeObserver(() => fitToText(box));
+    observer.observe(panel);
+    return () => observer.disconnect();
   }, []);
   const sendOnEnter = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     onKeyDown?.(e);
@@ -31,9 +31,9 @@ export function MessageField({ field, value, onKeyDown, ...props }: MessageField
 // Sets `box` as tall as its text, up to half the height of the Collaborate panel around it; past that it scrolls.
 function fitToText(box: HTMLTextAreaElement) {
   const panel = box.closest(".chat");
-  const most = panel ? panel.getBoundingClientRect().height / 2 : Infinity;
+  const tallest = panel ? panel.getBoundingClientRect().height / 2 : Infinity;
   box.style.height = "auto";
-  const full = box.scrollHeight + box.offsetHeight - box.clientHeight;
-  box.style.height = `${Math.min(full, most)}px`;
-  box.style.overflowY = full > most ? "auto" : "hidden";
+  const textHeight = box.scrollHeight + box.offsetHeight - box.clientHeight;
+  box.style.height = `${Math.min(textHeight, tallest)}px`;
+  box.style.overflowY = textHeight > tallest ? "auto" : "hidden";
 }

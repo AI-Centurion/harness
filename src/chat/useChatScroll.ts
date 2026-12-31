@@ -20,16 +20,21 @@ export function useChatScroll(list: RefObject<HTMLElement | null>, showing: numb
     placedFor.current = showing;
     place();
   }, [showing, count]);
+  useStayAtEndOnResize(list, showing);
+  return place;
+}
+
+// Keeps `list` at its end when it changes size, as the message box under it grows or shrinks, if it was at its end.
+function useStayAtEndOnResize(list: RefObject<HTMLElement | null>, showing: number | null) {
   useEffect(() => {
     const el = list.current;
     if (!el) return;
     let atEnd = false;
     const noteWhetherAtEnd = () => void (atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX);
     noteWhetherAtEnd();
-    const o = new ResizeObserver(() => atEnd && el.scrollTo?.(0, el.scrollHeight));
+    const observer = new ResizeObserver(() => atEnd && el.scrollTo?.(0, el.scrollHeight));
     el.addEventListener("scroll", noteWhetherAtEnd);
-    o.observe(el);
-    return () => (el.removeEventListener("scroll", noteWhetherAtEnd), o.disconnect());
+    observer.observe(el);
+    return () => (el.removeEventListener("scroll", noteWhetherAtEnd), observer.disconnect());
   }, [showing]);
-  return place;
 }
