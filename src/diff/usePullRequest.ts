@@ -24,9 +24,16 @@ export function usePullRequest(cwd: string, number: number, waiting: boolean, re
   const quick = fetched === null && status?.cwd === cwd && status.status.number === number ? status.status : null;
   const base = typeof shown === "object" ? shown : null;
   const headMoved = quick !== null && base !== null && quick.headRefOid !== base.headRefOid;
-  const pr = quick && base ? { ...base, ...quick, ...(headMoved && { headRefOid: base.headRefOid, mergeBlock: undefined, lacksScreenshots: undefined }) } : shown;
+  const pr = quick && base ? laidOver(base, quick, headMoved) : shown;
   const refreshError = typeof fetched === "string" && pr !== fetched ? fetched : null;
   // Polls and reloads never set `fetched` back to null.
   const firstLoad = fetched === null && pr !== null && quick === null;
   return { fetched, pr, refreshError, firstLoad, headMoved };
+}
+
+// `quick` laid over the saved view `saved`; when `headMoved`, without the saved head commit's merge block and screenshot
+// hold, and with its headRefOid.
+function laidOver(saved: PullRequestDiff, quick: PullRequestStatus, headMoved: boolean): PullRequestDiff {
+  if (!headMoved) return { ...saved, ...quick };
+  return { ...saved, ...quick, headRefOid: saved.headRefOid, mergeBlock: undefined, lacksScreenshots: undefined };
 }

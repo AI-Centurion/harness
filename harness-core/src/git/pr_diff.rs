@@ -51,13 +51,7 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
         let requested = s.spawn(|| ask_review_requested(cwd, number));
         let allowed = s.spawn(|| ask_auto_merge_allowed(cwd));
         // Fetched after headRefOid, so the diff may be newer than it; then the merge is refused, which is safe.
-        let files = read_diff_files(cwd, &n).map(|files| {
-            // A renamed file counts under its old path too.
-            let paths: Vec<&str> = files.as_array().into_iter().flatten().flat_map(|f| [&f["path"], &f["from"]]).filter_map(Value::as_str).collect();
-            let lacks_screenshots = needs_screenshots(&files, view["body"].as_str().unwrap_or_default());
-            let merge_block = merge_block_value(cwd, view, review.as_str().unwrap_or_default(), rollup, paths.into_iter());
-            (lacks_screenshots, merge_block, files)
-        });
+        let files = read_files_and_merge_block(cwd, &n, view, review.as_str().unwrap_or_default(), rollup);
         (joined(mine), joined(reviewers), joined(commits), joined(runs), joined(requested), joined(allowed), files)
     });
     let (lacks_screenshots, merge_block, files) = files?;
@@ -72,6 +66,16 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     pr["autoMergeAllowed"] = allowed.into();
     pr["reviewRequested"] = requested.into();
     Ok(pr)
+}
+
+/// `(lacksScreenshots, mergeBlock, files)` of pull request `n`, `pr` (`gh pr view`'s answer, whose `reviewDecision` is `review`
+/// and status rollup `rollup`): the files as `read_diff_files` gives them, then what needs them.
+fn read_files_and_merge_block(cwd: &Path, n: &str, pr: &Value, review: &str, rollup: &[Value]) -> Result<(bool, Value, Value), String> {
+    let files = read_diff_files(cwd, n)?;
+    // A renamed file counts under its old path too.
+    let paths = files.as_array().into_iter().flatten().flat_map(|f| [&f["path"], &f["from"]]).filter_map(Value::as_str);
+    let merge_block = merge_block_value(cwd, pr, review, rollup, paths);
+    Ok((needs_screenshots(&files, pr["body"].as_str().unwrap_or_default()), merge_block, files))
 }
 
 /// What the thread `handle` returned, or its panic carried on.
