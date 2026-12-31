@@ -129,23 +129,6 @@ pub(super) fn comments_message(number: i64, comments: &[WorkerComment]) -> Strin
     prompts::fill(PR_COMMENTS, &[("number", &number.to_string()), ("comments", &list.join("\n\n"))])
 }
 
-/// `failure`, the message about pull request `number`'s failed checks, followed by the message about `comments` that
-/// came in the same poll, so one worker gets both.
-pub(super) fn failure_with_comments(failure: String, number: i64, comments: &[WorkerComment]) -> String {
-    if comments.is_empty() {
-        return failure;
-    }
-    format!("{failure}\n\n{}", comments_message(number, comments))
-}
-
-/// The ids of `comments` to record as handed over: none when no one was `told`, so the next poll tries again.
-pub(super) fn handed_over_ids(comments: &[WorkerComment], told: &Told) -> Vec<String> {
-    if *told == Told::Nobody {
-        return Vec::new();
-    }
-    comments.iter().map(|c| c.id.clone()).collect()
-}
-
 /// One comment as the message lists it, its text quoted line by line.
 fn comment_entry(comment: &WorkerComment) -> String {
     let mut body: String = comment.body.trim().chars().take(MOST_QUOTED).collect();

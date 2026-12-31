@@ -81,13 +81,22 @@ pub(super) fn close_worker(app: &AppHandle, item: &QueueItem, pane: &str) {
 /// message with the `comments` that came in the same poll, so a requeued item's next worker gets both.
 pub(super) fn report_failure(app: &AppHandle, item: &QueueItem, number: i64, live: &std::collections::HashSet<String>, pr: &Value, checks: &Value, comments: &[WorkerComment]) -> Result<(), String> {
     let head = pr["headRefOid"].as_str().unwrap_or_default();
-    let failing: Vec<&str> = checks["failing"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).collect();
-    let failure = failure_with_comments(prompts::fill(CHECKS_FAILED, &[("number", &number.to_string()), ("failing", &failing.join(", "))]), number, comments);
-    let told = tell_or_requeue(app, item, live, &failure, head)?;
+    let told = tell_or_requeue(app, item, live, &checks_failed_message(number, checks, comments), head)?;
     if told == Told::Worker {
         with_db(&app.state::<Db>(), |c| db::saw_checks(c, item.id, pr["url"].as_str().unwrap_or_default(), head))?;
     }
     note_handed_over(app, item, comments, &told)
+}
+
+/// What `item`'s worker is told when the checks (`checks`) of its pull request `number` failed, followed by the message
+/// about the `comments` that came in the same poll, so one worker gets both.
+pub(super) fn checks_failed_message(number: i64, checks: &Value, comments: &[WorkerComment]) -> String {
+    let failing: Vec<&str> = checks["failing"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).collect();
+    let failure = prompts::fill(CHECKS_FAILED, &[("number", &number.to_string()), ("failing", &failing.join(", "))]);
+    if comments.is_empty() {
+        return failure;
+    }
+    format!("{failure}\n\n{}", comments_message(number, comments))
 }
 
 /// Gives `item`'s worker the new `comments` on its pull request `number` (`tell_or_requeue`). The commit whose failed
@@ -105,6 +114,14 @@ pub(super) fn report_comments(app: &AppHandle, item: &QueueItem, number: i64, li
 /// Records that `comments` went to `item`'s worker, unless no one was `told`: the next poll tries again.
 fn note_handed_over(app: &AppHandle, item: &QueueItem, comments: &[WorkerComment], told: &Told) -> Result<(), String> {
     with_db(&app.state::<Db>(), |c| db::hand_over_comments(c, item.id, &handed_over_ids(comments, told)))
+}
+
+/// The ids of `comments` to record as handed over: none when no one was `told`, so the next poll tries again.
+pub(super) fn handed_over_ids(comments: &[WorkerComment], told: &Told) -> Vec<String> {
+    if *told == Told::Nobody {
+        return Vec::new();
+    }
+    comments.iter().map(|c| c.id.clone()).collect()
 }
 
 /// Who `tell_or_requeue` gave its message to.

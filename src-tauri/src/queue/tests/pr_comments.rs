@@ -122,11 +122,12 @@ fn only_a_marked_reply_after_a_comment_answers_it() {
 }
 
 #[test]
-fn a_failure_message_carries_the_comments_of_the_same_poll() {
-    let comment = comment_for_worker("C1");
-    assert_eq!(failure_with_comments("Checks failed.".into(), 7, &[]), "Checks failed.");
-    let both = failure_with_comments("Checks failed.".into(), 7, std::slice::from_ref(&comment));
-    assert_eq!(both, format!("Checks failed.\n\n{}", comments_message(7, &[comment])));
+fn a_failure_message_names_the_failing_checks_and_carries_the_comments_of_the_same_poll() {
+    let checks = serde_json::json!({ "failing": ["Rust tests", "Report"] });
+    let failure = checks_failed_message(7, &checks, &[]);
+    assert!(failure.contains("Rust tests, Report"), "{failure}");
+    let both = checks_failed_message(7, &checks, &[comment_for_worker("C1")]);
+    assert_eq!(both, format!("{failure}\n\n{}", comments_message(7, &[comment_for_worker("C1")])));
 }
 
 #[test]
