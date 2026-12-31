@@ -153,11 +153,14 @@ fn pr_comment(node: &Value) -> PrComment {
 /// How long `can_write` trusts an answer.
 const PERMISSION_KEPT: Duration = Duration::from_secs(10 * 60);
 
+/// `can_write`'s answers, by repository folder and login, with when GitHub gave each.
+type PermissionAnswers = HashMap<(PathBuf, String), (Instant, bool)>;
+
 /// Whether `login` may write to the repository at `cwd`: GitHub gives them write, maintain or admin permission on it. Asked
 /// of GitHub at most every `PERMISSION_KEPT` per person; a failed lookup is not kept, so the next call asks again.
 /// Not the comment's `authorAssociation`: a member of the organisation may only read.
 pub fn can_write(cwd: &Path, login: &str) -> Result<bool, String> {
-    static ANSWERS: LazyLock<Mutex<HashMap<(PathBuf, String), (Instant, bool)>>> = LazyLock::new(Mutex::default);
+    static ANSWERS: LazyLock<Mutex<PermissionAnswers>> = LazyLock::new(Mutex::default);
     if login.is_empty() || !login.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Ok(false);
     }
