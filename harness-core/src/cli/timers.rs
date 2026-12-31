@@ -7,24 +7,47 @@ use rusqlite::Connection;
 use super::{app_db, caller_pane, read_text};
 use crate::{db, git};
 
-/// `harness timer add "<cron>" <prompt file>`: adds a timer to the caller's project (`caller_project`) that starts a
-/// conversation with the file's text each time `<cron>` matches; says its number and next fire.
+/// `harness timer add "<cron>" <prompt file> [--github <owner/name>] [--secret <NAME>]...`: adds a timer to the caller's
+/// project (`caller_project`) that starts a conversation with the file's text each time `<cron>` matches, or with
+/// `--github` a run on GitHub that gets those of the repository's secrets; says its number and next fire.
 pub fn timer_add(args: &[String]) -> Result<String, String> {
-    let [cron, file] = args else { return Err(crate::usage("timer add")) };
+    let (cron, file, repository, secrets) = add_arguments(args).ok_or_else(|| crate::usage("timer add"))?;
     let prompt = read_text(file, "the timer's prompt")?;
     let conn = app_db()?;
     let cwd = std::env::current_dir().ok().and_then(|d| git::main_checkout(&d).or_else(|| Some(d.to_string_lossy().into_owned())));
     let project = caller_project(&conn, caller_pane().as_deref(), cwd.as_deref())?;
-    let timer = db::add_timer(&conn, &project, cron, &prompt)?;
-    Ok(format!("Added timer {}; it fires next at {}.", timer.id, timer.next_fire.as_deref().unwrap_or("no time it can find")))
+    let timer = db::add_timer(&conn, &project, db::TimerSettings { cron: cron.into(), prompt, repository, secrets })?;
+    Ok(match timer.repository {
+        Some(repository) => format!("Added timer {}. The Harness app opens a pull request for it in {repository} within a few minutes; it fires once that is merged.", timer.id),
+        None => format!("Added timer {}; it fires next at {}.", timer.id, timer.next_fire.as_deref().unwrap_or("no time it can find")),
+    })
 }
 
-/// `harness timer remove <timer>`: removes the timer with its runs and findings.
+/// The cron string, prompt file, repository and secret names in `args`; None when they are not `timer add`'s.
+fn add_arguments(args: &[String]) -> Option<(&str, &str, Option<String>, Vec<String>)> {
+    let [cron, file, options @ ..] = args else { return None };
+    let (mut repository, mut secrets) = (None, vec![]);
+    for option in options.chunks(2) {
+        match option {
+            [name, value] if name == "--github" && repository.is_none() => repository = Some(value.clone()),
+            [name, value] if name == "--secret" => secrets.push(value.clone()),
+            _ => return None,
+        }
+    }
+    (repository.is_some() || secrets.is_empty()).then_some((cron, file, repository, secrets))
+}
+
+/// `harness timer remove <timer>`: removes the timer with its runs and findings; one on GitHub once the pull request
+/// that takes it out of its workflow is merged.
 pub fn timer_remove(args: &[String]) -> Result<String, String> {
     let [number] = args else { return Err(crate::usage("timer remove")) };
     let id: i64 = number.trim_start_matches('#').parse().map_err(|_| format!("{number} is not a timer number."))?;
-    db::remove_timer(&app_db()?, id)?;
-    Ok(format!("Removed timer {id}."))
+    let conn = app_db()?;
+    db::remove_timer(&conn, id)?;
+    Ok(match db::timer(&conn, id).ok().and_then(|t| t.leaving_repository.or(t.repository)) {
+        Some(repository) => format!("Timer {id} is removed once the pull request the Harness app opens in {repository} is merged. Until then GitHub still fires it."),
+        None => format!("Removed timer {id}."),
+    })
 }
 
 /// `harness timer finding <file>`, run by a conversation a timer started: records the file's text as one finding of
