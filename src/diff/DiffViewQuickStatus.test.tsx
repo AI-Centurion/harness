@@ -94,3 +94,12 @@ test("ignores a quick answer for the folder it was asked in once another folder 
   rerender(<DiffView project="p" name="widgets" cwd="/src/gadgets" number={5} workers={[]} multi={false} chat={chat} {...on} />);
   expect(await screen.findByText("Checking…")).toBeTruthy();
 });
+
+test("with nothing saved, a quick answer alone shows nothing but Loading", async () => {
+  backend({ pull_request_diff: () => new Promise(() => {}), pull_request_status: () => quick() });
+  view();
+  await waitFor(() => expect(calls("pull_request_status")).toHaveLength(1));
+  await waitFor(() => expect(calls("saved_pull_request_diff")).toHaveLength(1));
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(screen.queryByText(/Quick title/)).toBeNull();
+});
