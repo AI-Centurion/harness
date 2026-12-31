@@ -6,14 +6,12 @@ type MessageFieldProps = Omit<ComponentPropsWithoutRef<"textarea">, "value" | "r
 // half the panel's height, then scrolling. Enter sends the form, unless Send is disabled or an input method is
 // composing; Shift+Enter starts a new line.
 export function MessageField({ field, value, onKeyDown, ...props }: MessageFieldProps) {
+  // The textarea below holds `field`, so it is set in these effects.
+  useLayoutEffect(() => fitToText(field.current!), [value]);
   useLayoutEffect(() => {
-    const box = field.current;
-    if (box) fitToText(box);
-  }, [value]);
-  useLayoutEffect(() => {
-    const box = field.current;
-    const panel = box?.closest(".chat");
-    if (!box || !panel) return;
+    const box = field.current!;
+    const panel = box.closest(".chat");
+    if (!panel) return;
     // A frame later, as a folding panel takes its height from what is in it, the box among them.
     let frame = 0;
     const observer = new ResizeObserver(() => (cancelAnimationFrame(frame), (frame = requestAnimationFrame(() => fitToText(box)))));
