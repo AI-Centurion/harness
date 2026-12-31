@@ -5,8 +5,8 @@
 use tauri::{AppHandle, Manager, State};
 
 use crate::commands::queue::{record_add, spawn_triager, write_then_triage};
-use crate::db::{self, Timer, TimerRun};
-use crate::{with_db, Db};
+use crate::db::{self, Timer, TimerRun, TimerSettings};
+use crate::{home, with_db, Db};
 
 /// Every timer, of every project, oldest first.
 #[tauri::command(async)]
@@ -14,28 +14,64 @@ pub(crate) fn list_timers(db: State<Db>) -> Result<Vec<Timer>, String> {
     with_db(&db, |c| db::list_timers(c, None))
 }
 
-/// Adds a timer to `project` that starts a conversation with `prompt` each time `cron` matches.
+/// Adds a timer to `project` that starts a conversation with `prompt` each time `cron` matches, or with `repository`
+/// (`owner/name`) a run on GitHub there, whose commands get that repository's `secrets`.
 #[tauri::command(async)]
-pub(crate) fn add_timer(db: State<Db>, project: String, cron: String, prompt: String) -> Result<Timer, String> {
-    with_db(&db, |c| db::add_timer(c, &project, &cron, &prompt))
+pub(crate) fn add_timer(app: AppHandle, project: String, cron: String, prompt: String, repository: Option<String>, secrets: Vec<String>) -> Result<Timer, String> {
+    let added = with_db(&app.state::<Db>(), |c| db::add_timer(c, &project, TimerSettings { cron, prompt, repository, secrets }))?;
+    published(&app, added)
 }
 
-/// Changes timer `id`'s cron string and prompt.
+/// Changes timer `id`'s settings, which are `add_timer`'s.
 #[tauri::command(async)]
-pub(crate) fn update_timer(db: State<Db>, id: i64, cron: String, prompt: String) -> Result<Timer, String> {
-    with_db(&db, |c| db::update_timer(c, id, &cron, &prompt))
+pub(crate) fn update_timer(app: AppHandle, id: i64, cron: String, prompt: String, repository: Option<String>, secrets: Vec<String>) -> Result<Timer, String> {
+    let updated = with_db(&app.state::<Db>(), |c| db::update_timer(c, id, TimerSettings { cron, prompt, repository, secrets }))?;
+    published(&app, updated)
 }
 
 /// Pauses or resumes timer `id`.
 #[tauri::command(async)]
-pub(crate) fn pause_timer(db: State<Db>, id: i64, paused: bool) -> Result<Timer, String> {
-    with_db(&db, |c| db::set_timer_paused(c, id, paused))
+pub(crate) fn pause_timer(app: AppHandle, id: i64, paused: bool) -> Result<Timer, String> {
+    let changed = with_db(&app.state::<Db>(), |c| db::set_timer_paused(c, id, paused))?;
+    published(&app, changed)
 }
 
-/// Deletes timer `id` with its runs and findings.
+/// Deletes timer `id` with its runs and findings. Returns it when a repository's workflow may still fire it, as it then
+/// stays until its pull request is merged.
 #[tauri::command(async)]
-pub(crate) fn delete_timer(db: State<Db>, id: i64) -> Result<(), String> {
-    with_db(&db, |c| db::remove_timer(c, id))
+pub(crate) fn delete_timer(app: AppHandle, id: i64) -> Result<Option<Timer>, String> {
+    let db = app.state::<Db>();
+    let kept = || with_db(&db, |c| Ok(db::list_timers(c, None)?.into_iter().find(|t| t.id == id)));
+    with_db(&db, |c| db::remove_timer(c, id))?;
+    if kept()?.is_some() {
+        crate::timers::publish_waiting(&app);
+    }
+    kept()
+}
+
+/// `timer` as it is once its change is in a pull request, which it waits for only on GitHub. What went wrong is in its
+/// `publish_error`: the change is kept, and tried again.
+fn published(app: &AppHandle, timer: Timer) -> Result<Timer, String> {
+    if timer.runs_on_mac() {
+        return Ok(timer);
+    }
+    crate::timers::publish_waiting(app);
+    with_db(&app.state::<Db>(), |c| db::timer(c, timer.id))
+}
+
+/// The GitHub repositories of `project`, as `owner/name`, in which its timers can run.
+#[tauri::command(async)]
+pub(crate) fn timer_repositories(db: State<Db>, project: String) -> Result<Vec<String>, String> {
+    Ok(with_db(&db, |c| crate::timers::project_repositories(c, &project))?.into_iter().map(|(name, _)| name).collect())
+}
+
+/// The names of the secrets `repository`, one of `project`'s, has for a timer; never their values.
+#[tauri::command(async)]
+pub(crate) fn timer_secret_names(app: AppHandle, project: String, repository: String) -> Result<Vec<String>, String> {
+    if !timer_repositories(app.state::<Db>(), project)?.contains(&repository) {
+        return Err(format!("{repository} is not a repository of this project."));
+    }
+    crate::github_actions::secret_names(&home(&app)?, &repository)
 }
 
 /// Timer `id`'s runs, newest first, each with its findings and its agent's last answer: saved once its conversation
