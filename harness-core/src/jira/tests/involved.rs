@@ -19,10 +19,10 @@ fn it_keeps_the_issues_that_mention_or_were_reported_by_me_without_apps_comments
     let second = json!({ "total": 1, "comments": [comment("20", "bo", "atlassian", json!({ "type": "text", "text": "Hi" }))] }).to_string();
     let third = json!({ "total": 0, "comments": [] }).to_string();
     let log = fake_curl(&[(200, &search), (200, &first), (200, &second), (200, &third)]);
-    let items = involved::involved_issues(&login(), &["ABC".into(), "x\" OR".into()], 5, "me").unwrap();
+    let items = involved_issues(&login(), &["ABC".into(), "x\" OR".into()], &chrono::Utc::now().to_rfc3339(), "me").unwrap();
     let shown: Vec<_> = items.iter().map(|i| (i.item.as_str(), i.place.as_str(), i.comments.len())).collect();
     assert_eq!(shown, [("ABC-1", "ABC", 1), ("ABC-3", "ABC", 0)]);
     assert_eq!((items[0].comments[0].created_at.as_str(), items[0].comments[0].mine), ("2026-03-01T11:00:00.000Z", false));
     let sent = std::fs::read_to_string(log).unwrap();
-    assert!(sent.contains(r#"project in (\\\"ABC\\\") AND updated >= -5m"#), "{sent}");
+    assert!(sent.contains(r#"project in (\\\"ABC\\\") AND updated >= -10m"#), "{sent}");
 }

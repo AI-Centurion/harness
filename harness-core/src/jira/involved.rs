@@ -20,14 +20,20 @@ pub fn my_account_id(login: &Login) -> Result<String, String> {
     me["accountId"].as_str().map(String::from).ok_or_else(|| "Jira gave no account id for the signed-in user.".into())
 }
 
-/// The issues of projects `codes` updated in the last `minutes` that involve the user `me` (an account id), each with
-/// every comment on it, apps' left out.
-pub fn involved_issues(login: &Login, codes: &[String], minutes: i64, me: &str) -> Result<Vec<FoundItem>, String> {
+/// How long before `since` a search still looks, for an update Jira's search index has not taken in yet.
+const SEARCH_LAG_MINUTES: i64 = 10;
+
+/// The issues of projects `codes` updated since `since` (UTC, as db.rs's `NOW`) that involve the user `me` (an account
+/// id), each with every comment on it, apps' left out. The search asks for the minutes since then, as JQL reads a date
+/// in the user's own time zone.
+pub fn involved_issues(login: &Login, codes: &[String], since: &str, me: &str) -> Result<Vec<FoundItem>, String> {
     let codes: Vec<String> = codes.iter().filter(|c| is_project_code(c)).map(|c| format!("\"{c}\"")).collect();
     if codes.is_empty() {
         return Ok(vec![]);
     }
-    let jql = format!("project in ({}) AND updated >= -{}m ORDER BY updated DESC", codes.join(", "), minutes.max(1));
+    let from = chrono::DateTime::parse_from_rfc3339(since).map_err(|e| format!("{since} is not a time: {e}"))?;
+    let minutes = (chrono::Utc::now() - from.to_utc()).num_minutes() + SEARCH_LAG_MINUTES;
+    let jql = format!("project in ({}) AND updated >= -{minutes}m ORDER BY updated DESC", codes.join(", "));
     let (found, _) = search(login, &jql, &["summary", "reporter", "assignee", "description"], LIMIT)?;
     let mut items = vec![];
     for raw in found {
@@ -49,9 +55,26 @@ fn involves(fields: &Value, all: &[Value], me: &str) -> bool {
         || all.iter().any(|c| c["authorId"] == me || c["mentions"].as_array().is_some_and(|m| m.iter().any(|id| id.as_str() == Some(me))))
 }
 
+/// Every comment on issue `key`, apps' left out, read now; `me`: the user's account id.
+pub fn issue_comments(login: &Login, key: &str, me: &str) -> Result<Vec<ThreadComment>, String> {
+    Ok(thread_comments(&comments(login, key, &issue_url(&login.account.site, key))?, me))
+}
+
 fn found_item(raw: &Value, key: String, url: String, all: &[Value], me: &str) -> FoundItem {
-    let comments = all
-        .iter()
+    FoundItem {
+        source: JIRA.into(),
+        place: key.split('-').next().unwrap_or_default().to_string(),
+        item: key,
+        kind: "issue".into(),
+        title: text(&raw["fields"]["summary"]),
+        url,
+        comments: thread_comments(all, me),
+    }
+}
+
+/// Jira's comments `all`, as `comments` gives them, as thread comments, apps' left out.
+fn thread_comments(all: &[Value], me: &str) -> Vec<ThreadComment> {
+    all.iter()
         .filter(|c| c["authorType"] != "app")
         .map(|c| ThreadComment {
             id: text(&c["id"]),
@@ -61,16 +84,7 @@ fn found_item(raw: &Value, key: String, url: String, all: &[Value], me: &str) ->
             url: text(&c["url"]),
             created_at: comment_time(&text(&c["created"])),
         })
-        .collect();
-    FoundItem {
-        source: JIRA.into(),
-        place: key.split('-').next().unwrap_or_default().to_string(),
-        item: key,
-        kind: "issue".into(),
-        title: text(&raw["fields"]["summary"]),
-        url,
-        comments,
-    }
+        .collect()
 }
 
 fn text(v: &Value) -> String {

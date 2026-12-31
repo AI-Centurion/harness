@@ -8,20 +8,24 @@ use crate::db::{comment_time, FoundItem, ThreadComment, GITHUB};
 /// or commented on; the other two, the pull requests they reviewed or are asked to review.
 const SEARCHES: [&str; 3] = ["involves:@me", "reviewed-by:@me", "review-requested:@me"];
 
+/// How long before `since` a search still looks, as GitHub's search index lags behind.
+const SEARCH_LAG: chrono::TimeDelta = chrono::TimeDelta::minutes(10);
+
 /// The issues and pull requests of `repos` (`owner/name`, lowercase) updated since `since` (UTC, as db.rs's `NOW`) that
 /// involve the user, each once with every comment on it, bots' left out. `gh` runs in `cwd`, with the account signed in
 /// there.
 pub fn involved_items(cwd: &Path, repos: &HashSet<String>, since: &str) -> Result<Vec<FoundItem>, String> {
     let me = viewer(cwd)?;
+    let from = chrono::DateTime::parse_from_rfc3339(since).map_err(|e| format!("{since} is not a time: {e}"))? - SEARCH_LAG;
     let mut found: Vec<FoundItem> = vec![];
     for search in SEARCHES {
-        let query = format!("{search} updated:>={}Z", since.get(..19).unwrap_or(since));
+        let query = format!("{search} updated:>={}", from.to_utc().format("%Y-%m-%dT%H:%M:%SZ"));
         for hit in api_lines(cwd, &["-X", "GET", "search/issues", "-f", &format!("q={query}"), "-f", "per_page=100", "--paginate", "--jq", ".items[]"])? {
             let Some(item) = item_of(&hit).filter(|i| repos.contains(&i.place.to_lowercase())) else { continue };
             if found.iter().any(|f| f.place == item.place && f.item == item.item) {
                 continue;
             }
-            let comments = item_comments(cwd, &item, &me)?;
+            let comments = item_comments(cwd, &item.place, &item.item, &item.kind, &me)?;
             found.push(FoundItem { comments, ..item });
         }
     }
@@ -43,13 +47,17 @@ fn item_of(hit: &Value) -> Option<FoundItem> {
     })
 }
 
-/// Every comment on `item`, oldest first: its conversation's and, on a pull request, its review summaries and the
-/// comments on its lines.
-fn item_comments(cwd: &Path, item: &FoundItem, me: &str) -> Result<Vec<ThreadComment>, String> {
+/// Every comment on issue or pull request `n` of `repo`, bots' left out, read now; `kind` is `issue` or `pull_request`.
+pub fn thread_comments(cwd: &Path, repo: &str, n: &str, kind: &str) -> Result<Vec<ThreadComment>, String> {
+    item_comments(cwd, repo, n, kind, &viewer(cwd)?)
+}
+
+/// Every comment on `n` of `repo`, oldest first: its conversation's and, on a pull request, its review summaries and
+/// the comments on its lines. `me`: the user's login.
+fn item_comments(cwd: &Path, repo: &str, n: &str, kind: &str, me: &str) -> Result<Vec<ThreadComment>, String> {
     let read = |path: String| api_lines(cwd, &[&path, "--paginate", "--jq", ".[]"]);
-    let (repo, n) = (&item.place, &item.item);
     let mut comments = comments_of("c", &read(format!("repos/{repo}/issues/{n}/comments"))?, me);
-    if item.kind == "pull_request" {
+    if kind == "pull_request" {
         comments.extend(comments_of("r", &read(format!("repos/{repo}/pulls/{n}/reviews"))?, me));
         comments.extend(comments_of("l", &read(format!("repos/{repo}/pulls/{n}/comments"))?, me));
     }
