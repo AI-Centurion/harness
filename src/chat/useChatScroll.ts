@@ -29,10 +29,11 @@ function useStayAtEndOnResize(list: RefObject<HTMLElement | null>, showing: numb
   useEffect(() => {
     const el = list.current;
     if (!el) return;
-    let atEnd = false;
-    const noteWhetherAtEnd = () => void (atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX);
-    noteWhetherAtEnd();
-    const observer = new ResizeObserver(() => atEnd && el.scrollTo?.(0, el.scrollHeight));
+    const isAtEnd = () => el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX;
+    let atEnd = isAtEnd();
+    const noteWhetherAtEnd = () => void (atEnd = isAtEnd());
+    // It fires only in a browser, where lists have scrollTo; jsdom's have none.
+    const observer = new ResizeObserver(() => atEnd && el.scrollTo(0, el.scrollHeight));
     el.addEventListener("scroll", noteWhetherAtEnd);
     observer.observe(el);
     return () => (el.removeEventListener("scroll", noteWhetherAtEnd), observer.disconnect());
