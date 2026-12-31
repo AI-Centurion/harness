@@ -39,7 +39,7 @@ const drawList = (rows: GroupedPr<FolderPr>[], expanded: number[], props: Partia
   );
 
 test("each heading counts the rows under it, and rows that overlap sit in one block under it", () => {
-  const overlap = { text: "Both change a.ts", files: ["a.ts"] };
+  const overlap = Symbol("overlap");
   const rows = [{ ...row(1), heading: "Same", overlap }, { ...row(2), heading: "Same", overlap }, { ...row(3), heading: "Same" }, { ...row(4), heading: "Rest" }];
   const { container } = drawList(rows, [], {});
   expect([...container.querySelectorAll(".pr-list-heading")].map((h) => h.textContent)).toEqual(["Same3", "Rest1"]);
