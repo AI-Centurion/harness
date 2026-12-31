@@ -113,3 +113,34 @@ test("outside a panel, the box grows with its text without a limit", () => {
   fireEvent.change(box(), { target: { value: "very long" } });
   expect(box().style.height).toBe("5000px");
 });
+
+test("other keys type as usual and send nothing", () => {
+  const onSend = vi.fn();
+  render(<Form onSend={onSend} />);
+  expect(fireEvent.keyDown(box(), { key: "a" })).toBe(true);
+  expect(onSend).not.toHaveBeenCalled();
+});
+
+test("outside a form, Enter adds nothing and sends nothing", () => {
+  render(<MessageField field={{ current: null }} aria-label="Message" value="" onChange={() => {}} />);
+  expect(fireEvent.keyDown(box(), { key: "Enter" })).toBe(false);
+});
+
+test("the box's height takes in its border", () => {
+  vi.spyOn(HTMLTextAreaElement.prototype, "offsetHeight", "get").mockReturnValue(30);
+  vi.spyOn(HTMLTextAreaElement.prototype, "clientHeight", "get").mockReturnValue(28);
+  textHeight = 60;
+  panelHeight = 400;
+  renderInPanel("");
+  fireEvent.change(box(), { target: { value: "three lines" } });
+  expect(box().style.height).toBe("62px");
+});
+
+test("text exactly half the panel high fits without a scroll bar", () => {
+  textHeight = 200;
+  panelHeight = 400;
+  renderInPanel("");
+  fireEvent.change(box(), { target: { value: "many lines" } });
+  expect(box().style.height).toBe("200px");
+  expect(box().style.overflowY).toBe("hidden");
+});
