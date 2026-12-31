@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { backend, panel, pr, prList, worker } from "./SessionPanel.helpers";
+import { backend, id, panel, pr, prList, worker } from "./SessionPanel.helpers";
 import { setWorkView } from "./workView";
 
 beforeEach(() => act(() => setWorkView(true)));
@@ -31,8 +31,17 @@ test("while the pull requests are still on their way, the agents are listed and 
 test("Show all lists the pull requests I am not involved in", async () => {
   backend({ pull_requests: () => [pr(1), pr(2, { involved: false })] });
   panel();
-  await screen.findByText("#1 b1");
-  expect(prList()).toEqual(["[No shared files]", "#1 b1"]);
+  await screen.findByText("b1");
+  expect(prList()).toEqual(["[No overlap]", "b1"]);
   fireEvent.click(screen.getByText("Show all"));
-  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#2 b2"]);
+  expect(prList()).toEqual(["[No overlap]", "b1", "b2"]);
+});
+
+test.each(["files", "repo", "branch", "next", "none"])("grouped by %s, agents with no pull request come after the list, in a list of their own", async (grouping) => {
+  localStorage.setItem(`${id}/prGrouping`, grouping);
+  backend({ pull_requests: () => [pr(1)] });
+  panel({ workers: [worker(1), worker(2, { state: "talking" })] });
+  const list = (await screen.findByText("b1")).closest("ul")!;
+  expect(list.nextElementSibling!.className).toBe("work-unlinked");
+  expect([...list.nextElementSibling!.children]).toHaveLength(2);
 });

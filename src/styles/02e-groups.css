@@ -169,20 +169,59 @@
   white-space: nowrap;
 }
 
-/* The branch, repository or other name over the pull requests or files it groups. */
-.item.pr-branch {
+/* The heading of a group in the pull request list: its name, its count and a line to the panel's right edge. */
+.item.pr-list-heading {
+  gap: 8px;
+  color: var(--fg);
+  font-weight: 650;
+}
+
+.item.pr-list-heading::after {
+  flex: 1;
+  min-width: 12px;
+  height: 1px;
+  background: var(--border);
+  content: "";
+}
+
+.pr-list-count {
   color: var(--sidebar-muted);
-  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Space above each heading, so a group does not sit against the last row of the one before. */
-.item.pr-branch:not(:first-child) {
-  margin-top: 8px;
+.item.pr-list-heading:not(:first-child) {
+  margin-top: 10px;
 }
 
-/* A group heading straight under its repo heading stays attached to it. */
-.item.pr-branch + .item.pr-branch {
-  margin-top: 0;
+/* Pull requests that change the same files: a line that names the file, and a bar along their rows. */
+.pr-overlap > p {
+  margin: 0;
+  padding: 1px 16px 1px 11px;
+  color: var(--warn);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.pr-overlap > ul {
+  position: relative;
+  margin-left: 6px;
+}
+
+.pr-overlap > ul::before {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: -2px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--warn);
+  content: "";
+}
+
+.pr-overlap + .pr-overlap {
+  margin-top: 6px;
 }
 
 /* A group that opened as its new project filled (useOpenAsFilled.ts animates its height): its heading and rows keep the

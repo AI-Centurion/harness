@@ -1,5 +1,5 @@
-/* The Work group (src/project/WorkGroup.tsx). A pull request's row: its name, a spinner while something runs, the button
-   with its agents, and its trash. The row, not the name's button, carries its background, so it runs behind them all. */
+/* The Work group (src/project/WorkGroup.tsx). A pull request's row: its name, a spinner while something runs, its number, the
+   button with its agents, and its trash. The row, not the name's button, carries its background, so it runs behind them all. */
 .work {
   --open-pr-bg: color-mix(in srgb, var(--accent) 24%, var(--sidebar-bg));
   --pr-agents-bg: color-mix(in srgb, var(--accent) 11%, var(--sidebar-bg));
@@ -53,21 +53,11 @@
 .removable > .item.pr {
   flex: 1;
   min-width: 0;
-  padding: 4px 0 4px calc(10px + var(--depth, 0) * 14px);
+  padding: 4px 4px 4px calc(10px + var(--depth, 0) * 14px);
 }
 
 .removable > .item.pr:is(:hover, [aria-current="true"]) {
   background: none;
-}
-
-/* The name takes the width it needs, so the spinner follows it. */
-.removable > .item.pr .label {
-  flex: 0 1 auto;
-}
-
-/* The agents' icons say that it waits. */
-.removable > .item.pr .hourglass {
-  display: none;
 }
 
 /* The agents on a pull request, each with its dot over its icon. */
