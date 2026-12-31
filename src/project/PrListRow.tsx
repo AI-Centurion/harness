@@ -1,4 +1,5 @@
 import { type Worker, workOn } from "../util";
+import { Dot } from "../queue";
 import { type FolderPr, prKey } from "./folderPr";
 import { PrBadges } from "./PrBadges";
 import { type PrListRowProps } from "./PrList";
@@ -33,6 +34,7 @@ function PrNames({ row: { pr: p, repoPlace }, label }: { row: GroupedPr<FolderPr
 export function PrListRow({ row, block, list }: PrListRowProps) {
   const { pr: p, depth } = row;
   const { arranged, workers, verdicts, agentIcons, isExpanded } = list;
+  const ready = arranged.ready(p);
   return (
     <>
       <PrRow
@@ -46,7 +48,8 @@ export function PrListRow({ row, block, list }: PrListRowProps) {
         remove={list.removable && <RemoveButton label={`Close #${p.number}`} />}
         agentIcons={agentIcons?.(p)}
       >
-        <PrMark p={p} ready={arranged.ready(p)} agents={workOn(workers, p.headRefName)} />
+        {ready && <span className="gutter"><Dot kind="ready" /></span>}
+        <PrMark p={p} ready={ready} agents={workOn(workers, p.headRefName)} />
         <PrNames row={row} label={list.label} />
         <PrBadges p={p} workers={workers} verdicts={verdicts} />
       </PrRow>

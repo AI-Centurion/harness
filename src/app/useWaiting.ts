@@ -41,7 +41,7 @@ export function useWaiting({ projects, projectRows, selectedId, swept, allQueue,
   );
   const waiting = (p: Project) => {
     const t = waitingTargets(p);
-    return { questions: t.questions.length, prs: t.prs.length, blocked: t.blocked };
+    return { questions: t.questions.length, clarifyItems: t.clarifyItems, prs: t.prs.length, blocked: t.blocked };
   };
   // How far each thing that can turn blue has come (`unreadKey` → rank), by project: a session or queue
   // worker is 1 once it stops working (it has replied), a queue item `itemRank` (1 while in Clarify).

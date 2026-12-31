@@ -63,7 +63,7 @@ test("lists pull requests that change the same file first, with each row's marks
   await screen.findByText("b2");
   await waitFor(() => expect(marks("b2")).toContain("Would merge by itself: small and green"));
   expect(prList()).toEqual(["[Change the same file]", "b1", "b3", "b6", "[No overlap]", "b2", "b5", "b4"]);
-  expect(marks("b2")).toEqual(["Ready to merge", "Would merge by itself: small and green"]);
+  expect(marks("b2")).toEqual(["Ready to merge", "Ready to merge", "Would merge by itself: small and green"]);
   expect(marks("b5")).toEqual(["Merged"]);
   expect(marks("b1")).toEqual(["Checks failed"]);
   expect(marks("b3")).toEqual(["Has conflicts"]);
@@ -105,7 +105,7 @@ test("the open pull request is marked current; every row has one icon", async ()
 test("a blocked agent's dot and the project's count pulse; an agent that only asks keeps a steady dot", async () => {
   backend({ pull_requests: () => [] });
   panel({
-    waiting: { questions: 2, prs: 0, blocked: true },
+    waiting: { questions: 2, clarifyItems: 0, prs: 0, blocked: true },
     workers: [worker(1, { agent_asking: true, agent_blocked: "Waiting for your answer" }), worker(2, { agent_blocked: "Stopped at its usage limit" }), worker(3)],
   });
   await settle();
@@ -127,7 +127,7 @@ test("an agent's robot keeps its number, and its tooltip adds the agent's name o
 
 test("a count of pull requests alone stays steady red", async () => {
   backend({ pull_requests: () => [] });
-  panel({ waiting: { questions: 0, prs: 1, blocked: false } });
+  panel({ waiting: { questions: 0, clarifyItems: 0, prs: 1, blocked: false } });
   await settle();
   expect(document.querySelector(".waiting")!.className).toBe("waiting");
 });

@@ -4,8 +4,9 @@ import { hasWorkingAgent } from "./project/agentPrs";
 import { prVisibility, type Project, type PullRequest, type QueueItem, type Repo, type Row, type Session, showsDependabot, type View } from "./util";
 
 // What waits on the user in one project: each question as the view or queue item id that opens it, each pull request
-// ready to merge as the view that opens it, and whether an agent has stopped until the user acts (the count pulses).
-type Waiting = { questions: (View | number)[]; prs: View[]; blocked: boolean };
+// ready to merge as the view that opens it, how many of the questions are items in Clarify, whose dot shows only in the
+// queue pane, and whether an agent has stopped until the user acts (the count pulses).
+type Waiting = { questions: (View | number)[]; clarifyItems: number; prs: View[]; blocked: boolean };
 
 // A folder's open pull requests and the branches of its working trees.
 type FolderPrs = { list: PullRequest[]; trees: Repo["worktrees"] };
@@ -16,8 +17,10 @@ function findWaiting(p: Project, rows: Row[], queue: QueueItem[], workers: Queue
   const asking = workers.filter((w) => w.project_id === p.id && w.agent_asking);
   const rowSessions = dropWorkerSessions(rows, asking);
   const cwds = [...new Set(rows.flatMap((r) => r.cwds))];
+  const clarifies = listUnaskedClarifies(p, queue, asking);
   return {
-    questions: [...rowSessions.flatMap((r): View[] => (r.session.asking ? [{ session: r.key }] : [])), ...asking.map((w) => w.id), ...listUnaskedClarifies(p, queue, asking).map((i) => i.id)],
+    questions: [...rowSessions.flatMap((r): View[] => (r.session.asking ? [{ session: r.key }] : [])), ...asking.map((w) => w.id), ...clarifies.map((i) => i.id)],
+    clarifyItems: clarifies.length,
     prs: cwds.flatMap((c) => listReadyPrViews(p, c, prsOfFolder(c), workers)),
     blocked: rowSessions.some((r) => !!r.session.blocked) || workers.some((w) => w.project_id === p.id && !!w.agent_blocked),
   };

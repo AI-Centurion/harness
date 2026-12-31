@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { plural, type Project, type PullRequest, type OpenTicketRow, type Row, type View, type Worker } from "../util";
+import { type WaitingCounts } from "./labels";
 import { AgentBubbles, Icon } from "../icons";
 import { UsageBars } from "./UsageBars";
 import { type RenameWorker } from "./WorkerRow";
@@ -84,7 +85,7 @@ export function ProjectRow({
   onToggleFolded: () => void;
   rows: Row[];
   // Open questions and pull requests ready to merge, and whether an agent of the project is blocked.
-  waiting: { questions: number; prs: number; blocked: boolean };
+  waiting: WaitingCounts;
   // Keys (`unreadKey`) of the project's things the user has not opened, for the blue dots and count.
   unread: Set<string>;
   onSelect: () => void;

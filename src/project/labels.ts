@@ -1,8 +1,16 @@
 import { plural } from "../util";
 
-export const waitingLabel = ({ questions, prs, blocked }: { questions: number; prs: number; blocked: boolean }) =>
+// What waits on the user in a project, as the red count beside its name counts it: `clarifyItems` of the `questions`
+// are items in Clarify, whose dot shows only in the queue pane.
+export type WaitingCounts = { questions: number; clarifyItems: number; prs: number; blocked: boolean };
+
+// Where the questions are: an item in Clarify has its dot in the queue pane, not on a row under the project.
+const describeQuestions = (questions: number, clarifyItems: number) =>
+  `${plural(questions, "question", "questions")}${clarifyItems ? ` (${clarifyItems === questions ? (questions === 1 ? "it is" : "all are") : clarifyItems} in the queue's Clarify)` : ""}`;
+
+export const waitingLabel = ({ questions, clarifyItems, prs, blocked }: WaitingCounts) =>
   `${plural(questions + prs, "thing", "things")} waiting for you: ${[
-    questions && plural(questions, "question", "questions"),
+    questions && describeQuestions(questions, clarifyItems),
     prs && plural(prs, "pull request ready to merge", "pull requests ready to merge"),
   ]
     .filter(Boolean)
