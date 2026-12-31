@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
-import rehypeSanitize from "rehype-sanitize";
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
+import type { Root } from "mdast";
 import { createLowlight, common } from "lowlight";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
@@ -20,6 +21,12 @@ import { SendToSlackButton } from "./slack/SendToSlack";
 // in the default browser instead of the app window.
 const MD_PLUGINS = [remarkGfm];
 const MD_HTML_PLUGINS = [rehypeRaw, rehypeSanitize];
+// A pull request document's changes (src/diff/documentParts.ts) also keep the classes that mark added and removed parts.
+const CHANGE_CLASSES = ["className", "document-added", "document-removed"];
+const MD_CHANGES_HTML_PLUGINS = [
+  rehypeRaw,
+  [rehypeSanitize, { ...defaultSchema, attributes: { ...defaultSchema.attributes, ins: [CHANGE_CLASSES], del: [CHANGE_CLASSES], tr: [CHANGE_CLASSES], li: [[...CHANGE_CLASSES, "task-list-item"]] } }],
+] as Options["rehypePlugins"];
 
 // Syntax colouring as a tree turned into React elements, so no HTML string is ever injected.
 const lowlight = createLowlight(common);
@@ -173,8 +180,9 @@ function LoadedImage({ cacheKey, load, alt }: { cacheKey: string; load: () => Pr
 }
 
 // `cwd`: the repository of the pull request whose description or file this is; only then are images shown. `file`: the
-// repository file this text is, so its relative image links show the repository's images at the same commit.
-function Markdown({ text, html, cwd, file }: { text: string; html?: boolean; cwd?: string; file?: RepoFile }) {
+// repository file this text is, so its relative image links show the repository's images at the same commit. `tree`: a
+// parse tree to render in place of `text`'s, built from parts of two versions of a file (src/diff/documentParts.ts).
+function Markdown({ text, html, cwd, file, tree }: { text: string; html?: boolean; cwd?: string; file?: RepoFile; tree?: Root }) {
   const components = useMemo<Components>(() => {
     if (!cwd) return MD_COMPONENTS;
     const img: Components["img"] = ({ src, alt }) => {
@@ -184,9 +192,11 @@ function Markdown({ text, html, cwd, file }: { text: string; html?: boolean; cwd
     };
     return { ...MD_COMPONENTS, img };
   }, [cwd, file?.reference, file?.path]);
+  const remarkPlugins = useMemo(() => (tree ? [() => () => tree] : MD_PLUGINS), [tree]);
+  const rehypePlugins = html ? (tree ? MD_CHANGES_HTML_PLUGINS : MD_HTML_PLUGINS) : undefined;
   return (
     <div className="md">
-      <ReactMarkdown remarkPlugins={MD_PLUGINS} rehypePlugins={html ? MD_HTML_PLUGINS : undefined} components={components}>{text}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>{tree ? "" : text}</ReactMarkdown>
     </div>
   );
 }
