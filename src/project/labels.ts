@@ -4,9 +4,14 @@ import { plural } from "../util";
 // are items in Clarify, whose dot shows only in the queue pane.
 export type WaitingCounts = { questions: number; clarifyItems: number; prs: number; blocked: boolean };
 
-// Where the questions are: an item in Clarify has its dot in the queue pane, not on a row under the project.
-const describeQuestions = (questions: number, clarifyItems: number) =>
-  `${plural(questions, "question", "questions")}${clarifyItems ? ` (${clarifyItems === questions ? (questions === 1 ? "it is" : "all are") : clarifyItems} in the queue's Clarify)` : ""}`;
+// How many of the questions are items in Clarify, whose dot is in the queue pane, not on a row under the project.
+function describeClarifyItems(questions: number, clarifyItems: number) {
+  if (!clarifyItems) return "";
+  if (clarifyItems < questions) return ` (${clarifyItems} in the queue's Clarify)`;
+  return questions === 1 ? " (it is in the queue's Clarify)" : " (all are in the queue's Clarify)";
+}
+
+const describeQuestions = (questions: number, clarifyItems: number) => plural(questions, "question", "questions") + describeClarifyItems(questions, clarifyItems);
 
 export const waitingLabel = ({ questions, clarifyItems, prs, blocked }: WaitingCounts) =>
   `${plural(questions + prs, "thing", "things")} waiting for you: ${[
