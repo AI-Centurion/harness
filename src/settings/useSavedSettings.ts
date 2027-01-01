@@ -44,6 +44,9 @@ function undo(settings: Settings, change: Partial<Settings>, stored: Settings): 
   return { ...settings, ...Object.fromEntries(undone.map((key) => [key, stored[key]])) };
 }
 
+// `settings` with `change` applied, or null while the settings load.
+const withChange = (settings: Settings | null, change: Partial<Settings>) => (settings ? { ...settings, ...change } : null);
+
 // The settings, null while they load, saved as they change. `onSaved` gets the values once they are stored, so the app
 // applies them without a restart.
 export function useSavedSettings(onSaved: (s: Settings) => void) {
@@ -56,7 +59,7 @@ export function useSavedSettings(onSaved: (s: Settings) => void) {
   // The last save asked for. Each waits for the one before, so an older one never lands on top of a newer one.
   const lastSave = useRef<Promise<boolean>>(Promise.resolve(true));
 
-  const show = (s: Settings) => {
+  const show = (s: Settings | null) => {
     shown.current = s;
     setSettings(s);
   };
@@ -91,7 +94,7 @@ export function useSavedSettings(onSaved: (s: Settings) => void) {
   function apply(change: Partial<Settings>) {
     clearTimeout(idle.current);
     setError(null);
-    if (shown.current) show({ ...shown.current, ...change });
+    show(withChange(shown.current, change));
   }
 
   // Stores what the controls show, without waiting for a pause.
@@ -115,8 +118,8 @@ export function useSavedSettings(onSaved: (s: Settings) => void) {
 
   // Shows `change` as already stored, for a value the back end changed itself, so no later save writes the old one back.
   const showStored: ShowStoredSettings = (change) => {
-    if (stored.current) stored.current = { ...stored.current, ...change };
-    if (shown.current) show({ ...shown.current, ...change });
+    stored.current = withChange(stored.current, change);
+    show(withChange(shown.current, change));
   };
 
   return { settings, error, save, saveWhenIdle, saveNow, showStored };
