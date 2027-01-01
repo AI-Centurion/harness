@@ -100,7 +100,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "queue move",
         usage: "queue move <number> <project name or id>",
-        about: "Move queue item <number> to another project's queue.",
+        about: "Move a queue item to another project.",
         run: |a| print(cli::queue_move(a)),
     },
     HarnessCommand {
