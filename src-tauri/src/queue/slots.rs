@@ -5,8 +5,12 @@ use super::*;
 /// Removes the slots that are not to stay in the pool, and the old pools of one repository each (git.rs
 /// `sweep_pools`), and empties the conversations' old pool, which goes once its last tree comes free (git.rs
 /// `retire_pool`); a slot is held as in `take_slot_for`. Items that are done and still point at a removed slot hold
-/// none after. Run by `tidy_disk`.
+/// none after. A development build leaves the pools alone: its database knows neither the installed app's pool size nor
+/// which slots its agents hold. Run by `tidy_disk`.
 pub fn sweep_pools(app: &AppHandle) {
+    if cfg!(debug_assertions) {
+        return;
+    }
     let db = app.state::<Db>();
     let Ok(home) = home(app) else { return };
     let held = |p: &Path| match with_db(&db, db::all_queue_items) {
