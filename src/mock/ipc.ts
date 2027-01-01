@@ -22,6 +22,7 @@ import { jiraAnswers } from "./jira";
 import { githubAppAnswers } from "./githubApp";
 import { mainTokenAnswers } from "./mainToken";
 import { systemAnswers } from "./system";
+import { rulesUpdateAnswers } from "./rulesUpdate";
 import { promptSizeAnswers } from "./promptSize";
 import { pullRequestPageAnswers } from "./pullRequestPage";
 import { RELEASE_HISTORY } from "./releases";
@@ -300,6 +301,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...githubAppAnswers(() => s.projects),
     ...mainTokenAnswers(),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
+    ...rulesUpdateAnswers(new URLSearchParams(location.search).has("rulesUpdate"), () => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
     ...followAnswers(s),
     ...promptSizeAnswers(() => s.items, () => s.projects),

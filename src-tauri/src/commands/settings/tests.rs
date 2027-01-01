@@ -8,6 +8,7 @@ use super::*;
 mod sidebar_state;
 mod read;
 mod save;
+mod save_rules;
 mod checks;
 mod project_account;
 mod theme;
@@ -44,6 +45,7 @@ fn temp_dir(label: &str) -> PathBuf {
 #[derive(Clone)]
 struct Form {
     rules: String,
+    rules_before_edit: String,
     folders_location: String,
     notify_mac: bool,
     auto_update: bool,
@@ -65,6 +67,7 @@ impl Form {
     fn new() -> Form {
         Form {
             rules: "Keep it short.".into(),
+            rules_before_edit: String::new(),
             folders_location: "~/code".into(),
             notify_mac: false,
             auto_update: true,
@@ -86,6 +89,7 @@ impl Form {
     fn save_to(self, data: Result<PathBuf, String>, home: Result<PathBuf, String>, db: &Db) -> Result<(), String> {
         let settings = SettingsToSave {
             rules: self.rules,
+            rules_before_edit: self.rules_before_edit,
             folders_location: self.folders_location,
             notify_mac: self.notify_mac,
             auto_update: self.auto_update,

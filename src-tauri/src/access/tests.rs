@@ -123,3 +123,13 @@ fn a_guest_runs_only_what_has_a_guest_rule() {
     }
     assert!(refused(verdict("open_url", Access::Guest)));
 }
+
+#[test]
+fn only_the_owner_changes_the_rules_or_opens_their_update() {
+    let refused = |v: Verdict| matches!(v, Verdict::Refuse(_));
+    for cmd in ["choose_rules", "open_rules_update", "rules_update_pending"] {
+        assert!(refused(verdict(cmd, Access::Guest)), "{cmd}");
+        assert!(refused(verdict(cmd, Access::Read)), "{cmd}");
+        assert_eq!(verdict(cmd, Access::Full), Verdict::Run, "{cmd}");
+    }
+}
