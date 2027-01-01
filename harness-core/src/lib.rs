@@ -184,7 +184,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "run-on-github",
         usage: "run-on-github [--pull-request <number>] \"<command>\" [\"<command>\" ...]",
-        about: "Run tests, a build, a docker build, coverage, screenshots or a /harness:deklonk command on GitHub instead of on this Mac; a quick run of the few tests you are working on needs none of this. Starts each <command> a GitHub workflow accepts, on the branch's pushed commit, so commit and push first. Returns at once and names the commands to run here. Harness sends you one message with the results when all it started have finished, so go on or end your turn. Give one command per argument, not a chain (`a && b`), from the folder it runs in. --pull-request is for a command about a pull request other than the branch's own.",
+        about: "Run tests, builds, docker builds, coverage, screenshots or a /harness:deklonk command on GitHub instead of here, except a quick run of a few tests. Commit and push first. Give one command per argument, not a chain (`a && b`). It names the commands to run here; Harness sends you the results of the rest. --pull-request names another pull request than this branch's.",
         run: |a| print(run_on_github::run_on_github(a)),
     },
     HarnessCommand {
