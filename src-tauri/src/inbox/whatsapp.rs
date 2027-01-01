@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
 use super::store::{self, Conversation, Message};
+use super::MessagingEnabled;
 use crate::commands::settings::data_dir;
 use crate::{db, with_db, Db};
 
@@ -109,9 +110,9 @@ fn set_linked(app: &AppHandle, linked: bool) {
 }
 
 /// Starts the helper unless it runs; with no account linked, it shows a code to scan. While an account is linked, a
-/// helper that stops is started again.
+/// helper that stops is started again. Does nothing while messaging is not enabled.
 pub fn link(app: &AppHandle) {
-    if app.state::<Whatsapp>().running.swap(true, Ordering::SeqCst) {
+    if !app.state::<MessagingEnabled>().0 || app.state::<Whatsapp>().running.swap(true, Ordering::SeqCst) {
         return;
     }
     let app = app.clone();

@@ -28,7 +28,7 @@ export function GeneralPage(props: Props) {
         <SwitchRow
           icon="keyboard"
           name="Show keyboard shortcuts on buttons"
-          help={<HelpTip about="Show keyboard shortcuts on buttons">Shows the keys that open New chat and New item on those buttons.</HelpTip>}
+          help={<HelpTip about="Show keyboard shortcuts on buttons">Shows the keys that open New chat, New item and Collaborate on those buttons.</HelpTip>}
           disabled={!settings}
           on={settings?.show_shortcuts ?? true}
           setOn={(on) => save({ show_shortcuts: on })}
