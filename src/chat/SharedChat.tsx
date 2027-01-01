@@ -34,6 +34,8 @@ import { useSlackTabs } from "../slack/SlackTabs";
 import { SlackView } from "../slack/SlackView";
 import { SlackClaude } from "../slack/SlackClaude";
 import { useSlackClaudePane } from "../slack/useSlackClaudePane";
+import { useCommentTabs } from "../comments/CommentTabs";
+import { CommentThreadView } from "../comments/CommentThreadView";
 import { FollowControls, FollowMeButton } from "../follow/FollowControls";
 
 // `drawer`: a drawer from the right, not under the queue. `projects`: the projects this window knows, to name a chat's
@@ -46,9 +48,10 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
   const owner = !isReadOnly(me);
   const shown = useShownPane();
   const { chat, reload } = shared;
-  // A picked Slack tab takes the place of the chat's.
+  // A picked Slack or comment tab takes the place of the chat's.
   const slack = shared.slack.current;
-  const current = slack || !shared.chatsOn ? null : shared.current;
+  const comment = shared.comments.current;
+  const current = slack || comment || !shared.chatsOn ? null : shared.current;
   const invites = chat?.invites ?? [];
   const people = chatPeople(me, invites);
   const [text, setText] = useState("");
@@ -78,9 +81,9 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
   const messages = chat?.messages ?? [];
   const count = messages.length;
   const firstUnread = messages.find((m) => m.id > shared.seenAtOpen && m.author !== me.login)?.id;
-  const place = useChatScroll(list, shared.showing && chat && !slack ? chat.chat.id : null, count);
+  const place = useChatScroll(list, shared.showing && chat && !slack && !comment ? chat.chat.id : null, count);
   const showSlackClaude = useSlackClaudePane(slack, shared.showing);
-  const hint = slack ? null : emptyHint(current, owner, phone, invites.length > 0 || count > 0);
+  const hint = slack || comment ? null : emptyHint(current, owner, phone, invites.length > 0 || count > 0);
 
   async function run(call: () => Promise<unknown>) {
     setBusy(true);
@@ -125,7 +128,8 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
     reload();
   }
 
-  const slackTabs = useSlackTabs({ threads: shared.slack.threads, waiting: shared.slack.waiting, asking: shared.slack.asking, finished: shared.slack.finished, current: slack, projects: slackProjects, onPick: shared.slack.pick, onEnd: (id) => run(() => shared.slack.end(id)), onProjects: shared.slack.setProjects });
+  const slackTabs = useSlackTabs({ threads: shared.slack.threads, waiting: shared.slack.waiting, asking: shared.slack.asking, finished: shared.slack.finished, current: slack, projects: slackProjects, onPick: shared.pickSlack, onEnd: (id) => run(() => shared.slack.end(id)), onProjects: shared.slack.setProjects });
+  const commentTabs = useCommentTabs({ threads: shared.comments.threads, current: comment, onPick: shared.pickComment, onEnd: (id) => run(() => shared.comments.end(id)) });
   const chatTabs = chatTabList({
     chats: shared.chatsOn ? shared.list.chats : [],
     current,
@@ -170,7 +174,7 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
         )}
       </header>
       <Fold open={open} id="chat-body">
-        <ChatTabs tabs={[...slackTabs.tabs, ...chatTabs]} />
+        <ChatTabs tabs={[...slackTabs.tabs, ...commentTabs, ...chatTabs]} />
         {current && <FollowControls />}
         {error && (
           <p className="chat-error" role="alert">
@@ -180,6 +184,8 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
         {hint && <p className="chat-empty muted">{hint}</p>}
         {slack ? (
           <SlackView thread={slack} messages={shared.slack.messages} firstUnreadTs={shared.slack.firstUnreadTs} onMute={() => run(() => shared.slack.muteSender(slack.id))} />
+        ) : comment ? (
+          <CommentThreadView thread={comment} comments={shared.comments.comments} firstUnreadId={shared.comments.firstUnreadId} onReply={(text) => shared.comments.reply(comment.id, text)} />
         ) : (
           // Again once a message's image has loaded, as it makes the list taller.
           <ol className="chat-messages" ref={list} onClick={leave} onLoadCapture={place}>

@@ -119,7 +119,7 @@ const items: QueueItem[] = [
   item({ state: "work_failed", name: "flaky-test", description: "Fix the flaky terminal test", error: "The worker stopped without a report 3 times" }),
   item({ state: "stopped", name: "big-refactor", description: "Split project.tsx into smaller files" }),
   // A conversation whose context filled up: Claude Code is compacting it.
-  item({ state: "talking", name: "long-design-talk", description: "Talking about the queue's design", agent_working: true, agent_compacting: true, agent_name: "sly-newt", worker_pane: "%8", worker_session_id: "sid-long-design-talk", agent_kind: "terminal" }),
+  item({ state: "talking", name: "long-design-talk", description: "Talking about the queue's design", agent_working: true, agent_compacting: true, agent_name: "sly-newt", worker_pane: "json:sly-newt", worker_session_id: "sid-long-design-talk", agent_kind: "json" }),
   item({ state: "talking", name: "chat-about-layout", description: "Talking about the layout", agent_working: false, agent_asking: true, agent_name: "calm-lynx", worker_pane: "%5", agent_kind: "terminal" }),
   // Claude Code is compacting its conversation.
   item({ project_id: "site", state: "working", name: "new-landing-page", description: "Build the new landing page", branch: "new-landing-page", agent_number: 3, agent_name: "brisk-heron", ...working, worker_pane: "%6", agent_compacting: true }),

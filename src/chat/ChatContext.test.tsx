@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { type SharedChatState } from "../chat";
+import { COMMENT_THREADS } from "../mock/comments";
 import { GUEST_ME, OWNER_ME } from "../mock/shared";
 import { type Whoami } from "../sharing";
 import { QUEUE_LINK_EVENT } from "../util";
@@ -56,6 +57,21 @@ test("with no chats, the owner is told to start one and a guest that they are in
 test("the owner's chat with projects, nobody invited and no messages says how to invite", () => {
   chat(empty());
   expect(screen.getByText("Nobody is invited yet. Send someone an invite link with the person button on this chat's tab; they read this chat's projects and chat here.")).toBeTruthy();
+});
+
+test("one invite or one message leaves out how to invite, and a picked comment tab shows no empty-chat hint", () => {
+  const started = (over: Partial<NonNullable<SharedChatState["chat"]>>) => {
+    const shared = empty();
+    return stub({ ...shared, chat: { ...shared.chat!, ...over } });
+  };
+  const invited = chat(started({ invites: INVITES.slice(0, 1) }));
+  expect(screen.queryByText(/Nobody is invited yet/)).toBeNull();
+  invited.unmount();
+  const talked = chat(started({ messages: FULL.messages.slice(0, 1) }));
+  expect(screen.queryByText(/Nobody is invited yet/)).toBeNull();
+  talked.unmount();
+  chat(stub({ ...empty(), comments: { ...empty().comments, current: COMMENT_THREADS[0] } }));
+  expect(document.querySelector(".chat-empty")).toBeNull();
 });
 
 test("on the phone, the empty chat says to invite from the Mac, and people cannot be added", () =>

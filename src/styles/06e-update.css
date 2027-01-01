@@ -1,6 +1,7 @@
-/* While an update installs, or a pull request's first fetch is out, a light band sweeps across "Harness <version>" or the pull request heading. */
+/* While an update installs, or a pull request's first fetch is out, a light band sweeps across "Harness <version>" or the pull request heading and status. */
 .about-open.busy,
-.pr-title-busy {
+.pr-title-busy,
+.pr-head .pr-state.checking {
   color: transparent;
   background: linear-gradient(90deg, var(--muted) 40%, var(--fg) 50%, var(--muted) 60%) 0 0 / 300% 100%;
   -webkit-background-clip: text;
@@ -19,7 +20,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .about-open.busy,
-  .pr-title-busy {
+  .pr-title-busy,
+  .pr-head .pr-state.checking {
     animation: none;
     color: inherit;
     background: none;

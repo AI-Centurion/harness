@@ -79,10 +79,16 @@ pub(crate) fn set_queue_item(db: State<Db>, id: i64, field: String, value: Strin
         db::set_queue_choice(c, id, &field, &value)?;
         // A worker running without a terminal changes model now; one in a terminal keeps it until its next start.
         if field == "model" && !value.is_empty() {
-            if let Some(pane) = db::queue_item(c, id)?.worker_pane.filter(|p| agent::is_json(p) && agent::alive(p)) {
+            if let Some(pane) = db::queue_item(c, id)?.worker_pane.filter(|p| switches_model_live(p)) {
                 let _ = agent::set_model(&pane, &value);
             }
         }
         Ok(())
     })
+}
+
+/// Whether the agent in `pane` takes a new model at once: it runs on this Mac without a terminal. One in a terminal
+/// changes it with `/model`, and one on GitHub keeps it until its next start.
+pub(crate) fn switches_model_live(pane: &str) -> bool {
+    agent::is_json(pane) && agent::remote_run(pane).is_none() && agent::alive(pane)
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { itemTitle, phoneLayout, type Persona, type Project, QUEUE_BREAKS, type View } from "../util";
+import { itemTitle, phoneLayout, type Project, QUEUE_BREAKS, type View } from "../util";
 import { QueueColumn } from "../queue";
 import { IssueErrors } from "../queue/IssueErrors";
 import type { OpenTicketLink } from "../queue/openTicketLink";
@@ -14,7 +14,7 @@ type Q = ReturnType<typeof useQueueState>;
 type W = ReturnType<typeof useWaiting>;
 
 // The queue column at the right, a drawer in narrow windows: its backdrop, its resize handle and the column.
-export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, ticket, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, archiveItemNow, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, showShortcuts, openLink, chat }: {
+export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, ticket, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setArchiveItem, archiveItemNow, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, showShortcuts, openLink, chat }: {
   context: Project;
   queueOpen: boolean;
   closeQueue: D["closeQueue"];
@@ -24,7 +24,6 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   queueError: Q["queueError"];
   setQueueError: Q["setQueueError"];
   queueListError: Q["queueListError"];
-  personas: Persona[] | null;
   // The id of the ticket the main pane is about (shownTicket.ts), or null.
   ticket: number | null;
   openBrief: (id: number, brief?: boolean) => void;
@@ -63,7 +62,6 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
         name={context.name}
         items={queueHere}
         error={queueError ?? queueListError}
-        personas={personas}
         phone={phoneLayout.matches}
         width={queueLayout.matches ? null : queueWidth}
         open={ticket}

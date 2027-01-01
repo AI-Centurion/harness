@@ -359,3 +359,9 @@ fn a_brief_edit_reports_a_note_or_event_that_cannot_be_written() {
         assert!(record_brief_edit(&db, &file.0, id, "New plan").unwrap_err().contains("event refused"), "{kind}");
     }
 }
+
+#[test]
+fn only_a_running_agent_without_a_terminal_switches_model_at_once() {
+    assert!(!switches_model_live("%3"));
+    assert!(!switches_model_live("json:no-such-agent"));
+}

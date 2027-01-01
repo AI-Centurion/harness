@@ -5,16 +5,14 @@ import { item, chat, show, li, btn } from "./QueueColumn.helpers";
 
 // --- rows ---
 
-test("a queued row shows its number, state, menus and brief", () => {
+test("a queued row shows its number, state and brief, and no menus", () => {
   const q = item({ id: 12, description: "Fix it", model: "opus", size: "small" });
-  const { p } = show({ items: [q], personas: [{ name: "dev", description: "", model: "", tools: "", body: "", role: "" }] });
+  const { p } = show({ items: [q] });
   const row = li(12);
   expect(row.className).toBe("queue-item queued movable");
   expect(row.dataset.movable).toBe("true");
   expect(row.querySelector(".queue-state")).toBeNull();
-  expect(within(row).getByRole("combobox", { name: "Model" })).toBeTruthy();
-  expect(within(row).getByRole("combobox", { name: "Persona" })).toBeTruthy();
-  expect(within(row).getByRole("combobox", { name: "Size" })).toBeTruthy();
+  expect(within(row).queryByRole("combobox")).toBeNull();
   expect(row.querySelector(".queue-blocked")).toBeNull();
   fireEvent.click(btn("Ticket", row));
   expect(p.onOpen).toHaveBeenLastCalledWith(12, true);
@@ -27,7 +25,7 @@ test("a queued row shows its number, state, menus and brief", () => {
 });
 
 // An item marked overnight after it stopped or failed, or one whose triage failed, waits in
-// Overnight without a worker: its model, persona and size can still be changed there.
+// Overnight without a worker: its brief can still change its model, persona and size there.
 const OVERNIGHT_WAITING = ["stopped", "work_failed", "failed"] as const;
 
 const devPersona = [{ name: "dev", description: "", model: "", tools: "", body: "", role: "" }];
@@ -44,21 +42,10 @@ const menuCalls = (id: number) => [
   ["set_queue_item", { id, field: "size", value: "large" }],
 ];
 
-test.each(OVERNIGHT_WAITING)("a %s row in Overnight has the model, persona and size menus", (state) => {
-  const { p } = show({ items: [item({ id: 40, state, overnight: true, size: "small" })], personas: devPersona });
+test.each(OVERNIGHT_WAITING)("a %s row in Overnight has no menus", (state) => {
+  show({ items: [item({ id: 40, state, overnight: true, size: "small" })] });
   expect(li(40).closest("section")!.dataset.to).toBe("overnight");
-  changeMenus(li(40));
-  expect(vi.mocked(p.call).mock.calls).toEqual(menuCalls(40));
-});
-
-test.each(OVERNIGHT_WAITING)("a %s row in Next has no menus", (state) => {
-  show({ items: [item({ id: 41, state })] });
-  expect(within(li(41)).queryByRole("combobox")).toBeNull();
-});
-
-test("a triaging row in Overnight has no menus, as its triager is still choosing them", () => {
-  show({ items: [item({ id: 42, state: "triaging", overnight: true })] });
-  expect(within(li(42)).queryByRole("combobox")).toBeNull();
+  expect(within(li(40)).queryByRole("combobox")).toBeNull();
 });
 
 test.each(OVERNIGHT_WAITING)("the brief of a %s item has the model, persona and size menus in Overnight and not in Next", (state) => {
@@ -101,13 +88,13 @@ test("a queued row waiting for running items says which", () => {
   expect(li(5).querySelector(".queue-blocked")).toBeNull();
 });
 
-test("a hold row has the menus and a brief button and is not movable", () => {
+test("a hold row has a brief button and no menus and is not movable", () => {
   const { p } = show({ items: [item({ id: 6, state: "hold", text: "" })] });
   const row = li(6);
   expect(row.className).toBe("queue-item hold");
   expect(row.dataset.movable).toBeUndefined();
   expect(row.querySelector(".queue-state")!.textContent).toBe("Changing");
-  expect(within(row).getByRole("combobox", { name: "Model" })).toBeTruthy();
+  expect(within(row).queryByRole("combobox")).toBeNull();
   fireEvent.click(btn("Ticket", row));
   expect(p.onOpen).toHaveBeenLastCalledWith(6, true);
   expect(btn("T6 Images only", row)).toBeTruthy();

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { type ArchiveTarget, type FullLimits, type Persona, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, useSavedScroll, useVerdicts } from "../util";
+import { type ArchiveTarget, type FullLimits, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, useSavedScroll, useVerdicts } from "../util";
 import type { OpenArchived } from "../metrics";
 import { type IssueTracker, type RowContext } from "./rowContext";
 import { type OpenTicketLink } from "./openTicketLink";
@@ -44,7 +44,6 @@ export function QueueColumn({
   name,
   items,
   error,
-  personas,
   phone,
   width,
   open,
@@ -87,7 +86,6 @@ export function QueueColumn({
   name: string;
   items: QueueItem[];
   error: string | null;
-  personas: Persona[] | null;
   phone: boolean;
   // The id of the item the main pane is about: its brief, agent or pull request shows. It is selected and scrolled to.
   open: number | null;
@@ -129,7 +127,7 @@ export function QueueColumn({
   useScrollToAdded(listEl, added, items.length);
   useScrollToOpen(listEl, open, phone ? "center" : "nearest", archive, () => setArchive(false));
   const { review, working, next, clarify, overnight } = queueSections(items);
-  const env: RowContext = { items, phone, grid, open, openLink, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onArchive, onArchiveNow, onPr, onIssue };
+  const env: RowContext = { items, phone, grid, open, openLink, drag, unread, verdicts, call, busy, onOpen, onDelete, onArchive, onArchiveNow, onPr, onIssue };
 
   return (
     <aside id="queue" className={queueClass(archive, grid, fit, width)} aria-label={`Queue of ${name}`} tabIndex={-1}>
