@@ -17,7 +17,7 @@ use std::time::Instant;
 pub use errors::error_lines;
 pub use run::{run_parallel, run_step, Outcome};
 pub use step_record::StepRecords;
-pub use workflow::{steps_from_workflow, Side, Step, NPM_CI};
+pub use workflow::{steps_from_workflow, Step, NPM_CI};
 
 use crate::run_on_github::{accepting_workflow, run_on_github};
 use crate::search_path;
@@ -36,14 +36,13 @@ const CLIPPY: &str = "cargo clippy --workspace --all-targets";
 /// Folders added to the steps' PATH when they exist, so `npm`, `npx` and `node` are found from a bare PATH.
 const TOOL_DIRS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
 
-/// `harness-command check [--rust | --ui] [--all]`, run in a working tree: the steps of the sides the flags name, both
-/// with none; `--all` runs every test. Exit code 1 when a step failed, there is no workflow or its turn did not come.
+/// `harness-command check [--all]`, run in a working tree; `--all` runs every test. Exit code 1 when a step failed, there is no workflow or its turn did not come.
 pub fn run_cli(args: &[String]) -> i32 {
-    let (all_flags, side_flags): (Vec<String>, Vec<String>) = args.iter().cloned().partition(|a| a == "--all");
-    let Some(sides) = sides(&side_flags) else {
+    let every_test = args == ["--all"];
+    if !every_test && !args.is_empty() {
         eprintln!("{}", crate::usage("check"));
         return 1;
-    };
+    }
     let dir = Path::new(".");
     let Ok(text) = std::fs::read_to_string(dir.join(WORKFLOW)) else {
         let here = std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default();
@@ -51,14 +50,14 @@ pub fn run_cli(args: &[String]) -> i32 {
         return 1;
     };
     let path = child_path();
-    let mut plan = plan(&text, &sides, dir);
+    let mut plan = plan(&text, dir);
     // Only an agent is sent GitHub's results; anyone else's check runs every step here.
     let on_github = if crate::cli::calling_item().is_ok() { take_steps_for_github(&mut plan.steps, dir) } else { vec![] };
     if !on_github.is_empty() {
         println!("{}\n", run_on_github(&on_github).unwrap_or_else(|not_started| not_started));
     }
     // After GitHub's steps are taken out, as a narrowed command is none a workflow accepts.
-    if all_flags.is_empty() {
+    if !every_test {
         affected::narrow(&mut plan.steps, dir);
     }
     let asked = Instant::now();
@@ -96,22 +95,21 @@ pub struct Plan {
     pub steps: Vec<Step>,
 }
 
-/// The plan for workflow `text` in working tree `dir` on `sides`: `npm ci` when `needs_npm_ci`, the workflow's
-/// `npm run build` when a Rust side runs and `dist/` is missing, the steps of `sides`, and `CLIPPY` for a Rust side with
-/// a `Cargo.toml` whose workflow has no clippy step.
-pub fn plan(text: &str, sides: &[Side], dir: &Path) -> Plan {
+/// The plan for workflow `text` in working tree `dir`: `npm ci` when `needs_npm_ci`, the workflow's
+/// `npm run build` when `dist/` is missing, its other steps, and `CLIPPY` when there is a `Cargo.toml` and the workflow
+/// has no clippy step.
+pub fn plan(text: &str, dir: &Path) -> Plan {
     let workflow = steps_from_workflow(text);
-    let rust = sides.contains(&Side::Rust);
     let mut setup = Vec::new();
     if needs_npm_ci(dir) {
         setup.push(NPM_CI);
     }
-    if rust && workflow.iter().any(|s| s.command == BUILD) && !dir.join("dist").is_dir() {
+    if workflow.iter().any(|s| s.command == BUILD) && !dir.join("dist").is_dir() {
         setup.push(BUILD);
     }
-    let mut steps: Vec<Step> = workflow.into_iter().filter(|s| s.command != BUILD && sides.contains(&s.side)).collect();
+    let mut steps: Vec<Step> = workflow.into_iter().filter(|s| s.command != BUILD).collect();
     let has_clippy = steps.iter().any(|s| s.command.starts_with("cargo clippy"));
-    if rust && !has_clippy && dir.join("Cargo.toml").is_file() {
+    if !has_clippy && dir.join("Cargo.toml").is_file() {
         steps.push(Step::new("clippy", CLIPPY));
     }
     Plan { setup, steps }
@@ -122,19 +120,6 @@ fn take_steps_for_github(steps: &mut Vec<Step>, dir: &Path) -> Vec<String> {
     let (on_github, here): (Vec<Step>, Vec<Step>) = std::mem::take(steps).into_iter().partition(|s| accepting_workflow(dir, &s.command).is_some());
     *steps = here;
     on_github.into_iter().map(|s| s.command).collect()
-}
-
-/// The sides `args` name: `--rust`, `--ui`, or both when there is no flag. None for any other argument.
-pub fn sides(args: &[String]) -> Option<Vec<Side>> {
-    let mut sides = Vec::new();
-    for arg in args {
-        sides.push(match arg.as_str() {
-            "--rust" => Side::Rust,
-            "--ui" => Side::Ui,
-            _ => return None,
-        });
-    }
-    Some(if sides.is_empty() { vec![Side::Rust, Side::Ui] } else { sides })
 }
 
 /// Whether `dir`'s UI dependencies need installing: it has a `package-lock.json`, and `node_modules` is missing or
