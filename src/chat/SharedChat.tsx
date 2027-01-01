@@ -44,8 +44,8 @@ import { FollowControls, FollowMeButton } from "../follow/FollowControls";
 // `drawer`: a drawer from the right, not under the queue. `projects`: the projects this window knows, to name a chat's
 // context and pick a new one. `slackProjects`: the projects a Slack conversation can be about, archived ones too.
 // `selected`: the project shown, the context a new chat starts with. `onProject` opens a
-// project named in the context.
-export function SharedChat({ shared, projects, slackProjects, selected = null, drawer = false, onProject }: { shared: SharedChatState; projects: ChatProject[]; slackProjects: SlackProject[]; selected?: string | null; drawer?: boolean; onProject: (id: string) => void }) {
+// project named in the context. `showShortcut`: show the ⌘⇧C hint in the heading (on a Mac).
+export function SharedChat({ shared, projects, slackProjects, selected = null, drawer = false, onProject, showShortcut = true }: { shared: SharedChatState; projects: ChatProject[]; slackProjects: SlackProject[]; selected?: string | null; drawer?: boolean; onProject: (id: string) => void; showShortcut?: boolean }) {
   const me = useMe();
   const phone = usePhone();
   const owner = !isReadOnly(me);
@@ -168,7 +168,7 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
           ) : (
             <button aria-expanded={open} aria-controls="chat-body" aria-label={open ? "Collaborate" : collaborateLabel(shared.unreadConversations, shared.slack.anyWaiting)}>
               Collaborate
-              {isMac && <span className="shortcut-hint" aria-hidden="true">⌘⇧C</span>}
+              {isMac && showShortcut && <span className="shortcut-hint" aria-hidden="true">⌘⇧C</span>}
               {!open && <UnreadCount n={shared.unreadConversations + readButWaiting} />}
             </button>
           )}

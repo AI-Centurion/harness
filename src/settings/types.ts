@@ -9,7 +9,7 @@ export type Settings = {
   keep_awake: boolean;
   // Play a chime when something new needs the user (app/useChimes.ts). On unless switched off here.
   chimes: boolean;
-  // Show the keyboard shortcuts on the New chat and New item buttons. On unless switched off here.
+  // Show the keyboard shortcuts on the New chat, New item and Collaborate buttons. On unless switched off here.
   show_shortcuts: boolean;
   // List the hidden System project, where every helper agent runs, with the other projects. Off unless switched on.
   show_system_project: boolean;
