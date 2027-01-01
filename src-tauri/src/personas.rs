@@ -216,7 +216,8 @@ pub fn agents_json(personas: &[Persona]) -> String {
             let mut tools: Vec<String> = p.tools.split(',').map(str::trim).filter(|t| !t.is_empty()).map(String::from).collect();
             if !tools.is_empty() {
                 // A tools list is the agent's whole tool set; question blocks (but for WITHOUT_QUESTION_BLOCKS), skills
-                // and the Harness tools are always available. Only conversations are started with the Harness tools' server, so workers do not get them.
+                // and the Harness tools are always available. Only conversations are started with the Harness tools'
+                // server, so workers do not get them.
                 let questions = (p.name != WITHOUT_QUESTION_BLOCKS).then(|| "AskUserQuestion".to_string());
                 let always = questions.into_iter().chain(["Skill".to_string()]).chain(crate::tools::names());
                 for t in always {
