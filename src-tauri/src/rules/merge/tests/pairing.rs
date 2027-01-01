@@ -60,3 +60,37 @@ fn pairs_keep_their_order_and_take_the_most_shared_words() {
     assert_eq!(c.fates, [Reworded(side[1].into()), Removed]);
     assert_eq!(added(&c), [vec!["- Echo foxtrot golf hotel."], vec![], vec![]]);
 }
+
+#[test]
+fn a_rule_reworded_after_earlier_removals_is_paired_within_its_run() {
+    let base = ["- Alpha.", "- Bravo one.", "- Bravo two.", "- Charlie.", "- Delta echo foxtrot."];
+    let side = ["- Alpha.", "- Charlie.", "- Delta echo foxtrot golf."];
+    let c = changes(&base, &side);
+    assert_eq!(c.fates, [Kept, Removed, Removed, Kept, Reworded(side[2].into())]);
+    assert_eq!(added(&c), vec![Vec::<&str>::new(); 6]);
+}
+
+#[test]
+fn one_old_rule_is_paired_with_one_new_version_only() {
+    let side = ["- Alpha bravo charlie delta echo.", "- Alpha bravo charlie hotel india."];
+    let c = changes(&["- Alpha bravo charlie delta."], &side);
+    assert_eq!(c.fates, [Reworded(side[0].into())]);
+    assert_eq!(added(&c), [vec![], vec![side[1]]]);
+}
+
+#[test]
+fn one_new_version_is_paired_with_one_old_rule_only() {
+    let side = ["- Alpha bravo charlie delta echo."];
+    let c = changes(&["- Alpha bravo charlie delta.", "- Alpha bravo charlie hotel india."], &side);
+    assert_eq!(c.fates, [Reworded(side[0].into()), Removed]);
+    assert_eq!(added(&c), [Vec::<&str>::new(), vec![], vec![]]);
+}
+
+#[test]
+fn an_unrelated_rule_before_a_reworded_one_is_skipped_on_either_side() {
+    let c = changes(&["- Xray yankee zulu.", "- Alpha bravo charlie."], &["- Alpha bravo charlie delta."]);
+    assert_eq!(c.fates, [Removed, Reworded("- Alpha bravo charlie delta.".into())]);
+    let c = changes(&["- Alpha bravo charlie."], &["- Xray yankee zulu.", "- Alpha bravo charlie delta."]);
+    assert_eq!(c.fates, [Reworded("- Alpha bravo charlie delta.".into())]);
+    assert_eq!(added(&c), [vec!["- Xray yankee zulu."], vec![]]);
+}
