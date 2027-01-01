@@ -411,9 +411,10 @@ mod tests {
         }
         assert_eq!(fails("pr", &["--now"]), 1);
         assert_eq!(fails("coverage", &["--all"]), 1);
-        for name in ["queue projects", "commands-to-move-to-github", "worktree", "workflow-run"] {
-            assert_eq!(fails(name, &["--bogus"]), 1, "{name}");
-        }
+        assert_eq!(fails("worktree", &["--now"]), 1);
+        assert_eq!(fails("workflow-run", &["--now"]), 1);
+        assert_eq!(fails("commands-to-move-to-github", &["0"]), 1);
+        assert_eq!(fails("queue projects", &["--all"]), 1);
     }
 
     #[test]
