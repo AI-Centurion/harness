@@ -38,3 +38,18 @@ test("after the list fails to load, a heading's click changes and saves nothing"
   expect(list()).toEqual([]);
   expect(saves).toEqual([]);
 });
+
+test("after the list fails to load, a new project gets no shut groups and nothing is saved", async () => {
+  const { collapsed, list, saves } = await load(new Error("disk gone"));
+  await collapsed.seedCollapsed(["p2"]);
+  expect(list()).toEqual([]);
+  expect(saves).toEqual([]);
+});
+
+test("an older list of shared group names is copied to each project, with Folders read as Project context", async () => {
+  const { collapsed, list, saves } = await load(["Folders", "Branches"]);
+  await collapsed.seedCollapsed(["p1", "p2"]);
+  const copied = ["/", "p1/", "p1/Project context", "p1/Branches", "p2/", "p2/Project context", "p2/Branches"];
+  expect(list()).toEqual(copied);
+  expect(saves).toEqual([copied]);
+});
