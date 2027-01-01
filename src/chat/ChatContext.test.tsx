@@ -59,7 +59,7 @@ test("the owner's chat with projects, nobody invited and no messages says how to
   expect(screen.getByText("Nobody is invited yet. Send someone an invite link with the person button on this chat's tab; they read this chat's projects and chat here.")).toBeTruthy();
 });
 
-test("one invite, one message or a picked comment tab is enough to leave out how to invite", () => {
+test("one invite or one message leaves out how to invite, and a picked comment tab shows no empty-chat hint", () => {
   const started = (over: Partial<NonNullable<SharedChatState["chat"]>>) => {
     const shared = empty();
     return stub({ ...shared, chat: { ...shared.chat!, ...over } });
@@ -71,7 +71,7 @@ test("one invite, one message or a picked comment tab is enough to leave out how
   expect(screen.queryByText(/Nobody is invited yet/)).toBeNull();
   talked.unmount();
   chat(stub({ ...empty(), comments: { ...empty().comments, current: COMMENT_THREADS[0] } }));
-  expect(screen.queryByText(/Nobody is invited yet/)).toBeNull();
+  expect(document.querySelector(".chat-empty")).toBeNull();
 });
 
 test("on the phone, the empty chat says to invite from the Mac, and people cannot be added", () =>
