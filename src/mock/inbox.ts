@@ -23,6 +23,7 @@ const messages = [
 ];
 
 export const inboxAnswers = {
+  whatsapp_enabled: () => true,
   whatsapp_status: () => ({ state: "connected", code: null, account: "+44 7700 900456", error: null }),
   inbox_conversations: () => conversations,
   inbox_messages: () => messages,

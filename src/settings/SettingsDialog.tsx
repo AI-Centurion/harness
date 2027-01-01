@@ -12,6 +12,7 @@ import { RemoteWorkPage } from "./remoteWork/RemoteWorkPage";
 import { SlackSettings } from "./SlackSettings";
 import { type Settings } from "./types";
 import { useSavedSettings } from "./useSavedSettings";
+import { useWhatsappEnabled } from "./useWhatsappEnabled";
 import { type SettingsPage } from "./window/SettingsPageList";
 import { SettingsWindow } from "./window/SettingsWindow";
 import { WorkingTrees } from "./WorkingTrees";
@@ -25,6 +26,7 @@ export function SettingsDialog({ atRules = false, onClose, onSaved }: { atRules?
   const [slackSignedIn, setSlackSignedIn] = useState<boolean>();
   const [messagingState, setMessagingState] = useState<string>();
   const jiraAccount = useSavedJiraAccount();
+  const whatsappEnabled = useWhatsappEnabled();
 
   // Stores what was typed just before. When that fails the window stays open with the error; closing again leaves it.
   async function close() {
@@ -59,7 +61,7 @@ export function SettingsDialog({ atRules = false, onClose, onSaved }: { atRules?
       state: slackSignedIn === undefined ? undefined : slackSignedIn ? "Signed in" : "Signed out",
       content: <SlackSettings showSignedIn={setSlackSignedIn} />,
     },
-    { name: "Messaging", icon: "phone", state: messagingState, content: <MessagingSettings showState={setMessagingState} /> },
+    whatsappEnabled && { name: "Messaging", icon: "phone", state: messagingState, content: <MessagingSettings showState={setMessagingState} /> },
     {
       name: "Jira",
       icon: "checkbox",

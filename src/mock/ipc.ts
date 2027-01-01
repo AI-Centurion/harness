@@ -77,6 +77,9 @@ function streamTerminal(output: Channel<ArrayBuffer>) {
   TERMINAL_OUTPUT.forEach((chunk, i) => setTimeout(() => output.onmessage(encoder.encode(chunk).buffer as ArrayBuffer), (i + 1) * TERMINAL_TICK_MS));
 }
 
+// WhatsApp is on for a few GitHub users only (src-tauri/src/feature_flags.rs); here with `?whatsapp`.
+const WHATSAPP_ON = new URLSearchParams(location.search).has("whatsapp");
+
 const settings = {
   rules: "",
   folders_location: "/Users/me/workspace",
@@ -288,7 +291,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...qualityAnswers(),
     ...fileAnswers(),
     ...backups,
-    ...inboxAnswers,
+    ...(WHATSAPP_ON ? inboxAnswers : { whatsapp_enabled: () => false, inbox_conversations: none }),
     ...slackAnswers(s.name === "busy-queue"),
     ...commentAnswers(s.name === "busy-queue"),
     ...issueAnswers(s.name === "busy-queue", HARNESS),

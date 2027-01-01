@@ -35,6 +35,8 @@ pub struct Status {
 }
 
 pub struct Whatsapp {
+    /// Whether WhatsApp is on for this user (feature_flags.rs). While it is off, no helper runs and Harness shows nothing of it.
+    pub enabled: bool,
     status: Mutex<Status>,
     input: Mutex<Option<ChildStdin>>,
     answers: Mutex<HashMap<i64, Sender<Value>>>,
@@ -42,9 +44,10 @@ pub struct Whatsapp {
     running: AtomicBool,
 }
 
-impl Default for Whatsapp {
-    fn default() -> Self {
+impl Whatsapp {
+    fn new(enabled: bool) -> Self {
         Whatsapp {
+            enabled,
             status: Mutex::new(Status { state: "unlinked".into(), code: None, account: None, error: None }),
             input: Mutex::new(None),
             answers: Mutex::default(),
@@ -52,9 +55,7 @@ impl Default for Whatsapp {
             running: AtomicBool::new(false),
         }
     }
-}
 
-impl Whatsapp {
     pub fn status(&self) -> Status {
         self.status.lock().unwrap().clone()
     }
@@ -86,9 +87,9 @@ impl Whatsapp {
     }
 }
 
-/// At Harness's start: starts the helper when an account is linked.
-pub fn start(app: &AppHandle) {
-    app.manage(Whatsapp::default());
+/// At Harness's start: starts the helper when WhatsApp is `enabled` and an account is linked.
+pub fn start(app: &AppHandle, enabled: bool) {
+    app.manage(Whatsapp::new(enabled));
     let db = app.state::<Db>();
     if let Err(e) = with_db(&db, store::create_tables) {
         eprintln!("Could not make the inbox's tables: {e}");
@@ -108,10 +109,16 @@ fn set_linked(app: &AppHandle, linked: bool) {
     }
 }
 
+/// `conversations` without WhatsApp's unless it is `enabled`.
+pub fn shown(conversations: Vec<Conversation>, enabled: bool) -> Vec<Conversation> {
+    conversations.into_iter().filter(|c| enabled || c.service != SERVICE).collect()
+}
+
 /// Starts the helper unless it runs; with no account linked, it shows a code to scan. While an account is linked, a
-/// helper that stops is started again.
+/// helper that stops is started again. Does nothing while WhatsApp is not enabled.
 pub fn link(app: &AppHandle) {
-    if app.state::<Whatsapp>().running.swap(true, Ordering::SeqCst) {
+    let state = app.state::<Whatsapp>();
+    if !state.enabled || state.running.swap(true, Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
@@ -241,4 +248,33 @@ pub fn download(app: &AppHandle, from: &Conversation, message: &Message) -> Resu
     let command = json!({ "type": "download", "conversation": from.address, "message_id": message.service_id, "service_data": message.service_data });
     let answer = app.state::<Whatsapp>().ask(command)?;
     answer["file"].as_str().map(PathBuf::from).ok_or_else(|| "WhatsApp gave no file.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn conversation(service: &str) -> Conversation {
+        Conversation {
+            id: 1,
+            service: service.into(),
+            address: String::new(),
+            name: "Maria".into(),
+            group: false,
+            muted: false,
+            unread: 0,
+            last_text: String::new(),
+            last_kind: "text".into(),
+            last_from_me: false,
+            last_at: 0,
+            tab_opened_at: None,
+        }
+    }
+
+    #[test]
+    fn whatsapp_conversations_show_only_while_it_is_enabled() {
+        let services = |enabled| shown(vec![conversation(SERVICE), conversation("other")], enabled).into_iter().map(|c| c.service).collect::<Vec<_>>();
+        assert_eq!(services(true), [SERVICE, "other"]);
+        assert_eq!(services(false), ["other"]);
+    }
 }
