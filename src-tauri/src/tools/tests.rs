@@ -25,6 +25,12 @@ fn an_unknown_tool_is_named_in_the_error() {
 }
 
 #[test]
+fn blocking_gives_back_the_answer_or_the_error_of_the_work_it_runs() {
+    assert_eq!(tauri::async_runtime::block_on(blocking(|| Ok(7))), Ok(7));
+    assert_eq!(tauri::async_runtime::block_on(blocking(|| Err::<u8, _>("gh failed".to_string()))), Err("gh failed".to_string()));
+}
+
+#[test]
 fn refuse_edit_lets_through_only_a_task_no_worker_has_taken() {
     for state in ["queued", "hold", "clarify"] {
         assert_eq!(refuse_edit(12, state), Ok(()), "{state}");
@@ -171,4 +177,15 @@ fn github_repo_takes_owner_slash_name_only() {
     }
     assert_eq!(github_repo(&json!({})), Err("repository is missing.".into()));
     assert_eq!(github_repo(&json!({ "repository": format!("o/{}", "n".repeat(199)) })), Err("repository is longer than 200 bytes.".into()));
+}
+
+#[test]
+fn every_conversation_may_call_choose_rules_without_being_asked_in_the_terminal() {
+    assert!(allowed().split(',').any(|t| t == "mcp__harness__choose_rules"));
+    assert!(names().contains(&"mcp__harness__choose_rules".to_string()));
+    let tool = TOOLS.iter().find(|t| t.name == "choose_rules").unwrap();
+    assert!(tool.description.contains("only after the user has explicitly agreed"));
+    let s = schema(tool);
+    assert_eq!(s["inputSchema"]["required"], json!(["choice"]));
+    assert_eq!(s["inputSchema"]["properties"]["choice"]["enum"], json!(["default", "keep", "save", "restore"]));
 }

@@ -6,6 +6,7 @@ vi.mock("../transport", async (original) => ({ ...(await original<typeof transpo
 import { makeItem } from "../mock/fixtures";
 import type { QueueItem } from "../util";
 import { issueReport } from "./issueReport";
+import { showConversation } from "./showConversation";
 
 function deps() {
   let queue: QueueItem[] = [];
@@ -45,4 +46,13 @@ test("a failed start shows as the queue error and opens nothing", async () => {
   await issueReport(d)();
   expect(d.setQueueError).toHaveBeenCalledWith("No account is free.");
   expect(d.setSelectedId).not.toHaveBeenCalled();
+});
+
+test("a conversation already in the queue is opened, not added again", async () => {
+  const item = makeItem({ id: 8, project_id: "harness", state: "talking" });
+  const { d, queue } = deps();
+  d.setAllQueue((w: QueueItem[]) => [...w, item]);
+  await showConversation(d, item);
+  expect(queue()).toEqual([item]);
+  expect(d.setBriefId).toHaveBeenCalledWith(8);
 });

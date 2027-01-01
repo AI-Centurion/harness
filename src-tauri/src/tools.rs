@@ -41,6 +41,7 @@ mod projects;
 mod tasks;
 mod task_status;
 mod github;
+mod rules;
 pub use chat_config::*;
 pub use config::*;
 use server::*;
@@ -51,6 +52,7 @@ use projects::*;
 use tasks::*;
 use task_status::*;
 use github::*;
+use self::rules::*;
 
 /// Kept as app state; absent when the server could not start.
 pub struct Tools {
@@ -88,17 +90,20 @@ const TASK: (&str, &str, &str) = ("task", "integer", "The task's number, from li
 const STATUSES: [&str; 4] = ["hold", "queued", "done", "failed"];
 /// The kinds of issue `file_issue` files, each with the label it sets.
 const KINDS: [(&str, &str); 2] = [("feature", "feature-request"), ("bug", "bug")];
+/// The choices `choose_rules` carries out (commands/settings/rules_update.rs).
+const RULES_CHOICES: [&str; 4] = ["default", "keep", "save", "restore"];
 /// The values an argument of this name may take, given to the model as its schema's `enum`.
 fn choices(arg: &str) -> Option<Vec<&'static str>> {
     match arg {
         "kind" => Some(KINDS.iter().map(|k| k.0).collect()),
+        "choice" => Some(RULES_CHOICES.to_vec()),
         _ => None,
     }
 }
 
 /// Whether an argument of this name may be left out.
 fn optional(arg: &str) -> bool {
-    arg == "images"
+    arg == "images" || arg == "rules"
 }
 
 const TOOLS: &[Tool] = &[
@@ -117,6 +122,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "edit_task", ask: false, description: "Replaces the text of a task no worker has taken yet: queued, hold or clarify. The old text is kept in the task's history. The task is triaged again, since its brief came from the old text: a queued or clarify one then goes back in the queue, a held one back on hold. A task a worker has taken (working, checks) cannot be edited; add a note instead.", args: &[TASK, ("text", "string", "The task's new text.")] },
     Tool { name: "set_queue_paused", ask: false, description: "Pauses (true) or resumes (false) a project's queue: while paused no new worker starts in it; workers already running carry on.", args: &[ID, ("paused", "boolean", "True to pause.")] },
     Tool { name: "start_conversation", ask: false, description: "Starts a conversation in a project: a Claude session the user talks to on the project's page, to answer questions or do work.", args: &[ID, ("text", "string", "The first message, in the user's words.")] },
+    Tool { name: "choose_rules", ask: false, description: "Saves the user's choice about Harness's \"Rules for agents\" after a new default: default uses the new default, keep keeps the user's rules as they are, save saves the full text given in rules, restore puts back the rules the last save replaced. default, keep and save mark the new default as handled. Call it only after the user has explicitly agreed to this exact outcome. Agents started afterwards get the saved rules; running agents keep their old ones.", args: &[("choice", "string", "default, keep, save or restore."), ("rules", "string", "For save only: the full text of the rules, not a diff.")] },
     Tool { name: "unarchive_project", ask: false, description: "Brings an archived project back to the project list.", args: &[ID] },
     Tool { name: "archive_project", ask: true, description: "Archives a project: it leaves the project list and its queue workers and conversations are stopped; nothing on disk changes.", args: &[ID] },
     Tool { name: "create_repository", ask: true, description: "Creates a new private GitHub repository, clones it into the project's folder and adds it to the project's project contexts.", args: &[ID, ("repository", "string", "owner/name of the new repository.")] },
