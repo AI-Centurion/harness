@@ -37,8 +37,10 @@ pub fn update_pull_request_branch(cwd: &Path, number: u32) -> Result<(), String>
 /// `head` is the head commit the view showed. Returns "merged" with the clean-up note (see
 /// `merge_pull_request`) and conflicts, "scheduled" if GitHub will merge it later, or "wait" if the repository
 /// does not allow auto-merge, so the view starts `wait_to_merge`. `mark_agent_projects` as `clean_up_merged` takes it.
+/// A draft is refused before the branch is updated (`refuse_draft`).
 pub fn update_and_merge(cwd: &Path, number: u32, head: &str, mark_agent_projects: &dyn Fn(&mut Value)) -> Result<Value, String> {
     let n = number.to_string();
+    refuse_draft(cwd, &n)?;
     update_pull_request_branch(cwd, number)?;
     let _forget = Forget(cwd);
     let not_scheduled = |e: String| format!("The branch was updated but the merge was not scheduled: {e}");
@@ -81,10 +83,13 @@ pub fn ready_pull_request(cwd: &Path, number: u32) -> Result<(), String> {
 
 /// Turns on GitHub's auto-merge, squashing: GitHub merges the pull request once its checks pass and the base branch's
 /// other requirements are met. `head` is the commit whose diff was shown; GitHub refuses if the branch has moved past it.
+/// A draft is refused (`refuse_draft`).
 pub fn enable_auto_merge(cwd: &Path, number: u32, head: &str) -> Result<(), String> {
     check_head(head)?;
+    let n = number.to_string();
+    refuse_draft(cwd, &n)?;
     let _forget = Forget(cwd);
-    run("gh", cwd, &["pr", "merge", &number.to_string(), "--squash", "--auto", "--match-head-commit", head]).map(|_| ()).map_err(moved)
+    run("gh", cwd, &["pr", "merge", &n, "--squash", "--auto", "--match-head-commit", head]).map(|_| ()).map_err(moved)
 }
 
 /// Refuses anything but a full commit hash, before `gh` sees it.
