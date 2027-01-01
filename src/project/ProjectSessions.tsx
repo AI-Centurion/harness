@@ -11,8 +11,6 @@ export type SharedRowProps = {
   // Whether the project lists the pull request (prHere.ts).
   prHere: (cwd: string, pr: PullRequest) => boolean;
   unread: Set<string>;
-  sessionsFetches: number;
-  sessionsBusy: boolean;
 };
 
 // The rows under a project: the project's own lists, then each session or folder row.
@@ -71,8 +69,6 @@ export function ProjectSessions({
                 onRemoveFile={onRemoveFile}
                 cwds={r.cwds}
                 open={open}
-                sessionsFetches={shared.sessionsFetches}
-                sessionsBusy={shared.sessionsBusy}
                 view={view}
                 onView={shared.onView}
                 onPrs={shared.onPrs}

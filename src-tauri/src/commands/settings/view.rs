@@ -36,9 +36,6 @@ pub(crate) struct Settings {
     pub(super) automatic: bool,
     /// The Trim prompts switch (proxy.rs), saved by `set_trim_prompts`, not `save_settings`.
     pub(super) trim_prompts: bool,
-    /// Whether the sidebar shows the Work group in place of Pull requests, Agents and Working trees, saved by
-    /// `set_work_view`, not `save_settings`.
-    pub(super) work_view: bool,
     /// The color theme, one of `THEMES`, saved by `set_theme`, not `save_settings`.
     pub(super) theme: String,
     pub(super) default_rules: &'static str,
@@ -57,7 +54,4 @@ pub(super) const CHIMES: &str = "chimes";
 pub(super) const SHOW_SHORTCUTS: &str = "show_shortcuts";
 /// The setting key of the Show system project switch; off unless saved as "true".
 pub(super) const SHOW_SYSTEM_PROJECT: &str = "show_system_project";
-
-/// The setting key of the Work group switch; off unless saved as "true".
-pub(super) const WORK_VIEW: &str = "work_view";
 

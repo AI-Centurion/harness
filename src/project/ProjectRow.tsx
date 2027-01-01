@@ -45,8 +45,6 @@ export function ProjectRow({
   onStopServer,
   onSettings,
   onMetrics,
-  sessionsFetches,
-  sessionsBusy,
   busy,
   onToggleAutomatic,
   productionQuality,
@@ -101,8 +99,6 @@ export function ProjectRow({
   onStopServer: (id: number) => Promise<string | null>;
   onSettings: () => void;
   onMetrics: () => void;
-  sessionsFetches: number;
-  sessionsBusy: boolean;
   // A command runs on the project, so its menu's items do nothing until it ends.
   busy: boolean;
   onToggleAutomatic: () => void;
@@ -205,8 +201,6 @@ export function ProjectRow({
           onPrs={onPrs}
           prHere={prHere}
           unread={unread}
-          sessionsFetches={sessionsFetches}
-          sessionsBusy={sessionsBusy}
           workers={workers}
           openTicketRow={openTicketRow}
           onWorker={onWorker}

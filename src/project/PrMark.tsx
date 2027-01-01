@@ -3,18 +3,17 @@ import { type FolderPr } from "./folderPr";
 import { describePrState, type PrState } from "./prState";
 import { type AgentWork } from "./types";
 
-// What the status line says of the agents working on a pull request: one agent's newest step, never its item's title,
-// which reads as the agent's prompt.
+// What the spinner on a pull request's row says of the agents working on it: one agent's newest step, never its item's
+// title, which reads as the agent's prompt.
 const describeWorkingAgents = (on: AgentWork[]) => (on.length === 1 ? on[0].text || "Working…" : "Agents are working on this");
 
-export type PrStatus = { text: string; agent?: AgentWork };
+export type PrStatus = { text: string };
 
-// What is spinning on a pull request, for the line under its row: the agents' step (with the first agent working, whose
-// pane the line opens), else running checks.
+// What is spinning on a pull request, for the spinner on its row: the agents' step, else running checks.
 export function prStatus(p: FolderPr, agents: AgentWork[]): PrStatus | null {
   if (p.state === "MERGED") return null;
   const working = agents.filter((w) => w.working);
-  if (working.length) return { text: describeWorkingAgents(working), agent: working[0] };
+  if (working.length) return { text: describeWorkingAgents(working) };
   return p.checks.state === "pending" ? { text: "Running checks" } : null;
 }
 

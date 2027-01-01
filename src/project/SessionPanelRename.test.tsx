@@ -72,3 +72,14 @@ test("Escape in the conversation's name field closes it without renaming", async
   expect(onRenameWorker).not.toHaveBeenCalled();
   expect(screen.getByText("Worker 1")).toBeTruthy();
 });
+
+test("Enter in the conversation's name field passes the typed name to the rename", async () => {
+  const { onRenameWorker } = panel({ workers: [worker(1, { state: "talking" })] });
+  await settle();
+  renameByDoubleClick("Worker 1");
+  fireEvent.change(nameField(), { target: { value: " Daily check " } });
+  fireEvent.keyDown(nameField(), { key: "Enter" });
+  await settle();
+  expect(onRenameWorker.mock.calls.map(([w, name]) => [w.id, name])).toEqual([[1, " Daily check "]]);
+  expect(screen.queryByRole("textbox", { name: "Conversation name" })).toBeNull();
+});
