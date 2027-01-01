@@ -63,19 +63,17 @@ const COLUMNS: &str = "id, source, place, item, kind, title, url, project, read_
     (SELECT MAX(created_at) FROM comment_thread_comments c WHERE c.thread_id = comment_threads.id)";
 
 fn thread_row(r: &Row) -> rusqlite::Result<CommentThread> {
-    Ok(CommentThread {
-        id: r.get(0)?,
-        source: r.get(1)?,
-        place: r.get(2)?,
-        item: r.get(3)?,
-        kind: r.get(4)?,
-        title: r.get(5)?,
-        url: r.get(6)?,
-        project: r.get(7)?,
-        read_at: r.get(8)?,
-        unread: r.get(9)?,
-        last_comment_at: r.get(10)?,
-    })
+    let [source, place, item, kind, title, url, project] = read_texts(r, 1)?;
+    Ok(CommentThread { id: r.get(0)?, source, place, item, kind, title, url, project, read_at: r.get(8)?, unread: r.get(9)?, last_comment_at: r.get(10)? })
+}
+
+/// The `N` text columns of row `r` from column `first` on.
+fn read_texts<const N: usize>(r: &Row, first: usize) -> rusqlite::Result<[String; N]> {
+    let mut texts: [String; N] = std::array::from_fn(|_| String::new());
+    for (i, text) in texts.iter_mut().enumerate() {
+        *text = r.get(first + i)?;
+    }
+    Ok(texts)
 }
 
 fn threads_where(conn: &Connection, filter: &str, args: impl rusqlite::Params) -> Result<Vec<CommentThread>, String> {
@@ -135,22 +133,31 @@ pub fn reopen_comment_thread(conn: &Connection, id: i64) -> Result<(), String> {
 /// an item with one gets its title and comments as they are now, and opens again if it was ended and has a newer
 /// comment from someone else.
 pub fn record_found_item(conn: &Connection, project: &str, found: &FoundItem, since: &str) -> Result<(), String> {
-    let existing: Option<i64> = conn
-        .query_row("SELECT id FROM comment_threads WHERE source = ?1 AND place = ?2 AND item = ?3", params![found.source, found.place, found.item], |r| r.get(0))
-        .optional()
-        .map_err(err)?;
+    let existing = find_thread_id(conn, found)?;
     let tx = conn.unchecked_transaction().map_err(err)?;
     let id = match existing {
         Some(id) => {
             tx.execute("UPDATE comment_threads SET title = ?2, url = ?3 WHERE id = ?1", params![id, found.title, found.url]).map_err(err)?;
             id
         }
-        None if found.comments.iter().any(|c| !c.mine && c.created_at.as_str() > since) => add_comment_thread(&tx, project, found, since)?,
+        None if has_comment_from_others_after(found, since) => add_comment_thread(&tx, project, found, since)?,
         None => return Ok(()),
     };
     replace_comments(&tx, id, &found.comments)?;
     reopen_comment_thread(&tx, id)?;
     tx.commit().map_err(err)
+}
+
+/// The id of the thread of `found`'s item; None while it has none.
+fn find_thread_id(conn: &Connection, found: &FoundItem) -> Result<Option<i64>, String> {
+    conn.query_row("SELECT id FROM comment_threads WHERE source = ?1 AND place = ?2 AND item = ?3", params![found.source, found.place, found.item], |r| r.get(0))
+        .optional()
+        .map_err(err)
+}
+
+/// Whether someone other than the user commented on `found` after `since`.
+fn has_comment_from_others_after(found: &FoundItem, since: &str) -> bool {
+    found.comments.iter().any(|c| !c.mine && c.created_at.as_str() > since)
 }
 
 fn add_comment_thread(conn: &Connection, project: &str, found: &FoundItem, read_at: &str) -> Result<i64, String> {
