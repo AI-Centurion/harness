@@ -218,6 +218,16 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   text into the terminal of the worker kept for that pull request while its checks run, and otherwise
   adds a task for it at the front of the queue. On a queued item it sends your text and the current brief
   back to the triager, which writes a new brief; the item then goes to the bottom of the queue.
+- **Comments on a queue item's pull request** go to the item's worker, as failed checks do: the worker still running
+  gets them, and otherwise the same item goes back in the queue for a new worker on the same branch. Only comments from
+  people with write, maintain or admin access to the repository count, you included, and inline comments and reviews
+  from bots; a bot's plain comment in the conversation, such as a coverage or deploy notice, does not. Resolved
+  threads, approvals and pending reviews are left out. The worker checks each comment against the code, fixes the
+  correct ones, replies to every one with `harness-command comment reply` and resolves the threads it fixed; those it
+  disagrees with stay open for you. Its replies go out under your login with a hidden marker, so Harness does not take
+  them for new comments, while your own comments still count. Until the worker has replied, or its turn ends, it is
+  kept and the pull request does not merge, by Harness or GitHub's auto-merge. Pull requests no queue item opened,
+  and comments from anyone else, are left to you.
 - **Merge** squash-merges with `gh pr merge`. "Update and merge" updates the branch on
   GitHub and can switch on GitHub's auto-merge, which merges later even if the app is closed.
 - **Automerge**: Harness merges the pull request of a task with `Automerge: yes`, or of a Code quality task, once

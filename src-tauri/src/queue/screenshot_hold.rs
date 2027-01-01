@@ -33,20 +33,21 @@ pub(super) enum AutoMergeStep {
     TurnOnAgain,
 }
 
-/// The step for `item`'s pull request `pr`, given whether it `lacks_screenshots`. Harness turns on again only what it
-/// turned off (the item's `merge_requested`), and never once the item's worker stopped its automerge.
-pub(super) fn auto_merge_step(pr: &Value, lacks_screenshots: bool, item: &QueueItem) -> Option<AutoMergeStep> {
-    if lacks_screenshots {
+/// The step for `item`'s pull request `pr`, given whether Harness `held` its merge (missing screenshots, comments its worker
+/// answers). Harness turns on again only what it turned off (the item's `merge_requested`), and never once the item's
+/// worker stopped its automerge.
+pub(super) fn auto_merge_step(pr: &Value, held: bool, item: &QueueItem) -> Option<AutoMergeStep> {
+    if held {
         return (!pr["autoMergeRequest"].is_null()).then_some(AutoMergeStep::TurnOff);
     }
     let held = item.merge_requested.as_deref() == Some(GITHUB_AUTO_MERGE_HELD) && item.automerge_stop_reason.is_none();
     (held && pr["state"] == "OPEN" && pr["isDraft"] != true).then_some(AutoMergeStep::TurnOnAgain)
 }
 
-/// Turns GitHub's auto-merge off on `item`'s pull request `pr` (`number`, in `folder`) while it `lacks_screenshots`, and on
+/// Turns GitHub's auto-merge off on `item`'s pull request `pr` (`number`, in `folder`) while Harness `held` its merge, and on
 /// again after. GitHub refusing is logged; the next poll tries again.
-pub(super) fn hold_auto_merge(app: &AppHandle, item: &QueueItem, folder: &str, number: i64, pr: &Value, lacks_screenshots: bool) -> Result<(), String> {
-    let Some(step) = auto_merge_step(pr, lacks_screenshots, item) else { return Ok(()) };
+pub(super) fn hold_auto_merge(app: &AppHandle, item: &QueueItem, folder: &str, number: i64, pr: &Value, held: bool) -> Result<(), String> {
+    let Some(step) = auto_merge_step(pr, held, item) else { return Ok(()) };
     let (cwd, n) = (Path::new(folder), number as u32);
     let (done, requested) = match step {
         AutoMergeStep::TurnOff => (crate::git::disable_auto_merge(cwd, n), GITHUB_AUTO_MERGE_HELD),
@@ -91,7 +92,7 @@ pub(super) fn worker_adds_screenshots(app: &AppHandle, projects: &[db::Project],
 
 /// Whether the worker `agent` runs in a pane in `live` and is still at work: mid-turn, or waiting for a command of its
 /// own, here or on GitHub.
-fn worker_is_busy(app: &AppHandle, projects: &[db::Project], agent: &QueueItem, live: &HashSet<String>) -> Result<bool, String> {
+pub(super) fn worker_is_busy(app: &AppHandle, projects: &[db::Project], agent: &QueueItem, live: &HashSet<String>) -> Result<bool, String> {
     let (Some(pane), Some(session)) = (agent.worker_pane.as_deref().filter(|p| live.contains(*p)), agent.worker_session_id.as_deref()) else { return Ok(false) };
     let Some(project) = projects.iter().find(|p| p.id == agent.project_id) else { return Ok(false) };
     let records = sessions::session_dir(&home(app)?.join(".claude"), &main_folder(app, project)?, session);

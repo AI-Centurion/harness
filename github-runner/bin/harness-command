@@ -40,6 +40,15 @@ case "$1" in
     shift
     exec node "$program/github-runner/item-command.js" "$@"
     ;;
+  comment)
+    shift
+    if [ "${1:-}" != reply ]; then
+      echo "harness-command comment ${1:-} is not available on a GitHub runner." >&2
+      exit 1
+    fi
+    shift
+    exec sh "$program/github-runner/comment-reply.sh" "$@"
+    ;;
   timer)
     shift
     exec node "$program/github-runner/timer-command.js" "$@"
@@ -78,6 +87,10 @@ The commands a worker has on a GitHub runner:
   item tick <number> "<box text>"
                               Tick the one box in your item's brief whose text matches. Prints nothing when it
                               works. Asks the Mac, so it fails when the Mac cannot be reached.
+  comment reply <reply id> "<text>" [--resolve]
+                              Reply with <text> to a comment on your pull request, using the reply id Harness gave
+                              with it, marked so Harness does not take it for a new comment. With --resolve, also
+                              resolve its thread: only for one you fixed.
   timer finding <file> | timer comment <issue number> <file> | timer close <issue number> <file>
                               Only in a timer's run: open an issue with the file's text, its first line the title;
                               or comment on, or comment on and close, an open issue of this timer.

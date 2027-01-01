@@ -4,8 +4,9 @@ use super::*;
 
 /// Reads `item`'s pull request every `CHECKS_EVERY` and acts on it: fetch (`current_pr_folder`, `view_pr`), record
 /// (`note_pr_changes`, `note_waiting_for_answer`, `add_pr_follow_ups`), decide (`pr_outcome`), act. A pull request that lacks
-/// screenshots stays with its worker while that adds them (`worker_adds_screenshots`). A ticket done in its lead's pull
-/// request takes the lead's state instead (shared_pr.rs).
+/// screenshots stays with its worker while that adds them (`worker_adds_screenshots`), and one with new comments while
+/// the worker answers them (`comments_for_worker`, `report_comments`); both hold its merge meanwhile. A ticket done in
+/// its lead's pull request takes the lead's state instead (shared_pr.rs).
 pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &std::collections::HashSet<String>) -> Result<(), String> {
     let db = app.state::<Db>();
     if let Some(lead) = with_db(&db, |c| Ok(shared_pr_lead(c, item)))? {
@@ -22,13 +23,22 @@ pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueIt
     note_pr_changes(app, &folder, item, &pr, &checks)?;
     let waits_for_answer = note_waiting_for_answer(app, item, &pr)?;
     let lacks_screenshots = lacks_screenshots(projects, item, &folder, &pr);
-    hold_auto_merge(app, item, &folder, number, &pr, lacks_screenshots)?;
+    let comments = comments_for_worker(app, &folder, item, number, &pr);
+    let answering = comments.awaiting_answer && worker_is_busy(app, projects, &with_db(&db, |c| Ok(agent_of(c, item.clone())))?, live)?;
+    let held_for_comments = !comments.new.is_empty() || answering;
+    hold_auto_merge(app, item, &folder, number, &pr, lacks_screenshots || held_for_comments)?;
     let nested_holds = with_db(&db, |c| nested_holds_merge(c, item))?;
-    add_pr_follow_ups(app, &folder, item, number, &pr, waits_for_answer || lacks_screenshots || nested_holds)?;
+    add_pr_follow_ups(app, &folder, item, number, &pr, waits_for_answer || lacks_screenshots || held_for_comments || nested_holds)?;
     let pane = item.worker_pane.as_deref().unwrap_or_default();
     let outcome = pr_outcome(&pr, &checks, item);
-    if matches!(outcome, PrOutcome::Review | PrOutcome::Wait) && worker_adds_screenshots(app, projects, item, number, &pr, lacks_screenshots, live)? {
-        return Ok(());
+    if matches!(outcome, PrOutcome::Review | PrOutcome::Wait) {
+        if worker_adds_screenshots(app, projects, item, number, &pr, lacks_screenshots, live)? {
+            return Ok(());
+        }
+        // The worker keeps the item while it answers; one whose turn ended without replying does not.
+        if report_comments(app, item, number, live, &comments.new)? != Told::Nobody || answering {
+            return Ok(());
+        }
     }
     match outcome {
         PrOutcome::Archive => {
@@ -61,7 +71,7 @@ pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueIt
         crate::commands::prs::prefetch_pr_view(app, &folder, number as u32);
     }
     if outcome == PrOutcome::Failed {
-        return report_failure(app, item, number, live, &pr, &checks);
+        return report_failure(app, item, number, live, &pr, &checks, &comments.new);
     }
     let url = pr["url"].as_str().unwrap_or_default();
     if item.pr_url.as_deref() != Some(url) {

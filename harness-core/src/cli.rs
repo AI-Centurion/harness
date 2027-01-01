@@ -1,6 +1,7 @@
 //! The commands an agent or a script runs as `harness <command>` that work on the app's database and files without the
 //! app: `queue add`, `queue cleanup`, `item tick`, `item open-boxes`, `item show` (cli/item_show.rs), `message`, `worktree`,
-//! `conversation move` (cli/conversation_move.rs), `automerge stop` (cli/automerge.rs) and the `timer` commands
+//! `conversation move` (cli/conversation_move.rs), `automerge stop` (cli/automerge.rs), `comment reply`
+//! (cli/comment_reply.rs) and the `timer` commands
 //! (cli/timers.rs).
 
 use std::path::Path;
@@ -17,6 +18,8 @@ mod item_show;
 pub use item_show::item_show;
 mod automerge;
 pub use automerge::*;
+mod comment_reply;
+pub use comment_reply::comment_reply;
 
 /// The most bytes of free text a tool takes.
 pub const MAX_TEXT: usize = 20_000;
