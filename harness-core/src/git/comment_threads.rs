@@ -15,7 +15,11 @@ const SEARCH_LAG: chrono::TimeDelta = chrono::TimeDelta::minutes(10);
 /// involve the user, each once with every comment on it, bots' left out. `gh` runs in `cwd`, with the account signed in
 /// there.
 pub fn involved_items(cwd: &Path, repos: &HashSet<String>, since: &str) -> Result<Vec<FoundItem>, String> {
-    let me = viewer(cwd)?;
+    items_involving(cwd, repos, since, &viewer(cwd)?)
+}
+
+/// `involved_items` for the user with login `me`.
+pub(super) fn items_involving(cwd: &Path, repos: &HashSet<String>, since: &str, me: &str) -> Result<Vec<FoundItem>, String> {
     let from = chrono::DateTime::parse_from_rfc3339(since).map_err(|e| format!("{since} is not a time: {e}"))? - SEARCH_LAG;
     let mut found: Vec<FoundItem> = vec![];
     for search in SEARCHES {
@@ -25,7 +29,7 @@ pub fn involved_items(cwd: &Path, repos: &HashSet<String>, since: &str) -> Resul
             if found.iter().any(|f| f.place == item.place && f.item == item.item) {
                 continue;
             }
-            let comments = item_comments(cwd, &item.place, &item.item, &item.kind, &me)?;
+            let comments = item_comments(cwd, &item.place, &item.item, &item.kind, me)?;
             found.push(FoundItem { comments, ..item });
         }
     }
@@ -54,7 +58,7 @@ pub fn thread_comments(cwd: &Path, repo: &str, number: &str, kind: &str) -> Resu
 
 /// Every comment on `number` of `repo`, oldest first: its conversation's and, on a pull request, its review summaries and
 /// the comments on its lines. `me`: the user's login.
-fn item_comments(cwd: &Path, repo: &str, number: &str, kind: &str, me: &str) -> Result<Vec<ThreadComment>, String> {
+pub(super) fn item_comments(cwd: &Path, repo: &str, number: &str, kind: &str, me: &str) -> Result<Vec<ThreadComment>, String> {
     let read = |path: String| api_lines(cwd, &[&path, "--paginate", "--jq", ".[]"]);
     let mut comments = comments_of("c", &read(format!("repos/{repo}/issues/{number}/comments"))?, me);
     if kind == "pull_request" {
