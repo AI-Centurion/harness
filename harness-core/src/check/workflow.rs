@@ -1,25 +1,16 @@
 //! The steps `harness-command check` runs, read from a GitHub Actions workflow with plain line parsing: the
 //! single-line `- run: <cmd>` entries of each job under `jobs:`.
 
-/// The side of the repository a step checks: `cargo` commands check the Rust code, anything else the UI.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Side {
-    Rust,
-    Ui,
-}
-
-/// One command of the workflow, with the job it is in and the side it checks.
+/// One command of the workflow, with the job it is in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
     pub job: String,
     pub command: String,
-    pub side: Side,
 }
 
 impl Step {
     pub fn new(job: &str, command: &str) -> Step {
-        let side = if command.starts_with("cargo") { Side::Rust } else { Side::Ui };
-        Step { job: job.to_string(), command: command.to_string(), side }
+        Step { job: job.to_string(), command: command.to_string() }
     }
 }
 

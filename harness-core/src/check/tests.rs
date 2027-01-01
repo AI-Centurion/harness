@@ -13,18 +13,16 @@ fn strings(a: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn the_repositorys_workflow_gives_its_checks_and_the_build_each_with_its_job_and_side() {
-    let steps: Vec<(String, String, Side)> = steps_from_workflow(CHECK_YML).into_iter().map(|s| (s.job, s.command, s.side)).collect();
-    let step = |job: &str, command: &str, side| (job.to_string(), command.to_string(), side);
+fn the_repositorys_workflow_gives_its_checks_and_the_build_each_with_its_job() {
     assert_eq!(
-        steps,
+        steps_from_workflow(CHECK_YML),
         [
-            step("typecheck", "npx tsc --noEmit", Side::Ui),
-            step("typecheck", "npm run lint", Side::Ui),
-            step("ui-tests", "npm test", Side::Ui),
-            step("rust", "npm run build", Side::Ui),
-            step("rust", "cargo clippy --workspace --all-targets -- -D warnings", Side::Rust),
-            step("rust", "cargo test --workspace", Side::Rust),
+            Step::new("typecheck", "npx tsc --noEmit"),
+            Step::new("typecheck", "npm run lint"),
+            Step::new("ui-tests", "npm test"),
+            Step::new("rust", "npm run build"),
+            Step::new("rust", "cargo clippy --workspace --all-targets -- -D warnings"),
+            Step::new("rust", "cargo test --workspace"),
         ]
     );
 }
@@ -42,13 +40,10 @@ fn a_step_split_across_machines_by_its_environment_is_run_whole() {
 }
 
 #[test]
-fn no_flag_runs_both_sides_and_an_unknown_flag_is_a_usage_error() {
-    assert_eq!(sides(&[]), Some(vec![Side::Rust, Side::Ui]));
-    assert_eq!(sides(&strings(&["--rust"])), Some(vec![Side::Rust]));
-    assert_eq!(sides(&strings(&["--ui"])), Some(vec![Side::Ui]));
-    assert_eq!(sides(&strings(&["--rust", "--ui"])), Some(vec![Side::Rust, Side::Ui]));
-    assert_eq!(sides(&strings(&["--all"])), None);
-    assert_eq!(run_cli(&strings(&["--bogus"])), 1);
+fn an_unknown_flag_is_a_usage_error() {
+    for args in [&["--bogus"][..], &["--all", "--bogus"]] {
+        assert_eq!(run_cli(&strings(args)), 1, "{args:?}");
+    }
 }
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -77,35 +72,32 @@ fn npm_ci_is_needed_when_node_modules_is_missing_or_older_than_the_lockfile() {
 }
 
 #[test]
-fn the_plan_builds_dist_only_for_the_rust_side_installs_only_when_out_of_date_and_adds_no_second_clippy() {
+fn the_plan_builds_dist_only_when_missing_installs_only_when_out_of_date_and_adds_no_second_clippy() {
     let dir = temp_dir("plan");
-    let clippy = "cargo clippy --workspace --all-targets -- -D warnings";
-    let commands = |sides: &[Side]| {
-        let plan = plan(CHECK_YML, sides, &dir);
+    let steps = strings(&["npx tsc --noEmit", "npm run lint", "npm test", "cargo clippy --workspace --all-targets -- -D warnings", "cargo test --workspace"]);
+    let commands = || {
+        let plan = plan(CHECK_YML, &dir);
         (plan.setup, plan.steps.into_iter().map(|s| s.command).collect::<Vec<_>>())
     };
-    assert_eq!(commands(&[Side::Ui]), (vec![], strings(&["npx tsc --noEmit", "npm run lint", "npm test"])));
-    assert_eq!(commands(&[Side::Rust]), (vec![BUILD], strings(&[clippy, "cargo test --workspace"])));
+    assert_eq!(commands(), (vec![BUILD], steps.clone()));
     std::fs::write(dir.join("Cargo.toml"), "").unwrap();
     std::fs::write(dir.join("package-lock.json"), "{}").unwrap();
     std::fs::create_dir(dir.join("dist")).unwrap();
-    assert_eq!(commands(&[Side::Rust]), (vec![NPM_CI], strings(&[clippy, "cargo test --workspace"])));
+    assert_eq!(commands(), (vec![NPM_CI], steps));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
-fn a_workflow_without_clippy_gets_clippy_for_a_rust_side_with_a_cargo_toml_only() {
+fn a_workflow_without_clippy_gets_clippy_only_with_a_cargo_toml() {
     let dir = temp_dir("plan-no-clippy");
     let text = CHECK_YML.replace("      - run: cargo clippy --workspace --all-targets -- -D warnings\n", "");
-    let commands = |sides: &[Side]| plan(&text, sides, &dir).steps.into_iter().map(|s| (s.job, s.command)).collect::<Vec<_>>();
-    let step = |job: &str, command: &str| (job.to_string(), command.to_string());
-    assert_eq!(commands(&[Side::Rust]), [step("rust", "cargo test --workspace")]);
+    let added_clippy = || plan(&text, &dir).steps.contains(&Step::new("clippy", CLIPPY));
+    assert!(!added_clippy());
     std::fs::write(dir.join("Cargo.toml"), "").unwrap();
-    assert_eq!(commands(&[Side::Rust]), [step("rust", "cargo test --workspace"), step("clippy", CLIPPY)]);
-    assert_eq!(commands(&[Side::Ui]), [step("typecheck", "npx tsc --noEmit"), step("typecheck", "npm run lint"), step("ui-tests", "npm test")]);
+    assert!(added_clippy());
     std::fs::remove_file(dir.join("Cargo.toml")).unwrap();
     std::fs::create_dir(dir.join("Cargo.toml")).unwrap();
-    assert_eq!(commands(&[Side::Rust]), [step("rust", "cargo test --workspace")], "a folder named Cargo.toml is no manifest");
+    assert!(!added_clippy(), "a folder named Cargo.toml is no manifest");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -175,4 +167,20 @@ fn steps_run_at_once_and_each_gives_its_output_and_result() {
     let names = std::fs::read_dir(&records.files).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap());
     let (starts, ends): (Vec<_>, Vec<_>) = names.partition(|n| n.ends_with(".start.json"));
     assert_eq!((starts.len(), ends.len()), (2, 2), "{starts:?} {ends:?}");
+}
+
+#[test]
+fn a_plan_fails_when_a_command_fails_and_runs_no_step_after_a_failed_setup() {
+    let dir = temp_dir("run-plan");
+    let records = StepRecords { files: dir.join("records"), waited: Duration::ZERO };
+    let step_ran = dir.join("step-ran");
+    let exit_code = |setup: &'static str, step: &str| {
+        let _ = std::fs::remove_file(&step_ran);
+        let steps = vec![Step::new("a", &format!("touch '{}'; {step}", step_ran.display()))];
+        run_plan(&Plan { setup: vec![setup], steps }, &child_path(), &records)
+    };
+    assert_eq!((exit_code("true", "true"), step_ran.exists()), (0, true));
+    assert_eq!((exit_code("true", "false"), step_ran.exists()), (1, true));
+    assert_eq!((exit_code("false", "true"), step_ran.exists()), (1, false));
+    std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -1,11 +1,11 @@
 use super::*;
 use crate::check::affected::narrow;
 
-/// The commands of the workflow's UI steps in `dir` after `narrow`.
+/// The workflow's commands but for cargo's, in `dir` after `narrow`.
 fn narrowed(dir: &Path) -> Vec<String> {
-    let mut steps = plan(CHECK_YML, &[Side::Ui], dir).steps;
+    let mut steps = plan(CHECK_YML, dir).steps;
     narrow(&mut steps, dir);
-    steps.into_iter().map(|s| s.command).collect()
+    steps.into_iter().map(|s| s.command).filter(|c| !c.starts_with("cargo")).collect()
 }
 
 #[test]
