@@ -137,7 +137,7 @@ fn start_background_work(app: &mut App) {
     let handle = app.handle().clone();
     std::thread::spawn(move || attachments::clean(&handle));
     slack::start_polling(app.handle().clone());
-    inbox::start(app.handle());
+    inbox::start(app.handle(), feature_flags::messaging_is_on_for(&feature_flags::github_username()));
     comment_threads::start(app.handle().clone());
     // Without it the app still runs; conversations then start without the Harness tools.
     if let Ok(tools) = tools::start(app.handle()) {

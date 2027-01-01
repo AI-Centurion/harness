@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use super::helper::{Helper, Service};
+use super::MessagingEnabled;
 
 pub const GOOGLE_MESSAGES: Service = Service { id: "google_messages", name: "Google Messages", source: "message-bridges", arguments: &["google_messages"], link_argument: Some("link") };
 
@@ -23,8 +24,9 @@ const COOKIES: [(&str, &str); 6] = [("OSID", "messages.google.com"), ("SID", "go
 const OPTIONAL_COOKIE: (&str, &str) = ("__Secure-1PSIDTS", "google.com");
 
 /// Pairs a phone by `method`, "google" or "qr". How far it is, and why it failed, show in the helper's status.
+/// Does nothing while messaging is not enabled.
 pub fn link(app: &AppHandle, helper: &'static Helper, method: String) {
-    if helper.is_running() {
+    if !app.state::<MessagingEnabled>().0 || helper.is_running() {
         return;
     }
     helper.start(app);

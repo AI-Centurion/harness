@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
 use super::store::{self, Conversation, Message};
+use super::MessagingEnabled;
 use crate::commands::settings::data_dir;
 use crate::{db, with_db, Db};
 
@@ -128,8 +129,9 @@ impl Helper {
     }
 
     /// Starts the helper unless it runs. While an account is linked, a helper that stops is started again.
+    /// Does nothing while messaging is not enabled.
     pub fn start(&'static self, app: &AppHandle) {
-        if self.running.swap(true, Ordering::SeqCst) {
+        if !app.state::<MessagingEnabled>().0 || self.running.swap(true, Ordering::SeqCst) {
             return;
         }
         let app = app.clone();

@@ -87,6 +87,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         commands::settings::slack_voice,
         commands::settings::learn_slack_voice,
         commands::settings::set_slack_voice,
+        commands::inbox::messaging_enabled,
         commands::inbox::whatsapp_status,
         commands::inbox::link_whatsapp,
         commands::inbox::unlink_whatsapp,

@@ -4,8 +4,14 @@
 use tauri::{AppHandle, State};
 
 use crate::inbox::store::{self, Conversation, Message};
-use crate::inbox::{draft, google_messages, helper::Status, helper_of, GOOGLE_MESSAGES, WHATSAPP};
+use crate::inbox::{draft, google_messages, helper::Status, helper_of, MessagingEnabled, GOOGLE_MESSAGES, WHATSAPP};
 use crate::{with_db, Db};
+
+/// Whether messaging is on for this user (feature_flags.rs).
+#[tauri::command(async)]
+pub(crate) fn messaging_enabled(enabled: State<MessagingEnabled>) -> bool {
+    enabled.0
+}
 
 #[tauri::command(async)]
 pub(crate) fn whatsapp_status() -> Status {
@@ -41,8 +47,12 @@ pub(crate) fn unlink_google_messages(app: AppHandle) -> Result<(), String> {
     GOOGLE_MESSAGES.unlink(&app)
 }
 
+/// Every conversation, or none while messaging is off.
 #[tauri::command(async)]
-pub(crate) fn inbox_conversations(db: State<Db>) -> Result<Vec<Conversation>, String> {
+pub(crate) fn inbox_conversations(db: State<Db>, enabled: State<MessagingEnabled>) -> Result<Vec<Conversation>, String> {
+    if !enabled.0 {
+        return Ok(Vec::new());
+    }
     with_db(&db, store::conversations)
 }
 

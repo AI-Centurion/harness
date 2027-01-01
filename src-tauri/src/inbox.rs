@@ -19,8 +19,13 @@ pub(crate) static WHATSAPP: LazyLock<Helper> = LazyLock::new(|| Helper::new(&wha
 pub(crate) static GOOGLE_MESSAGES: LazyLock<Helper> =
     LazyLock::new(|| Helper::new(&google_messages::GOOGLE_MESSAGES));
 
-/// At Harness's start: starts the helpers of the linked accounts.
-pub(crate) fn start(app: &AppHandle) {
+/// Whether messaging is on for this user (feature_flags.rs). While it is off, no service's helper program runs and Harness
+/// shows nothing of any service.
+pub(crate) struct MessagingEnabled(pub(crate) bool);
+
+/// At Harness's start: starts the helpers of the linked accounts when messaging is `enabled`.
+pub(crate) fn start(app: &AppHandle, enabled: bool) {
+    app.manage(MessagingEnabled(enabled));
     if let Err(e) = with_db(&app.state::<Db>(), store::create_tables) {
         eprintln!("Could not make the inbox's tables: {e}");
     }
