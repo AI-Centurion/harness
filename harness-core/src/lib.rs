@@ -406,11 +406,14 @@ mod tests {
             assert_eq!(fails(name, &[]), 2, "{name}");
             assert_eq!(fails(name, &["a", "b"]), 2, "{name}");
         }
-        for name in ["queue add", "queue cleanup", "item tick", "item open-boxes", "message", "server", "timer add", "timer remove", "timer finding", "run-on-github", "publish-images", "queue move", "item show", "screenshot", "automerge stop", "comment reply"] {
+        for name in ["queue add", "queue cleanup", "item tick", "item open-boxes", "message", "server", "timer add", "timer remove", "timer finding", "run-on-github", "publish-images", "queue move", "item show", "screenshot", "automerge stop", "comment reply", "conversation move"] {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
         assert_eq!(fails("pr", &["--now"]), 1);
         assert_eq!(fails("coverage", &["--all"]), 1);
+        for name in ["queue projects", "commands-to-move-to-github", "worktree", "workflow-run"] {
+            assert_eq!(fails(name, &["--bogus"]), 1, "{name}");
+        }
     }
 
     #[test]
