@@ -8,9 +8,9 @@ Commands:
   run-on-github "<command>" ["<command>" ...]
       Run the commands yourself: you are on a runner already.
   server [--user-facing] [--wait] <name> <url> "<command>" | server stop <name>
-      Run <command> in this folder, not on a copy, as a server at <url>, which is http://localhost:<port>, so its live reload shows your edits. The user opens a --user-facing one from the Mac or a phone while you work. It ends with this runner: after a resume, start it again. Your own commands cannot reach its port, so use --wait to see that it answers.
+      Run <command> as a server at http://localhost:<port>, in this folder, so live reload shows your edits. The user can open a --user-facing one. Your own commands cannot reach its port: --wait says whether it answers. Start it again after a resume.
   screenshot <url> <file> [--phone] [--click "<button text>"]
-      Save a picture of the page at <url> to <file> (.png or .jpg) with the Chrome installed here, not WebKit, and print the page's console errors. Each of your commands has a network of its own, so start the page's server in the same one: <start the server> & until curl -s -o /dev/null <url>; do sleep 1; done; harness-command screenshot <url> <file>; kill $!
+      Save a picture of a web page (.png or .jpg) and print its console errors. Start the page's server in the same command, as each command has its own network: <start the server> & until curl -s -o /dev/null <url>; do sleep 1; done; harness-command screenshot <url> <file>; kill $!
   publish-images <file>...
       Put pictures on the repository's pr-images branch and print the Markdown that shows them in a pull request. Everyone who can read the repository sees them: no secrets or private data.
   automerge stop "<why>"
@@ -21,8 +21,6 @@ Commands:
       Tick the box with this text in your item's brief.
   comment reply <reply id> "<text>" [--resolve]
       Reply to a comment on your pull request, by the reply id Harness gave with it. --resolve also resolves its thread: only for one you fixed.
-  timer finding <file> | timer comment <issue number> <file> | timer close <issue number> <file>
-      Only in a timer's run: open an issue with the file's text, its first line the title; or comment on, or comment on and close, an open issue of this timer.
   coverage
       Measure the coverage of the files your pull request changed and write the table into its description. Commit and push first. Run it with run_in_background and end your turn.
   -h, --help
