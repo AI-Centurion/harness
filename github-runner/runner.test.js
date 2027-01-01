@@ -293,6 +293,12 @@ describe("harness-command on the runner", () => {
     expect(describePage({ status: 399, title: "Moved", consoleErrors: [] }, "/a.png")).not.toContain("error page");
   });
 
+  it("prints a help that lists every command it runs", () => {
+    const help = execFileSync(command, ["--help"], { encoding: "utf8" });
+    for (const name of ["worktree", "run-on-github", "server", "screenshot", "publish-images", "automerge stop", "item open-boxes", "item tick", "comment reply", "timer finding", "coverage"]) expect(help).toContain(`\n  ${name}`);
+    for (const args of [["-h"], []]) expect(execFileSync(command, args, { encoding: "utf8" })).toBe(help);
+  });
+
   it("hands screenshot, publish-images, coverage and comment reply to their programs, and refuses the rest", () => {
     expect(refusal("screenshot")).toContain("Usage: harness-command screenshot");
     expect(refusal("publish-images")).toContain("Usage: harness-command publish-images");
@@ -300,10 +306,5 @@ describe("harness-command on the runner", () => {
     expect(refusal("comment", "reply")).toContain("Usage: harness-command comment reply");
     expect(refusal("comment", "edit")).toContain("harness-command comment edit is not available on a GitHub runner.");
     expect(refusal("queue", "add")).toContain("harness-command queue is not available on a GitHub runner.");
-  });
-
-  it("lists the commands it takes in its help", () => {
-    const help = execFileSync(command, ["--help"], { encoding: "utf8" });
-    for (const name of ["worktree", "run-on-github", "server", "screenshot", "publish-images", "comment reply", "coverage"]) expect(help).toContain(`\n  ${name} `);
   });
 });

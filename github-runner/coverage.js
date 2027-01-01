@@ -7,7 +7,7 @@
 //                                  measures each other command here and writes the section; the tables and reasons
 //                                  given are those of commands run elsewhere
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { coverageCommands, lcovRun } from "./coverage-commands.js";
@@ -44,7 +44,7 @@ export function measureHere(command, root, { head, base, changed }) {
   try {
     const tree = join(scratch, "base");
     mkdirSync(tree);
-    const copied = spawnSync("sh", ["-c", 'git archive "$1" | tar -x -C "$2"', "sh", base, tree], { cwd: root, encoding: "utf8", stdio: ["ignore", "ignore", "pipe"] });
+    const copied = spawnSync("sh", ["-c", 'git archive -o "$2.tar" "$1" && tar -xf "$2.tar" -C "$2"', "sh", base, tree], { cwd: root, encoding: "utf8", stdio: ["ignore", "ignore", "pipe"] });
     if (copied.status !== 0) throw new Error(`the files of ${base.slice(0, 8)} could not be copied: ${oneLine(copied.stderr)}`);
     if (existsSync(join(root, "node_modules"))) symlinkSync(join(root, "node_modules"), join(tree, "node_modules"));
     const after = measureIn(command, root, head, join(scratch, "after"));
@@ -70,7 +70,8 @@ function measureIn(command, folder, commit, output, root = folder) {
     const end = oneLine(`${ran.stdout}${ran.stderr}`.trim().split("\n").slice(-5).join("\n"));
     throw new Error(`it failed at ${commit.slice(0, 8)}${end ? `: ${end}` : "."}`);
   }
-  return measure(commit, [readFileSync(file, "utf8")], folder);
+  // Coverage tools write real paths, and on macOS the temporary folder is behind a symlink.
+  return measure(commit, [readFileSync(file, "utf8")], realpathSync(folder));
 }
 
 /** Puts `section` in pull request `number`'s description as it is now, and leaves the rest of it alone. */
@@ -119,7 +120,7 @@ export function coverage(args, root = run("git", ["rev-parse", "--show-toplevel"
   return `${section}\nWritten into the description of pull request #${changes.number}.`;
 }
 
-if (process.argv[1] === import.meta.filename) {
+if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
   try {
     process.stdout.write(`${coverage(process.argv.slice(2))}\n`);
   } catch (error) {

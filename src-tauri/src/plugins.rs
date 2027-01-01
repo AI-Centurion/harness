@@ -24,7 +24,7 @@ const MANAGED: &str = "/Library/Application Support/ClaudeCode";
 
 /// The skills of the `harness` plugin, which a session lists as `harness:<name>`. A personal skill of the same name,
 /// as the copy of `deklonk` Harness once wrote to ~/.claude/skills, is turned off (`settings_for`).
-pub const SKILLS: &[&str] = &["deklonk"];
+pub const SKILLS: &[&str] = &["deklonk", "mockup"];
 
 /// The `harness` plugin's folder for `claude --plugin-dir`: `skills` in the app's resources folder `resources`, or the
 /// repository's skills/ folder when the app has none bundled there, as when it runs from a build of the repository.

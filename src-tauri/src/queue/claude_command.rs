@@ -65,20 +65,20 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
     Ok(command)
 }
 
-/// The rules a conversation gets after the Settings rules, the project's and the secrets rules: how to talk, and how
+/// The rules a conversation gets after the Settings rules and the project's: how to talk, and how
 /// to add a queue item (`harness queue add`, main.rs `queue_add`), and on Fable how to add a cleanup item without
-/// the user asking (`harness queue cleanup`, main.rs `queue_cleanup`), and how to have conversation `id` woken on a schedule
-/// (`harness message`, main.rs `message_cli`). With `tools`, how to operate Harness for project `project` through the
+/// the user asking (`harness queue cleanup`, main.rs `queue_cleanup`). With `tools`, how to operate Harness for project `project` through the
 /// Harness tools (tools.rs).
-pub(super) fn conversation_rules(id: i64, fable: bool, tools: bool, project: &str) -> String {
-    let mut rules = prompts::fill(prompts::text(include_str!("../../../prompts/conversation.md")), &[("exe", &prompts::exe()), ("id", &id.to_string())]);
+pub(super) fn conversation_rules(fable: bool, tools: bool, project: &str) -> String {
+    let mut rules = prompts::text(include_str!("../../../prompts/conversation.md")).to_string();
+    if fable {
+        // One more bullet of the list `conversation.md` ends with.
+        rules += "\n";
+        rules += prompts::text(include_str!("../../../prompts/conversation-cleanup.md"));
+    }
     if tools {
         rules += "\n\n";
         rules += &prompts::fill(prompts::text(include_str!("../../../prompts/conversation-harness.md")), &[("project", project)]);
-    }
-    if fable {
-        rules += "\n\n";
-        rules += prompts::text(include_str!("../../../prompts/conversation-cleanup.md"));
     }
     rules
 }

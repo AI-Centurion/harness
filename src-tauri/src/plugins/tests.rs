@@ -60,5 +60,5 @@ fn settings_turn_off_the_users_skills_named_as_harnesss_and_the_plugins_the_pers
     std::fs::write(home.join(".claude/plugins/installed_plugins.json"), installed.to_string()).unwrap();
     let c = db::open(":memory:").unwrap();
     let s = settings_for(&c, &home, "").unwrap();
-    assert_eq!(s, json!({ "enabledPlugins": { "slow@market": false }, "skillOverrides": { "deklonk": "off" } }));
+    assert_eq!(s, json!({ "enabledPlugins": { "slow@market": false }, "skillOverrides": { "deklonk": "off", "mockup": "off" } }));
 }

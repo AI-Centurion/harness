@@ -15,7 +15,7 @@ pub(super) fn bundle_prompt(bundle: &[QueueItem], brief: &dyn Fn(i64) -> String)
          2. Put the ticket's number, as `T<number>`, in the title of each commit for a ticket below.\n\
          3. Give each ticket a short section of its own in the pull request's description.\n\
          4. When you cannot do a ticket, leave it out of the pull request, with none of its commits, and carry on with the rest.\n\
-         5. Report `done`, then this item's pull request number on the second line, then one line per ticket: `T<number> done`, or `T<number> failed: <why>`.\n",
+         5. Report `done`, then this item's pull request number on the second line, then one line per ticket: `T<number> done`, or `T<number> failed: <why>`. Write these numbers as shown, not as links.\n",
     );
     for item in bundle {
         p.push_str(&format!(

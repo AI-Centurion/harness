@@ -125,3 +125,10 @@ fn the_persona_of_an_agent_harness_no_longer_has_goes_even_when_changed() {
     s.newer.insert("assistant".into(), gone);
     assert_eq!(reconcile(&[named("chat", "1")], Some(s)), reconcile(&[named("chat", "1")], None));
 }
+
+#[test]
+fn only_the_simple_coder_gets_no_question_blocks() {
+    let agents: serde_json::Value = serde_json::from_str(&agents_json(&defaults())).unwrap();
+    let asks = |name: &str| agents[name]["tools"].as_array().unwrap().contains(&"AskUserQuestion".into());
+    assert!(asks("coder") && asks("chat") && !asks("simple-coder"));
+}

@@ -7,8 +7,7 @@ The text Harness gives its agents. Each file is compiled into the app with `incl
   ends with a blank line.
 - A comment at the very top of a file (from `<!--` on line one to the first line that ends with `-->`) is for the
   reader and never reaches the agent.
-- `{{name}}` is a placeholder the code fills when it sends the text, for example `{{id}}` (a conversation's
-  number), `{{number}}` (a pull request's number) or `{{branch}}`. Agents run Harness's commands as `harness-command`,
+- `{{name}}` is a placeholder the code fills when it sends the text, for example `{{number}}` (a pull request's number) or `{{branch}}`. Agents run Harness's commands as `harness-command`,
   which is on the PATH they start with.
 
 ## What makes up each agent's prompt
@@ -17,12 +16,12 @@ The system prompt files are joined in this order, with a blank line between them
 
 | Agent | System prompt, in order | First message |
 | --- | --- | --- |
-| Worker | Persona the triager picked (`personas/*.md`, as `--agent`); then appended: the rules from Settings (`default-rules.md` until the user saves their own), the project's instructions and, in Production, `production.md`, then `secrets.md`, `queue-links.md`, `worker.md`, `worker-tick.md`, `worker-cleanup.md` (Fable only), `agent-name.md` with the agent's name (names.rs) | Written in queue.rs `start_worker`: the project contexts, the brief (the triager's, or one of `briefs/*.md` for follow-up work on a pull request) and the item. While its pull request is open: `messages/checks-failed.md` when the checks fail, `messages/dirty-done.md` when it reports `done` with uncommitted files, `messages/unfinished-github-runs.md` when it does so before its results from GitHub came, `messages/screenshots-missing.md` when, in Production, it changes interface files and its description has neither a picture nor a valid reason, `messages/pr-comments.md` when someone with write access, or a review bot, comments on it (queue/pr_comments.rs). After a usage limit: `messages/continue.md`. When what it started on GitHub has finished: `messages/github-results.md`. When Harness starts after an update that added `harness` commands: `messages/new-commands.md` |
+| Worker | Persona the triager picked (`personas/*.md`, as `--agent`); then appended: `commands.md` with what `harness-command --help` prints (on a GitHub runner, `github-runner/help.txt`), the rules from Settings (`default-rules.md` until the user saves their own), the project's instructions and, in Production, `production.md`, then `queue-links.md`, `worker.md`, `agent-name.md` with the agent's name (names.rs) | Written in queue.rs `start_worker`: the project contexts, the brief (the triager's, or one of `briefs/*.md` for follow-up work on a pull request) and the item. While its pull request is open: `messages/checks-failed.md` when the checks fail, `messages/dirty-done.md` when it reports `done` with uncommitted files, `messages/unfinished-github-runs.md` when it does so before its results from GitHub came, `messages/screenshots-missing.md` when, in Production, it changes interface files and its description has neither a picture nor a valid reason, `messages/pr-comments.md` when someone with write access, or a review bot, comments on it (queue/pr_comments.rs). After a usage limit: `messages/continue.md`. When what it started on GitHub has finished: `messages/github-results.md`. When Harness starts after an update that added `harness` commands: `messages/new-commands.md` |
 | Triager | Its persona's instructions (`personas/triager.md`, editable in Settings), then the list of personas, then the project contexts' folder map (context_map.rs `section`), then, in Production, `production-triage.md` | The item, then one of `messages/triage-report.md`, `messages/triage-note.md` or `messages/triage-follow-up.md`, then the other projects its `move_to` may name (queue.rs `other_projects_section`) |
 | Mapper | Its persona's instructions (`personas/context-mapper.md`) | Written in context_map.rs: the context's folders and files with their line counts, or after a merge the pull request's diff and the entries it may change |
 | Judge | Its persona's instructions (`personas/judge.md`) | The pull request's title, description and diff |
 | Leftover reviewer | Its persona's instructions (`personas/leftover-reviewer.md`) | Written in queue/leftover_work.rs: the queue item, the work left in a working tree, and what the default branch changed in its files since |
-| Conversation | Persona (`personas/chat.md`); then appended: the rules from Settings, the project's instructions and `production.md` as for a worker, then `secrets.md`, `queue-links.md`, `conversation.md`, `conversation-harness.md` (when the Harness tools are running), `conversation-cleanup.md` (Fable only), `agent-name.md` with the agent's name | The user's text; for a Clarify item, `messages/clarify.md` with the triager's questions and the user's answers from the item's page, or `messages/brief-wrong.md` with the brief and the worker's report. For leftover work Harness saved from a working tree, `messages/leftover-work.md`. When the triager asks again while it is open: `messages/clarify-again.md` with the new questions and answers. When what it started on GitHub has finished: `messages/github-results.md`. When Harness starts after an update that added `harness` commands: `messages/new-commands.md` |
+| Conversation | Persona (`personas/chat.md`); then appended: `commands.md` as for a worker (not for a persona without Bash), the rules from Settings, the project's instructions and `production.md` as for a worker, then `queue-links.md`, `conversation.md`, `conversation-cleanup.md` (Fable only), `conversation-harness.md` (when the Harness tools are running), `agent-name.md` with the agent's name | The user's text; for a Clarify item, `messages/clarify.md` with the triager's questions and the user's answers from the item's page, or `messages/brief-wrong.md` with the brief and the worker's report. For leftover work Harness saved from a working tree, `messages/leftover-work.md`. When the triager asks again while it is open: `messages/clarify-again.md` with the new questions and answers. When what it started on GitHub has finished: `messages/github-results.md`. When Harness starts after an update that added `harness` commands: `messages/new-commands.md` |
 
 A conversation Harness opens itself at start, when the default rules changed and the user saved rules of their own,
 has `rules-talk.md` as its first message (src-tauri/src/rules.rs). `past-rules/` holds every earlier text of
@@ -38,8 +37,8 @@ base branch, the user asked for a change on it, or the user pressed a step of it
 
 `overnight/` holds the items Harness adds itself at 4 am to each idle project when "Improve idle projects overnight"
 is on in Settings (src-tauri/src/overnight.rs): `overnight/deklonk.md` for every such project, and
-`overnight/security.md` on Fable for a Production project. The security item relies on `worker-cleanup.md`, which only
-Fable workers get, to add one queue item per finding.
+`overnight/security.md` on Fable for a Production project. The security item adds one queue item per finding, which
+only a worker on Fable may do.
 
 ## Timers on GitHub
 
@@ -49,8 +48,8 @@ first message, the timer's prompt and its open issues, comes from `github-runner
 
 ## Deklonk on GitHub
 
-`production.md`, `briefs/deklonk.md` and `overnight/deklonk.md` each start the deklonk skill with
-`harness-command run-on-github`. In a repository whose `.github/workflows/deklonk.yml` accepts the command, a GitHub
+`production.md`, `briefs/deklonk.md` and `overnight/deklonk.md` each have the agent start the deklonk skill on
+GitHub with `harness-command run-on-github`, which the help in its prompt describes. In a repository whose `.github/workflows/deklonk.yml` accepts the command, a GitHub
 runner does the work and pushes it to the worker's branch; elsewhere the worker follows the skill on this Mac. A worker on a
 GitHub runner follows it there: it gets the `harness` plugin with its launch (`plugins::harness_plugin_files`). The
 commands in the three files must be options of that workflow.
