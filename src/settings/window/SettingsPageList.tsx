@@ -1,8 +1,9 @@
-import { type ReactNode, useRef } from "react";
+import { Fragment, type ReactNode, useRef } from "react";
 import { SettingsIcon, type SettingsIconName } from "./SettingsIcon";
 
 // One page of a settings window. `state` is what the phone's list shows beside its name, such as "Signed in".
-export type SettingsPage = { name: string; icon: SettingsIconName; state?: string; content: ReactNode };
+// `startsGroup`: a line separates it from the pages before it.
+export type SettingsPage = { name: string; icon: SettingsIconName; state?: string; startsGroup?: boolean; content: ReactNode };
 
 // An id holds no spaces: aria-controls would read them as more than one id.
 export const panelId = (id: string, page: string) => `${id}-${page.replaceAll(" ", "-")}`;
@@ -33,26 +34,28 @@ export function SettingsPageList(props: { pages: SettingsPage[]; open: string; o
         if (!phone) openPage(pages[to].name);
       }}
     >
-      {pages.map(({ name, icon, state }) => (
-        <button
-          key={name}
-          type="button"
-          id={tabId(id, name)}
-          role="tab"
-          aria-selected={name === open}
-          aria-controls={panelId(id, name)}
-          tabIndex={phone || name === open ? 0 : -1}
-          onClick={() => openPage(name)}
-        >
-          <SettingsIcon name={icon} size={phone ? 20 : 17} />
-          {name}
-          {phone && (
-            <>
-              {state && <span className="settings-page-state">{state}</span>}
-              <SettingsIcon name="chevron" />
-            </>
-          )}
-        </button>
+      {pages.map(({ name, icon, state, startsGroup }) => (
+        <Fragment key={name}>
+          {startsGroup && <hr className="settings-separator" aria-hidden />}
+          <button
+            type="button"
+            id={tabId(id, name)}
+            role="tab"
+            aria-selected={name === open}
+            aria-controls={panelId(id, name)}
+            tabIndex={phone || name === open ? 0 : -1}
+            onClick={() => openPage(name)}
+          >
+            <SettingsIcon name={icon} size={phone ? 20 : 17} />
+            {name}
+            {phone && (
+              <>
+                {state && <span className="settings-page-state">{state}</span>}
+                <SettingsIcon name="chevron" />
+              </>
+            )}
+          </button>
+        </Fragment>
       ))}
     </div>
   );

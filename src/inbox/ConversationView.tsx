@@ -20,7 +20,7 @@ export function ConversationView({ conversation, messages, onMute, onSent }: { c
     <>
       <p className="slack-about muted">
         {SERVICE_NAMES[conversation.service]} {conversation.group ? "group" : "chat"}
-        <button className="slack-mute" title="Closes the tab, and new messages no longer open it. Unmute in Settings, Messaging." onClick={onMute}>
+        <button className="slack-mute" title="Closes the tab, and new messages no longer open it. Unmute on the service's page in Settings." onClick={onMute}>
           Mute
         </button>
       </p>

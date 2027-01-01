@@ -2,26 +2,26 @@ import { type ReactNode, useEffect, useState } from "react";
 import { usePolled } from "../chat/useChats";
 import type { AccountStatus } from "../inbox/types";
 import { invoke, isRemote } from "../transport";
+import { SERVICES } from "./connections/services";
 import { SettingsCard, SettingsCardBody } from "./window/SettingsCard";
 import { SettingsRow } from "./window/SettingsRow";
 import { StatusPill } from "./window/StatusPill";
 
 export const isLinked = (s: AccountStatus) => s.state === "connecting" || s.state === "connected" || s.state === "disconnected";
 
-// One messaging service: linking its account, on the Mac only, how far that is, and unlinking it. `command` names its
-// commands, as in link_<command>; `before` shows while nothing is linked, and `linking` what the phone must scan or tap.
+// One messaging service: linking its account, on the Mac only, how far that is, and unlinking it. `before` shows while nothing is linked, and `linking` what the phone must scan or tap.
 export function MessagingAccountCard(props: {
-  name: string;
-  command: string;
+  service: "whatsapp" | "google_messages";
   help?: ReactNode;
   before?: ReactNode;
   linkLabel: string;
   linking: (status: AccountStatus) => ReactNode;
   showLinked: (linked: boolean) => void;
 }) {
-  const { name, command, help, before, linkLabel, linking, showLinked } = props;
+  const { service, help, before, linkLabel, linking, showLinked } = props;
+  const { name, icon, tone } = SERVICES.find((s) => s.id === service)!;
   const [tick, setTick] = useState({});
-  const status = usePolled<AccountStatus>(`${command}_status`, {}, tick).value;
+  const status = usePolled<AccountStatus>(`${service}_status`, {}, tick).value;
   const [unlinking, setUnlinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,16 +38,16 @@ export function MessagingAccountCard(props: {
     invoke(cmd)
       .then(() => setError(null), (e) => setError(String(e)))
       .finally(() => (setUnlinking(false), setTick({})));
-  const unlink = () => run(`unlink_${command}`);
+  const unlink = () => run(`unlink_${service}`);
   const shown = status && linking(status);
 
   return (
     <SettingsCard
-      icon="phone"
-      tone="ok"
+      icon={icon}
+      tone={tone}
       title={name}
       help={help}
-      end={status && <AccountState status={status} linkLabel={linkLabel} link={() => run(`link_${command}`)} cancel={unlink} />}
+      end={status && <AccountState status={status} linkLabel={linkLabel} link={() => run(`link_${service}`)} cancel={unlink} />}
     >
       {status && !isLinked(status) && before}
       {shown && <SettingsCardBody>{shown}</SettingsCardBody>}
