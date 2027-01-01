@@ -194,16 +194,19 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   the queue; its page opens by itself. Ask it for a new UI feature or a redesign and it agrees a mockup with you
   first (the `/harness:mockup` skill), then queues the work, which is built to match it.
 - Project context: the repositories and folders linked to the project.
-- Open pull requests with their CI state and marks for your reviews and comments.
+- Work: the open pull requests with their CI state and marks for your reviews and comments. A pull request with
+  agents on it has an icon per agent at the right of its row, which shows them under it. Then come the agents and
+  conversations with no pull request. An agent's tree icon shows the working tree it holds.
 - Important files: the Markdown files in each project context and the `CLAUDE.md` files, shown rendered. With several project contexts they are grouped under a heading per project context.
-- Local branches and linked git working trees.
+- Local branches.
 - With several project contexts, each of these lists covers all of them, and each row starts with its
   repository's folder name. Pull requests of different repositories on the same branch are shown
   together under the branch name.
 - Click a heading to collapse its group in every session of the project: it shrinks to its icon and count, such as
   "(3)", in a row at the bottom of the panel, and turns red when something in it waits for you (a question from an
   agent, or a pull request ready to merge). Click it to open the group again.
-- A new project starts with only Pull requests, Agents and Project context open; the other groups start collapsed.
+- A new project starts with only Project context open; the other groups open as they fill once a project context is
+  added.
 
 ![The page of a research agent: its question, an answer with a table of card decline codes, a follow-up message and its answer, and a message field at the bottom](screenshots/research-agent.png)
 

@@ -1,10 +1,6 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { expect, test } from "vitest";
 import { backend, folder, panel, pr, worker } from "./SessionPanel.helpers";
-import { setWorkView } from "./workView";
-
-beforeEach(() => act(() => setWorkView(true)));
-afterEach(() => act(() => setWorkView(false)));
 
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
 const tree = () => folder("r-tree");
@@ -60,4 +56,27 @@ test("an agent with no pull request is listed below them", async () => {
 test("the button's icon has a dot while its agent waits for an answer", async () => {
   await work({ agent_asking: true });
   expect((await button("Show the agents on #1")).querySelectorAll(".dot")).toHaveLength(1);
+});
+
+test("an agent's working tree lists its files, opens folders in place, and says when a folder is empty or unreadable", async () => {
+  const feature = folder("feature");
+  backend({
+    browse_files: ({ dir }) => {
+      if (dir === feature) return [{ name: "docs", path: `${dir}/docs`, dir: true }, { name: "locked", path: `${dir}/locked`, dir: true }];
+      if (dir.endsWith("locked")) throw "Permission denied";
+      return [];
+    },
+  });
+  panel({ workers: [worker(1, { worktree: feature })] });
+  fireEvent.click(await button("Show the working tree of Worker 1"));
+  fireEvent.click(await button("Show the files in feature"));
+  const docs = (await screen.findByText("docs")).closest("button")!;
+  expect(docs.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(docs);
+  expect(docs.getAttribute("aria-expanded")).toBe("true");
+  expect(await screen.findByText("Nothing to show in this folder.")).toBeTruthy();
+  fireEvent.click(screen.getByText("locked"));
+  expect(await screen.findByText("Permission denied")).toBeTruthy();
+  fireEvent.click(docs);
+  expect(screen.queryByText("Nothing to show in this folder.")).toBeNull();
 });

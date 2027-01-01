@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 pub fn root(home: &Path) -> PathBuf {
-    home.join("harness-harness").join("projects")
+    harness_core::harness_folder(home).join("projects")
 }
 
 /// Creates the project's folder if it is missing, and returns its path.
@@ -78,7 +78,7 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
-    /// A fresh home folder with `harness-harness/folders` as the folders location inside it. Paths are absolute, so no
+    /// A fresh home folder with `folders` as the folders location inside it. Paths are absolute, so no
     /// test depends on the process's current folder.
     fn scratch(name: &str) -> (PathBuf, PathBuf) {
         let home = std::env::temp_dir().join(format!("harness-workspace-{}-{name}", uuid::Uuid::new_v4()));
@@ -90,9 +90,9 @@ mod tests {
     #[test]
     fn root_and_ensure_make_the_project_folder_under_home() {
         let (home, _) = scratch("ensure");
-        assert_eq!(root(&home), home.join("harness-harness/projects"));
+        assert_eq!(root(&home), harness_core::harness_folder(&home).join("projects"));
         let dir = ensure(&home, "p1").unwrap();
-        assert_eq!(dir, home.join("harness-harness/projects/p1"));
+        assert_eq!(dir, harness_core::harness_folder(&home).join("projects/p1"));
         assert!(dir.is_dir());
         assert_eq!(ensure(&home, "p1").unwrap(), dir);
     }
@@ -100,10 +100,10 @@ mod tests {
     #[test]
     fn ensure_reports_a_folder_it_cannot_create() {
         let (home, _) = scratch("ensure-fail");
-        std::fs::write(home.join("harness-harness"), "").unwrap();
+        std::fs::write(harness_core::harness_folder(&home), "").unwrap();
         let err = ensure(&home, "p1").unwrap_err();
         assert!(
-            err.starts_with(&format!("Could not create the project folder {}: ", home.join("harness-harness/projects/p1").display())),
+            err.starts_with(&format!("Could not create the project folder {}: ", harness_core::harness_folder(&home).join("projects/p1").display())),
             "{err}"
         );
     }

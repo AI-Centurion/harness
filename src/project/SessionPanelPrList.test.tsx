@@ -72,8 +72,8 @@ test("lists pull requests that change the same file first, with each row's marks
   expect(prButton("b5").style.getPropertyValue("--depth")).toBe("1");
   expect(prButton("b2").getAttribute("style")).toBeNull();
   expect(prButton("b2").className).toBe("item pr");
-  expect(prButton("b2").parentElement!.className).toBe("");
-  expect(prButton("b5").parentElement!.className).toBe("");
+  expect(prButton("b2").parentElement!.className).toBe("removable");
+  expect(prButton("b5").parentElement!.className).toBe("removable");
   expect(prButton("b2").parentElement!.title).toBe("Title 2");
   expect(prButton("b2").textContent).toContain("#2");
   const [overlapping, rest] = [...document.querySelectorAll(".pr-list-heading")];
@@ -140,7 +140,7 @@ test("a ready pull request loses its tick while an agent on it is mid-turn", asy
   expect(marks("b2")).toContain("Ready to merge");
 });
 
-test("agents on a pull request's branch show their step under the row, an idle agent shows in the icon's hover text, and a wait for a working tree shows none", async () => {
+test("agents on a pull request's branch show their step on the row's spinner, an idle agent shows in the icon's hover text, and a wait for a working tree shows none", async () => {
   backend({
     pull_requests: () => [
       pr(1, { checks: { state: "passed", failing: [] } }),
@@ -174,31 +174,18 @@ test("agents on a pull request's branch show their step under the row, an idle a
   expect(status("b5")).toBe("Working…");
 });
 
-test("the status line under a pull request whose agent is compacting says Compacting…", async () => {
+test("the spinner on a pull request whose agent is compacting says Compacting…", async () => {
   backend({ pull_requests: () => [pr(1)] });
   panel({ workers: [worker(1, { branch: "b1", agent_working: true, agent_compacting: true, step: "Running tests" })] });
   await findPrRow("b1");
   expect(status("b1")).toBe("Compacting…");
 });
 
-test("the status line under a pull request with a working agent shows its number and opens its pane", async () => {
-  backend({ pull_requests: () => [pr(1), pr(2, { checks: { state: "pending", failing: [] } })] });
-  const { onWorker, onView } = panel({
-    workers: [
-      worker(7, { branch: "b1", agent_working: true, step: "Running tests", agent_number: 3, agent_name: "odd-yak" }),
-      worker(8, { branch: "b1", agent_working: true, agent_number: 4 }),
-    ],
-  });
-  await findPrRow("b1");
-  const line = prButton("b1").closest("li")!.querySelector(".pr-status")!;
-  expect(line.tagName).toBe("BUTTON");
-  expect(line.querySelector(".pr-status-text")!.textContent).toBe("Agents are working on this");
-  expect(line.querySelector("[aria-label='Agent 3, odd-yak']")!.getAttribute("title")).toBe("Agent 3, odd-yak");
-  expect(line.querySelector("[aria-label='Agent 4']")).toBeNull();
-  fireEvent.click(line);
-  expect(onWorker).toHaveBeenCalledWith(7);
-  expect(onView).not.toHaveBeenCalled();
-  const checks = prButton("b2").closest("li")!.querySelector(".pr-status")!;
-  expect(checks.tagName).toBe("DIV");
-  expect(checks.querySelector("[aria-label]")).toBeNull();
+test("a helper agent's row shows its role's icon in place of the robot", async () => {
+  backend({ pull_requests: () => [] });
+  panel({ workers: [worker(1, { role: "judge" })] });
+  await settle();
+  const row = document.querySelector(".agent-row")!;
+  expect(row.querySelector("[aria-label='Judge']")).not.toBeNull();
+  expect(row.querySelector(".agent-icon")).toBeNull();
 });

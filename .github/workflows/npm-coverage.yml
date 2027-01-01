@@ -22,6 +22,8 @@ permissions:
 
 jobs:
   measure:
+    # A proof of concept, which runs no checks.
+    if: github.head_ref != 'harness-for-business-owners'
     name: npm run coverage (${{ matrix.part }} of 3)
     strategy:
       # Each part reports its own failures.

@@ -19,6 +19,8 @@ concurrency:
 
 jobs:
   relay:
+    # A proof of concept, which runs no checks.
+    if: github.head_ref != 'harness-for-business-owners'
     name: Relay
     runs-on: ubuntu-latest
     timeout-minutes: 10

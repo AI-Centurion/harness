@@ -19,7 +19,6 @@ export function backend(handlers: Record<string, Handler> = {}) {
     list_queue: () => [],
     list_all_queue: () => [],
     queue_ahead: () => null,
-    get_expanded_work_rows: () => [],
     queue_paused: () => false,
     queue_working_limit: () => [1, 4],
     queue_full_limits: () => ({ agents: null, wip: null, trees: null }),
@@ -152,8 +151,6 @@ export function panel(o: Opts = {}) {
         onStopServer={succeed}
         onSettings={() => {}}
         onMetrics={() => {}}
-        sessionsFetches={0}
-        sessionsBusy={false}
         onToggleAutomatic={() => {}}
         productionQuality={false}
         accountTag={null}
@@ -187,13 +184,14 @@ export const prButton = (name: string) => screen.getByText(name, prName).closest
 
 export const findPrRow = (name: string) => screen.findByText(name, prName);
 
-export const marks = (name: string) => [...prButton(name).querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"));
+export const marks = (name: string) => [...prButton(name).querySelectorAll("[aria-label]:not(.spinner)")].map((e) => e.getAttribute("aria-label"));
 
-export const status = (name: string) => prButton(name).closest("li")!.querySelector(".pr-status-text")?.textContent ?? null;
+// What the spinner on a pull request's row says runs on it; null without one.
+export const status = (name: string) => prButton(name).querySelector(".spinner")?.getAttribute("aria-label") ?? null;
 
 export const heading = (text: string) => screen.getByRole("button", { name: text, expanded: true });
 
-// The messages of the warning on the Pull requests heading (PrErrorsWarning), each after its repositories; none without it.
+// The messages of the warning on the Work heading (PrErrorsWarning), each after its repositories; none without it.
 export const prErrors = () => [...document.querySelectorAll(".help-bubble p")].map((p) => p.textContent);
 
 export const settle = () => act(async () => {});
