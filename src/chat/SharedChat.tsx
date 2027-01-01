@@ -3,7 +3,7 @@ import { ResizeHandle } from "../app/ResizeHandle";
 import { isMac } from "../app/Sidebar";
 import { ChatContextDialog, InviteDialog } from "../dialogs";
 import { MicButton, useDictation } from "../dictation";
-import { PlusIcon } from "../icons";
+import { PlusIcon, WhatsappIcon } from "../icons";
 import { AddImageButton, ImageField, useImages, withImages } from "../images";
 import { isReadOnly, useMe } from "../sharing";
 import { invoke } from "../transport";
@@ -36,6 +36,9 @@ import { SlackClaude } from "../slack/SlackClaude";
 import { useSlackClaudePane } from "../slack/useSlackClaudePane";
 import { useCommentTabs } from "../comments/CommentTabs";
 import { CommentThreadView } from "../comments/CommentThreadView";
+import { useInboxTabs } from "../inbox/InboxTabs";
+import { ConversationView } from "../inbox/ConversationView";
+import { ConversationsDialog } from "../inbox/ConversationsDialog";
 import { FollowControls, FollowMeButton } from "../follow/FollowControls";
 
 // `drawer`: a drawer from the right, not under the queue. `projects`: the projects this window knows, to name a chat's
@@ -48,10 +51,11 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
   const owner = !isReadOnly(me);
   const shown = useShownPane();
   const { chat, reload } = shared;
-  // A picked Slack or comment tab takes the place of the chat's.
+  // A picked Slack, comment or WhatsApp tab takes the place of the chat's.
   const slack = shared.slack.current;
   const comment = shared.comments.current;
-  const current = slack || comment || !shared.chatsOn ? null : shared.current;
+  const inbox = shared.inbox.current;
+  const current = slack || comment || inbox || !shared.chatsOn ? null : shared.current;
   const invites = chat?.invites ?? [];
   const people = chatPeople(me, invites);
   const [text, setText] = useState("");
@@ -63,6 +67,8 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
   const [listing, setListing] = useState(false);
   // The context dialog: `new` to start a chat, `edit` to change the open one's projects.
   const [choosing, setChoosing] = useState<"new" | "edit" | null>(null);
+  // The list of every WhatsApp conversation.
+  const [findingConversation, setFindingConversation] = useState(false);
   const [voting, setVoting] = useState<ChatMessage | null>(null);
   // The chat whose end the owner confirms, from its tab's end button (`endButton`, which gets the focus back) or its row's.
   const [ending, setEnding] = useState<ChatInfo | null>(null);
@@ -81,9 +87,9 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
   const messages = chat?.messages ?? [];
   const count = messages.length;
   const firstUnread = messages.find((m) => m.id > shared.seenAtOpen && m.author !== me.login)?.id;
-  const place = useChatScroll(list, shared.showing && chat && !slack && !comment ? chat.chat.id : null, count);
+  const place = useChatScroll(list, shared.showing && chat && !slack && !comment && !inbox ? chat.chat.id : null, count);
   const showSlackClaude = useSlackClaudePane(slack, shared.showing);
-  const hint = slack || comment ? null : emptyHint(current, owner, phone, invites.length > 0 || count > 0);
+  const hint = slack || comment || inbox || (!shared.chatsOn && shared.inbox.conversations.length > 0) ? null : emptyHint(current, owner, phone, invites.length > 0 || count > 0);
 
   async function run(call: () => Promise<unknown>) {
     setBusy(true);
@@ -130,6 +136,7 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
 
   const slackTabs = useSlackTabs({ threads: shared.slack.threads, waiting: shared.slack.waiting, asking: shared.slack.asking, finished: shared.slack.finished, current: slack, projects: slackProjects, onPick: shared.pickSlack, onEnd: (id) => run(() => shared.slack.end(id)), onProjects: shared.slack.setProjects });
   const commentTabs = useCommentTabs({ threads: shared.comments.threads, current: comment, onPick: shared.pickComment, onEnd: (id) => run(() => shared.comments.end(id)) });
+  const inboxTabs = useInboxTabs({ tabs: shared.inbox.tabs, current: inbox, onPick: shared.pickInbox, onEnd: (id) => run(() => shared.inbox.end(id)) });
   const chatTabs = chatTabList({
     chats: shared.chatsOn ? shared.list.chats : [],
     current,
@@ -167,6 +174,11 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
           )}
         </h2>
         {open && current && <FollowMeButton />}
+        {open && owner && shared.inbox.conversations.length > 0 && (
+          <button className="chat-new" title="Find a WhatsApp conversation" onClick={(e) => (e.stopPropagation(), setFindingConversation(true))}>
+            <WhatsappIcon /> WhatsApp
+          </button>
+        )}
         {open && owner && shared.chatsOn && (
           <button className="chat-new" onClick={(e) => (e.stopPropagation(), setChoosing("new"))}>
             <PlusIcon /> New chat
@@ -174,7 +186,7 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
         )}
       </header>
       <Fold open={open} id="chat-body">
-        <ChatTabs tabs={[...slackTabs.tabs, ...commentTabs, ...chatTabs]} />
+        <ChatTabs tabs={[...slackTabs.tabs, ...commentTabs, ...inboxTabs, ...chatTabs]} />
         {current && <FollowControls />}
         {error && (
           <p className="chat-error" role="alert">
@@ -186,6 +198,8 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
           <SlackView thread={slack} messages={shared.slack.messages} firstUnreadTs={shared.slack.firstUnreadTs} onMute={() => run(() => shared.slack.muteSender(slack.id))} />
         ) : comment ? (
           <CommentThreadView thread={comment} comments={shared.comments.comments} firstUnreadId={shared.comments.firstUnreadId} onReply={(text) => shared.comments.reply(comment.id, text)} />
+        ) : inbox ? (
+          <ConversationView key={inbox.id} conversation={inbox} messages={shared.inbox.messages} onMute={() => run(() => shared.inbox.mute(inbox.id))} onSent={shared.inbox.refresh} />
         ) : (
           // Again once a message's image has loaded, as it makes the list taller.
           <ol className="chat-messages" ref={list} onClick={leave} onLoadCapture={place}>
@@ -243,6 +257,7 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
         />
       )}
       {slackTabs.dialog}
+      {findingConversation && <ConversationsDialog conversations={shared.inbox.conversations} onOpen={(id) => void run(() => shared.openInbox(id))} onClose={() => setFindingConversation(false)} />}
       {ending && <EndChatDialog title={ending.title} onEnd={() => end(ending)} onClose={closeEnding} />}
       {voting && <StartVoteDialog m={voting} onStarted={reload} onClose={() => setVoting(null)} />}
       {!drawer && <VotePopup chat={chat} reload={reload} />}

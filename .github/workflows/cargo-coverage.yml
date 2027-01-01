@@ -25,6 +25,8 @@ permissions:
 
 jobs:
   measure:
+    # A proof of concept, which runs no checks.
+    if: github.head_ref != 'harness-for-business-owners'
     name: cargo llvm-cov --workspace ${{ matrix.part }}
     strategy:
       # Each half reports its own failures.

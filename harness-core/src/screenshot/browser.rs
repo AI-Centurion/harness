@@ -56,7 +56,7 @@ fn failure(step: &str, error: &str, shot: &Shot, playwright: &Path) -> String {
 /// The folder of Harness's copy of `playwright-core`, installed when it is not there. It is installed beside its place and
 /// then moved, so a run that is cut short, or two at once, never leave half a copy.
 fn install(programs: &Programs, home: &Path) -> Result<PathBuf, String> {
-    let root = home.join("harness-harness/playwright");
+    let root = crate::harness_folder(home).join("playwright");
     let copy = root.join(VERSION);
     let playwright = copy.join("node_modules/playwright-core");
     let is_installed = || playwright.join("package.json").is_file();

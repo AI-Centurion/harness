@@ -13,6 +13,7 @@ pub(crate) mod quality;
 pub(crate) mod queue;
 pub(crate) mod settings;
 pub(crate) mod shared;
+pub(crate) mod inbox;
 pub(crate) mod slack;
 pub(crate) mod system;
 pub(crate) mod terminals;
