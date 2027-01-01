@@ -23,7 +23,6 @@ const messages = [
 ];
 
 export const inboxAnswers = {
-  whatsapp_enabled: () => true,
   whatsapp_status: () => ({ state: "connected", code: null, account: "+44 7700 900456", error: null }),
   inbox_conversations: () => conversations,
   inbox_messages: () => messages,
@@ -34,3 +33,10 @@ export const inboxAnswers = {
   send_inbox_message: () => null,
   draft_inbox_reply: () => "Hi Maria, I'll read it this afternoon and come back to you by [time].",
 };
+
+// `inboxAnswers` for a user WhatsApp is on for, or one it is off for, who has no conversations.
+export const inboxAnswersWith = (whatsappOn: boolean) => ({
+  ...inboxAnswers,
+  whatsapp_enabled: () => whatsappOn,
+  inbox_conversations: () => (whatsappOn ? conversations : []),
+});

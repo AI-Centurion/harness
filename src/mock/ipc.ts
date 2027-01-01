@@ -15,7 +15,7 @@ import { followAnswers } from "./follow";
 import { globalMetrics } from "./globalMetrics";
 import { qualityAnswers } from "./codeQuality";
 import { PERSONAS } from "./personas";
-import { inboxAnswers } from "./inbox";
+import { inboxAnswersWith } from "./inbox";
 import { slackAnswers } from "./slack";
 import { commentAnswers } from "./comments";
 import { issueAnswers } from "./issues";
@@ -291,7 +291,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...qualityAnswers(),
     ...fileAnswers(),
     ...backups,
-    ...(WHATSAPP_ON ? inboxAnswers : { whatsapp_enabled: () => false, inbox_conversations: none }),
+    ...inboxAnswersWith(WHATSAPP_ON),
     ...slackAnswers(s.name === "busy-queue"),
     ...commentAnswers(s.name === "busy-queue"),
     ...issueAnswers(s.name === "busy-queue", HARNESS),
