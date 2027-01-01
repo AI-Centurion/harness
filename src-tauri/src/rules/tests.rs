@@ -122,6 +122,13 @@ fn the_open_talk_is_found_until_it_is_archived() {
 }
 
 #[test]
+fn no_open_talk_before_one_is_recorded() {
+    let (c, _) = edited();
+    assert_eq!(open_talk(&c).unwrap(), None);
+    assert_eq!(talk_project(&c), None);
+}
+
+#[test]
 fn past_defaults_are_distinct_from_the_current_one() {
     assert!(PAST.iter().all(|p| p.trim_end() != tmux::DEFAULT_RULES.trim_end() && !p.starts_with("<!--")));
 }
