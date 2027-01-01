@@ -74,7 +74,7 @@ test("an expanded descendant at the end of the block does not take the end class
 
 const drawRow = (props: Partial<Parameters<typeof PrRow>[0]>) =>
   render(
-    <PrRow p={pr(7)} depth={0} current={false} status={null} onOpen={() => {}} remove={<span />} agentIcons={<span />} {...props}>
+    <PrRow p={pr(7)} depth={0} blockClass="" current={false} status={null} onOpen={() => {}} remove={<span />} agentIcons={<span />} {...props}>
       name
     </PrRow>,
   ).container;
