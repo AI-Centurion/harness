@@ -7,6 +7,7 @@ import { COMMENT_THREADS, commentAnswers, THREAD_COMMENTS } from "../mock/commen
 import { slackAnswers } from "../mock/slack";
 import { OWNER_ME } from "../mock/shared";
 import { CommentThreadView } from "./CommentThreadView";
+import { useCommentTabs } from "./CommentTabs";
 import { useCommentThreads } from "./useCommentThreads";
 
 const [WEB_91, ISSUE_57, PULL_63] = COMMENT_THREADS;
@@ -41,6 +42,41 @@ test("ending the picked tab clears the pick and closes the tab", async () => {
   await waitFor(() => expect(result.current.threads.map((t) => t.id)).toEqual([WEB_91.id, PULL_63.id]));
 });
 
+test("a reply is posted and the threads read again; ending a tab that is not picked keeps the pick", async () => {
+  backend(commentAnswers(true));
+  const picked = vi.fn();
+  const { result } = renderHook(() => useCommentThreads(true, false, ISSUE_57.id, false, picked));
+  await waitFor(() => expect(result.current.comments.length).toBe(THREAD_COMMENTS[ISSUE_57.id].length));
+  await act(() => result.current.reply(ISSUE_57.id, "Fixed in #63."));
+  expect(calls("reply_to_comment_thread")).toEqual([{ id: ISSUE_57.id, text: "Fixed in #63." }]);
+  await waitFor(() => expect(result.current.comments.at(-1)?.body).toBe("Fixed in #63."));
+  await act(() => result.current.end(WEB_91.id));
+  expect(picked).not.toHaveBeenCalled();
+  expect(calls("end_comment_thread")).toEqual([{ id: WEB_91.id }]);
+});
+
+test("in a thread never read, the first comment from someone else is the first unread", async () => {
+  const [priya, mine] = THREAD_COMMENTS[WEB_91.id];
+  backend({ comment_threads: () => [{ ...WEB_91, read_at: null }], comment_thread_comments: () => [mine, priya] });
+  const { result } = renderHook(() => useCommentThreads(true, true, null, true, () => {}));
+  await waitFor(() => expect(result.current.firstUnreadId).toBe(priya.id));
+});
+
+test("in a thread read to the end, no comment is the first unread", async () => {
+  backend(commentAnswers(true));
+  const { result } = renderHook(() => useCommentThreads(true, true, ISSUE_57.id, false, () => {}));
+  await waitFor(() => expect(result.current.firstUnreadId).toBeNull());
+  expect(result.current.comments).toHaveLength(THREAD_COMMENTS[ISSUE_57.id].length);
+});
+
+test("a thread that cannot be marked read stays unread and shown", async () => {
+  backend({ ...commentAnswers(true), read_comment_thread: () => Promise.reject("database is locked") });
+  const { result } = renderHook(() => useCommentThreads(true, true, PULL_63.id, false, () => {}));
+  await waitFor(() => expect(calls("read_comment_thread")).toEqual([{ id: PULL_63.id }]));
+  await act(async () => {});
+  expect([result.current.current?.id, result.current.current?.unread]).toEqual([PULL_63.id, 2]);
+});
+
 test("the comment tabs sit between the Slack and the chat tabs, with a dot while unread, and the picked one shows its thread", () => {
   backend();
   const comments = commentState({ current: PULL_63, comments: THREAD_COMMENTS[PULL_63.id], firstUnreadId: "r3001" });
@@ -58,6 +94,9 @@ test("the comment tabs sit between the Slack and the chat tabs, with a dot while
   expect(comments.pick).toHaveBeenCalledWith(ISSUE_57.id);
   fireEvent.click(button(`End #63 ${PULL_63.title}`));
   expect(comments.end).toHaveBeenCalledWith(PULL_63.id);
+  fireEvent.change(screen.getByRole("textbox", { name: "Add a comment" }), { target: { value: "Keyed by folder now." } });
+  fireEvent.click(button("Comment"));
+  expect(comments.reply).toHaveBeenCalledWith(PULL_63.id, "Keyed by folder now.");
 });
 
 test("a reply that fails keeps its text and shows why; one that is posted clears the box", async () => {
@@ -87,4 +126,18 @@ test("one tab is picked across chats, Slack and comments, and unread comment thr
   expect([result.current.comments.current, result.current.slack.current?.id]).toEqual([null, slackId]);
   const unreadSlack = result.current.slack.threads.filter((t) => t.unread > 0).length;
   expect(result.current.unreadConversations).toBe(unreadSlack + 2);
+});
+
+test("each comment tab picks and ends its own thread, and a comment's time opens it", () => {
+  backend();
+  const onPick = vi.fn();
+  const onEnd = vi.fn();
+  const { result } = renderHook(() => useCommentTabs({ threads: COMMENT_THREADS, current: null, onPick, onEnd }));
+  result.current[1].onPick();
+  result.current[2].end?.onEnd();
+  expect([onPick.mock.calls, onEnd.mock.calls]).toEqual([[[ISSUE_57.id]], [[PULL_63.id]]]);
+  const [first] = THREAD_COMMENTS[ISSUE_57.id];
+  render(<CommentThreadView thread={ISSUE_57} comments={[first]} firstUnreadId={null} onReply={vi.fn()} />);
+  fireEvent.click(document.querySelector(`a[href="${first.url}"]`)!);
+  expect(calls("open_url")).toEqual([{ url: first.url }]);
 });
