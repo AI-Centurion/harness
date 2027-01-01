@@ -65,7 +65,10 @@ pub(super) fn prepare_claude_process(script: &str, folder: &str, login: &Login, 
         // How `harness queue add` and the other commands find the item they run for (main.rs `caller_pane`).
         .env("HARNESS_PANE", handle)
         .env_remove("TMUX_PANE")
-        .envs(crate::tmux::AGENT_ENV);
+        .envs(crate::tmux::AGENT_ENV)
+        // Not for an agent in a terminal (tmux.rs), where the user can answer a prompt.
+        .envs(crate::git::NETWORK_LIMITS)
+        .envs(crate::git::limited_ssh_command(Path::new(folder)).map(|ssh| ("GIT_SSH_COMMAND", ssh)));
     login.apply(&mut process);
     process
 }
