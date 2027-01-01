@@ -172,3 +172,14 @@ fn github_repo_takes_owner_slash_name_only() {
     assert_eq!(github_repo(&json!({})), Err("repository is missing.".into()));
     assert_eq!(github_repo(&json!({ "repository": format!("o/{}", "n".repeat(199)) })), Err("repository is longer than 200 bytes.".into()));
 }
+
+#[test]
+fn every_conversation_may_call_choose_rules_without_being_asked_in_the_terminal() {
+    assert!(allowed().split(',').any(|t| t == "mcp__harness__choose_rules"));
+    assert!(names().contains(&"mcp__harness__choose_rules".to_string()));
+    let tool = TOOLS.iter().find(|t| t.name == "choose_rules").unwrap();
+    assert!(tool.description.contains("only after the user has explicitly agreed"));
+    let s = schema(tool);
+    assert_eq!(s["inputSchema"]["required"], json!(["choice"]));
+    assert_eq!(s["inputSchema"]["properties"]["choice"]["enum"], json!(["default", "keep", "save", "restore"]));
+}
