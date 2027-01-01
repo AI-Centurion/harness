@@ -22,3 +22,9 @@ test("a waiting update shows a line that opens its conversation", async () => {
   fireEvent.click(screen.getByRole("button", { name: "New default rules for agents: choose" }));
   expect(onOpen).toHaveBeenCalled();
 });
+
+test("shows nothing before the first answer", () => {
+  vi.mocked(transport.poll).mockReturnValue(new Promise(() => {}));
+  const { container } = render(<RulesUpdateNotice onOpen={() => {}} />);
+  expect(container.innerHTML).toBe("");
+});
