@@ -110,7 +110,7 @@ fn set_linked(app: &AppHandle, linked: bool) {
 }
 
 /// `conversations` without WhatsApp's unless it is `enabled`.
-pub fn shown(conversations: Vec<Conversation>, enabled: bool) -> Vec<Conversation> {
+pub fn visible_conversations(conversations: Vec<Conversation>, enabled: bool) -> Vec<Conversation> {
     conversations.into_iter().filter(|c| enabled || c.service != SERVICE).collect()
 }
 
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn whatsapp_conversations_show_only_while_it_is_enabled() {
-        let services = |enabled| shown(vec![conversation(SERVICE), conversation("other")], enabled).into_iter().map(|c| c.service).collect::<Vec<_>>();
+        let services = |enabled| visible_conversations(vec![conversation(SERVICE), conversation("other")], enabled).into_iter().map(|c| c.service).collect::<Vec<_>>();
         assert_eq!(services(true), [SERVICE, "other"]);
         assert_eq!(services(false), ["other"]);
     }

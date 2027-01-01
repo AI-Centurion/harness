@@ -31,7 +31,7 @@ pub(crate) fn unlink_whatsapp(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub(crate) fn inbox_conversations(db: State<Db>, whatsapp: State<whatsapp::Whatsapp>) -> Result<Vec<Conversation>, String> {
-    Ok(whatsapp::shown(with_db(&db, store::conversations)?, whatsapp.enabled))
+    Ok(whatsapp::visible_conversations(with_db(&db, store::conversations)?, whatsapp.enabled))
 }
 
 #[tauri::command(async)]
