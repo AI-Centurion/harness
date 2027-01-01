@@ -90,3 +90,25 @@ fn the_closest_past_default_is_the_base() {
     };
     assert_eq!(m.text, format!("{NEW}- Mine.\n"));
 }
+
+#[test]
+fn a_blank_default_shares_no_rule() {
+    assert_eq!(merge_onto_default("- Mine.", &[""], ""), MergeOutcome::Unrelated);
+}
+
+#[test]
+fn a_blank_line_the_default_adds_is_not_listed_as_incoming() {
+    let MergeOutcome::Merged(m) = merge_onto_default("- One.\n- Two.\n- Mine.", &["- One.\n- Two."], "- One.\n- Two.\n\n## More\n- Three.") else { panic!() };
+    assert_eq!(m.text, "- One.\n- Two.\n- Mine.\n\n## More\n- Three.");
+    assert_eq!(m.incoming_rules, ["## More", "- Three."]);
+}
+
+#[test]
+fn a_rule_the_user_reworded_stays_though_the_default_removed_it() {
+    let old = "- One.\n- Two rules here.\n- Three.";
+    let new = "- Four instead.\n- Three.";
+    let yours = "- One.\n- Two rules here, always.\n- Three.";
+    let MergeOutcome::Merged(m) = merge_onto_default(yours, &[old], new) else { panic!() };
+    assert_eq!(m.text, "- Four instead.\n- Two rules here, always.\n- Three.");
+    assert_eq!(m.kept_rules, [KeptRule { yours: Some("- Two rules here, always.".into()), default: None }]);
+}
