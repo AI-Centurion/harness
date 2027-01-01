@@ -47,6 +47,8 @@ beforeEach(async () => {
     list_claude_accounts: () => [],
     list_paused_claude_accounts: () => [],
     list_claude_account_thresholds: () => ({}),
+    whatsapp_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
+    inbox_conversations: () => [],
   };
   vi.mocked(invoke).mockImplementation((async (cmd: string) => answers[cmd]?.()) as typeof invoke);
   render(<SettingsDialog onClose={onClose} onSaved={onSaved} />);
