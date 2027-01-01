@@ -48,14 +48,7 @@ pub enum MergeOutcome {
 /// Merges `saved` onto `current`, taking as its base the closest of `past` and `current` itself.
 pub fn merge_onto_default(saved: &str, past: &[&str], current: &str) -> MergeOutcome {
     let yours = split_rules(saved);
-    let present: HashSet<&str> = yours.iter().map(String::as_str).collect();
-    let candidates = past.iter().copied().chain([current]);
-    // Later defaults win ties, so the current default, last, wins over any past one as close as it.
-    let closest = candidates.map(|text| (share_present(&split_rules(text), &present), text)).fold(None, |best: Option<(f64, &str)>, next| match best {
-        Some(b) if b.0 > next.0 => Some(b),
-        _ => Some(next),
-    });
-    let Some((share, base)) = closest else { return MergeOutcome::Unrelated };
+    let Some((share, base)) = closest_default(&yours, past.iter().copied().chain([current])) else { return MergeOutcome::Unrelated };
     if share < MIN_SHARE_OF_DEFAULT_RULES {
         return MergeOutcome::Unrelated;
     }
@@ -65,6 +58,16 @@ pub fn merge_onto_default(saved: &str, past: &[&str], current: &str) -> MergeOut
     let merged = three_way::merge(&split_rules(base), &split_rules(current), &yours);
     let ending = if current.ends_with('\n') { "\n" } else { "" };
     MergeOutcome::Merged(MergedRules { text: format!("{}{ending}", join_rules(&merged.rules)), incoming_rules: merged.incoming_rules, kept_rules: merged.kept_rules })
+}
+
+/// The default among `defaults`, oldest first, with the largest share of its rules in `yours`, and that share. Later
+/// defaults win ties, so the current default, last, wins over any past one as close as it.
+fn closest_default<'a>(yours: &[String], defaults: impl Iterator<Item = &'a str>) -> Option<(f64, &'a str)> {
+    let present: HashSet<&str> = yours.iter().map(String::as_str).collect();
+    defaults.map(|text| (share_present(&split_rules(text), &present), text)).fold(None, |best, next| match best {
+        Some(b) if b.0 > next.0 => Some(b),
+        _ => Some(next),
+    })
 }
 
 /// The share of `default`'s list rules found word for word in `present`; of its non-blank lines when it has no list.
