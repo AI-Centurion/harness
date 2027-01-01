@@ -80,8 +80,8 @@ pub struct HarnessCommand {
 pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "secret request",
-        usage: "secret request <name> \"<why it is needed>\"",
-        about: "Ask the user for a secret, never in the chat; prints the path of a file that holds it. Use only that path, inside commands, as in --file <path> or \"$(cat <path>)\", and never print the value. If the app is still unreachable, ask the user to restart Harness. Give it a 10-minute Bash timeout.",
+        usage: "secret request <name> \"<why it is needed / where to get it from if known>\"",
+        about: "Ask the user for a secret, never in the chat. Prints the path of a file that holds it: use that path inside commands, as in \"$(cat <path>)\", and never print the value. Give it a 10-minute Bash timeout.",
         run: secrets::request,
     },
     HarnessCommand { name: "secret done", usage: "secret done <path>", about: "Delete that file when you are done with it.", run: secrets::done },
