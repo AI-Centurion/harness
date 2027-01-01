@@ -88,7 +88,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "queue add",
         usage: "queue add <file>",
-        about: "Add the file's text to this conversation's project's queue, where it is triaged.",
+        about: "Queue the file's text in this project.",
         run: |a| print(cli::queue_add(a).map(|id| id.to_string())),
     },
     HarnessCommand {
