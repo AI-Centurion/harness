@@ -25,6 +25,12 @@ fn an_unknown_tool_is_named_in_the_error() {
 }
 
 #[test]
+fn blocking_gives_back_the_answer_or_the_error_of_the_work_it_runs() {
+    assert_eq!(tauri::async_runtime::block_on(blocking(|| Ok(7))), Ok(7));
+    assert_eq!(tauri::async_runtime::block_on(blocking(|| Err::<u8, _>("gh failed".to_string()))), Err("gh failed".to_string()));
+}
+
+#[test]
 fn refuse_edit_lets_through_only_a_task_no_worker_has_taken() {
     for state in ["queued", "hold", "clarify"] {
         assert_eq!(refuse_edit(12, state), Ok(()), "{state}");
