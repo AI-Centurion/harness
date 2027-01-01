@@ -94,7 +94,7 @@ jobs:
           key: ${{ steps.rust-cache.outputs.key }}
 
   report:
-    name: Report
+    name: Rust coverage compared with main
     needs: measure
     runs-on: ubuntu-latest
     timeout-minutes: 5

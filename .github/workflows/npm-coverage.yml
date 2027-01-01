@@ -51,7 +51,7 @@ jobs:
           retention-days: 1
 
   report:
-    name: Report
+    name: UI and relay coverage compared with main
     needs: measure
     runs-on: ubuntu-latest
     timeout-minutes: 5
