@@ -133,19 +133,24 @@ pub fn reopen_comment_thread(conn: &Connection, id: i64) -> Result<(), String> {
 /// an item with one gets its title and comments as they are now, and opens again if it was ended and has a newer
 /// comment from someone else.
 pub fn record_found_item(conn: &Connection, project: &str, found: &FoundItem, since: &str) -> Result<(), String> {
-    let existing = find_thread_id(conn, found)?;
     let tx = conn.unchecked_transaction().map_err(err)?;
-    let id = match existing {
-        Some(id) => {
-            tx.execute("UPDATE comment_threads SET title = ?2, url = ?3 WHERE id = ?1", params![id, found.title, found.url]).map_err(err)?;
-            id
-        }
-        None if has_comment_from_others_after(found, since) => add_comment_thread(&tx, project, found, since)?,
-        None => return Ok(()),
-    };
+    let Some(id) = find_or_add_thread(&tx, project, found, since)? else { return Ok(()) };
     replace_comments(&tx, id, &found.comments)?;
     reopen_comment_thread(&tx, id)?;
     tx.commit().map_err(err)
+}
+
+/// The id of the thread of `found`'s item, its title and link brought up to date; a new thread when it has none and
+/// someone else commented after `since`; else None.
+fn find_or_add_thread(conn: &Connection, project: &str, found: &FoundItem, since: &str) -> Result<Option<i64>, String> {
+    match find_thread_id(conn, found)? {
+        Some(id) => {
+            conn.execute("UPDATE comment_threads SET title = ?2, url = ?3 WHERE id = ?1", params![id, found.title, found.url]).map_err(err)?;
+            Ok(Some(id))
+        }
+        None if has_comment_from_others_after(found, since) => add_comment_thread(conn, project, found, since).map(Some),
+        None => Ok(None),
+    }
 }
 
 /// The id of the thread of `found`'s item; None while it has none.

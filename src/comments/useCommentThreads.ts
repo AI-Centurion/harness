@@ -26,7 +26,12 @@ export function useCommentThreads(owner: boolean, showing: boolean, picked: numb
     await invoke("reply_to_comment_thread", { id, text });
     refresh();
   };
-  return { threads, current, comments: current ? comments.value || [] : [], firstUnreadId, pick: onPicked, end, reply, refresh };
+  return { threads, current, comments: commentsOf(current, comments.value), firstUnreadId, pick: onPicked, end, reply, refresh };
+}
+
+// The comments read for the picked thread `current`; none while no thread is picked or they are not read yet.
+function commentsOf(current: CommentThread | null, comments: ThreadComment[] | null) {
+  return current ? comments || [] : [];
 }
 
 // The picked thread; the first when `first` and none is picked; else null.
