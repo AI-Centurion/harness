@@ -80,3 +80,13 @@ fn a_reply_goes_from_a_folder_of_the_threads_own_project_first_else_of_another()
         "No project folder holds acme/api, so the reply cannot be posted."
     );
 }
+
+#[test]
+fn an_archived_project_is_not_searched_but_a_reply_can_still_go_from_its_folder() {
+    let db = memory_db();
+    let app = repository("https://github.com/acme/app.git");
+    let id = project(&db, "Archived", &[&app]);
+    db::archive_project(&db.lock().unwrap(), &id).unwrap();
+    assert!(repositories(&db).unwrap().is_empty());
+    assert_eq!(folder_of(&db, &thread(&id, "acme/app")).unwrap(), app);
+}
