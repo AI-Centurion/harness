@@ -73,7 +73,9 @@ export function useSavedSettings(onSaved: (s: Settings) => void) {
     const sent = shown.current;
     if (!sent || !stored.current || savesTheSame(sent, stored.current)) return true;
     try {
-      await invoke("save_settings", { settings: saveArguments(sent) });
+      // The rules as last stored, so a save that did not edit them leaves alone rules changed since, as the rules
+      // conversation does (commands/settings/save.rs).
+      await invoke("save_settings", { settings: { ...saveArguments(sent), rulesBeforeEdit: stored.current.rules } });
     } catch (e) {
       setError(String(e));
       return false;
