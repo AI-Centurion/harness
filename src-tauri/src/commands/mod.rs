@@ -1,4 +1,5 @@
 pub(crate) mod background_commands;
+pub(crate) mod comment_threads;
 pub(crate) mod dictation;
 pub(crate) mod files;
 pub(crate) mod github_runs;

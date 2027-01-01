@@ -6,6 +6,7 @@ mod attachments;
 mod awake;
 mod chat;
 mod claude_answer;
+mod comment_threads;
 mod command_costs;
 mod command_handler;
 mod commands;
