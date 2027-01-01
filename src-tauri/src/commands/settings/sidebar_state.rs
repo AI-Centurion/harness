@@ -1,4 +1,4 @@
-//! The sidebar's collapsed groups, expanded Work rows, seen marks and Work group switch.
+//! The sidebar's collapsed groups, expanded Work rows and seen marks.
 
 use super::*;
 
@@ -88,10 +88,4 @@ pub(super) fn check_seen(changed: &std::collections::BTreeMap<String, i8>) -> Re
         return Err("Each seen key must be 1 to 1000 bytes, and each rank -1 to 3.".into());
     }
     Ok(())
-}
-
-/// The Work group switch: the sidebar shows Work in place of Pull requests, Agents and Working trees.
-#[tauri::command(async)]
-pub(crate) fn set_work_view(db: State<Db>, on: bool) -> Result<(), String> {
-    with_db(&db, |c| db::set_setting(c, WORK_VIEW, &on.to_string()))
 }

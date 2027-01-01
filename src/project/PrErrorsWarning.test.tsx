@@ -12,7 +12,7 @@ test("listPrErrors gives each message once after its repositories, a repository 
   expect(listPrErrors({}, {}, label)).toEqual([]);
 });
 
-test("the warning stays on the Pull requests heading when it folds, and pressing it does not fold the group", async () => {
+test("the warning stays on the Work heading when it folds, and pressing it does not fold the group", async () => {
   backend({
     pull_requests: () => {
       throw "HTTP 503";
@@ -21,8 +21,8 @@ test("the warning stays on the Pull requests heading when it folds, and pressing
   panel({ cwds: [folder("alpha")] });
   await waitFor(() => expect(prErrors()).toEqual(["alpha HTTP 503"]));
   fireEvent.click(screen.getByRole("button", { name: "Pull request errors" }));
-  expect(heading("Pull requests")).toBeTruthy();
-  fireEvent.click(heading("Pull requests"));
-  expect(await screen.findByRole("button", { name: /^Pull requests/, expanded: false })).toBeTruthy();
+  expect(heading("Work")).toBeTruthy();
+  fireEvent.click(heading("Work"));
+  expect(await screen.findByRole("button", { name: /^Work/, expanded: false })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Pull request errors" }).closest(".shut-warning")).toBeTruthy();
 });

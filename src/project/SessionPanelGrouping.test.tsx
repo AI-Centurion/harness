@@ -26,7 +26,7 @@ test("the grouping is chosen on the heading, saved per project, and read back", 
   choose("branch");
   expect(prList()).toEqual(["[shared]", "alpha", "beta", "[In one repository only]", "b2 in alpha", "b4 in beta"]);
   // Choosing from the dropdown does not fold the group.
-  expect(heading("Pull requests")).toBeTruthy();
+  expect(heading("Work")).toBeTruthy();
   first.unmount();
   panel({ cwds: [a, b] });
   await screen.findByText("alpha", { selector: ".pr-name .sr-only" });

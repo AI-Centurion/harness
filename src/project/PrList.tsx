@@ -45,28 +45,22 @@ type PrListProps = {
   isOpen: (p: FolderPr) => boolean;
   rowKey: string;
   onView: (v: View) => void;
-  onWorker?: (id: number) => void;
   workers: Worker[];
   verdicts: Verdicts;
   // What follows a row; `blockClass` is the class that fits it into the blue block of an expanded pull request above it.
   below: (p: FolderPr, depth: number, blockClass: string) => ReactNode;
-  // The Work group's button with the agents on a pull request, on its row.
-  agentIcons?: (p: FolderPr) => ReactNode;
-  // Whether a pull request shows its agents under it (the Work group).
-  isExpanded?: (p: FolderPr) => boolean;
-  // The agents shown under each pull request's row (by `prKey`); an agent there is not repeated in the row's status line.
-  under: Map<string, Worker[]>;
-  // Whether each row has a trash button, as in the Work group.
-  removable?: boolean;
+  // The button with the agents on a pull request, on its row.
+  agentIcons: (p: FolderPr) => ReactNode;
+  // Whether a pull request shows its agents under it.
+  isExpanded: (p: FolderPr) => boolean;
   children: ReactNode;
 };
 
 // What the rows need of the list.
-export type PrListRowProps = { row: GroupedPr<FolderPr>; block: Block; list: Omit<PrListProps, "rows" | "children"> & Required<Pick<PrListProps, "isExpanded">> };
+export type PrListRowProps = { row: GroupedPr<FolderPr>; block: Block; list: Omit<PrListProps, "rows" | "children"> };
 
-export function PrList({ rows, children, isExpanded = () => false, ...rest }: PrListProps) {
-  const list = { ...rest, isExpanded };
-  const blocks = blockOf(rows, isExpanded);
+export function PrList({ rows, children, ...list }: PrListProps) {
+  const blocks = blockOf(rows, list.isExpanded);
   const renderRow = (row: GroupedPr<FolderPr>, i: number) => <PrListRow key={prKey(row.pr)} row={row} block={blocks[i]} list={list} />;
   return (
     <ul>

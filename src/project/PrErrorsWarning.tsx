@@ -2,8 +2,8 @@ import { type MouseEvent, useRef } from "react";
 import { WARNING_PATH } from "../diff/MarkIcon";
 import { useBubble } from "../useBubble";
 
-// A warning triangle on the Pull requests or Work heading while a folder's repository or pull requests could not be
-// loaded, or a clean-up after a merge failed. Hovering shows the messages, each after its repositories; a click or tap
+// A warning triangle on the Work heading while a folder's repository or pull requests could not be loaded, or a
+// clean-up after a merge failed. Hovering shows the messages, each after its repositories; a click or tap
 // keeps them open until a click elsewhere. Nothing while there are none.
 export function PrErrorsWarning({ errors }: { errors: { repositories: string; message: string }[] }) {
   const { bubbleId, button, bubble, open, bubbleProps } = useBubble();

@@ -24,8 +24,7 @@ type ShownPrsInput = {
   label: (cwd: string) => string;
 };
 
-// The pull requests the Pull requests group lists, with its Show all and grouping choices. The panel reads it too,
-// so a collapsed Agents group can put each agent under its pull request's row.
+// The pull requests the Work group lists, with its Show all and grouping choices.
 export function useShownPrs({ project, cwds, open, rowKey, view, openTicketRow, workers, prVisibility, prHere, repoList, relevant, label, ...props }: ShownPrsInput) {
   const [all, setAll] = useFollowedState(`all-pull-requests:${project}:${rowKey}`, false, { ownerOnly: true });
   const [grouping, setGrouping] = usePrGrouping(project);
