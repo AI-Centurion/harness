@@ -73,19 +73,17 @@ pub fn choose(c: &Connection, dir: &Path, choice: RulesChoice) -> Result<String,
 fn carry_out(c: &Connection, dir: &Path, choice: RulesChoice) -> Result<&'static str, String> {
     match choice {
         RulesChoice::KeepMine => Ok("Kept your rules."),
-        RulesChoice::UseDefault => {
-            refuse_changed_rules(c)?;
-            save(c, dir, tmux::DEFAULT_RULES)?;
-            Ok("Saved the new default as your rules.")
-        }
+        RulesChoice::UseDefault => save_unless_changed(c, dir, tmux::DEFAULT_RULES).map(|_| "Saved the new default as your rules."),
         RulesChoice::Save(text) if text.trim().is_empty() => Err("The rules text is empty.".into()),
-        RulesChoice::Save(text) => {
-            refuse_changed_rules(c)?;
-            save(c, dir, &text)?;
-            Ok("Saved the rules.")
-        }
+        RulesChoice::Save(text) => save_unless_changed(c, dir, &text).map(|_| "Saved the rules."),
         RulesChoice::Restore => super::restore(c, dir).map(|_| "Restored the previous rules."),
     }
+}
+
+/// Saves `text` as the rules, unless they changed since the rules conversation read them.
+fn save_unless_changed(c: &Connection, dir: &Path, text: &str) -> Result<(), String> {
+    refuse_changed_rules(c)?;
+    save(c, dir, text)
 }
 
 /// Refuses when the saved rules are not the ones the rules conversation was shown: changed in Settings since, or no

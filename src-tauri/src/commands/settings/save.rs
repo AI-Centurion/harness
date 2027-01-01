@@ -57,7 +57,6 @@ pub(super) fn save_settings_in(
     write_personas_file(&data_dir, &settings.personas)?;
     let home = home?;
     let keep_awake = settings.keep_awake;
-    let rules_edited = (settings.rules != settings.rules_before_edit).then_some(settings.rules);
     let values = [
         ("folders_location", settings.folders_location),
         (notify::MAC, settings.notify_mac.to_string()),
@@ -73,14 +72,20 @@ pub(super) fn save_settings_in(
         (queue::WORKING_TREES_TOTAL, settings.working_trees_total.to_string()),
     ];
     with_db(db, |c| {
-        if let Some(text) = &rules_edited {
-            rules::save(c, &data_dir, text)?;
-        }
+        save_rules_if_edited(c, &data_dir, &settings.rules, &settings.rules_before_edit)?;
         store_in_database(c, &home, settings.plugin_allowed, settings.personas, &settings.newer_pending, &values)
     })?;
     apply_awake(keep_awake);
     queue::nudge();
     Ok(())
+}
+
+/// Saves `rules` (rules.rs `save`) when the panel edited them, so they differ from `rules_before_edit`.
+fn save_rules_if_edited(c: &Connection, data_dir: &std::path::Path, rules: &str, rules_before_edit: &str) -> Result<(), String> {
+    if rules == rules_before_edit {
+        return Ok(());
+    }
+    rules::save(c, data_dir, rules)
 }
 
 /// Writes the personas file (AGENTS_FILE), which agents read when they start, into `data_dir`.
