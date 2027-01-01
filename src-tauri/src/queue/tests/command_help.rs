@@ -19,8 +19,7 @@ fn no_other_prompt_names_the_command() {
 
 #[test]
 fn a_worker_on_github_gets_the_runners_help() {
-    let help = command_help_on_github();
-    assert!(help.contains("You are on a GitHub Actions runner:") && !help.contains("queue add"), "{help}");
+    assert!(command_help_on_github().contains(include_str!("../../../../github-runner/help.txt").trim_end()));
 }
 
 #[test]

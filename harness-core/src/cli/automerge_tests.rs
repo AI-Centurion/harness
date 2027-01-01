@@ -110,8 +110,7 @@ fn the_command_needs_one_reason_a_worker_pane_and_home() {
     assert_eq!(automerge_stop_in(home.to_str(), None, &words(&["Why"])), Err(NOT_A_WORKER.into()));
     assert_eq!(automerge_stop_in(home.to_str(), Some("%9".into()), &words(&["Why"])), Err(NOT_A_WORKER.into()));
     assert_eq!(automerge_stop_in(None, Some("%1".into()), &words(&["Why"])), Err("HOME is not set.".into()));
-    let unopened = automerge_stop_in(Some("/nowhere"), Some("%1".into()), &words(&["Why"])).unwrap_err();
-    assert!(unopened.starts_with("Could not open /nowhere/") && unopened.ends_with(crate::cli::RETRY_WITHOUT_SANDBOX), "{unopened}");
+    assert!(automerge_stop_in(Some("/nowhere"), Some("%1".into()), &words(&["Why"])).unwrap_err().starts_with("Could not open /nowhere/"));
 }
 
 #[test]

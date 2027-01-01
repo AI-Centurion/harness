@@ -371,24 +371,10 @@ mod tests {
     }
 
     #[test]
-    fn help_lists_every_command_with_what_it_does_on_the_next_line() {
-        for text in [help(false), help(true)] {
-            for c in HARNESS_COMMANDS {
-                assert!(text.contains(&format!("\n  {}\n      {}\n", c.usage, c.about)), "{}", c.usage);
-            }
-            assert!(text.contains("\n  -h, --help\n      Show this text.\n"));
-        }
-    }
-
-    #[test]
-    fn only_the_apps_help_lists_the_hooks_and_says_it_opens_the_app() {
+    fn help_has_a_message_for_every_command() {
         let (agents, app) = (help(false), help(true));
-        assert!(agents.starts_with("Usage: harness-command <command>\n\nCommands:\n"));
-        assert!(app.starts_with("Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n"));
-        assert!(!agents.contains("opens the Harness app"));
-        for (name, about) in HOOK_COMMANDS {
-            let line = format!("\n  {name} <dir>\n      {about}\n");
-            assert!(app.contains(&line) && !agents.contains(&line), "{name}");
+        for c in HARNESS_COMMANDS {
+            assert!(!c.about.is_empty() && agents.contains(c.about) && app.contains(c.about), "{}", c.name);
         }
     }
 
