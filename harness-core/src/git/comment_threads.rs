@@ -122,36 +122,3 @@ fn api_lines(cwd: &Path, args: &[&str]) -> Result<Vec<Value>, String> {
 fn text(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_string()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn bots_and_empty_reviews_are_left_out_and_my_comments_are_marked() {
-        let raw = [
-            json!({"id": 1, "user": {"login": "Ana", "type": "User"}, "body": "Looks off", "html_url": "u1", "created_at": "2026-03-01T11:00:00Z"}),
-            json!({"id": 2, "user": {"login": "dependabot[bot]", "type": "Bot"}, "body": "Bump", "html_url": "u2", "created_at": "2026-03-01T11:00:00Z"}),
-            json!({"id": 3, "user": {"login": "ME", "type": "User"}, "body": "", "state": "APPROVED", "html_url": "u3", "submitted_at": "2026-03-01T12:00:00Z"}),
-            json!({"id": 4, "user": {"login": "ana", "type": "User"}, "body": "", "state": "COMMENTED", "html_url": "u4", "submitted_at": "2026-03-01T12:00:00Z"}),
-        ];
-        let comments = comments_of("r", &raw, "me");
-        let shown: Vec<_> = comments.iter().map(|c| (c.id.as_str(), c.author.as_str(), c.mine, c.body.as_str())).collect();
-        assert_eq!(shown, [("r1", "Ana", false, "Looks off"), ("r3", "ME", true, "Approved.")]);
-        assert_eq!(comments[1].created_at, "2026-03-01T12:00:00.000Z");
-    }
-
-    #[test]
-    fn a_line_comment_names_its_file() {
-        let raw = [json!({"id": 5, "user": {"login": "ana", "type": "User"}, "path": "src/a.rs", "body": "Typo", "html_url": "u", "created_at": "2026-03-01T11:00:00Z"})];
-        assert_eq!(comments_of("l", &raw, "me")[0].body, "`src/a.rs`:\n\nTypo");
-    }
-
-    #[test]
-    fn a_search_hit_names_its_repository_and_kind() {
-        let hit = json!({"repository_url": "https://api.github.com/repos/acme/app", "number": 9, "title": "Fix", "html_url": "h", "pull_request": {}});
-        let item = item_of(&hit).unwrap();
-        assert_eq!((item.place.as_str(), item.item.as_str(), item.kind.as_str()), ("acme/app", "9", "pull_request"));
-    }
-}

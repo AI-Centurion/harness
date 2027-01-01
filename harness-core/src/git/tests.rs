@@ -29,6 +29,7 @@ mod issues;
 mod screenshots;
 mod open_question;
 mod pr_actions;
+mod comment_threads;
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")

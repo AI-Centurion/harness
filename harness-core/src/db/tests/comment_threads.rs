@@ -67,3 +67,12 @@ fn comment_times_from_github_and_jira_become_utc_text() {
     assert_eq!(comment_time("2026-03-01T12:00:00.250+0100"), "2026-03-01T11:00:00.250Z");
     assert_eq!(comment_time("not a time"), "not a time");
 }
+
+#[test]
+fn database_now_gives_the_time_in_the_format_comment_times_are_stored_in() {
+    let conn = open(":memory:").unwrap();
+    let now = database_now(&conn).unwrap();
+    assert_eq!(comment_time(&now), now);
+    let age = chrono::Utc::now() - chrono::DateTime::parse_from_rfc3339(&now).unwrap().to_utc();
+    assert!(age < chrono::TimeDelta::minutes(1), "{now}");
+}
