@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 
 mod pull_requests;
 mod pull_request_pages;
+mod pr_comments;
 mod remote_names;
 mod sweep;
 mod take_slot;

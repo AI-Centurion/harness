@@ -21,6 +21,7 @@ mod start_worker;
 mod to_start;
 mod merge_ready;
 mod screenshot_hold;
+mod pr_comments;
 mod limits;
 mod memory_gate;
 mod memory_hold;

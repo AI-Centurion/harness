@@ -651,4 +651,11 @@ pub(super) const MIGRATIONS: &[&str] = &[
     CREATE TABLE comment_thread_comments (thread_id INTEGER NOT NULL, comment_id TEXT NOT NULL, author TEXT NOT NULL,
         mine INTEGER NOT NULL, body TEXT NOT NULL, url TEXT NOT NULL, created_at TEXT NOT NULL,
         PRIMARY KEY (thread_id, comment_id));",
+    // The comments on an item's pull request that were given to its worker (db/pr_comments.rs), so each goes once:
+    // GitHub's node id of the inline comment, review or conversation comment.
+    "CREATE TABLE pr_comments_handed_over (
+        item_id INTEGER NOT NULL,
+        comment_id TEXT NOT NULL,
+        PRIMARY KEY (item_id, comment_id)
+    );",
 ];

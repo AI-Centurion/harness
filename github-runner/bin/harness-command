@@ -43,6 +43,15 @@ case "$1" in
     shift
     exec node "$program/github-runner/item-command.js" "$@"
     ;;
+  comment)
+    shift
+    if [ "${1:-}" != reply ]; then
+      echo "harness-command comment ${1:-} is not available on a GitHub runner." >&2
+      exit 1
+    fi
+    shift
+    exec sh "$program/github-runner/comment-reply.sh" "$@"
+    ;;
   timer)
     shift
     exec node "$program/github-runner/timer-command.js" "$@"
