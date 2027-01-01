@@ -57,34 +57,35 @@ pub fn open_talk(c: &Connection) -> Result<Option<db::QueueItem>, String> {
     Ok(db::queue_item(c, id).ok())
 }
 
-/// Carries out `choice`, saving under `dir`, and says what it did. Only the rules conversation can use the default
-/// or save a text, and not once the rules changed since it read them; restoring needs neither, as the rules it
-/// replaces become the previous ones.
+/// Carries out `choice`, saving under `dir`, and says what it did. Every choice but restoring ends the update.
 pub fn choose(c: &Connection, dir: &Path, choice: RulesChoice) -> Result<String, String> {
-    let reply = match choice {
-        RulesChoice::KeepMine => "Kept your rules.".to_string(),
+    let ends_update = choice != RulesChoice::Restore;
+    let done = carry_out(c, dir, choice)?;
+    if ends_update {
+        db::set_setting(c, CHOSEN_FOR, tmux::DEFAULT_RULES)?;
+    }
+    db::set_setting(c, RULES_SHOWN, &current(c)?)?;
+    Ok(format!("{done} Agents started from now on get these rules; running agents keep their old ones."))
+}
+
+/// Saves what `choice` asks for. Only the rules conversation can use the default or save a text, and not once the
+/// rules changed since it read them; restoring needs neither, as the rules it replaces become the previous ones.
+fn carry_out(c: &Connection, dir: &Path, choice: RulesChoice) -> Result<&'static str, String> {
+    match choice {
+        RulesChoice::KeepMine => Ok("Kept your rules."),
         RulesChoice::UseDefault => {
             refuse_changed_rules(c)?;
             save(c, dir, tmux::DEFAULT_RULES)?;
-            "Saved the new default as your rules.".to_string()
+            Ok("Saved the new default as your rules.")
         }
+        RulesChoice::Save(text) if text.trim().is_empty() => Err("The rules text is empty.".into()),
         RulesChoice::Save(text) => {
-            if text.trim().is_empty() {
-                return Err("The rules text is empty.".into());
-            }
             refuse_changed_rules(c)?;
             save(c, dir, &text)?;
-            "Saved the rules.".to_string()
+            Ok("Saved the rules.")
         }
-        RulesChoice::Restore => {
-            super::restore(c, dir)?;
-            db::set_setting(c, RULES_SHOWN, &current(c)?)?;
-            return Ok("Restored the previous rules.".to_string());
-        }
-    };
-    db::set_setting(c, CHOSEN_FOR, tmux::DEFAULT_RULES)?;
-    db::set_setting(c, RULES_SHOWN, &current(c)?)?;
-    Ok(format!("{reply} Agents started from now on get them; running agents keep their old rules."))
+        RulesChoice::Restore => super::restore(c, dir).map(|_| "Restored the previous rules."),
+    }
 }
 
 /// Refuses when the saved rules are not the ones the rules conversation was shown: changed in Settings since, or no
