@@ -46,10 +46,10 @@ export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => vo
   const on = chatsOn || slack.threads.length > 0 || comments.threads.length > 0;
   // The chat's tab shows while no Slack conversation's or comment thread's is picked.
   const chatShowing = !slack.current && !comments.current;
-  const { byChat: unreadBy, seenAtOpen } = useChatUnread(chats.list.chats, me, showing && chatShowing ? (chats.current?.id ?? null) : null);
+  const { byChat: unreadBy, seenAtOpen } = useChatUnread(chats.list.chats, me, showing && chatShowing && chats.current ? chats.current.id : null);
   const unreadConversations = countUnreadConversations(unreadBy, [...slack.threads, ...comments.threads]);
   useFollowView(chatsOn ? chats.current : null);
-  useOpenChat(chatsOn && showing && chatShowing ? (chats.current?.id ?? null) : null, chats.list.chats.map((c) => c.id));
+  useOpenChat(chatsOn && showing && chatShowing && chats.current ? chats.current.id : null, chats.list.chats.map((c) => c.id));
   // On a phone the open chat covers the page a presenter shows.
   const following = useIsFollowing();
   useEffect(() => {
