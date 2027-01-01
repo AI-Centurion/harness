@@ -1,6 +1,6 @@
 //! Brings the user's saved "Rules for agents" up to date with this version's default (`tmux::DEFAULT_RULES`) at app
-//! start. Saved rules equal to a default Harness shipped before are replaced; rules the user changed get a
-//! conversation that talks the new default through, and the update waits for their choice (update.rs). No Tauri.
+//! start. Saved rules equal to a default Harness shipped before are replaced; rules the user edited are merged onto the
+//! new default (merge.rs), and the update is recorded for the sidebar's notice and Settings (update.rs). No Tauri.
 
 use std::path::Path;
 
@@ -8,11 +8,11 @@ use rusqlite::Connection;
 
 use crate::{db, prompts, tmux};
 
+mod merge;
 mod save;
-mod talk;
 mod update;
+pub use merge::*;
 pub use save::*;
-pub use talk::*;
 pub use update::*;
 
 /// Every default the rules have had before this one, oldest first: `prompts/past-rules/`.
@@ -48,36 +48,27 @@ const PAST: &[&str] = &[
     prompts::text(include_str!("../../prompts/past-rules/028.md")),
 ];
 
-/// Run at each app start. Replaces saved rules that equal a past default; for rules the user changed, returns the
-/// first message of a conversation about the new default while it waits for their choice, unless one was opened for
-/// it already. With `talk` false (no project to talk in) it returns None and leaves that for a later start.
-pub fn sync(c: &Connection, dir: &Path, talk: bool) -> Result<Option<String>, String> {
-    let Some(saved) = db::get_setting(c, "rules")? else { return Ok(None) };
-    if is_past_default(saved.trim_end()) {
-        save(c, dir, tmux::DEFAULT_RULES)?;
-        return Ok(None);
-    }
-    if !talk || !pending(c)? || talk_opened(c)? {
-        return Ok(None);
-    }
-    talk_message(c).map(Some)
+/// Run at each app start. Replaces saved rules that equal a past default; merges rules the user edited onto the
+/// current default once, and records that update.
+pub fn sync(c: &Connection, dir: &Path) -> Result<(), String> {
+    sync_to_default(c, dir, PAST, tmux::DEFAULT_RULES)
 }
 
-/// Whether `saved` (trimmed) is a default Harness shipped before this one. Settings may save the text with or without
-/// its last newline.
-fn is_past_default(saved: &str) -> bool {
-    PAST.iter().any(|p| p.trim_end() == saved)
-}
-
-/// The project the conversation about a new default opens in: the one that holds Harness's own checkout (a folder
-/// named harness, or harness-harness from before the repository was renamed), else the first; None without projects.
-pub fn talk_project(c: &Connection) -> Option<String> {
-    let projects = db::visible_projects(c, false).unwrap_or_default();
-    projects
-        .iter()
-        .find(|p| p.project_contexts.iter().any(|f| Path::new(&f.path).file_name().is_some_and(|n| n == "harness" || n == "harness-harness")))
-        .or(projects.first())
-        .map(|p| p.id.clone())
+/// `sync` with the defaults given: `past`, oldest first, and `current`.
+fn sync_to_default(c: &Connection, dir: &Path, past: &[&str], current: &str) -> Result<(), String> {
+    let Some(saved) = db::get_setting(c, "rules")? else { return Ok(()) };
+    if past.iter().any(|p| p.trim_end() == saved.trim_end()) {
+        return save(c, dir, current);
+    }
+    if saved.trim_end() == current.trim_end() || db::get_setting(c, CHOSEN_FOR)?.as_deref() == Some(current) {
+        return Ok(());
+    }
+    in_savepoint(c, || {
+        db::set_setting(c, CHOSEN_FOR, current)?;
+        let MergeOutcome::Merged(merged) = merge_onto_default(&saved, past, current) else { return Ok(()) };
+        record_update(c, &RulesUpdate::new(&merged, &saved))?;
+        save(c, dir, &merged.text)
+    })
 }
 
 #[cfg(test)]

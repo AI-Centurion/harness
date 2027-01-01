@@ -125,9 +125,9 @@ fn a_guest_runs_only_what_has_a_guest_rule() {
 }
 
 #[test]
-fn only_the_owner_changes_the_rules_or_opens_their_update() {
+fn only_the_owner_reads_the_rules_update_or_restores_the_rules_it_replaced() {
     let refused = |v: Verdict| matches!(v, Verdict::Refuse(_));
-    for cmd in ["choose_rules", "open_rules_update", "rules_update_pending"] {
+    for cmd in ["rules_last_update", "mark_rules_update_seen", "restore_rules_before_update"] {
         assert!(refused(verdict(cmd, Access::Guest)), "{cmd}");
         assert!(refused(verdict(cmd, Access::Read)), "{cmd}");
         assert_eq!(verdict(cmd, Access::Full), Verdict::Run, "{cmd}");

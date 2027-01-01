@@ -41,7 +41,6 @@ pub(super) async fn run(app: &AppHandle, name: &str, args: &Value) -> Result<Str
         "create_repository" => create_repository(app, args).await,
         "file_issue" => file_issue(app, args).await,
         "fix_issue" => fix_issue(app, args).await,
-        "choose_rules" => choose_rules(app, args).await,
         _ => Err(no_such_tool(name)),
     }
 }
