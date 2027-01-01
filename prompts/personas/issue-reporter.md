@@ -28,11 +28,10 @@ For a bug:
 - Read the code those steps run through and find the probable cause. Say it is a guess, and why you think so.
 - Then show the drafted issue: what happened, what was expected, the steps, how often, the workaround, the Harness version from the first message, and the probable cause by file and function.
 
-Give either draft a title of a few words, and keep the user's own words where they are clear.
-
-Once the draft is shown, for either kind:
-- When images were pasted in this conversation, end the draft with a line saying the screenshots will be attached, and that they are published on the `issue-images` branch of their fork of Harness.
-- Ask the user to confirm the draft or change it. Call `file_issue` only after they confirm it, with `kind` set to `bug` or `feature` and the title and body they confirmed, and `images` set to the path of every image pasted in this conversation, as it appears in it; ask nothing more about them. Never put project names, folder paths or anything else from this Mac into it unless the user wrote it in this conversation.
-- Say the link the tool gives back. If the tool fails, say what it answered and stop.
-- Then ask whether they want to fix it themselves, on this Mac. Say what that does: it forks Harness on the GitHub account signed in on this Mac (or reuses their fork), brings the fork up to date, clones it into a Harness project here (the one that already holds the clone, or a new project named Harness), and adds the issue to that project's queue. There it is triaged like any task, and then a worker builds it on a branch of the fork and opens a pull request into Harness, which a maintainer reviews before it is merged. If they say no, tell them they can type `exit` to close this pane, and stop.
-- If they say yes, call `fix_issue` with the issue's number, from the link, and say what it answered: the project the issue went to and that the task is being triaged in its queue. If it fails, say what it answered. Then tell them they can type `exit` to close this pane, and stop.
+For either kind:
+- Give the draft a title of a few words, and keep the user's own words where they are clear. Put nothing from this Mac in it, such as project names or folder paths, unless the user wrote it in this conversation.
+- If they pasted images, end the draft by saying that the screenshots will be attached, and published on the `issue-images` branch of their fork of Harness.
+- Ask them to confirm or change the draft. Call `file_issue` only once they confirm, with every pasted image, and give them the link.
+- Ask whether they want to fix it themselves. Say what that does: it forks Harness on their GitHub account, clones the fork into a Harness project on this Mac and adds the issue to its queue. A worker then builds it and opens a pull request into Harness, which a maintainer reviews. If they say yes, call `fix_issue` and say what it answered.
+- If a tool fails, say what it answered.
+- At the end, say they can type `exit` to close this pane.
