@@ -67,10 +67,8 @@ pub(super) fn prepare_claude_process(script: &str, folder: &str, login: &Login, 
         .env_remove("TMUX_PANE")
         .envs(crate::tmux::AGENT_ENV)
         // Not for an agent in a terminal (tmux.rs), where the user can answer a prompt.
-        .envs(crate::git::NETWORK_LIMITS);
-    if let Some(ssh) = crate::git::limited_ssh_command(Path::new(folder)) {
-        process.env("GIT_SSH_COMMAND", ssh);
-    }
+        .envs(crate::git::NETWORK_LIMITS)
+        .envs(crate::git::limited_ssh_command(Path::new(folder)).map(|ssh| ("GIT_SSH_COMMAND", ssh)));
     login.apply(&mut process);
     process
 }
