@@ -16,7 +16,7 @@ fn gh_repo(name: &str, script: &str) -> PathBuf {
 }
 
 const ISSUE_HIT: &str = r#"{"repository_url":"https://api.github.com/repos/Acme/App","number":7,"title":"Crash","html_url":"https://github.com/Acme/App/issues/7"}"#;
-const PULL_HIT: &str = r#"{"repository_url":"https://api.github.com/repos/acme/app","number":8,"title":"Fix","html_url":"https://github.com/acme/app/pull/8","pull_request":{}}"#;
+const PULL_HIT: &str = r#"{"repository_url":"https://api.github.com/repos/Acme/App","number":8,"title":"Fix","html_url":"https://github.com/acme/app/pull/8","pull_request":{}}"#;
 const OTHER_REPOSITORY_HIT: &str = r#"{"repository_url":"https://api.github.com/repos/acme/other","number":1,"title":"No","html_url":"h"}"#;
 const NO_REPOSITORY_HIT: &str = r#"{"number":2,"title":"No","html_url":"h"}"#;
 const NO_NUMBER_HIT: &str = r#"{"repository_url":"https://api.github.com/repos/acme/app","title":"No","html_url":"h"}"#;
@@ -62,7 +62,7 @@ fn items_involving_finds_each_item_of_a_connected_repository_once_with_its_comme
         items,
         [
             ("github", "Acme/App", "7", "issue", "Crash", "https://github.com/Acme/App/issues/7"),
-            ("github", "acme/app", "8", "pull_request", "Fix", "https://github.com/acme/app/pull/8"),
+            ("github", "Acme/App", "8", "pull_request", "Fix", "https://github.com/acme/app/pull/8"),
         ]
     );
     let issue: Vec<_> = found[0].comments.iter().map(|c| (c.id.as_str(), c.author.as_str(), c.mine, c.body.as_str(), c.url.as_str(), c.created_at.as_str())).collect();
@@ -77,9 +77,9 @@ fn items_involving_finds_each_item_of_a_connected_repository_once_with_its_comme
             "api repos/Acme/App/issues/7/comments --paginate --jq .[]".to_string(),
             search("reviewed-by:@me"),
             search("review-requested:@me"),
-            "api repos/acme/app/issues/8/comments --paginate --jq .[]".to_string(),
-            "api repos/acme/app/pulls/8/reviews --paginate --jq .[]".to_string(),
-            "api repos/acme/app/pulls/8/comments --paginate --jq .[]".to_string(),
+            "api repos/Acme/App/issues/8/comments --paginate --jq .[]".to_string(),
+            "api repos/Acme/App/pulls/8/reviews --paginate --jq .[]".to_string(),
+            "api repos/Acme/App/pulls/8/comments --paginate --jq .[]".to_string(),
         ]
     );
 }

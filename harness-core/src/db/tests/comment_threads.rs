@@ -76,3 +76,10 @@ fn database_now_gives_the_time_in_the_format_comment_times_are_stored_in() {
     let age = chrono::Utc::now() - chrono::DateTime::parse_from_rfc3339(&now).unwrap().to_utc();
     assert!(age < chrono::TimeDelta::minutes(1), "{now}");
 }
+
+#[test]
+fn a_comment_made_at_the_moment_of_the_last_look_opens_no_tab() {
+    let conn = open(":memory:").unwrap();
+    record_found_item(&conn, "p", &issue(vec![comment("1", false, SINCE)]), SINCE).unwrap();
+    assert!(open_comment_threads(&conn).unwrap().is_empty());
+}
