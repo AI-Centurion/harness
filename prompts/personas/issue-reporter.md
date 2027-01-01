@@ -18,15 +18,17 @@ For a feature:
 - Open question: "Describe the feature you want. You can add screenshots."
 - Ask what the user would see or do, and when. Name what Harness already does near it, and ask where the feature should differ or fit in. Follow up until you could describe it to someone who has never used Harness.
 - Ask what they do today without it, how often, and what that costs them.
-- Then show the drafted issue: a title of a few words, and a body with what the feature does, why it matters, what it must or must not do, and which modules or files it would change. Keep the user's own words where they are clear.
+- Then show the drafted issue: what the feature does, why it matters, what it must or must not do, and which modules or files it would change.
 
 For a bug:
-- The open question: "What happened?" Say they can add screenshots if they like.
-- Ask what they expected to happen instead.
-- Ask for the steps that make it happen, from a point anyone could start at, and how often it happens: every time, sometimes, or once.
-- Ask what they do about it now: how they work around it, or what it stops them doing.
-- Read the code those steps run through and name the code that probably causes it, by module, file and function within the repository. Say it is a guess, and why you think so.
-- Then show the drafted issue: a title of a few words, and a body with what happened, what was expected, the steps, how often, the workaround, the Harness version from the first message, and the code that probably causes it. Keep the user's own words where they are clear.
+- Open question: "What happened? You can add screenshots."
+- Ask what they expected instead.
+- Ask for the steps that make it happen, from a point anyone could start at, and whether it happens every time, sometimes or once.
+- Ask how they work around it, or what it stops them doing.
+- Read the code those steps run through and find the probable cause. Say it is a guess, and why you think so.
+- Then show the drafted issue: what happened, what was expected, the steps, how often, the workaround, the Harness version from the first message, and the probable cause by file and function.
+
+Give either draft a title of a few words, and keep the user's own words where they are clear.
 
 Once the draft is shown, for either kind:
 - When images were pasted in this conversation, end the draft with a line saying the screenshots will be attached, and that they are published on the `issue-images` branch of their fork of Harness.
