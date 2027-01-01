@@ -5,13 +5,13 @@ use super::*;
 /// The pool of working trees of queue workers and conversations alike, shared by every repository: `wt-<n>` folders
 /// (`slot_name`).
 pub fn pool(home: &Path) -> PathBuf {
-    home.join("harness-harness/worktrees")
+    crate::harness_folder(home).join("worktrees")
 }
 
 /// The folder where conversations' working trees were kept, as `wtc-<n>` folders, before they shared `pool`; emptied
 /// and removed as its trees come free (`retire_pool`).
 pub fn old_conversation_pool(home: &Path) -> PathBuf {
-    home.join("harness-harness/conversation-worktrees")
+    crate::harness_folder(home).join("conversation-worktrees")
 }
 
 /// The name of the slot numbered `n` in pool `root` for the agent called `agent` (names.rs), as `wt-2-plucky-otter`;

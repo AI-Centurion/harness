@@ -1,4 +1,4 @@
-/* diff/DocumentChanges.tsx: a Markdown file's changes rendered as a document. An added part sits on the added-line
+/* diff/DocumentChangesView.tsx: a Markdown file's changes rendered as a document. An added part sits on the added-line
    tint with a solid bar at its left; a removed one on the removed-line tint, struck through. The theme variables give
    each theme its own tints. */
 .diff-document ins.document-added,

@@ -6,7 +6,7 @@ export const moveName = (path: string) => `tree-${path.replace(/[^\w-]/g, "_")}`
 // followed by `-<agent name>` while an agent holds it (git.rs `is_slot`).
 export const isSlot = (path: string) => /^(wtc?-\d+(-.+)?|agent-\d+(-.+)?)$/.test(baseName(path));
 // Whether a working tree is the copy of `main` triagers read (git.rs `triage_copy`), which Harness keeps for itself.
-export const isTriageCopy = (path: string) => path.includes("/harness-harness/triage/");
+export const isTriageCopy = (path: string) => /\/harness-harness(-dev)?\/triage\//.test(path);
 
 // A slot of the pool as its folder's name and the branch of `holder`, the queue item that holds it (its recorded
 // branch, also while the slot is detached), or for a conversation the branch checked out there; any other working

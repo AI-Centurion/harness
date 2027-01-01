@@ -4,7 +4,7 @@ import { Markdown } from "../markdown";
 import { type DiffFile, type DiffLine } from "./types";
 import { type FileSource } from "./files";
 import { textBeforeChanges } from "./documentChanges";
-import { DocumentChanges } from "./DocumentChanges";
+import { DocumentChangesView } from "./DocumentChangesView";
 import { useWholeDiff, type WholeDiff } from "./useWholeDiff";
 
 // A Markdown file's changes rendered as a document: its text at the pull request's head commit, compared with the text
@@ -23,7 +23,7 @@ export function FileDocument({ f, source }: { f: DiffFile; source: FileSource })
   if (!Array.isArray(lines)) return lines;
   const before = textBeforeChanges(head.text, lines);
   if (before === null) return wholeDocument("The diff does not match the file at the head commit, so this is the whole document.");
-  return <DocumentChanges before={before} after={head.text} source={source} path={f.path} />;
+  return <DocumentChangesView before={before} after={head.text} source={source} path={f.path} />;
 }
 
 // The whole diff's lines, or what shows while it loads or once it could not be had.

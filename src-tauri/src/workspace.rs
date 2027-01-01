@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 pub fn root(home: &Path) -> PathBuf {
-    home.join("harness-harness").join("projects")
+    harness_core::harness_folder(home).join("projects")
 }
 
 /// Creates the project's folder if it is missing, and returns its path.
