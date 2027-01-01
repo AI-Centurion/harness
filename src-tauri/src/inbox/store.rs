@@ -1,0 +1,261 @@
+//! The inbox's tables: conversations, their messages, and the names of the people in them, each under the service they
+//! came from.
+
+use rusqlite::{params, Connection, OptionalExtension, Row};
+use serde::{Deserialize, Serialize};
+
+fn text(e: rusqlite::Error) -> String {
+    e.to_string()
+}
+
+// proof of concept: made here at each start; move into harness-core's migrations when the inbox is kept.
+pub fn create_tables(c: &Connection) -> Result<(), String> {
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS inbox_people (
+            service TEXT NOT NULL, address TEXT NOT NULL, name TEXT NOT NULL,
+            PRIMARY KEY (service, address));
+         CREATE TABLE IF NOT EXISTS inbox_conversations (
+            id INTEGER PRIMARY KEY, service TEXT NOT NULL, address TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+            is_group INTEGER NOT NULL DEFAULT 0, muted INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (service, address));
+         CREATE TABLE IF NOT EXISTS inbox_messages (
+            id INTEGER PRIMARY KEY, conversation INTEGER NOT NULL, service_id TEXT NOT NULL, sender TEXT NOT NULL,
+            from_me INTEGER NOT NULL, read INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL,
+            file_name TEXT NOT NULL, mime TEXT NOT NULL, sent_at INTEGER NOT NULL, service_data TEXT NOT NULL,
+            edited INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (conversation, service_id));
+         CREATE INDEX IF NOT EXISTS inbox_messages_by_time ON inbox_messages (conversation, sent_at);",
+    )
+    .map_err(text)
+}
+
+/// What a service reports: new names, conversations, messages and changes to them.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Update {
+    people: Vec<PersonUpdate>,
+    conversations: Vec<ConversationUpdate>,
+    messages: Vec<MessageUpdate>,
+    edits: Vec<Edit>,
+    read_up_to: Vec<ReadUpTo>,
+}
+
+#[derive(Deserialize)]
+struct PersonUpdate {
+    address: String,
+    name: String,
+    /// A phone number in place of a name: kept only while no name is known.
+    placeholder: bool,
+}
+
+#[derive(Deserialize)]
+struct ConversationUpdate {
+    address: String,
+    name: String,
+    group: bool,
+}
+
+#[derive(Deserialize)]
+struct MessageUpdate {
+    conversation: String,
+    id: String,
+    sender: String,
+    from_me: bool,
+    read: bool,
+    kind: String,
+    text: String,
+    file_name: String,
+    mime: String,
+    sent_at: i64,
+    service_data: String,
+}
+
+#[derive(Deserialize)]
+struct Edit {
+    conversation: String,
+    id: String,
+    sender: String,
+    from_me: bool,
+    text: String,
+    deleted: bool,
+}
+
+#[derive(Deserialize)]
+struct ReadUpTo {
+    conversation: String,
+    at: i64,
+}
+
+pub fn save(c: &Connection, service: &str, u: &Update) -> Result<(), String> {
+    let t = c.unchecked_transaction().map_err(text)?;
+    for p in &u.people {
+        let known = if p.placeholder { "DO NOTHING" } else { "DO UPDATE SET name = excluded.name" };
+        let insert = format!("INSERT INTO inbox_people (service, address, name) VALUES (?1, ?2, ?3) ON CONFLICT (service, address) {known}");
+        t.execute(&insert, params![service, p.address, p.name]).map_err(text)?;
+    }
+    for v in &u.conversations {
+        t.execute(
+            "INSERT INTO inbox_conversations (service, address, name, is_group) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (service, address) DO UPDATE SET name = CASE WHEN excluded.name = '' THEN name ELSE excluded.name END",
+            params![service, v.address, v.name, v.group],
+        )
+        .map_err(text)?;
+    }
+    for m in &u.messages {
+        t.execute(
+            "INSERT INTO inbox_messages (conversation, service_id, sender, from_me, read, kind, text, file_name, mime, sent_at, service_data)
+             SELECT id, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 FROM inbox_conversations WHERE service = ?1 AND address = ?2
+             ON CONFLICT (conversation, service_id) DO NOTHING",
+            params![service, m.conversation, m.id, m.sender, m.from_me, m.read, m.kind, m.text, m.file_name, m.mime, m.sent_at, m.service_data],
+        )
+        .map_err(text)?;
+    }
+    for e in &u.edits {
+        // Only the message's own sender may change it. A group admin's deletion of someone else's message is left out.
+        t.execute(
+            "UPDATE inbox_messages SET text = ?3, edited = NOT ?4, deleted = ?4
+             WHERE service_id = ?5 AND from_me = ?6 AND (from_me OR sender = ?7)
+             AND conversation = (SELECT id FROM inbox_conversations WHERE service = ?1 AND address = ?2)",
+            params![service, e.conversation, e.text, e.deleted, e.id, e.from_me, e.sender],
+        )
+        .map_err(text)?;
+    }
+    for r in &u.read_up_to {
+        t.execute(
+            "UPDATE inbox_messages SET read = 1 WHERE sent_at <= ?3
+             AND conversation = (SELECT id FROM inbox_conversations WHERE service = ?1 AND address = ?2)",
+            params![service, r.conversation, r.at],
+        )
+        .map_err(text)?;
+    }
+    t.commit().map_err(text)
+}
+
+/// Forgets everything that came from `service`.
+pub fn clear(c: &Connection, service: &str) -> Result<(), String> {
+    c.execute("DELETE FROM inbox_messages WHERE conversation IN (SELECT id FROM inbox_conversations WHERE service = ?1)", [service]).map_err(text)?;
+    c.execute("DELETE FROM inbox_conversations WHERE service = ?1", [service]).map_err(text)?;
+    c.execute("DELETE FROM inbox_people WHERE service = ?1", [service]).map_err(text)?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct Conversation {
+    pub id: i64,
+    pub service: String,
+    #[serde(skip)]
+    pub address: String,
+    pub name: String,
+    pub group: bool,
+    pub muted: bool,
+    pub unread: i64,
+    /// The newest message, for the list.
+    pub last_text: String,
+    pub last_kind: String,
+    pub last_from_me: bool,
+    pub last_at: i64,
+}
+
+const CONVERSATIONS: &str = "SELECT v.id, v.service, v.address, COALESCE(NULLIF(v.name, ''), p.name, 'Unnamed group'), v.is_group, v.muted,
+        (SELECT COUNT(*) FROM inbox_messages u WHERE u.conversation = v.id AND NOT u.read),
+        CASE WHEN m.deleted THEN 'Message deleted' WHEN m.text = '' THEN m.file_name ELSE m.text END, m.kind, m.from_me, m.sent_at
+    FROM inbox_conversations v
+    JOIN inbox_messages m ON m.id = (SELECT id FROM inbox_messages WHERE conversation = v.id ORDER BY sent_at DESC, id DESC LIMIT 1)
+    LEFT JOIN inbox_people p ON p.service = v.service AND p.address = v.address AND NOT v.is_group";
+
+fn conversation_row(r: &Row) -> rusqlite::Result<Conversation> {
+    Ok(Conversation {
+        id: r.get(0)?,
+        service: r.get(1)?,
+        address: r.get(2)?,
+        name: r.get(3)?,
+        group: r.get(4)?,
+        muted: r.get(5)?,
+        unread: r.get(6)?,
+        last_text: r.get::<_, String>(7)?.chars().take(200).collect(),
+        last_kind: r.get(8)?,
+        last_from_me: r.get(9)?,
+        last_at: r.get(10)?,
+    })
+}
+
+/// Every conversation with a message, the newest first.
+pub fn conversations(c: &Connection) -> Result<Vec<Conversation>, String> {
+    let mut q = c.prepare(&format!("{CONVERSATIONS} ORDER BY m.sent_at DESC")).map_err(text)?;
+    let rows = q.query_map([], conversation_row).map_err(text)?;
+    rows.collect::<Result<_, _>>().map_err(text)
+}
+
+pub fn conversation(c: &Connection, id: i64) -> Result<Conversation, String> {
+    let found = c.query_row(&format!("{CONVERSATIONS} WHERE v.id = ?1"), [id], conversation_row).optional().map_err(text)?;
+    found.ok_or_else(|| "This conversation is no longer in the inbox.".into())
+}
+
+#[derive(Serialize)]
+pub struct Message {
+    pub id: i64,
+    #[serde(skip)]
+    pub service_id: String,
+    pub sender: String,
+    pub from_me: bool,
+    pub kind: String,
+    pub text: String,
+    pub file_name: String,
+    pub mime: String,
+    pub sent_at: i64,
+    #[serde(skip)]
+    pub service_data: String,
+    pub edited: bool,
+    pub deleted: bool,
+    #[serde(skip)]
+    pub conversation: i64,
+}
+
+const MESSAGES: &str = "SELECT m.id, m.service_id, COALESCE(p.name, 'Unknown number'), m.from_me, m.kind, m.text, m.file_name, m.mime, m.sent_at,
+        m.service_data, m.edited, m.deleted, m.conversation
+    FROM inbox_messages m JOIN inbox_conversations v ON v.id = m.conversation
+    LEFT JOIN inbox_people p ON p.service = v.service AND p.address = m.sender";
+
+fn message_row(r: &Row) -> rusqlite::Result<Message> {
+    Ok(Message {
+        id: r.get(0)?,
+        service_id: r.get(1)?,
+        sender: r.get(2)?,
+        from_me: r.get(3)?,
+        kind: r.get(4)?,
+        text: r.get(5)?,
+        file_name: r.get(6)?,
+        mime: r.get(7)?,
+        sent_at: r.get(8)?,
+        service_data: r.get(9)?,
+        edited: r.get(10)?,
+        deleted: r.get(11)?,
+        conversation: r.get(12)?,
+    })
+}
+
+/// The conversation's newest `limit` messages, oldest first.
+pub fn messages(c: &Connection, conversation: i64, limit: i64) -> Result<Vec<Message>, String> {
+    let mut q = c.prepare(&format!("{MESSAGES} WHERE m.conversation = ?1 ORDER BY m.sent_at DESC, m.id DESC LIMIT ?2")).map_err(text)?;
+    let rows = q.query_map([conversation, limit], message_row).map_err(text)?;
+    let mut messages: Vec<Message> = rows.collect::<Result<_, _>>().map_err(text)?;
+    messages.reverse();
+    Ok(messages)
+}
+
+pub fn message(c: &Connection, id: i64) -> Result<Message, String> {
+    c.query_row(&format!("{MESSAGES} WHERE m.id = ?1"), [id], message_row).map_err(text)
+}
+
+/// Marks the conversation read, and gives the messages that were not, for the service to mark too.
+pub fn read(c: &Connection, conversation: i64) -> Result<Vec<Message>, String> {
+    let mut q = c.prepare(&format!("{MESSAGES} WHERE m.conversation = ?1 AND NOT m.read")).map_err(text)?;
+    let rows = q.query_map([conversation], message_row).map_err(text)?;
+    let unread = rows.collect::<Result<_, _>>().map_err(text)?;
+    c.execute("UPDATE inbox_messages SET read = 1 WHERE conversation = ?1", [conversation]).map_err(text)?;
+    Ok(unread)
+}
+
+pub fn set_muted(c: &Connection, conversation: i64, muted: bool) -> Result<(), String> {
+    c.execute("UPDATE inbox_conversations SET muted = ?2 WHERE id = ?1", params![conversation, muted]).map(|_| ()).map_err(text)
+}
