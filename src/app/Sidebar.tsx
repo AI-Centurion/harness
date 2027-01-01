@@ -120,7 +120,6 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   setSettingsOpen: Setter<boolean>;
   // Starts an issue-report conversation and opens it (issueReport.ts).
   reportIssue: () => Promise<void>;
-  // Opens the conversation about a new default of the Rules for agents, starting one if none is open.
   // The chat whose tab is open (chat.tsx): only its projects show, and they do not drag, until it is minimised.
   chatFocus?: ChatFocus | null;
   // The owner's open Slack conversations, pinned above the projects while Collaborate shows; `open` opens one's tab.
