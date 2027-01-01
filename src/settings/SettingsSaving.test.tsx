@@ -19,7 +19,6 @@ const LOADED = {
   sharing: true,
   agents_at_once: 1,
   working_trees_total: 8,
-  work_view: false,
   theme: "dark",
   personas: { personas: [{ name: "dev", description: "", model: "", tools: "", body: "", role: "" }], newer: {} },
   default_personas: [],
@@ -64,7 +63,6 @@ const tick = (name: string) => act(async () => void fireEvent.click(box(name)));
 
 const AWAKE = "Keep this Mac awake";
 const SYSTEM = "Show system project";
-const WORK = "Show the Work group";
 const SHORTCUTS = "Show keyboard shortcuts on buttons";
 
 test("a tick is saved at once and applied, with the dialog still open and no Save in it", async () => {
@@ -151,16 +149,6 @@ test("a change made while another is being saved is sent after it, and outlives 
   expect(sent()).toHaveLength(2);
   expect(sent()[1]).toMatchObject({ keepAwake: true, showSystemProject: true });
   expect([box(AWAKE).checked, box(SYSTEM).checked]).toEqual([true, true]);
-});
-
-test("the Work group's own save, answered late, keeps a change made meanwhile and sends nothing more", async () => {
-  let done!: () => void;
-  answers.set_work_view = () => new Promise<void>((resolve) => (done = resolve));
-  await tick(WORK);
-  await tick(AWAKE);
-  await act(async () => done());
-  expect([box(WORK).checked, box(AWAKE).checked]).toEqual([true, false]);
-  expect(sent()).toHaveLength(1);
 });
 
 test("a persona the back end refuses stays open as typed, and the list keeps the old one", async () => {

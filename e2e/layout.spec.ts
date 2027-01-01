@@ -38,7 +38,7 @@ const wide = (page: Page, selectors: string[]) =>
     selectors,
   );
 
-// The lines the open project's Pull requests heading takes: the distinct rounded middles of its parts (its icon,
+// The lines the open project's Work heading takes: the distinct rounded middles of its parts (its icon,
 // its words, the grouping dropdown). One when they all sit on one line.
 const prHeadingLines = (page: Page) =>
   page
@@ -70,7 +70,7 @@ for (const scenario of SCENARIOS) {
 }
 
 test("busy-queue's Work group shows a pull request's agent and the agent's working tree under it", async ({ page }) => {
-  await open(page, "busy-queue&work");
+  await open(page, "busy-queue");
   if (await page.locator(".nav-open-button").isVisible()) await openSidebarDrawer(page);
   const nav = page.locator("#nav");
   await nav.getByRole("button", { name: "Show the agents on #42" }).click();
@@ -82,7 +82,7 @@ test("busy-queue's Work group shows a pull request's agent and the agent's worki
 
 for (const grouping of ["files", "repo", "branch", "next", "none"]) {
   test(`many-pull-requests' Work group grouped by ${grouping}`, async ({ page }) => {
-    await open(page, "many-pull-requests&work");
+    await open(page, "many-pull-requests");
     if (await page.locator(".nav-open-button").isVisible()) await openSidebarDrawer(page);
     const nav = page.locator("#nav");
     // The folded projects have the same list, hidden.
@@ -203,8 +203,8 @@ test.describe("desktop", () => {
     await withinWidth(page, projectNames(page));
     await withinWidth(page, page.locator("#queue .queue-section"));
     await expect(page.locator("#queue .queue-section").first()).toBeInViewport();
-    await withinWidth(page, page.locator("#nav .pr-status"));
-    await expect(page.locator("#nav .pr-status").first()).toBeInViewport();
+    await withinWidth(page, page.locator("#nav .item.pr .spinner"));
+    await expect(page.locator("#nav .item.pr .spinner").first()).toBeInViewport();
   });
 
   test("busy-queue's Jira issues list in the sidebar, Show all adds the others with Load more, and one opens beside them", async ({ page }) => {
@@ -291,7 +291,7 @@ test.describe("desktop", () => {
     await expect(pane).toHaveCount(0);
   });
 
-  test("busy-queue's Pull requests heading fits on one line", async ({ page }) => {
+  test("busy-queue's Work heading fits on one line", async ({ page }) => {
     await open(page, "busy-queue");
     expect(await prHeadingLines(page)).toHaveLength(1);
   });
@@ -485,7 +485,7 @@ test.describe("phone", () => {
     await expect(page).toHaveScreenshot("busy-queue-sidebar.png", { fullPage: true });
   });
 
-  test("busy-queue's Pull requests heading fits on one line in the sidebar drawer", async ({ page }) => {
+  test("busy-queue's Work heading fits on one line in the sidebar drawer", async ({ page }) => {
     await open(page, "busy-queue");
     await page.locator(".nav-open-button").click();
     expect(await prHeadingLines(page)).toHaveLength(1);

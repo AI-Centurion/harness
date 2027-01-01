@@ -9,7 +9,6 @@ import { type Settings } from "./types";
 import { type SaveSettings, type SaveSettingsWhenIdle } from "./useSavedSettings";
 import { SettingsRows } from "./window/SettingsCard";
 import { SettingsRow, SwitchRow } from "./window/SettingsRow";
-import { WorkViewSwitch } from "./WorkViewSwitch";
 
 type Props = { settings: Settings | null; save: SaveSettings; saveWhenIdle: SaveSettingsWhenIdle };
 
@@ -26,7 +25,6 @@ export function GeneralPage(props: Props) {
       <MacSettings {...props} />
       <SettingsRows title="Appearance">
         <ThemeSetting settings={settings} save={save} />
-        <WorkViewSwitch settings={settings} save={save} />
         <SwitchRow
           icon="keyboard"
           name="Show keyboard shortcuts on buttons"

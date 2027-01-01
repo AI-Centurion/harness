@@ -296,14 +296,11 @@ test("answers an agent's raw prompt with both copies, or why there are none for 
   expect(await send("raw_prompt", { itemId: itemId("api", true) })).toMatchObject({ kind: "noCopies" });
 });
 
-test("keeps the work view and theme it is given in the settings it answers", async () => {
-  const before = (await send("get_settings")) as { work_view: boolean; theme: string };
-  const [view, theme] = [before.work_view, before.theme];
-  await send("set_work_view", { on: !view });
+test("keeps the theme it is given in the settings it answers, and leaves the other settings alone", async () => {
+  const before = { ...((await send("get_settings")) as { theme: string }) };
   await send("set_theme", { theme: "mock-theme" });
-  expect(await send("get_settings")).toMatchObject({ work_view: !view, theme: "mock-theme" });
-  await send("set_work_view", { on: view });
-  await send("set_theme", { theme });
+  expect(await send("get_settings")).toEqual({ ...before, theme: "mock-theme" });
+  await send("set_theme", { theme: before.theme });
 });
 
 test("answers the release history, the tickets closed today and the metrics from the scenario", async () => {

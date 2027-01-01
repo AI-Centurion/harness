@@ -50,21 +50,21 @@ test("a worker's blue dot stays when it starts working again, and goes when the 
   select("p1");
   render(<App />);
   // The group's heading; its dot shows only while the group is shut.
-  const agents = () => screen.getByRole("button", { name: /^Agents/ });
+  const work = () => screen.getByRole("button", { name: /^Work(,|$)/ });
   const row = () => document.querySelector(".agent-row")!;
   await waitFor(() => expect(row()?.querySelector(".dot.unread")).toBeTruthy());
   backend.queue = [item(12, "p1", { agent_working: true, worker_pane: "%3", state: "working" })];
   await waitFor(() => expect(row().querySelector(".spinner")).toBeTruthy(), { timeout: 4000 });
   expect(row().querySelector(".dot.unread")).toBeTruthy();
-  fireEvent.click(agents());
-  await waitFor(() => expect(agents().getAttribute("aria-label")).toBe("Agents, 1 hidden, something here changed"));
-  fireEvent.click(agents());
+  fireEvent.click(work());
+  await waitFor(() => expect(work().getAttribute("aria-label")).toBe("Work, 1 hidden, something here changed"));
+  fireEvent.click(work());
   await waitFor(() => expect(row()).toBeTruthy());
   fireEvent.click(within(row() as HTMLElement).getByText("item 12"));
   await waitFor(() => expect(row().querySelector(".dot.unread")).toBeNull());
-  fireEvent.click(agents());
-  await waitFor(() => expect(agents().getAttribute("aria-label")).toBe("Agents, 1 hidden"));
-  fireEvent.click(agents());
+  fireEvent.click(work());
+  await waitFor(() => expect(work().getAttribute("aria-label")).toBe("Work, 1 hidden"));
+  fireEvent.click(work());
   await waitFor(() => expect(row()).toBeTruthy());
 });
 
