@@ -84,7 +84,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         about: "Ask the user for a secret, never in the chat. Prints the path of a file that holds it: use that path inside commands, as in \"$(cat <path>)\", and never print the value. Give it a 10-minute Bash timeout.",
         run: secrets::request,
     },
-    HarnessCommand { name: "secret done", usage: "secret done <path>", about: "Delete that file when you are done with it.", run: secrets::done },
+    HarnessCommand { name: "secret done", usage: "secret done <path>", about: "Delete the secret's file once you are done with it.", run: secrets::done },
     HarnessCommand {
         name: "queue add",
         usage: "queue add <file>",
