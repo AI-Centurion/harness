@@ -33,3 +33,10 @@ export const inboxAnswers = {
   send_inbox_message: () => null,
   draft_inbox_reply: () => "Hi Maria, I'll read it this afternoon and come back to you by [time].",
 };
+
+// `inboxAnswers` for a user messaging is on for, or one it is off for, who has no conversations.
+export const inboxAnswersWith = (messagingOn: boolean) => ({
+  ...inboxAnswers,
+  messaging_enabled: () => messagingOn,
+  inbox_conversations: () => (messagingOn ? conversations : []),
+});

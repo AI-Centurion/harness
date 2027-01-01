@@ -15,7 +15,7 @@ import { followAnswers } from "./follow";
 import { globalMetrics } from "./globalMetrics";
 import { qualityAnswers } from "./codeQuality";
 import { PERSONAS } from "./personas";
-import { inboxAnswers } from "./inbox";
+import { inboxAnswersWith } from "./inbox";
 import { slackAnswers } from "./slack";
 import { commentAnswers } from "./comments";
 import { issueAnswers } from "./issues";
@@ -76,6 +76,9 @@ export function logPage(log: Entry[], before: unknown, after: unknown): LogPage 
 function streamTerminal(output: Channel<ArrayBuffer>) {
   TERMINAL_OUTPUT.forEach((chunk, i) => setTimeout(() => output.onmessage(encoder.encode(chunk).buffer as ArrayBuffer), (i + 1) * TERMINAL_TICK_MS));
 }
+
+// Messaging is on for a few GitHub users only (src-tauri/src/feature_flags.rs); here with `?messaging`.
+const MESSAGING_ON = new URLSearchParams(location.search).has("messaging");
 
 const settings = {
   rules: "",
@@ -288,7 +291,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...qualityAnswers(),
     ...fileAnswers(),
     ...backups,
-    ...inboxAnswers,
+    ...inboxAnswersWith(MESSAGING_ON),
     ...slackAnswers(s.name === "busy-queue"),
     ...commentAnswers(s.name === "busy-queue"),
     ...issueAnswers(s.name === "busy-queue", HARNESS),
