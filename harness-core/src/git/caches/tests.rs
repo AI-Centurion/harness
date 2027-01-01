@@ -72,7 +72,7 @@ fn a_rust_slot_builds_into_its_cache() {
     let (home, repo, root) = rust("link", "/target\n");
     let slot = add_slot(&repo, &root, "wt-1-odd-yak");
     link_cargo_target(&root, &slot);
-    let cache = home.join("harness-harness/caches/wt-1").join(super::folder_key(&repo)).join("cargo-target");
+    let cache = crate::harness_folder(&home).join("caches/wt-1").join(super::folder_key(&repo)).join("cargo-target");
     assert_eq!(link_of(&slot), Some(cache.clone()));
     assert!(cache.is_dir());
     assert!(clean(&slot), "the link is ignored");
@@ -88,7 +88,7 @@ fn a_target_folder_already_in_the_slot_becomes_its_cache() {
     std::fs::create_dir_all(slot.join("target/debug")).unwrap();
     std::fs::write(slot.join("target/debug/built"), "x").unwrap();
     link_cargo_target(&root, &slot);
-    let cache = home.join("harness-harness/caches/wt-1").join(super::folder_key(&repo)).join("cargo-target");
+    let cache = crate::harness_folder(&home).join("caches/wt-1").join(super::folder_key(&repo)).join("cargo-target");
     assert_eq!(link_of(&slot), Some(cache.clone()));
     assert!(cache.join("debug/built").exists());
     // `cargo clean` leaves a folder again; its build is the newer, so it replaces the cache's.
@@ -140,7 +140,7 @@ fn clearing_keeps_only_the_cache_a_held_slot_builds_in() {
     let (home, repo, root) = rust("clear", "/target\n");
     let held = add_slot(&repo, &root, "wt-1-odd-yak");
     let free = add_slot(&repo, &root, "wt-2");
-    let caches = home.join("harness-harness/caches");
+    let caches = crate::harness_folder(&home).join("caches");
     let own = caches.join("wt-1").join(super::folder_key(&repo));
     for cache in [own.clone(), caches.join("wt-1/other-repo"), caches.join("wt-2/x"), caches.join("wt-9/x"), caches.join("wtc-1/x")] {
         std::fs::create_dir_all(&cache).unwrap();

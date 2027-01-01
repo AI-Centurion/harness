@@ -1,9 +1,21 @@
 import { baseName, unreadKey, type Worker } from "../util";
 import { TreeIcon } from "../icons";
-import { type AgentRowProps } from "./AgentWithTree";
-import { WorkerRow } from "./WorkerRow";
+import { type FileTrees } from "./types";
+import { type RenameWorker, WorkerRow } from "./WorkerRow";
 
-type WorkAgentProps = Omit<AgentRowProps, "holdsTree" | "branchOf"> & {
+// What the Work group's agent rows need.
+export type AgentRowProps = {
+  unread: Set<string>;
+  openWorker?: number | null;
+  onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
+  onRenameWorker?: RenameWorker;
+  // The branch a conversation works on, shown as its name.
+  branchOf?: (w: Worker) => string | undefined;
+  trees: FileTrees;
+};
+
+type WorkAgentProps = Omit<AgentRowProps, "branchOf"> & {
   w: Worker;
   branch?: string;
   treeShown: boolean;

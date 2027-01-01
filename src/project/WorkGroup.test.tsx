@@ -1,10 +1,6 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { expect, test } from "vitest";
 import { backend, id, panel, pr, prList, worker } from "./SessionPanel.helpers";
-import { setWorkView } from "./workView";
-
-beforeEach(() => act(() => setWorkView(true)));
-afterEach(() => act(() => setWorkView(false)));
 
 // First: the rows are loaded once per module, and a failure lets the next panel try again.
 test("a failure to load which rows are expanded shows as an alert", async () => {

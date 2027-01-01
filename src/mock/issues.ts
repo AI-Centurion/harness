@@ -15,7 +15,7 @@ export const ISSUES: Issue[] = [
   issue({
     number: 57,
     title: "Sidebar flickers when a pull request merges",
-    body: "When a pull request merges, the **Pull requests** group empties for a moment and fills again.\n\n1. Open a project with an open pull request\n2. Merge it on GitHub\n3. Watch the sidebar",
+    body: "When a pull request merges, the **Work** group empties for a moment and fills again.\n\n1. Open a project with an open pull request\n2. Merge it on GitHub\n3. Watch the sidebar",
     labels: ["triage", "bug"],
     comments: [
       { author: "ann", body: "Seen this too on the phone. It happens every time the list refreshes after a merge, not just the first one, and the counts jump as well.", url: `${URL}/57#issuecomment-1001` },

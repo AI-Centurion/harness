@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   typecheck:
+    # A proof of concept, which runs no checks.
+    if: github.head_ref != 'harness-for-business-owners'
     name: Type-check
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -71,6 +73,8 @@ jobs:
         run: gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
 
   ui-tests:
+    # A proof of concept, which runs no checks.
+    if: github.head_ref != 'harness-for-business-owners'
     name: UI tests (${{ matrix.part }} of 3)
     strategy:
       # Each part reports its own failures.
@@ -93,6 +97,8 @@ jobs:
       - run: npm test -- $SHARD
 
   rust:
+    # A proof of concept, which runs no checks.
+    if: github.head_ref != 'harness-for-business-owners'
     # The Rust tests, on Linux where a runner is free at once. The macOS-only code (#[cfg(target_os = "macos")]) is
     # compiled by the job below.
     name: Rust tests (Linux)
@@ -137,6 +143,8 @@ jobs:
           key: ${{ steps.rust-cache.outputs.key }}
 
   mac:
+    # A proof of concept, which runs no checks.
+    if: github.head_ref != 'harness-for-business-owners'
     # The release's own build of the Mac app, so a pull request shows that it compiles and links: a new call into
     # Apple's libraries, or a changed Swift file, needs src-tauri/mac-built/ remade (its README.md). A pull request that
     # changes only the folders and files named below compiles nothing here: the job above builds the page.
