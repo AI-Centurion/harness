@@ -18,7 +18,7 @@ portable-pty = "0.9.0"
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws", "query"] }
-tokio = { version = "1", features = ["net", "macros", "sync", "time", "io-util"] }
+tokio = { version = "1", features = ["net", "macros", "rt-multi-thread", "sync", "time", "io-util"] }
 # Passes a page's requests on to the server it comes from (server_pages/), which may be on a GitHub runner.
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }

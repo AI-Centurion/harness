@@ -60,11 +60,13 @@ pub(super) fn is_automatic(conn: &Connection, id: &str) -> Result<bool, String> 
     })
 }
 
+pub(super) const COUNT_QUEUE: &str =
+    "SELECT COUNT(*) FROM queue_items WHERE project_id = ?1 AND state NOT IN ('talking', 'review', 'working', 'checks') AND archived_at IS NULL";
+
 /// How many of the project's live items wait below In progress, under Todo, Clarify or Overnight: not its conversations,
 /// the items in review, or those with a worker (`working`, `checks`). Nested tickets count one each.
 pub(super) fn count_queue(conn: &Connection, id: &str) -> Result<usize, String> {
-    let sql = "SELECT COUNT(*) FROM queue_items WHERE project_id = ?1 AND state NOT IN ('talking', 'review', 'working', 'checks') AND archived_at IS NULL";
-    conn.query_row(sql, [id], |r| r.get::<_, i64>(0)).map(|n| n as usize).map_err(err)
+    conn.query_row(COUNT_QUEUE, [id], |r| r.get::<_, i64>(0)).map(|n| n as usize).map_err(err)
 }
 
 pub(super) fn to_project(row: &Row) -> rusqlite::Result<Project> {
