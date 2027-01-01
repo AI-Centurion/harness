@@ -244,10 +244,13 @@ pub fn app_data(home: &str) -> std::path::PathBuf {
     Path::new(home).join(format!("Library/Application Support/{}", identifier()))
 }
 
+/// What an agent's Bash sandbox, which may block the app's files and its socket, leaves to try when a command fails.
+pub(crate) const RETRY_WITHOUT_SANDBOX: &str = "Try again with the Bash sandbox off.";
+
 /// The app's database under home folder `home`.
 pub(crate) fn app_db_in(home: &str) -> Result<Connection, String> {
     let path = app_data(home).join("harness.db");
-    db::open_existing(&path).map_err(|e| format!("Could not open {}: {e}", path.display()))
+    db::open_existing(&path).map_err(|e| format!("Could not open {}: {e}. {RETRY_WITHOUT_SANDBOX}", path.display()))
 }
 
 /// `harness worktree`, run by a queue worker or by a conversation and its agents, found from `caller_pane`: a worker's

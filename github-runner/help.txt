@@ -1,6 +1,6 @@
 Usage: harness-command <command>
 
-You are on a GitHub Actions runner. secret is refused here, and commands not listed do not exist.
+You are on a GitHub Actions runner: only these commands exist here.
 
 Commands:
   worktree
