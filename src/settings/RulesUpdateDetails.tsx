@@ -27,25 +27,8 @@ export function RulesUpdateDetails({ open, onRestored }: { open: boolean; onRest
   return (
     <details className="rules-update" open={open}>
       <summary>Last update: {count(incoming.length, "rule")} came in, {count(kept.length, "rule")} of yours kept</summary>
-      {incoming.length > 0 && (
-        <section aria-label="Came in">
-          <h5>Came in</h5>
-          <ul>{incoming.map((rule, i) => <li key={i}>{withoutListMarker(rule)}</li>)}</ul>
-        </section>
-      )}
-      {kept.length > 0 && (
-        <section aria-label="Yours, kept">
-          <h5>Yours, kept</h5>
-          <ul>
-            {kept.map((k, i) => (
-              <li key={i}>
-                {k.yours === null ? <em>Removed</em> : withoutListMarker(k.yours)}
-                <small>Default: {k.default === null ? <em>removed</em> : withoutListMarker(k.default)}</small>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {incoming.length > 0 && <IncomingRuleList rules={incoming} />}
+      {kept.length > 0 && <KeptRuleList rules={kept} />}
       {confirming ? (
         <ConfirmRow question="Put back your rules from before this update?" action="Restore" onYes={() => void restore()} onCancel={() => setConfirming(false)} />
       ) : (
@@ -55,6 +38,33 @@ export function RulesUpdateDetails({ open, onRestored }: { open: boolean; onRest
       )}
       {error && <p className="error">{error}</p>}
     </details>
+  );
+}
+
+// The default's rules that came in with the update.
+function IncomingRuleList({ rules }: { rules: RulesUpdate["incoming_rules"] }) {
+  return (
+    <section aria-label="Came in">
+      <h5>Came in</h5>
+      <ul>{rules.map((rule, i) => <li key={i}>{withoutListMarker(rule)}</li>)}</ul>
+    </section>
+  );
+}
+
+// The user's rules kept over the default's, each with the default's version below it.
+function KeptRuleList({ rules }: { rules: RulesUpdate["kept_rules"] }) {
+  return (
+    <section aria-label="Yours, kept">
+      <h5>Yours, kept</h5>
+      <ul>
+        {rules.map((k, i) => (
+          <li key={i}>
+            {k.yours === null ? <em>Removed</em> : withoutListMarker(k.yours)}
+            <small>Default: {k.default === null ? <em>removed</em> : withoutListMarker(k.default)}</small>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
