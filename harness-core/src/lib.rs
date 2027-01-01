@@ -196,7 +196,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "worktree",
         usage: "worktree <branch>",
-        about: "Take a working tree of this repository with <branch> checked out and print its path, trying every 10 seconds for 2 minutes while every tree is in use. A queue worker leaves out <branch> and gets its folder, branch and report file: run it before anything else, after being idle, and when the folder is gone; it restores your uncommitted files. If it gives up, run it again, which keeps your place in the line. If it says the disk is nearly full, tell the user. Give it a 10-minute Bash timeout.",
+        about: "Take a working tree of this repository with <branch> checked out and print its path. A queue worker leaves out <branch>: run it before anything else, after being idle, and when the folder is gone. Give it a 10-minute Bash timeout.",
         run: |a| print(cli::worktree_cli(a)),
     },
     HarnessCommand {
