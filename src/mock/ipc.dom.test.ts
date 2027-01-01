@@ -366,3 +366,17 @@ test("lists the archived items once the scenario has one item", async () => {
   expect(await mockBackEnd(s)("list_archived_queue", {})).toEqual(archivedItems({}));
   expect(archivedItems({})).not.toEqual([]);
 });
+
+test("with ?rulesUpdate, opening the rules update adds its conversation to the scenario's queue", async () => {
+  window.history.replaceState(null, "", "/mock.html?rulesUpdate");
+  try {
+    const scenario = scenarioFrom("?scenario=busy-queue");
+    const back = mockBackEnd(scenario);
+    expect(await back("rules_update_pending")).toBe(true);
+    const talk = (await back("open_rules_update")) as QueueItem;
+    expect(scenario.items.at(-1)).toBe(talk);
+    expect(await back("list_all_queue")).toContain(talk);
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});

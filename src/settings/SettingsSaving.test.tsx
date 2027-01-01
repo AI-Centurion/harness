@@ -81,6 +81,17 @@ test("the keyboard shortcuts switch shows the saved value, and switching it off 
   expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ show_shortcuts: false }));
 });
 
+test("a save sends the rules as last stored, so untouched rules are not written back", async () => {
+  await tick(SYSTEM);
+  expect(sent()).toMatchObject([{ rules: "Mine.", rulesBeforeEdit: "Mine." }]);
+});
+
+test("edited rules are sent with the rules they replace", async () => {
+  type("Mine, shorter.");
+  await act(async () => void vi.advanceTimersByTime(600));
+  expect(sent()).toMatchObject([{ rules: "Mine, shorter.", rulesBeforeEdit: "Mine." }]);
+});
+
 test("typing is saved once, after a pause", async () => {
   type("Mine. A");
   type("Mine. All");
