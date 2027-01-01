@@ -102,3 +102,19 @@ fn a_projects_queue_counts_only_the_items_below_in_progress() {
     }
     assert_eq!(list_projects(&conn, false).unwrap()[0].queue, 4);
 }
+
+#[test]
+fn live_queue_items_are_read_by_index_without_going_through_the_archived_ones() {
+    let conn = open(":memory:").unwrap();
+    let plan = |sql: &str| conn.query_row(&format!("EXPLAIN QUERY PLAN {sql}"), [], |r| r.get::<_, String>(3)).unwrap();
+    let count = plan(&project_rows::COUNT_QUEUE.replace("?1", "'p'"));
+    assert!(count.contains("live_queue_items_by_project"), "{count}");
+    let in_order = plan("SELECT * FROM queue_items WHERE archived_at IS NULL ORDER BY position");
+    assert!(in_order.contains("live_queue_items_by_position"), "{in_order}");
+}
+
+#[test]
+fn changing_a_project_that_does_not_exist_says_so() {
+    let conn = open(":memory:").unwrap();
+    assert_eq!(rename_project(&conn, "gone", "new name"), Err("No project with id gone.".into()));
+}
