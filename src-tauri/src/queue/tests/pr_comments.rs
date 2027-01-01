@@ -123,9 +123,9 @@ fn only_a_marked_reply_after_a_comment_answers_it() {
 
 #[test]
 fn a_failure_message_names_the_failing_checks_and_carries_the_comments_of_the_same_poll() {
-    let checks = serde_json::json!({ "failing": ["Rust tests", "Report"] });
+    let checks = serde_json::json!({ "failing": ["Rust tests", "Rust coverage compared with main"] });
     let failure = checks_failed_message(7, &checks, &[]);
-    assert!(failure.contains("Rust tests, Report"), "{failure}");
+    assert!(failure.contains("Rust tests, Rust coverage compared with main"), "{failure}");
     let both = checks_failed_message(7, &checks, &[comment_for_worker("C1")]);
     assert_eq!(both, format!("{failure}\n\n{}", comments_message(7, &[comment_for_worker("C1")])));
 }
