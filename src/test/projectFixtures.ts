@@ -10,6 +10,7 @@ export const defaultProjectAnswers: Record<string, Handler> = {
   commented_pull_requests: () => [],
   pr_verdicts: () => [],
   clean_up_merged: () => null,
+  get_expanded_work_rows: () => [],
 };
 
 export const sampleProject = (id: string, over: Partial<Project> = {}): Project => ({

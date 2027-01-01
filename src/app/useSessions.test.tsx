@@ -10,7 +10,7 @@ function sessions() {
     return [];
   });
   const setLoadError = vi.fn();
-  const setters = { setSessionsFetches: vi.fn(), setSessions: vi.fn(), setSessionsDone: vi.fn(), setTmuxSessions: vi.fn(), setProjects: vi.fn(), setDialog: vi.fn(), setLoadError };
+  const setters = { setSessions: vi.fn(), setTmuxSessions: vi.fn(), setProjects: vi.fn(), setDialog: vi.fn(), setLoadError };
   const { result } = renderHook(() => useSessions({ ...setters, loadStarted: () => 0, loadLanded: () => {} }));
   return { result, setLoadError, setProjects: setters.setProjects };
 }
@@ -41,7 +41,7 @@ test("only the latest of two loads that fail shows its error", async () => {
 test("a load that answers after a newer one is dropped, and the sessions and tmux lists load", async () => {
   const answers: ((p: unknown) => void)[] = [];
   vi.mocked(invoke).mockImplementation((cmd: string) => (cmd === "list_projects" ? new Promise((resolve) => answers.push(resolve)) : Promise.resolve(["s"])) as never);
-  const setters = { setSessionsFetches: vi.fn(), setSessions: vi.fn(), setSessionsDone: vi.fn(), setTmuxSessions: vi.fn(), setProjects: vi.fn(), setDialog: vi.fn(), setLoadError: vi.fn() };
+  const setters = { setSessions: vi.fn(), setTmuxSessions: vi.fn(), setProjects: vi.fn(), setDialog: vi.fn(), setLoadError: vi.fn() };
   const { result } = renderHook(() => useSessions({ ...setters, loadStarted: () => 0, loadLanded: () => {} }));
   const second = result.current.load();
   await act(async () => {
@@ -58,7 +58,7 @@ test("a load that answers after a newer one is dropped, and the sessions and tmu
 test("a reload keeps a dialog open only for a project that is still there and not archived", async () => {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "list_projects" ? [{ id: "live", archived: false, project_contexts: [] }, { id: "shelved", archived: true, project_contexts: [] }] : []));
   const setDialog = vi.fn();
-  const setters = { setSessionsFetches: vi.fn(), setSessions: vi.fn(), setSessionsDone: vi.fn(), setTmuxSessions: vi.fn(), setProjects: vi.fn(), setDialog, setLoadError: vi.fn() };
+  const setters = { setSessions: vi.fn(), setTmuxSessions: vi.fn(), setProjects: vi.fn(), setDialog, setLoadError: vi.fn() };
   renderHook(() => useSessions({ ...setters, loadStarted: () => 0, loadLanded: () => {} }));
   await act(async () => {});
   const keep = setDialog.mock.calls[0][0] as (d: { id: string } | null) => { id: string } | null;

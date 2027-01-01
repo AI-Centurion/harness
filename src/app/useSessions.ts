@@ -3,10 +3,8 @@ import { invoke } from "../transport";
 import { noteCold, type Project, seedCollapsed, type Session, startFilling } from "../util";
 import type { Open } from "./useQueueState";
 
-export function useSessions({ setSessionsFetches, setSessions, setSessionsDone, setTmuxSessions, setProjects, setDialog, setLoadError, loadStarted, loadLanded }: {
-  setSessionsFetches: Dispatch<SetStateAction<number>>;
+export function useSessions({ setSessions, setTmuxSessions, setProjects, setDialog, setLoadError, loadStarted, loadLanded }: {
   setSessions: Dispatch<SetStateAction<Session[]>>;
-  setSessionsDone: Dispatch<SetStateAction<number>>;
   setTmuxSessions: Dispatch<SetStateAction<string[]>>;
   setProjects: Dispatch<SetStateAction<Project[]>>;
   setDialog: Dispatch<SetStateAction<Open["dialog"]>>;
@@ -17,15 +15,11 @@ export function useSessions({ setSessionsFetches, setSessions, setSessionsDone, 
 }) {
   // Both fail only when the phone loses the Mac: the last lists stay, so the terminal on screen stays.
   const loadSessions = useCallback(
-    () => {
-      setSessionsFetches((n) => n + 1);
-      return invoke<Session[]>("list_remote_sessions")
-        .then((s) => {
-          setSessions(s);
-          noteCold(s);
-        }, () => {})
-        .finally(() => setSessionsDone((n) => n + 1));
-    },
+    () =>
+      invoke<Session[]>("list_remote_sessions").then((s) => {
+        setSessions(s);
+        noteCold(s);
+      }, () => {}),
     [],
   );
 

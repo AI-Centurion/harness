@@ -71,11 +71,11 @@ test("a fetch still running 2 s after the heading's wave shows a spinner on the 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
-    expect(screen.queryByRole("status", { name: "Loading pull requests" })).toBeNull();
+    expect(screen.queryByRole("status", { name: "Loading work" })).toBeNull();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
-    expect(screen.getByRole("status", { name: "Loading pull requests" })).toBeTruthy();
+    expect(screen.getByRole("status", { name: "Loading work" })).toBeTruthy();
   } finally {
     vi.useRealTimers();
   }
