@@ -129,6 +129,14 @@ test("a tick that could not be saved goes back, with the error shown", async () 
   expect(onSaved).not.toHaveBeenCalled();
 });
 
+test("the next change clears the error of a save that failed", async () => {
+  answers.save_settings = refuse("disk full");
+  await tick(AWAKE);
+  answers.save_settings = () => undefined;
+  await tick(SYSTEM);
+  expect(screen.queryByRole("alert", { hidden: true })).toBeNull();
+});
+
 test("text that could not be saved stays, and Close shows the error before it closes", async () => {
   answers.save_settings = refuse("disk full");
   type("Long text");

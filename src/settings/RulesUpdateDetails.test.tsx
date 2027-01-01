@@ -7,7 +7,7 @@ vi.mock("../transport", () => ({ invoke: vi.fn() }));
 import { RulesUpdateDetails } from "./RulesUpdateDetails";
 
 const update = {
-  incoming_rules: ["- Merge the base branch first.", "## Secrets", "1. Keep them in the keychain.", "2) Never print them."],
+  incoming_rules: ["- Merge the base branch first.", "## Keys - and secrets", "10. Keep them in the keychain.", "2) Never print them."],
   kept_rules: [
     { yours: "* Push often.", default: "+ Push when done." },
     { yours: null, default: "- Link every URL." },
@@ -41,7 +41,7 @@ test("shows the error when the update cannot be read", async () => {
 test("lists the rules that came in and the user's kept ones beside the default's, without list markers", async () => {
   const { container } = await renderDetails({ rules_last_update: async () => update });
   expect(container.querySelector("summary")?.textContent).toBe("Last update: 4 rules came in, 3 rules of yours kept");
-  expect(items("Came in")).toEqual(["Merge the base branch first.", "## Secrets", "Keep them in the keychain.", "Never print them."]);
+  expect(items("Came in")).toEqual(["Merge the base branch first.", "## Keys - and secrets", "Keep them in the keychain.", "Never print them."]);
   expect(items("Yours, kept")).toEqual(["Push often.Default: Push when done.", "RemovedDefault: Link every URL.", "My own wording.Default: removed"]);
   expect(container.querySelector("details")?.open).toBe(false);
 });
