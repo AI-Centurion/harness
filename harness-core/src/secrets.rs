@@ -2,6 +2,7 @@
 //! on (the app's side is in the app's `secrets` module) and prints the path of the file the value was saved to, and
 //! `harness secret done` deletes that file. The value is never printed.
 
+use crate::cli::RETRY_WITHOUT_SANDBOX;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -50,11 +51,11 @@ pub fn request(args: &[String]) -> i32 {
             1
         }
         Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound) => {
-            eprintln!("Error: the Harness app is not answering. Ask the user to quit Harness and open it again, then run this command again. ({e})");
+            eprintln!("Error: the Harness app is not answering ({e}). {RETRY_WITHOUT_SANDBOX} If that fails too, ask the user to quit Harness and open it again.");
             1
         }
         Err(e) => {
-            eprintln!("Error: could not reach the Harness app. Is it open? ({e})");
+            eprintln!("Error: could not reach the Harness app ({e}). {RETRY_WITHOUT_SANDBOX} If that fails too, ask the user whether Harness is open.");
             1
         }
     }
