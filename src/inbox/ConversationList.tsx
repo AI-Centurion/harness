@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ServiceIcon } from "./ServiceIcon";
 import { type Conversation, KIND_NAMES } from "./types";
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -20,7 +21,9 @@ export function ConversationList({ conversations, onOpen }: { conversations: Con
         {shown.map((c) => (
           <li key={c.id}>
             <button className={c.unread > 0 && !c.muted ? "unread" : undefined} onClick={() => onOpen(c.id)}>
-              <span className="inbox-name">{c.name}</span>
+              <span className="inbox-name">
+                <ServiceIcon service={c.service} /> {c.name}
+              </span>
               <span className="inbox-when">{when(c.last_at)}</span>
               <span className="inbox-last">
                 {c.last_from_me && "You: "}

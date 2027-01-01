@@ -1,4 +1,4 @@
-/* WhatsApp conversations: a tab's view and reply box in Collaborate, the list of all conversations, and the code to scan in Settings. */
+/* Conversations from messaging services: a tab's view and reply box in Collaborate, the list of all conversations, and the code to scan in Settings. */
 .inbox-unread {
   min-width: 18px;
   padding: 1px 6px;
@@ -18,6 +18,11 @@
   gap: 14px;
   padding: 16px;
   text-align: center;
+}
+
+.inbox-link-emoji {
+  font-size: 64px;
+  line-height: 1;
 }
 
 .inbox-link ol {

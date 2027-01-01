@@ -1,7 +1,41 @@
 //! The inbox: people's messages from the services the user connects, for reading and replying in Harness. What it keeps
-//! (store.rs) says nothing specific to one service; WhatsApp (whatsapp.rs) is the only service so far. Claude drafts a
-//! reply (draft.rs) only when asked, and only the user's Send button sends.
+//! (store.rs) says nothing specific to one service; each service has a helper program (helper.rs). Claude drafts a reply
+//! (draft.rs) only when asked, and only the user's Send button sends.
 
 pub(crate) mod draft;
+pub(crate) mod google_messages;
+pub(crate) mod helper;
 pub(crate) mod store;
 pub(crate) mod whatsapp;
+
+use std::sync::LazyLock;
+
+use tauri::{AppHandle, Manager};
+
+use crate::{with_db, Db};
+use helper::Helper;
+
+pub(crate) static WHATSAPP: LazyLock<Helper> = LazyLock::new(|| Helper::new(&whatsapp::WHATSAPP));
+pub(crate) static GOOGLE_MESSAGES: LazyLock<Helper> =
+    LazyLock::new(|| Helper::new(&google_messages::GOOGLE_MESSAGES));
+
+/// At Harness's start: starts the helpers of the linked accounts.
+pub(crate) fn start(app: &AppHandle) {
+    if let Err(e) = with_db(&app.state::<Db>(), store::create_tables) {
+        eprintln!("Could not make the inbox's tables: {e}");
+    }
+    for helper in [&*WHATSAPP, &*GOOGLE_MESSAGES] {
+        if helper.is_linked(app) {
+            helper.start(app);
+        }
+    }
+}
+
+/// The helper of the service a conversation is in.
+pub(crate) fn helper_of(conversation: &store::Conversation) -> &'static Helper {
+    if conversation.service == google_messages::GOOGLE_MESSAGES.id {
+        &GOOGLE_MESSAGES
+    } else {
+        &WHATSAPP
+    }
+}

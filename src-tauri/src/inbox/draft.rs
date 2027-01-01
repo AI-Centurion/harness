@@ -19,7 +19,8 @@ pub fn reply(app: &AppHandle, conversation: &Conversation, messages: &[Message],
     let db = app.state::<Db>();
     let account = with_db(&db, |c| accounts::pick(c, None))?;
     let login = accounts::login(&db, &account)?;
-    let folder = data_dir(app)?.join("whatsapp");
+    let folder = data_dir(app)?.join("reply-drafts");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let schema = json!({ "type": "object", "properties": { "reply": { "type": "string" } }, "required": ["reply"], "additionalProperties": false }).to_string();
     let session = uuid::Uuid::new_v4().to_string();
     let plugin = crate::plugin_dir(app);

@@ -31,7 +31,7 @@ export function countUnreadConversations(unreadBy: Record<number, number>, threa
 // `showing`: the chat is open and not minimised, and `focus`: the open tab's chat or Slack conversation while it shows,
 // whose projects alone the sidebar lists; never an All chat, which has every project. `embedded`: the chat shows under
 // the queue. `chatsOn`: the chats show (sharing is on, or this is a guest); `on`: Collaborate shows, for the chats or for
-// the owner's open Slack and WhatsApp conversations and comment threads, which have tabs before the chats'. One tab is
+// the owner's open Slack, WhatsApp and text conversations and comment threads, which have tabs before the chats'. One tab is
 // picked across the four: picking one clears the others' pick. `workers`: the queue's running agents, among them each Slack
 // conversation's Claude.
 export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => void, closeQueue: () => void, workers: QueueItem[]) {
@@ -72,7 +72,7 @@ export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => vo
   const pickSlack = (id: number) => (setPickedComment(null), setPickedInbox(null), slack.pick(id));
   const pickComment = (id: number) => (slack.pick(null), setPickedInbox(null), setPickedComment(id));
   const pickInbox = (id: number) => (slack.pick(null), setPickedComment(null), setPickedInbox(id));
-  // Opens a tab for a WhatsApp conversation that may have none, and picks it.
+  // Opens a tab for a WhatsApp or text conversation that may have none, and picks it.
   const openInbox = (id: number) => (slack.pick(null), setPickedComment(null), inbox.open(id));
   // Opens a Slack conversation's tab, as its row in the sidebar does.
   const openSlack = (id: number) => {

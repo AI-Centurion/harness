@@ -4,11 +4,11 @@ import { useKnock } from "../app/useChimes";
 import { invoke } from "../transport";
 import type { Conversation, Message } from "./types";
 
-// The WhatsApp conversations, read every 3 seconds while `owner` (never for a guest or a reader: the messages are the
+// The conversations from the messaging services, read every 3 seconds while `owner` (never for a guest or a reader: the messages are the
 // owner's alone): `conversations`, all of them; `tabs`, those with an open tab; `current`, the one `picked` (the first
-// when `first` and none is), with its `messages`. A picked tab that is `showing` is marked read, here and in WhatsApp,
+// when `first` and none is), with its `messages`. A picked tab that is `showing` is marked read, here and in its service,
 // while the window has focus. `onPicked` changes the pick, which the caller keeps so that one tab is picked across
-// chats, Slack, comments and WhatsApp.
+// chats, Slack, comments and messaging services.
 export function useInbox(owner: boolean, showing: boolean, picked: number | null, first: boolean, onPicked: (id: number | null) => void) {
   const [tick, setTick] = useState({});
   const refresh = () => setTick({});
@@ -16,7 +16,7 @@ export function useInbox(owner: boolean, showing: boolean, picked: number | null
   const tabs = conversations.filter((c) => c.tab_opened_at !== null).sort((a, b) => a.tab_opened_at! - b.tab_opened_at!);
   const current = tabs.find((c) => c.id === picked) || (first ? tabs[0] || null : null);
   const messages = usePolled<Message[]>("inbox_messages", current && { conversation: current.id }, tick);
-  useKnock(tabs.filter((c) => c.unread > 0).map((c) => `whatsapp\n${c.id}\n${c.last_at}`));
+  useKnock(tabs.filter((c) => c.unread > 0).map((c) => `inbox\n${c.id}\n${c.last_at}`));
 
   const shownUnread = showing && current ? current.unread : 0;
   useEffect(() => {

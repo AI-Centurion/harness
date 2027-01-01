@@ -1,12 +1,12 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
 import { MessageMedia } from "./MessageMedia";
 import { ReplyBox } from "./ReplyBox";
-import type { Conversation, Message } from "./types";
+import { type Conversation, type Message, SERVICE_NAMES } from "./types";
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const day = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
 
-// One WhatsApp conversation in Collaborate, its newest message at the bottom, with the reply box under it.
+// One conversation from a messaging service in Collaborate, its newest message at the bottom, with the reply box under it.
 export function ConversationView({ conversation, messages, onMute, onSent }: { conversation: Conversation; messages: Message[]; onMute: () => void; onSent: () => void }) {
   const log = useRef<HTMLDivElement>(null);
   // Whether the newest message was in view, so a new one scrolls into view only then.
@@ -19,7 +19,7 @@ export function ConversationView({ conversation, messages, onMute, onSent }: { c
   return (
     <>
       <p className="slack-about muted">
-        WhatsApp {conversation.group ? "group" : "chat"}
+        {SERVICE_NAMES[conversation.service]} {conversation.group ? "group" : "chat"}
         <button className="slack-mute" title="Closes the tab, and new messages no longer open it. Unmute in Settings, Messaging." onClick={onMute}>
           Mute
         </button>

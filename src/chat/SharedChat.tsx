@@ -3,7 +3,7 @@ import { ResizeHandle } from "../app/ResizeHandle";
 import { isMac } from "../app/Sidebar";
 import { ChatContextDialog, InviteDialog } from "../dialogs";
 import { MicButton, useDictation } from "../dictation";
-import { PlusIcon, WhatsappIcon } from "../icons";
+import { PlusIcon, TalkIcon } from "../icons";
 import { AddImageButton, ImageField, useImages, withImages } from "../images";
 import { isReadOnly, useMe } from "../sharing";
 import { invoke } from "../transport";
@@ -51,7 +51,7 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
   const owner = !isReadOnly(me);
   const shown = useShownPane();
   const { chat, reload } = shared;
-  // A picked Slack, comment or WhatsApp tab takes the place of the chat's.
+  // A picked Slack, comment or messaging tab takes the place of the chat's.
   const slack = shared.slack.current;
   const comment = shared.comments.current;
   const inbox = shared.inbox.current;
@@ -67,7 +67,7 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
   const [listing, setListing] = useState(false);
   // The context dialog: `new` to start a chat, `edit` to change the open one's projects.
   const [choosing, setChoosing] = useState<"new" | "edit" | null>(null);
-  // The list of every WhatsApp conversation.
+  // The list of every WhatsApp and text conversation.
   const [findingConversation, setFindingConversation] = useState(false);
   const [voting, setVoting] = useState<ChatMessage | null>(null);
   // The chat whose end the owner confirms, from its tab's end button (`endButton`, which gets the focus back) or its row's.
@@ -175,8 +175,8 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
         </h2>
         {open && current && <FollowMeButton />}
         {open && owner && shared.inbox.conversations.length > 0 && (
-          <button className="chat-new" title="Find a WhatsApp conversation" onClick={(e) => (e.stopPropagation(), setFindingConversation(true))}>
-            <WhatsappIcon /> WhatsApp
+          <button className="chat-new" title="Find a WhatsApp or text conversation" onClick={(e) => (e.stopPropagation(), setFindingConversation(true))}>
+            <TalkIcon /> Messages
           </button>
         )}
         {open && owner && shared.chatsOn && (

@@ -1,77 +1,61 @@
 import { useEffect, useState } from "react";
 import { usePolled } from "../chat/useChats";
+import { HelpTip } from "../HelpTip";
 import { LinkingCode } from "../inbox/LinkingCode";
-import type { Conversation, WhatsappStatus } from "../inbox/types";
-import { invoke, isRemote } from "../transport";
-import { SettingsCard, SettingsCardBody, SettingsRows } from "./window/SettingsCard";
+import type { Conversation } from "../inbox/types";
+import { invoke } from "../transport";
+import { MessagingAccountCard } from "./MessagingAccountCard";
+import { SettingsRows } from "./window/SettingsCard";
 import { SettingsRow } from "./window/SettingsRow";
-import { StatusPill } from "./window/StatusPill";
 
-const isLinked = (s: WhatsappStatus) => s.state === "connecting" || s.state === "connected" || s.state === "disconnected";
-
-// The Settings tab for the messaging services whose conversations show in Collaborate: linking and unlinking WhatsApp,
-// on the Mac only, and the muted conversations. `showState` gets what the list of settings pages says about it.
+// The Settings tab for the messaging services whose conversations show in Collaborate, and the muted conversations.
+// `showState` gets what the list of settings pages says about it.
 export function MessagingSettings({ showState }: { showState: (state: string) => void }) {
   const [tick, setTick] = useState({});
-  const status = usePolled<WhatsappStatus>("whatsapp_status", {}, tick).value;
   const muted = (usePolled<Conversation[]>("inbox_conversations", {}, tick).value || []).filter((c) => c.muted);
-  const [unlinking, setUnlinking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  // The code to scan comes a moment after linking starts, and is replaced every 20 seconds.
-  const waiting = status !== null && ["starting", "linking", "connecting"].includes(status.state);
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setInterval(() => setTick({}), 1000);
-    return () => clearInterval(timer);
-  }, [waiting]);
-  useEffect(() => void (status && showState(isLinked(status) ? "Linked" : "Not linked")), [status?.state]);
-
-  const run = (cmd: string, args?: Record<string, unknown>) =>
-    invoke(cmd, args)
-      .then(() => setError(null), (e) => setError(String(e)))
-      .finally(() => (setUnlinking(false), setTick({})));
+  const [linked, setLinked] = useState<Record<string, boolean>>({});
+  const showLinked = (service: string) => (is: boolean) => setLinked((l) => ({ ...l, [service]: is }));
+  const count = Object.values(linked).filter(Boolean).length;
+  useEffect(() => showState(count > 0 ? `${count} linked` : "Not linked"), [count]);
+  const unmute = (conversation: number) => invoke("mute_inbox_conversation", { conversation, muted: false }).finally(() => setTick({}));
 
   return (
     <>
-      <SettingsCard
-        icon="phone"
-        tone="ok"
-        title="WhatsApp"
-        end={status && <WhatsappEnd status={status} link={() => run("link_whatsapp")} cancel={() => run("unlink_whatsapp")} />}
-      >
-        {status && !isLinked(status) && <SettingsRow name="Use a spare number" note="This link is unofficial, so WhatsApp may ban the number" />}
-        {status?.code && (
-          <SettingsCardBody>
-            <LinkingCode code={status.code} />
-          </SettingsCardBody>
-        )}
-        {status && isLinked(status) && (
-          <SettingsRow name={status.account ?? "WhatsApp account"} note={unlinking ? "Harness deletes its copy of your chats. Your phone keeps them." : "New messages open a tab in Collaborate"}>
-            {!isRemote && !unlinking && (
-              <button className="close" onClick={() => setUnlinking(true)}>
-                Unlink
-              </button>
-            )}
-            {unlinking && (
-              <>
-                <button className="close" onClick={() => setUnlinking(false)}>
-                  Keep
-                </button>
-                <button className="close" data-danger onClick={() => run("unlink_whatsapp")}>
-                  Unlink and delete
-                </button>
-              </>
-            )}
-          </SettingsRow>
-        )}
-        {(error || status?.error) && <p className="error">{error || status?.error}</p>}
-      </SettingsCard>
+      <MessagingAccountCard
+        name="WhatsApp"
+        command="whatsapp"
+        before={<SettingsRow name="Use a spare number" note="This link is unofficial, so WhatsApp may ban the number" />}
+        ways={[{ label: "Link WhatsApp" }]}
+        linking={({ code }) => code && <LinkingCode code={code} label="QR code for linking WhatsApp" steps={["Open WhatsApp on the phone.", "Go to Settings, then Linked devices.", "Tap Link a device and scan this code."]} />}
+        showLinked={showLinked("whatsapp")}
+      />
+      <MessagingAccountCard
+        name="Google Messages"
+        command="google_messages"
+        help={
+          <HelpTip about="Google Messages">
+            Sign in with the Google account the phone's Google Messages app uses. The sign-in stays on this Mac, and gives Harness access to that account's texts. Google does not offer this link to other apps, so it may stop working.
+          </HelpTip>
+        }
+        before={<SettingsRow name="Texts from an Android phone" note="On the phone: Google Messages, your picture, Device pairing, and sign in there" />}
+        ways={[{ label: "Sign in with Google", args: { method: "google" } }, { label: "Use a QR code", args: { method: "qr" } }]}
+        linking={({ code, emoji }) =>
+          emoji ? (
+            <div className="inbox-link">
+              <span className="inbox-link-emoji">{emoji}</span>
+              <p>Open Google Messages on the phone and tap this emoji.</p>
+            </div>
+          ) : (
+            code && <LinkingCode code={code} label="QR code for pairing Google Messages" steps={["Open Google Messages on the phone.", "Tap your picture, then Device pairing.", "Tap QR code scanner and scan this code."]} />
+          )
+        }
+        showLinked={showLinked("google_messages")}
+      />
       {muted.length > 0 && (
         <SettingsRows title="Muted conversations">
           {muted.map((c) => (
             <SettingsRow key={c.id} name={c.name} note="New messages open no tab">
-              <button className="close" onClick={() => run("mute_inbox_conversation", { conversation: c.id, muted: false })}>
+              <button className="close" onClick={() => unmute(c.id)}>
                 Unmute
               </button>
             </SettingsRow>
@@ -79,23 +63,5 @@ export function MessagingSettings({ showState }: { showState: (state: string) =>
         </SettingsRows>
       )}
     </>
-  );
-}
-
-// The end of WhatsApp's heading: the button that links an account, or how far that is.
-function WhatsappEnd({ status, link, cancel }: { status: WhatsappStatus; link: () => void; cancel: () => void }) {
-  if (status.state === "connected") return <StatusPill tone="ok">Connected</StatusPill>;
-  if (isLinked(status)) return <StatusPill tone="muted">{status.state === "connecting" ? "Connecting…" : "Disconnected"}</StatusPill>;
-  if (isRemote) return <StatusPill tone="muted">Link it on the Mac</StatusPill>;
-  if (status.state === "linking")
-    return (
-      <button className="close" onClick={cancel}>
-        Cancel
-      </button>
-    );
-  return (
-    <button className="close" data-primary disabled={status.state === "starting"} onClick={link}>
-      {status.state === "starting" ? "Starting…" : "Link WhatsApp"}
-    </button>
   );
 }

@@ -1,11 +1,11 @@
 import { tabDotLabel } from "../chat/ChatButton";
 import { type CollaborateTab } from "../chat/collaborateTab";
-import { WhatsappIcon } from "../icons";
+import { ServiceIcon } from "./ServiceIcon";
 import { type Conversation } from "./types";
 
 const END_TITLE = "End: a new message opens it again";
 
-// A tab for each open WhatsApp conversation, to go beside the Slack, comment and chat tabs, with an orange dot while it
+// A tab for each open conversation from a messaging service, to go beside the Slack, comment and chat tabs, with an orange dot while it
 // has unread messages. The picked one carries the End button, as does its row in the more-chats dropdown.
 export function useInboxTabs({ tabs, current, onPick, onEnd }: { tabs: Conversation[]; current: Conversation | null; onPick: (id: number) => void; onEnd: (id: number) => void }) {
   return tabs.map((c): CollaborateTab => {
@@ -19,7 +19,7 @@ export function useInboxTabs({ tabs, current, onPick, onEnd }: { tabs: Conversat
       tab: (
         <div className="chat-tab comment-tab" data-selected={picked}>
           <button role="tab" aria-selected={picked} className="chat-tab-pick" onClick={() => onPick(c.id)}>
-            <WhatsappIcon />
+            <ServiceIcon service={c.service} />
             <span>{c.name}</span>
             {dot}
           </button>
@@ -31,7 +31,7 @@ export function useInboxTabs({ tabs, current, onPick, onEnd }: { tabs: Conversat
         </div>
       ),
       dot,
-      icon: <WhatsappIcon />,
+      icon: <ServiceIcon service={c.service} />,
       count: null,
       onPick: () => onPick(c.id),
       end: { label: `End ${c.name}`, title: END_TITLE, onEnd: () => onEnd(c.id) },

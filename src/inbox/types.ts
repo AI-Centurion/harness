@@ -1,7 +1,9 @@
 // What the inbox commands answer with (src-tauri/src/inbox/).
-export type WhatsappStatus = {
+export type AccountStatus = {
   state: "unlinked" | "starting" | "linking" | "connecting" | "connected" | "disconnected";
+  // While linking: what the QR code to scan holds, or the emoji to tap on the phone.
   code: string | null;
+  emoji?: string | null;
   account: string | null;
   error: string | null;
 };
@@ -33,5 +35,7 @@ export type Message = {
   edited: boolean;
   deleted: boolean;
 };
+
+export const SERVICE_NAMES: Record<string, string> = { whatsapp: "WhatsApp", google_messages: "Text" };
 
 export const KIND_NAMES: Record<string, string> = { image: "Photo", video: "Video", audio: "Voice note", document: "Document", sticker: "Sticker", other: "Message" };

@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import qrcode from "qrcode-generator";
 
-// The code that links WhatsApp, as a QR code. Drawn here, so it goes nowhere else: whoever scans it could take over
+// The code that links a phone, as a QR code, with the `steps` to scan it. Drawn here, so it goes nowhere else: whoever scans it could take over
 // the link.
-export function LinkingCode({ code }: { code: string }) {
+export function LinkingCode({ code, label, steps }: { code: string; label: string; steps: string[] }) {
   const { size, path } = useMemo(() => {
     const qr = qrcode(0, "L");
     qr.addData(code);
@@ -15,14 +15,14 @@ export function LinkingCode({ code }: { code: string }) {
   }, [code]);
   return (
     <div className="inbox-link">
-      <svg role="img" aria-label="QR code for linking WhatsApp" width={size * 4} height={size * 4} viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges">
+      <svg role="img" aria-label={label} width={size * 4} height={size * 4} viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges">
         <rect width={size} height={size} fill="#fff" />
         <path d={path} fill="#000" />
       </svg>
       <ol>
-        <li>Open WhatsApp on the phone.</li>
-        <li>Go to Settings, then Linked devices.</li>
-        <li>Tap Link a device and scan this code.</li>
+        {steps.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
       </ol>
     </div>
   );

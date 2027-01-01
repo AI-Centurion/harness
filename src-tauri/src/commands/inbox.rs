@@ -4,23 +4,41 @@
 use tauri::{AppHandle, State};
 
 use crate::inbox::store::{self, Conversation, Message};
-use crate::inbox::{draft, whatsapp};
+use crate::inbox::{draft, google_messages, helper::Status, helper_of, GOOGLE_MESSAGES, WHATSAPP};
 use crate::{with_db, Db};
 
 #[tauri::command(async)]
-pub(crate) fn whatsapp_status(whatsapp: State<whatsapp::Whatsapp>) -> whatsapp::Status {
-    whatsapp.status()
+pub(crate) fn whatsapp_status() -> Status {
+    WHATSAPP.status()
 }
 
 /// Shows a code for the phone to scan, in whatsapp_status.
 #[tauri::command(async)]
 pub(crate) fn link_whatsapp(app: AppHandle) {
-    whatsapp::link(&app)
+    WHATSAPP.start(&app)
 }
 
 #[tauri::command(async)]
 pub(crate) fn unlink_whatsapp(app: AppHandle) -> Result<(), String> {
-    whatsapp::unlink(&app)
+    WHATSAPP.unlink(&app)
+}
+
+#[tauri::command(async)]
+pub(crate) fn google_messages_status() -> Status {
+    GOOGLE_MESSAGES.status()
+}
+
+/// Pairs an Android phone by `method`: "google" opens Google's sign-in, then google_messages_status has the emoji to tap
+/// on the phone; "qr" puts a code to scan there.
+#[tauri::command(async)]
+pub(crate) fn link_google_messages(app: AppHandle, method: String) {
+    google_messages::link(&app, &GOOGLE_MESSAGES, method)
+}
+
+#[tauri::command(async)]
+pub(crate) fn unlink_google_messages(app: AppHandle) -> Result<(), String> {
+    google_messages::close_window(&app);
+    GOOGLE_MESSAGES.unlink(&app)
 }
 
 #[tauri::command(async)]
@@ -35,21 +53,22 @@ pub(crate) fn inbox_messages(db: State<Db>, conversation: i64) -> Result<Vec<Mes
 
 /// The message's photo, voice note or video as a `data:` URL.
 #[tauri::command(async)]
-pub(crate) fn inbox_attachment(app: AppHandle, db: State<Db>, message: i64) -> Result<String, String> {
+pub(crate) fn inbox_attachment(db: State<Db>, message: i64) -> Result<String, String> {
     let message = with_db(&db, |c| store::message(c, message))?;
     let conversation = with_db(&db, |c| store::conversation(c, message.conversation))?;
-    let bytes = std::fs::read(whatsapp::download(&app, &conversation, &message)?).map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(helper_of(&conversation).download(&conversation, &message)?).map_err(|e| e.to_string())?;
     Ok(format!("data:{};base64,{}", message.mime, crate::git::base64(&bytes)))
 }
 
 /// Marks the conversation read here and in its service, where the senders may see that it was read.
 #[tauri::command(async)]
-pub(crate) fn read_inbox_conversation(app: AppHandle, db: State<Db>, conversation: i64) -> Result<(), String> {
+pub(crate) fn read_inbox_conversation(db: State<Db>, conversation: i64) -> Result<(), String> {
     let unread = with_db(&db, |c| store::read(c, conversation))?;
     if unread.is_empty() {
         return Ok(());
     }
-    whatsapp::mark_read(&app, &unread)
+    let conversation = with_db(&db, |c| store::conversation(c, conversation))?;
+    helper_of(&conversation).mark_read(&conversation, &unread)
 }
 
 /// Opens the conversation's tab in Collaborate.
@@ -71,9 +90,9 @@ pub(crate) fn mute_inbox_conversation(db: State<Db>, conversation: i64, muted: b
 
 /// Sends `text` as the user; the user's Send button.
 #[tauri::command(async)]
-pub(crate) fn send_inbox_message(app: AppHandle, db: State<Db>, conversation: i64, text: String) -> Result<(), String> {
+pub(crate) fn send_inbox_message(db: State<Db>, conversation: i64, text: String) -> Result<(), String> {
     let conversation = with_db(&db, |c| store::conversation(c, conversation))?;
-    whatsapp::send(&app, &conversation, &text)
+    helper_of(&conversation).send(&conversation, &text)
 }
 
 /// Claude's draft of the next reply, which nothing sends.

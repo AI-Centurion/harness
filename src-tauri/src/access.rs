@@ -274,6 +274,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("slack_reaction_uses", Private),
     ("slack_threads", Private),
     ("whatsapp_status", Private),
+    ("google_messages_status", Private),
     ("inbox_conversations", Private),
     ("inbox_messages", Private),
     ("inbox_attachment", Private),
@@ -468,6 +469,8 @@ pub const LABELS: &[(&str, Label)] = &[
     // Slack sign-in opens the Mac's browser and its token is the owner's; both are managed at the Mac only.
     ("link_whatsapp", Mac),
     ("unlink_whatsapp", Mac),
+    ("link_google_messages", Mac),
+    ("unlink_google_messages", Mac),
     ("slack_sign_in", Mac),
     ("slack_cancel_sign_in", Mac),
     ("slack_sign_out", Mac),
