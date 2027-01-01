@@ -2,7 +2,7 @@
 // person, on the relay's page) it is the Noise tunnel to the Mac the loader opened (src/transport/macLink.ts).
 import { Channel as TauriChannel, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { context, errorText, record, secs, setVersion, startLog } from "./connlog";
-import { abortable, asResponse, link, openLink, type Stream } from "./transport/macLink";
+import { abortable, asResponse, link, openLink, stopOpening, type Stream } from "./transport/macLink";
 
 export const isRemote = !("__TAURI_INTERNALS__" in window);
 
@@ -184,6 +184,8 @@ function handleVisibilityChange() {
   shownAt = Date.now();
   pingTerminals();
   checking = null;
+  // A try from before may wait on a connection the background killed.
+  stopOpening();
   checkConnection("became visible").finally(resumePolls);
 }
 function pausePolls() {

@@ -658,4 +658,8 @@ pub(super) const MIGRATIONS: &[&str] = &[
         comment_id TEXT NOT NULL,
         PRIMARY KEY (item_id, comment_id)
     );",
+    // The queue's live items by project, for each project's count, and in queue order. Without them every read of either
+    // goes through the archived items too, which are most of the table.
+    "CREATE INDEX live_queue_items_by_project ON queue_items (project_id, state) WHERE archived_at IS NULL;
+     CREATE INDEX live_queue_items_by_position ON queue_items (position) WHERE archived_at IS NULL;",
 ];

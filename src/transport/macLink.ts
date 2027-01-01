@@ -12,20 +12,53 @@ export interface Link {
 }
 
 // What the loader leaves on `window.__harness`: the open link, and how to open another once it closes. `connect`
-// fails with `asking` set when the Mac does not let this browser in any more.
-export type Harness = { link: Link; access: string; room: string; connect(): Promise<Link> };
+// closes its socket when `signal` aborts, and fails with `asking` set when the Mac does not let this browser in any more.
+export type Harness = { link: Link; access: string; room: string; connect(signal: AbortSignal): Promise<Link> };
 
 const harness = () => (window as unknown as { __harness: Harness }).__harness;
 
 export const link = () => harness().link;
 
+// How long one try to open a link may take. Longer than a connection check waits, so on a slow network the checks that
+// follow wait for the same try instead of each starting over.
+const OPEN_WITHIN = 10_000;
+
+// The try to open a new link, until it fails or `openLink` has given its link.
+let opening: { link: Promise<Link>; stop(): void } | null = null;
+
+function startOpening(h: Harness) {
+  const stopped = new AbortController();
+  const stop = () => {
+    if (opening === attempt) opening = null;
+    stopped.abort();
+  };
+  const timer = setTimeout(stop, OPEN_WITHIN);
+  const link = abortable(h.connect(stopped.signal), stopped.signal).then((opened) => {
+    // From here on stopping would close the link in use.
+    attempt.stop = () => {};
+    return (h.link = opened);
+  });
+  const attempt = { link, stop };
+  link
+    .catch(() => {
+      if (opening === attempt) opening = null;
+    })
+    .finally(() => clearTimeout(timer));
+  return attempt;
+}
+
+// Gives up the try to open a link, if one is under way: the next `openLink` starts another.
+export const stopOpening = () => opening?.stop();
+
 // The open link: the same one, or a new one when it had closed. `replaced` says a new one was opened, so
 // terminals on the old one are gone.
 export async function openLink(): Promise<{ link: Link; replaced: boolean }> {
   const h = harness();
-  if (!h.link.closed) return { link: h.link, replaced: false };
-  h.link = await h.connect();
-  return { link: h.link, replaced: true };
+  if (!opening && !h.link.closed) return { link: h.link, replaced: false };
+  const attempt = (opening ??= startOpening(h));
+  const link = await attempt.link;
+  if (opening === attempt) opening = null;
+  return { link, replaced: true };
 }
 
 // `promise`, or a rejection with an AbortError once `signal` aborts.
