@@ -40,3 +40,21 @@ test("shows nothing before the first answer", () => {
   const { container } = render(<RulesUpdateNotice onOpen={() => {}} />);
   expect(container.innerHTML).toBe("");
 });
+
+test("shows nothing when the update cannot be read", async () => {
+  vi.mocked(transport.poll).mockRejectedValue("no database");
+  const { container } = render(<RulesUpdateNotice onOpen={() => {}} />);
+  await act(async () => {});
+  expect(container.innerHTML).toBe("");
+});
+
+test("the line goes and the update opens though marking it seen fails", async () => {
+  vi.mocked(transport.poll).mockResolvedValue(update);
+  vi.mocked(transport.invoke).mockRejectedValue("offline");
+  const onOpen = vi.fn();
+  const { container } = render(<RulesUpdateNotice onOpen={onOpen} />);
+  await act(async () => {});
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Rules for agents updated" })));
+  expect(onOpen).toHaveBeenCalledTimes(1);
+  expect(container.innerHTML).toBe("");
+});
