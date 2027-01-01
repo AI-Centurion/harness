@@ -47,21 +47,15 @@ pub(super) fn side_changes(base: &[String], side: &[String]) -> SideChanges {
     changes
 }
 
-/// The ranges of base and side that differ, each run of changes as one pair of ranges. A change starting where the
-/// last one ended in the base continues its run: an unchanged stretch between them would hold at least one rule.
+/// The ranges of base and side that differ, each run of changes as one pair of ranges: `similar` reports a run of
+/// deletions and insertions between two unchanged stretches as one operation.
 fn changed_ranges(base: &[String], side: &[String]) -> Vec<(Range<usize>, Range<usize>)> {
-    let mut ranges: Vec<(Range<usize>, Range<usize>)> = Vec::new();
-    for op in capture_diff_slices(Algorithm::Myers, base, side) {
-        let (tag, old, new) = op.as_tag_tuple();
-        if tag == DiffTag::Equal {
-            continue;
-        }
-        match ranges.last_mut() {
-            Some(last) if last.0.end == old.start => *last = (last.0.start..old.end, last.1.start..new.end),
-            _ => ranges.push((old, new)),
-        }
-    }
-    ranges
+    capture_diff_slices(Algorithm::Myers, base, side)
+        .iter()
+        .map(|op| op.as_tag_tuple())
+        .filter(|(tag, _, _)| *tag != DiffTag::Equal)
+        .map(|(_, old, new)| (old, new))
+        .collect()
 }
 
 /// The pairs (old index, new index) of rules in a changed range that are one rule reworded, in order, chosen so their
