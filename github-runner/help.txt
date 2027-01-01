@@ -4,26 +4,26 @@ You are on a GitHub Actions runner: only these commands exist here.
 
 Commands:
   worktree
-      Print your folder, your branch and your report file. Run it before anything else.
+      Print your folder, branch and report file. Run it before anything else.
   run-on-github "<command>" ["<command>" ...]
-      Start nothing: you are on a runner already, so run the commands yourself.
+      Run the commands yourself: you are on a runner already.
   server [--user-facing] [--wait] <name> <url> "<command>" | server stop <name>
       Run <command> in this folder, not on a copy, as a server at <url>, which is http://localhost:<port>, so its live reload shows your edits. The user opens a --user-facing one from the Mac or a phone while you work. It ends with this runner: after a resume, start it again. Your own commands cannot reach its port, so use --wait to see that it answers.
   screenshot <url> <file> [--phone] [--click "<button text>"]
       Save a picture of the page at <url> to <file> (.png or .jpg) with the Chrome installed here, not WebKit, and print the page's console errors. Each of your commands has a network of its own, so start the page's server in the same one: <start the server> & until curl -s -o /dev/null <url>; do sleep 1; done; harness-command screenshot <url> <file>; kill $!
   publish-images <file>...
-      Put pictures on the pr-images branch of this repository and print the Markdown that shows them in a pull request's description. They may hold no secrets and no private data.
+      Put pictures on the repository's pr-images branch and print the Markdown that shows them in a pull request. Everyone who can read the repository sees them: no secrets or private data.
   automerge stop "<why>"
-      Turn off automerge for the item you work on, and GitHub's auto-merge on its pull request, when you have a new question for the user: the queue shows <why> with the item, and only the user turns automerge on again. Asks the Mac, so it fails when the Mac cannot be reached.
+      Turn off automerge for your item when you have a new question for the user.
   item open-boxes <number>
-      Print each unticked box of your item's brief, one per line, as the text item tick takes. Asks the Mac, so it fails when the Mac cannot be reached.
+      Print the unticked boxes of your item's brief, as `item tick` takes them.
   item tick <number> "<box text>"
-      Tick the one box in your item's brief whose text matches. Prints nothing when it works. Asks the Mac, so it fails when the Mac cannot be reached.
+      Tick the box with this text in your item's brief.
   comment reply <reply id> "<text>" [--resolve]
-      Reply with <text> to a comment on your pull request, using the reply id Harness gave with it, marked so Harness does not take it for a new comment. With --resolve, also resolve its thread: only for one you fixed.
+      Reply to a comment on your pull request, by the reply id Harness gave with it. --resolve also resolves its thread: only for one you fixed.
   timer finding <file> | timer comment <issue number> <file> | timer close <issue number> <file>
       Only in a timer's run: open an issue with the file's text, its first line the title; or comment on, or comment on and close, an open issue of this timer.
   coverage
-      Measure the coverage of the files this branch's pull request changed, on the branch and on the commit it starts from, and write it as a Coverage section with a File | Before | After | Change table into the pull request's description, in place of that section or after the rest. It installs no tool: without one, the section says why coverage was not measured. Commit and push first; run it in the background.
+      Measure the coverage of the files your pull request changed and write the table into its description. Commit and push first. Run it with run_in_background and end your turn.
   -h, --help
       Show this text.
