@@ -1,28 +1,19 @@
 name: Release
 
-# Every push to main builds the Apple Silicon .dmg, on Linux (scripts/mac-release/), and harness-command for Linux, and
-# publishes both as the next version's GitHub release, tagging that commit. The version comes from the commit titles
-# since the latest tag: a feat gives a minor bump, anything else a patch; a breaking change (a "!" before the colon, or
-# BREAKING CHANGE in a message) gives a minor bump below 1.0.0 and fails the run at 1.0.0 or above, for the owner to
-# decide: started by hand on main, this workflow releases main's latest commit as the version entered.
-# The signing certificate and the key that pushes the tag are secrets of the `release` environment, which only main may
-# use, so no workflow on another branch can read them. A ruleset lets only that key and the owner create a v* tag.
+# Pushing a version tag, v<major>.<minor>.<patch>, releases the commit it is on: this builds the Apple Silicon .dmg, on
+# Linux (scripts/mac-release/), and harness-command for Linux, and publishes both as that version's GitHub release.
+# Nothing else starts a release: a push to main does not.
+# The signing certificate is a secret of the `release` environment, which only main and version tags may use, so no
+# workflow on another branch can read it. A ruleset lets only the owner create a v* tag.
 # No step needs a Mac: what only a Mac can make is committed in src-tauri/mac-built/.
 on:
   push:
-    branches: [main]
-    # No path filter: a change only in src/ is released too.
-  workflow_dispatch:
-    inputs:
-      version:
-        description: The version to release, for example 2.0.0
-        required: true
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions: {}
 
-# Every run shares one group, so releases run one at a time and in order. GitHub keeps one running and one
-# waiting run per group and cancels an older waiting run when a newer one queues; that loses no release, because the
-# waiting run's version is computed when it starts, from every commit title since the latest tag.
+# Every run shares one group, so releases run one at a time. GitHub keeps one running and one waiting run per group
+# and cancels an older waiting run when a newer one queues: push a third tag only once the first has been released.
 concurrency:
   group: release
   # A release run is never cut off halfway.
@@ -30,10 +21,9 @@ concurrency:
 
 jobs:
   version:
-    # A push whose commit is already released ends here: the builds and the release need this job, and run only when
-    # `skip` is not true.
+    # Reads the version from the tag and refuses a tag that is not on main. The builds and the release need this job.
     name: Version
-    # Never in a fork: a contributor syncing their fork's main must not build or publish a release there.
+    # Never in a fork: a contributor pushing a version tag to their fork must not build or publish a release there.
     if: github.repository == 'AI-Centurion/harness'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -42,60 +32,32 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
-      skip: ${{ steps.version.outputs.skip }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          # All tags and history, to find the latest tag and the commit titles since it.
+          # All history, to see whether main contains the tagged commit.
           fetch-depth: 0
 
       - name: Version
         id: version
         env:
-          ENTERED: ${{ inputs.version }}
+          TAG: ${{ github.ref_name }}
         run: |
-          if [ -n "$ENTERED" ]; then
-            if ! [[ "$ENTERED" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-              echo "::error::'$ENTERED' is not <major>.<minor>.<patch>, for example 2.0.0."
-              exit 1
-            fi
-            version=$ENTERED
-          else
-            last=$(git tag --list 'v*.*.*' --sort=-v:refname | head -1)
-            if [ -z "$last" ]; then
-              echo "::error::No v<major>.<minor>.<patch> tag to count from. Start this workflow by hand on main with the first version."
-              exit 1
-            fi
-            # A later run already released this commit (it started first, or this run waited behind it).
-            if git merge-base --is-ancestor HEAD "$last"; then
-              echo "::notice::$last already contains this commit; nothing to release."
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            IFS=. read -r major minor patch <<< "${last#v}"
-            # Read into variables, not piped into grep -q: under pipefail an early grep exit can fail the pipe.
-            titles=$(git log --format=%s "$last"..HEAD)
-            messages=$(git log --format=%B "$last"..HEAD)
-            if grep -qE '^[a-zA-Z]+(\(.+\))?!:' <<< "$titles" || grep -q 'BREAKING CHANGE' <<< "$messages"; then
-              if [ "$major" -gt 0 ]; then
-                echo "::error::A commit since $last is a breaking change, which needs a major version. Start this workflow by hand on main with the version you choose."
-                exit 1
-              fi
-              version=$major.$((minor + 1)).0
-            elif grep -qE '^feat(\(.+\))?!?:' <<< "$titles"; then
-              version=$major.$((minor + 1)).0
-            else
-              version=$major.$minor.$((patch + 1))
-            fi
+          if ! [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::The tag '$TAG' is not v<major>.<minor>.<patch>, for example v2.0.0."
+            exit 1
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::The tag $TAG is on a commit that is not on main. Only a commit on main is released."
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build .dmg
     needs: version
-    if: needs.version.outputs.skip != 'true'
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -159,7 +121,6 @@ jobs:
   linux-command:
     name: Build harness-command for Linux
     needs: version
-    if: needs.version.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -184,7 +145,7 @@ jobs:
 
   release:
     name: Publish release
-    # Not run when either build fails or is skipped, so every release has both.
+    # Not run when either build fails, so every release has both.
     needs: [version, build, linux-command]
     environment: release
     runs-on: ubuntu-latest
@@ -192,10 +153,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      # Signed in with the key that may create version tags; the workflow's own token may not.
-      - uses: actions/checkout@v7
-        with:
-          ssh-key: ${{ secrets.RELEASE_TAG_DEPLOY_KEY }}
       - uses: actions/download-artifact@v8
         with:
           name: dmg
@@ -215,8 +172,7 @@ jobs:
           # "What's new": one "- Title (#123)" line per pull request merged since the previous release, from GitHub's
           # generated notes (which pick the previous release themselves). The app reads this heading and these lines
           # (whats_new in update.rs), so keep both in step with it. Without labels the list is not split into kinds.
-          # The tag does not exist yet, so name the commit it will go on.
-          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" --jq .body \
+          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" --jq .body \
             | sed -nE 's|^\* (.+) by @[^ ]+ in https://github\.com/[^ ]+/pull/([0-9]+)$|- \1 (#\2)|p' > changes.md \
             || echo "::warning::Could not list the pull requests since the previous release; this release has no What's new section."
           # A change from a fork's pull request ends with " Thanks @login (https://github.com/login)", which the app
@@ -263,5 +219,4 @@ jobs:
 
           Harness keeps its data in `~/Library/Application Support/dev.harness.desktop/`, the same place as a development build of Harness on this Mac, so both show the same projects.
           EOF
-          git push origin "$GITHUB_SHA:refs/tags/$TAG"
           gh release create "$TAG" ./*.dmg harness-command-linux-x86_64 --verify-tag --title "Harness ${TAG#v}" --notes-file notes.md

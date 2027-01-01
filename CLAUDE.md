@@ -1,7 +1,7 @@
 # Harness
 
 ## Releases
-- Every push to `main` is released and tagged; never push a tag. The titles of the commits since the last tag set the version: `feat` gives a minor bump, any other type a patch.
+- Only a version tag (`v<major>.<minor>.<patch>`) pushed by the owner starts a release; a push to `main` releases nothing. Never push a tag.
 
 ## Text on the screen
 - Keep it short. Put an explanation longer than one short sentence under an info icon (`src/HelpTip.tsx`), not in the page.

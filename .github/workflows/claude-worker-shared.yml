@@ -97,8 +97,9 @@ jobs:
       - uses: AI-Centurion/harness/.github/actions/clean-code-skill@main
         if: steps.network.outputs.replaced != 'true'
       # harness-command from Harness's latest release, for the prompt-trimming proxy in front of claude
-      # (github-runner/proxy.js), used only when its attestation shows that release.yml built it on main. If it cannot be
-      # fetched or checked, claude goes straight to the API and the agent's errors say why.
+      # (github-runner/proxy.js), used only when its attestation shows that release.yml built it from that release's
+      # version tag, which only the owner can create, or on main, as the releases made before tags started them were. If
+      # it cannot be fetched or checked, claude goes straight to the API and the agent's errors say why.
       - name: Fetch harness-command
         if: steps.network.outputs.replaced != 'true'
         continue-on-error: true
@@ -106,9 +107,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           binary="$RUNNER_TEMP/harness-command/harness-command-linux-x86_64"
-          gh release download --repo AI-Centurion/harness --pattern "${binary##*/}" --dir "${binary%/*}"
-          gh attestation verify "$binary" --repo AI-Centurion/harness \
-            --signer-workflow AI-Centurion/harness/.github/workflows/release.yml --source-ref refs/heads/main
+          tag=$(gh release view --repo AI-Centurion/harness --json tagName --jq .tagName)
+          gh release download "$tag" --repo AI-Centurion/harness --pattern "${binary##*/}" --dir "${binary%/*}"
+          built_by_release_workflow_from() {
+            gh attestation verify "$binary" --repo AI-Centurion/harness \
+              --signer-workflow AI-Centurion/harness/.github/workflows/release.yml --source-ref "$1"
+          }
+          built_by_release_workflow_from "refs/tags/$tag" || built_by_release_workflow_from refs/heads/main
           chmod +x "$binary"
           echo "HARNESS_PROXY_BINARY=$binary" >> "$GITHUB_ENV"
       # In a step of its own: the secret could make any run's key, and Claude's process never holds it.
