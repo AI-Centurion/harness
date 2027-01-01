@@ -133,7 +133,7 @@ export function checkConnection(trigger = "other"): Promise<void> {
 async function probeMac(): Promise<{ up: boolean; fail: string; refused?: boolean }> {
   const timeout = AbortSignal.timeout(4000);
   try {
-    const { link, replaced } = await abortable(openLink(), timeout);
+    const { link, replaced } = await openLink(timeout);
     // The terminals were on the tunnel that closed.
     if (replaced && terms.size) stale = true;
     const { header } = await abortable(link.request({ op: "ping" }), timeout);

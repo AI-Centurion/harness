@@ -51,12 +51,12 @@ function startOpening(h: Harness) {
 export const stopOpening = () => opening?.stop();
 
 // The open link: the same one, or a new one when it had closed. `replaced` says a new one was opened, so
-// terminals on the old one are gone.
-export async function openLink(): Promise<{ link: Link; replaced: boolean }> {
+// terminals on the old one are gone. Fails once `limit` aborts; the try goes on for the next call.
+export async function openLink(limit: AbortSignal): Promise<{ link: Link; replaced: boolean }> {
   const h = harness();
   if (!opening && !h.link.closed) return { link: h.link, replaced: false };
   const attempt = (opening ??= startOpening(h));
-  const link = await attempt.link;
+  const link = await abortable(attempt.link, limit);
   if (opening === attempt) opening = null;
   return { link, replaced: true };
 }
