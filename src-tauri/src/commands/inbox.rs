@@ -4,13 +4,13 @@
 use tauri::{AppHandle, State};
 
 use crate::inbox::store::{self, Conversation, Message};
-use crate::inbox::{draft, whatsapp};
+use crate::inbox::{draft, whatsapp, MessagingEnabled};
 use crate::{with_db, Db};
 
-/// Whether WhatsApp is on for this user (feature_flags.rs).
+/// Whether messaging is on for this user (feature_flags.rs).
 #[tauri::command(async)]
-pub(crate) fn whatsapp_enabled(whatsapp: State<whatsapp::Whatsapp>) -> bool {
-    whatsapp.enabled
+pub(crate) fn messaging_enabled(enabled: State<MessagingEnabled>) -> bool {
+    enabled.0
 }
 
 #[tauri::command(async)]
@@ -29,9 +29,13 @@ pub(crate) fn unlink_whatsapp(app: AppHandle) -> Result<(), String> {
     whatsapp::unlink(&app)
 }
 
+/// Every conversation, or none while messaging is off.
 #[tauri::command(async)]
-pub(crate) fn inbox_conversations(db: State<Db>, whatsapp: State<whatsapp::Whatsapp>) -> Result<Vec<Conversation>, String> {
-    Ok(whatsapp::visible_conversations(with_db(&db, store::conversations)?, whatsapp.enabled))
+pub(crate) fn inbox_conversations(db: State<Db>, enabled: State<MessagingEnabled>) -> Result<Vec<Conversation>, String> {
+    if !enabled.0 {
+        return Ok(Vec::new());
+    }
+    with_db(&db, store::conversations)
 }
 
 #[tauri::command(async)]

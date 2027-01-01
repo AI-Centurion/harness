@@ -2,12 +2,12 @@
 
 use std::process::Command;
 
-/// The GitHub usernames WhatsApp is on for.
-const WHATSAPP_USERS: &[&str] = &["codeallthethingz"];
+/// The GitHub usernames messaging is on for: every service whose conversations show in Collaborate (inbox.rs).
+const MESSAGING_USERS: &[&str] = &["codeallthethingz"];
 
-/// Whether WhatsApp is on for the GitHub user `user`.
-pub(crate) fn whatsapp_is_on_for(user: &str) -> bool {
-    WHATSAPP_USERS.iter().any(|u| u.eq_ignore_ascii_case(user))
+/// Whether messaging is on for the GitHub user `user`.
+pub(crate) fn messaging_is_on_for(user: &str) -> bool {
+    MESSAGING_USERS.iter().any(|u| u.eq_ignore_ascii_case(user))
 }
 
 /// The GitHub username `gh` is signed in as on this Mac, from its saved sign-in, without asking GitHub; empty when it is
@@ -22,11 +22,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn whatsapp_is_on_for_the_listed_users_only_however_their_name_is_capitalized() {
-        assert!(whatsapp_is_on_for("codeallthethingz"));
-        assert!(whatsapp_is_on_for("CodeAllTheThingz"));
+    fn messaging_is_on_for_the_listed_users_only_however_their_name_is_capitalized() {
+        assert!(messaging_is_on_for("codeallthethingz"));
+        assert!(messaging_is_on_for("CodeAllTheThingz"));
         for other in ["", "octocat", "codeallthethingz2"] {
-            assert!(!whatsapp_is_on_for(other), "{other}");
+            assert!(!messaging_is_on_for(other), "{other}");
         }
     }
 }

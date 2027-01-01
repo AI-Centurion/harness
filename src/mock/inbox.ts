@@ -34,9 +34,9 @@ export const inboxAnswers = {
   draft_inbox_reply: () => "Hi Maria, I'll read it this afternoon and come back to you by [time].",
 };
 
-// `inboxAnswers` for a user WhatsApp is on for, or one it is off for, who has no conversations.
-export const inboxAnswersWith = (whatsappOn: boolean) => ({
+// `inboxAnswers` for a user messaging is on for, or one it is off for, who has no conversations.
+export const inboxAnswersWith = (messagingOn: boolean) => ({
   ...inboxAnswers,
-  whatsapp_enabled: () => whatsappOn,
-  inbox_conversations: () => (whatsappOn ? conversations : []),
+  messaging_enabled: () => messagingOn,
+  inbox_conversations: () => (messagingOn ? conversations : []),
 });

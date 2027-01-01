@@ -1,4 +1,4 @@
-// Settings has a Messaging page only for the users WhatsApp is on for.
+// Settings has a Messaging page only for the users messaging is on for.
 import { act, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
@@ -9,10 +9,10 @@ test.each([
   ["on", () => Promise.resolve(true), 1],
   ["off", () => Promise.resolve(false), 0],
   ["not known", () => Promise.reject("no answer"), 0],
-])("with WhatsApp %s", async (_, enabled, pages) => {
+])("with messaging %s", async (_, enabled, pages) => {
   stubDialogElement();
   const answers: Record<string, () => unknown> = {
-    whatsapp_enabled: enabled,
+    messaging_enabled: enabled,
     whatsapp_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
     list_claude_accounts: () => [],
     list_paused_claude_accounts: () => [],
