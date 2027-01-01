@@ -11,6 +11,7 @@ mod command_costs;
 mod command_handler;
 mod commands;
 mod context_map;
+mod database;
 mod dev_window;
 mod dictation;
 mod files;
@@ -48,7 +49,8 @@ mod workspace;
 use std::path::PathBuf;
 
 pub(crate) use harness_core::{accounts, agent, db, git, names, prompts, servers, sessions, tmux, usage};
-pub(crate) use harness_core::{with_db, Db, HarnessCommand, HARNESS_COMMANDS};
+pub(crate) use database::with_db;
+pub(crate) use harness_core::{Db, HarnessCommand, HARNESS_COMMANDS};
 
 use tauri::{AppHandle, Manager, RunEvent};
 use terminal::Terminals;
