@@ -411,6 +411,9 @@ mod tests {
         }
         assert_eq!(fails("pr", &["--now"]), 1);
         assert_eq!(fails("coverage", &["--all"]), 1);
+        assert_eq!(fails("worktree", &["--now"]), 1);
+        assert_eq!(fails("workflow-run", &["--now"]), 1);
+        assert_eq!(fails("commands-to-move-to-github", &["0"]), 1);
     }
 
     #[test]
