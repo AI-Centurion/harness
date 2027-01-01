@@ -69,11 +69,17 @@ pub(crate) fn get_settings(app: AppHandle, db: State<Db>) -> Result<Settings, St
     let ram = queue::ram_gb().ok().filter(|&g| g > 0);
     let free = crate::git::free_space(&home(&app)?).map(|f| f / 1_000_000_000);
     with_db(&db, |c| {
-        for (key, gb) in [(RAM_GB, ram), (FREE_DISK_GB, free)] {
-            if let Some(gb) = gb {
-                db::set_setting(c, key, &gb.to_string())?;
-            }
-        }
+        cache_sizes(c, ram, free)?;
         read_settings(c)
     })
+}
+
+/// Saves the installed memory and the free disk space in GB; a size not measured keeps the one cached before.
+pub(super) fn cache_sizes(c: &Connection, ram_gb: Option<u64>, free_disk_gb: Option<u64>) -> Result<(), String> {
+    for (key, gb) in [(RAM_GB, ram_gb), (FREE_DISK_GB, free_disk_gb)] {
+        if let Some(gb) = gb {
+            db::set_setting(c, key, &gb.to_string())?;
+        }
+    }
+    Ok(())
 }

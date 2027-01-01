@@ -113,3 +113,13 @@ fn read_settings_fails_when_the_database_cannot_be_read() {
     let c = Connection::open_in_memory().unwrap();
     assert_eq!(read_settings(&c).err().unwrap(), "Database error: no such table: settings");
 }
+
+#[test]
+fn cache_sizes_saves_the_measured_sizes_and_keeps_a_cached_one_not_measured() {
+    let c = memory_db();
+    set(&c, &[(RAM_GB, "16"), (FREE_DISK_GB, "50")]);
+    cache_sizes(&c, Some(32), None).unwrap();
+    assert_eq!(read_cached_sizes(&c).unwrap(), (Some(32), Some(50)));
+    cache_sizes(&c, None, Some(120)).unwrap();
+    assert_eq!(read_cached_sizes(&c).unwrap(), (Some(32), Some(120)));
+}
