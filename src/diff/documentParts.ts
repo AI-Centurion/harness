@@ -1,5 +1,5 @@
 import type { List, Nodes, Root, RootContent, Table } from "mdast";
-import { type BlockChange, type ParsedDocument } from "./documentChanges";
+import { type BlockChange, type ParsedDocument } from "./compareDocuments";
 
 // A stretch of the compared document: shown blocks as one parse tree to render, or unchanged blocks folded away,
 // `lines` long in the source. `start` is the index of its first block, which names a fold to open.

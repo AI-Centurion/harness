@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Markdown } from "../markdown";
 import { plural } from "../util";
 import { type FileSource } from "./files";
-import { compareDocuments, parseDocument, shownBlocks } from "./documentChanges";
+import { compareDocuments, parseDocument, shownBlocks } from "./compareDocuments";
 import { documentParts } from "./documentParts";
 
 // The changed blocks of a Markdown file rendered in place, with the unchanged ones around them; the rest of the file

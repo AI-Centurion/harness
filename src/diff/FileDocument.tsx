@@ -3,7 +3,7 @@ import { invoke } from "../transport";
 import { Markdown } from "../markdown";
 import { type DiffFile, type DiffLine } from "./types";
 import { type FileSource } from "./files";
-import { textBeforeChanges } from "./documentChanges";
+import { textBeforeChanges } from "./compareDocuments";
 import { DocumentChanges } from "./DocumentChanges";
 import { useWholeDiff, type WholeDiff } from "./useWholeDiff";
 

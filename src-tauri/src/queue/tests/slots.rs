@@ -24,3 +24,24 @@ fn only_finished_items_whose_slot_in_the_pool_is_gone_lose_it() {
     assert_eq!(removed_slot_holders(&items), vec![1, 2, 8]);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_finished_item_forgets_its_slot_once_the_slot_is_gone() {
+    let conn = db::open(":memory:").unwrap();
+    let project = db::create_project(&conn, "p").unwrap().id;
+    let add = |state: &str| {
+        let id = db::add_queue_item(&conn, &project, "text", &[], "", false).unwrap().id;
+        db::set_queue_state(&conn, id, state).unwrap();
+        db::set_worktree(&conn, id, Some("/nowhere/wt-2")).unwrap();
+        id
+    };
+    let (done, working) = (add("done"), add("working"));
+    let db: crate::Db = std::sync::Mutex::new(conn);
+
+    forget_removed_slots(&db);
+
+    let items = with_db(&db, db::all_queue_items).unwrap();
+    let worktree = |id: i64| items.iter().find(|i| i.id == id).unwrap().worktree.clone();
+    assert_eq!(worktree(done), None);
+    assert_eq!(worktree(working).as_deref(), Some("/nowhere/wt-2"));
+}

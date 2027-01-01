@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { compareDocuments, parseDocument, shownBlocks, textBeforeChanges } from "./documentChanges";
+import { compareDocuments, parseDocument, shownBlocks, textBeforeChanges } from "./compareDocuments";
 import { documentParts, treeOf } from "./documentParts";
 import { type DiffLine } from "./types";
 
