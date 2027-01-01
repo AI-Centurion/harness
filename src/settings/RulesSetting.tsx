@@ -14,7 +14,7 @@ type Props = { settings: Settings | null; save: SaveSettings; saveWhenIdle: Save
 export function RulesSetting({ settings, save, saveWhenIdle, showStored, atRules }: Props) {
   const [resetting, setResetting] = useState(false);
   useEffect(() => {
-    if (atRules) document.getElementById("rules-title")?.scrollIntoView({ block: "nearest" });
+    if (atRules) document.getElementById("rules-title")!.scrollIntoView({ block: "nearest" });
   }, []);
   return (
     <SettingsCard
