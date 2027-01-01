@@ -19,6 +19,9 @@ pub(crate) fn save_settings(app: AppHandle, db: State<Db>, settings: SettingsToS
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SettingsToSave {
     pub(super) rules: String,
+    /// The rules as the panel last loaded or saved them. While `rules` equals it, the user has not edited them there,
+    /// so the save leaves the saved rules alone: the rules conversation may have changed them since (rules.rs).
+    pub(super) rules_before_edit: String,
     pub(super) folders_location: String,
     pub(super) notify_mac: bool,
     pub(super) auto_update: bool,
@@ -50,11 +53,12 @@ pub(super) fn save_settings_in(
     personas::validate(&settings.personas, tmux::MODELS)?;
     refuse_bad_pool_sizes(settings.agents_at_once, settings.working_trees_total)?;
     overnight::refuse_bad_threshold(settings.overnight_threshold)?;
-    write_agent_files(&data_dir?, &settings.personas, &settings.rules)?;
+    let data_dir = data_dir?;
+    write_personas_file(&data_dir, &settings.personas)?;
     let home = home?;
     let keep_awake = settings.keep_awake;
+    let rules_edited = (settings.rules != settings.rules_before_edit).then_some(settings.rules);
     let values = [
-        ("rules", settings.rules),
         ("folders_location", settings.folders_location),
         (notify::MAC, settings.notify_mac.to_string()),
         (update::AUTO, settings.auto_update.to_string()),
@@ -68,17 +72,20 @@ pub(super) fn save_settings_in(
         (queue::AGENTS_AT_ONCE, settings.agents_at_once.to_string()),
         (queue::WORKING_TREES_TOTAL, settings.working_trees_total.to_string()),
     ];
-    with_db(db, |c| store_in_database(c, &home, settings.plugin_allowed, settings.personas, &settings.newer_pending, &values))?;
+    with_db(db, |c| {
+        if let Some(text) = &rules_edited {
+            rules::save(c, &data_dir, text)?;
+        }
+        store_in_database(c, &home, settings.plugin_allowed, settings.personas, &settings.newer_pending, &values)
+    })?;
     apply_awake(keep_awake);
     queue::nudge();
     Ok(())
 }
 
-/// Writes the personas file (AGENTS_FILE) and the rules file, which agents read when they start, into `data_dir`.
-pub(super) fn write_agent_files(data_dir: &std::path::Path, personas: &[personas::Persona], rules: &str) -> Result<(), String> {
-    std::fs::write(data_dir.join(AGENTS_FILE), personas::agents_json(personas)).map_err(|e| format!("Could not save the personas file: {e}"))?;
-    tmux::write_rules(data_dir, "rules.md", rules)?;
-    Ok(())
+/// Writes the personas file (AGENTS_FILE), which agents read when they start, into `data_dir`.
+pub(super) fn write_personas_file(data_dir: &std::path::Path, personas: &[personas::Persona]) -> Result<(), String> {
+    std::fs::write(data_dir.join(AGENTS_FILE), personas::agents_json(personas)).map_err(|e| format!("Could not save the personas file: {e}"))
 }
 
 /// Saves the plugins each persona may load, the personas, and each setting in `values`, in that order.

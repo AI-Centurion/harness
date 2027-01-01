@@ -111,3 +111,22 @@
   flex: 1;
   border-top: 1px solid var(--line);
 }
+
+/* The line while a new default of the Rules for agents waits for the user's choice; a click opens its conversation.
+   Sized like the sidebar's other one-line notes (.chat-focus), in the warning color so it is seen. */
+.rules-update-notice {
+  display: block;
+  margin: 4px 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--warn);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rules-update-notice:hover {
+  text-decoration: underline;
+}

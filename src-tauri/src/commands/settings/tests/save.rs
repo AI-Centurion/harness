@@ -87,6 +87,7 @@ fn save_settings_takes_the_largest_tree_count() {
 fn the_settings_panel_sends_its_fields_in_camel_case() {
     let sent = serde_json::json!({
         "rules": "Be brief.",
+        "rulesBeforeEdit": "Be short.",
         "foldersLocation": "~/code",
         "notifyMac": true,
         "autoUpdate": false,
@@ -104,7 +105,7 @@ fn the_settings_panel_sends_its_fields_in_camel_case() {
         "pluginAllowed": { "writer": ["p@market"] },
     });
     let s: SettingsToSave = serde_json::from_value(sent).unwrap();
-    assert_eq!((s.rules.as_str(), s.folders_location.as_str()), ("Be brief.", "~/code"));
+    assert_eq!((s.rules.as_str(), s.rules_before_edit.as_str(), s.folders_location.as_str()), ("Be brief.", "Be short.", "~/code"));
     assert_eq!(
         (s.notify_mac, s.auto_update, s.keep_awake, s.chimes, s.show_shortcuts, s.show_system_project, s.overnight_enabled, s.sharing),
         (true, false, true, false, false, true, true, false)
