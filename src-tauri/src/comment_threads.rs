@@ -45,3 +45,6 @@ fn look(db: &Db, key: &str, find: impl FnOnce(Option<&str>) -> Result<Option<Vec
     }
     with_db(db, |c| db::set_setting(c, key, &now))
 }
+
+#[cfg(test)]
+mod tests;

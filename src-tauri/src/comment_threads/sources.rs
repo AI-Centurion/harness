@@ -81,3 +81,6 @@ fn folder_of(db: &Db, thread: &CommentThread) -> Result<PathBuf, String> {
     let folder = folders.find(|f| git::origin_is(Path::new(&f.path), &thread.place));
     folder.map(|f| PathBuf::from(&f.path)).ok_or_else(|| format!("No project folder holds {}, so the reply cannot be posted.", thread.place))
 }
+
+#[cfg(test)]
+mod tests;
