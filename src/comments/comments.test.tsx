@@ -5,7 +5,9 @@ import { backend, button, calls, chat, stub, tab } from "../chat/chat.helpers";
 import { useSharedChat } from "../chat";
 import { COMMENT_THREADS, commentAnswers, THREAD_COMMENTS } from "../mock/comments";
 import { slackAnswers } from "../mock/slack";
-import { OWNER_ME } from "../mock/shared";
+import { CHATS, makeShared, OWNER_ME, PEOPLE, sharedAnswers } from "../mock/shared";
+import { followSession } from "../follow/session";
+import { SLACK_THREADS } from "../mock/slack";
 import { CommentThreadView } from "./CommentThreadView";
 import { GitHubIcon, JiraIcon, PullIcon } from "../icons";
 import { CommentBox } from "./CommentBox";
@@ -178,4 +180,46 @@ test("ending a tab while none is picked, and a comment as old as the read marker
   const none = renderHook(() => useCommentThreads(true, false, null, false, picked));
   await act(() => none.result.current.end(ISSUE_57.id));
   expect(picked).not.toHaveBeenCalled();
+});
+
+test("while the chats are off, the first comment tab is picked when no Slack tab is, and Collaborate shows for one thread", async () => {
+  backend({ ...commentAnswers(true), comment_threads: () => [WEB_91] });
+  const { result } = renderHook(() => useSharedChat(OWNER_ME, true, () => {}, () => {}, []));
+  await waitFor(() => expect(result.current.comments.current?.id).toBe(WEB_91.id));
+  expect([result.current.chatsOn, result.current.on]).toEqual([false, true]);
+});
+
+test("while the chats are off, one Slack thread alone shows Collaborate", async () => {
+  backend({ ...slackAnswers(true), slack_threads: () => [SLACK_THREADS[0]] });
+  const { result } = renderHook(() => useSharedChat(OWNER_ME, true, () => {}, () => {}, []));
+  await waitFor(() => expect(result.current.slack.threads).toHaveLength(1));
+  expect([result.current.comments.current, result.current.on]).toEqual([null, true]);
+});
+
+test("while a comment tab is picked the chat is neither open nor read; picking the chat opens and reads it", async () => {
+  const shared = makeShared(OWNER_ME, PEOPLE, undefined, CHATS);
+  shared.sharing = true;
+  backend({ ...sharedAnswers(shared), ...commentAnswers(true) });
+  const { result } = renderHook(() => useSharedChat(OWNER_ME, false, () => {}, () => {}, []));
+  await waitFor(() => expect(result.current.comments.threads).toHaveLength(3));
+  await waitFor(() => expect(result.current.current).not.toBeNull());
+  act(() => result.current.pickComment(ISSUE_57.id));
+  act(() => result.current.setOpen(true));
+  const chat = result.current.current!.id;
+  await waitFor(() => expect(result.current.comments.current?.id).toBe(ISSUE_57.id));
+  expect(result.current.unreadBy[chat]).toBeGreaterThan(0);
+  expect(followSession().chat).toBeNull();
+  act(() => result.current.pick(chat));
+  await waitFor(() => expect(result.current.unreadBy[chat]).toBe(0));
+  expect(followSession().chat).toBe(chat);
+});
+
+test("with the chats on but none left, the shared chat has no chat open", async () => {
+  const shared = makeShared(OWNER_ME, PEOPLE, undefined, []);
+  shared.sharing = true;
+  backend(sharedAnswers(shared));
+  const { result } = renderHook(() => useSharedChat(OWNER_ME, false, () => {}, () => {}, []));
+  act(() => result.current.setOpen(true));
+  await waitFor(() => expect(result.current.chatsOn).toBe(true));
+  expect(result.current.current).toBeNull();
 });
