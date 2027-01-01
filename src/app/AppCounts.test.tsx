@@ -95,8 +95,8 @@ test("an item with questions for the user counts, unless its questions conversat
   });
   select("p1");
   render(<App />);
-  await settle("Alpha", () => expect(countOf("Alpha")?.label).toBe("2 things waiting for you: 2 questions"));
-  expect(countOf("Beta")?.label).toBe("1 thing waiting for you: 1 question");
+  await settle("Alpha", () => expect(countOf("Alpha")?.label).toBe("2 things waiting for you: 2 questions (1 in the queue's Clarify)"));
+  expect(countOf("Beta")?.label).toBe("1 thing waiting for you: 1 question (it is in the queue's Clarify)");
 });
 
 test("an item with questions still counts while its questions conversation starts", async () => {
@@ -106,7 +106,7 @@ test("an item with questions still counts while its questions conversation start
   });
   select("p1");
   render(<App />);
-  await settle("Alpha", () => expect(countOf("Alpha")?.label).toBe("1 thing waiting for you: 1 question"));
+  await settle("Alpha", () => expect(countOf("Alpha")?.label).toBe("1 thing waiting for you: 1 question (it is in the queue's Clarify)"));
 });
 
 test("an asking conversation about another item, or not about questions, leaves the item counted", async () => {
@@ -120,7 +120,7 @@ test("an asking conversation about another item, or not about questions, leaves 
   });
   select("p1");
   render(<App />);
-  await settle("Alpha", () => expect(countOf("Alpha")?.label).toBe("3 things waiting for you: 3 questions"));
+  await settle("Alpha", () => expect(countOf("Alpha")?.label).toBe("3 things waiting for you: 3 questions (1 in the queue's Clarify)"));
 });
 
 test("the buttons that bring the sidebar back show the red count of every project added up", async () => {

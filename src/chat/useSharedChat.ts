@@ -3,6 +3,8 @@ import { type QueueItem } from "../util";
 import { isReadOnly, type Whoami } from "../sharing";
 import { tabName } from "../slack/channelName";
 import { useSlackThreads } from "../slack/useSlackThreads";
+import { useCommentThreads } from "../comments/useCommentThreads";
+import { commentTabName } from "../comments/CommentTabs";
 import { chatShown, useChats } from "./useChats";
 import { useFollowView } from "./followView";
 import { useChatUnread } from "./useChatUnread";
@@ -16,8 +18,8 @@ export type ChatLeave = "queue" | "pane";
 // What the sidebar narrows to: the open tab's title and its projects.
 export type ChatFocus = { title: string; projects: string[] };
 
-// How many collaborations have at least one unread message: the chats with unread lines and the Slack conversations
-// with unread messages, however many messages each has.
+// How many collaborations have at least one unread message: the chats with unread lines, and the Slack conversations
+// and comment threads in `threads` with unread messages, however many messages each has.
 export function countUnreadConversations(unreadBy: Record<number, number>, threads: { unread: number }[]) {
   return Object.values(unreadBy).filter((n) => n > 0).length + threads.filter((t) => t.unread > 0).length;
 }
@@ -28,8 +30,9 @@ export function countUnreadConversations(unreadBy: Record<number, number>, threa
 // `showing`: the chat is open and not minimised, and `focus`: the open tab's chat or Slack conversation while it shows,
 // whose projects alone the sidebar lists; never an All chat, which has every project. `embedded`: the chat shows under
 // the queue. `chatsOn`: the chats show (sharing is on, or this is a guest); `on`: Collaborate shows, for the chats or for
-// the owner's open Slack conversations, which have tabs before the chats'. `workers`: the queue's running agents, among
-// them each Slack conversation's Claude.
+// the owner's open Slack conversations and comment threads, which have tabs before the chats'. One tab is picked across
+// the three: picking one clears the others' pick. `workers`: the queue's running agents, among them each Slack
+// conversation's Claude.
 export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => void, closeQueue: () => void, workers: QueueItem[]) {
   const chats = useChats();
   const fold = useChatOpen();
@@ -37,12 +40,16 @@ export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => vo
   const [back, setBack] = useState(false);
   const chatsOn = chatShown(me, chats.list);
   const showing = embedded ? fold.open : open;
-  const slack = useSlackThreads(!isReadOnly(me), showing, !chatsOn, workers);
-  const on = chatsOn || slack.threads.length > 0;
-  const { byChat: unreadBy, seenAtOpen } = useChatUnread(chats.list.chats, me, showing && !slack.current ? (chats.current?.id ?? null) : null);
-  const unreadConversations = countUnreadConversations(unreadBy, slack.threads);
+  const [pickedComment, setPickedComment] = useState<number | null>(null);
+  const slack = useSlackThreads(!isReadOnly(me), showing, !chatsOn && pickedComment === null, workers);
+  const comments = useCommentThreads(!isReadOnly(me), showing, pickedComment, !chatsOn && !slack.current, setPickedComment);
+  const on = chatsOn || slack.threads.length > 0 || comments.threads.length > 0;
+  // The chat's tab shows while no Slack conversation's or comment thread's is picked.
+  const chatShowing = !slack.current && !comments.current;
+  const { byChat: unreadBy, seenAtOpen } = useChatUnread(chats.list.chats, me, showing && chatShowing && chats.current ? chats.current.id : null);
+  const unreadConversations = countUnreadConversations(unreadBy, [...slack.threads, ...comments.threads]);
   useFollowView(chatsOn ? chats.current : null);
-  useOpenChat(chatsOn && showing && !slack.current ? (chats.current?.id ?? null) : null, chats.list.chats.map((c) => c.id));
+  useOpenChat(chatsOn && showing && chatShowing && chats.current ? chats.current.id : null, chats.list.chats.map((c) => c.id));
   // On a phone the open chat covers the page a presenter shows.
   const following = useIsFollowing();
   useEffect(() => {
@@ -58,17 +65,25 @@ export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => vo
     closeQueue();
     setOpen(true);
   };
-  const pick = (id: number) => (slack.pick(null), chats.pick(id));
+  const pick = (id: number) => (slack.pick(null), setPickedComment(null), chats.pick(id));
+  const pickSlack = (id: number) => (setPickedComment(null), slack.pick(id));
+  const pickComment = (id: number) => (slack.pick(null), setPickedComment(id));
   // Opens a Slack conversation's tab, as its row in the sidebar does.
   const openSlack = (id: number) => {
-    slack.pick(id);
+    pickSlack(id);
     if (!embedded) return setOpen(true);
     openQueue();
     fold.show();
   };
-  const focused = slack.current ? { title: tabName(slack.current), projects: slack.current.projects } : chatsOn && !chats.current?.all ? chats.current : null;
+  const focused = slack.current
+    ? { title: tabName(slack.current), projects: slack.current.projects }
+    : comments.current
+      ? { title: commentTabName(comments.current), projects: [comments.current.project] }
+      : chatsOn && !chats.current?.all
+        ? chats.current
+        : null;
   const focus: ChatFocus | null = showing && focused ? { title: focused.title, projects: focused.projects } : null;
-  return { ...chats, pick, slack, openSlack, fold, chatsOn, on, showing, open, setOpen, back, unreadConversations, unreadBy, seenAtOpen, leave, reopen, focus };
+  return { ...chats, pick, pickSlack, pickComment, slack, comments, openSlack, fold, chatsOn, on, showing, open, setOpen, back, unreadConversations, unreadBy, seenAtOpen, leave, reopen, focus };
 }
 
 export type SharedChatState = ReturnType<typeof useSharedChat>;

@@ -37,6 +37,12 @@ export type PullRequestDiff = {
   commits?: Commit[] | null;
 };
 
+// What one quick `gh pr view` call gives of a pull request, as `pull_request_status` returns it.
+export type PullRequestStatus = Pick<
+  PullRequestDiff,
+  "number" | "title" | "body" | "headRefName" | "headRefOid" | "baseRefName" | "url" | "state" | "isDraft" | "mergeable" | "mergeStateStatus" | "autoMergeRequest" | "checks"
+>;
+
 // A commit's first message line and commit date. `fromBase` names the base branch when the commit merges it in; for
 // another merge commit, `pr` is the pull request into this one's branch behind the branch merged in, if any.
 export type Commit = { oid: string; message: string; date: string; fromBase?: string | null; pr: { number: number; title: string; url: string } | null };

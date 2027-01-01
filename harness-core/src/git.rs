@@ -43,6 +43,7 @@ mod clone;
 mod github_blob;
 mod shallow_copy;
 mod issues;
+mod comment_threads;
 mod description_lines;
 mod description_screenshots;
 mod open_question;
@@ -85,6 +86,7 @@ pub use clone::*;
 pub use github_blob::*;
 pub use shallow_copy::*;
 pub use issues::*;
+pub use comment_threads::{involved_items, post_comment, thread_comments};
 
 /// `p` with symbolic links resolved (on macOS /var is /private/var), or as given if it does not exist.
 pub fn real(p: &Path) -> PathBuf {

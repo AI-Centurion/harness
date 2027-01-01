@@ -75,8 +75,9 @@ pub fn issue(login: &Login, key: &str) -> Result<Value, String> {
     Ok(issue)
 }
 
-/// Every comment on issue `key`, oldest first.
-fn comments(login: &Login, key: &str, url: &str) -> Result<Vec<Value>, Failure> {
+/// Every comment on issue `key`, oldest first, each with its author's account id and type (`atlassian`, or `app` for
+/// an app's account) and the account ids it mentions.
+pub(super) fn comments(login: &Login, key: &str, url: &str) -> Result<Vec<Value>, Failure> {
     let mut all = vec![];
     loop {
         let (start, size) = (all.len().to_string(), PAGE.to_string());
@@ -89,7 +90,9 @@ fn comments(login: &Login, key: &str, url: &str) -> Result<Vec<Value>, Failure> 
         let page = found["comments"].as_array().cloned().unwrap_or_default();
         all.extend(page.iter().map(|c| {
             json!({
-                "author": c["author"]["displayName"], "body": markdown(&c["body"]), "created": c["created"],
+                "id": c["id"], "author": c["author"]["displayName"], "authorId": c["author"]["accountId"],
+                "authorType": c["author"]["accountType"], "mentions": mentions(&c["body"]),
+                "body": markdown(&c["body"]), "created": c["created"],
                 "url": format!("{url}?focusedCommentId={}", text(&c["id"])),
             })
         }));
@@ -110,6 +113,18 @@ pub fn add_comment(login: &Login, key: &str, body: &str) -> Result<(), String> {
         &json!({ "body": document(body) }),
     )?;
     Ok(())
+}
+
+/// The account ids that Jira document `document` mentions.
+pub(super) fn mentions(document: &Value) -> Vec<String> {
+    let mut found = vec![];
+    if document["type"] == "mention" {
+        found.extend(document["attrs"]["id"].as_str().map(String::from));
+    }
+    for child in document["content"].as_array().into_iter().flatten() {
+        found.extend(mentions(child));
+    }
+    found
 }
 
 fn text(v: &Value) -> String {

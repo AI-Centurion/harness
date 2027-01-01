@@ -38,6 +38,7 @@
 @import "./styles/05i-pr-summary.css";
 @import "./styles/05j-checks-panel.css";
 @import "./styles/05k-pr-activity.css";
+@import "./styles/05l-document-changes.css";
 @import "./styles/06a-dialogs.css";
 @import "./styles/06b-setup.css";
 @import "./styles/06c-settings.css";
@@ -70,5 +71,6 @@
 @import "./styles/11g-invite.css";
 @import "./styles/11h-slack.css";
 @import "./styles/11i-follow.css";
+@import "./styles/11j-comments.css";
 @import "./styles/12-startup.css";
 @import "./styles/13-mac-window.css";

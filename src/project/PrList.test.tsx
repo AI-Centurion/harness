@@ -39,12 +39,17 @@ const drawList = (rows: GroupedPr<FolderPr>[], expanded: number[], props: Partia
   );
 
 test("each heading counts the rows under it, and rows that overlap sit in one block under it", () => {
-  const overlap = { text: "Both change a.ts", files: ["a.ts"] };
+  const overlap = Symbol("overlap");
   const rows = [{ ...row(1), heading: "Same", overlap }, { ...row(2), heading: "Same", overlap }, { ...row(3), heading: "Same" }, { ...row(4), heading: "Rest" }];
   const { container } = drawList(rows, [], {});
   expect([...container.querySelectorAll(".pr-list-heading")].map((h) => h.textContent)).toEqual(["Same3", "Rest1"]);
   const sets = [...container.querySelectorAll(".pr-overlap")];
   expect(sets.map((s) => [...s.querySelectorAll(".pr-number")].map((n) => n.textContent))).toEqual([["#1", "#2"]]);
+});
+
+test("a row ready to merge has a red dot, which the project's red count counts, and the others have none", () => {
+  const { container } = drawList([row(1), row(2)], [], { arranged: { ready: (p: FolderPr) => p.number === 1 } as unknown as ArrangedPrs });
+  expect([...container.querySelectorAll("li[data-anchor]")].map((li) => li.querySelector(".gutter > .dot")?.getAttribute("aria-label") ?? null)).toEqual(["Ready to merge", null]);
 });
 
 test("pressing a row's status line does nothing in a list that opens no agents", () => {

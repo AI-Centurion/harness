@@ -30,3 +30,9 @@ test("an item that moved on from the pull request's branch is its ticket only wh
   expect(prTicket(view, project, [moved], swept)).toBe(4);
   expect(prTicket(view, project, [moved, makeItem({ id: 5, project_id: "p", branch: "auto-answer" })], swept)).toBe(5);
 });
+
+test("a ticket done in its lead's pull request leaves the lead as the pull request's ticket", () => {
+  const nested = makeItem({ id: 9, project_id: "p", pr_number: 1038, pr_folder: "/repo", lead_id: 10 });
+  const lead = makeItem({ id: 10, project_id: "p", pr_number: 1038, pr_folder: "/repo", branch: "auto-answer" });
+  expect(prTicket(view, project, [nested, lead], swept)).toBe(10);
+});

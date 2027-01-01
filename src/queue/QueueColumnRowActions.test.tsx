@@ -75,6 +75,12 @@ test("a failed triage shows why and retries or deletes", () => {
   expect(btn("Retry", li(12))).toBeTruthy();
 });
 
+test("a queued ticket a bundle's worker left out shows why, with no buttons", () => {
+  show({ items: [item({ id: 17, state: "queued", error: "The bundle's worker could not do it" }), item({ id: 18, state: "queued" })] });
+  expect(li(17).querySelector("p.error")!.textContent).toBe("The bundle's worker could not do it");
+  expect(li(18).querySelector("p.error")).toBeNull();
+});
+
 test("failed and stopped work retries or deletes; only failed work shows its error", () => {
   const wf = item({ id: 14, state: "work_failed", error: "Crashed" });
   const st = item({ id: 15, state: "stopped", error: "Old" });

@@ -8,6 +8,7 @@ import { calls } from "../test/invokeCalls";
 import { defaultProjectAnswers, sampleProject } from "../test/projectFixtures";
 import { FoldingProjectRow } from "./FoldingProjectRow.helpers";
 import { type OpenTicketRow, prCache, type Project, type PullRequest, type QueueItem, type Row, type Session, type View, type Worker } from "../util";
+import { type WaitingCounts } from "./labels";
 
 type Handler = (args: any) => unknown;
 
@@ -91,7 +92,7 @@ type Opts = {
   openTicketRow?: OpenTicketRow | null;
   unread?: Set<string>;
   selected?: boolean;
-  waiting?: { questions: number; prs: number; blocked: boolean };
+  waiting?: WaitingCounts;
   // Workers and End worker from the queue's own state, as App gives them, with the queue's error line under the row.
   queue?: boolean;
   prHere?: (cwd: string, pr: PullRequest) => boolean;
@@ -113,6 +114,7 @@ function WithQueue({ children }: { children: (q: QueueState) => ReactNode }) {
 }
 
 export function panel(o: Opts = {}) {
+  const succeed = async () => null;
   const cb = {
     onView: vi.fn(),
     onPrs: vi.fn(),
@@ -136,18 +138,18 @@ export function panel(o: Opts = {}) {
         project={project(o.project)}
         selected={selected}
         rows={rows}
-        waiting={o.waiting ?? { questions: 0, prs: 0, blocked: false }}
+        waiting={o.waiting ?? { questions: 0, clarifyItems: 0, prs: 0, blocked: false }}
         unread={o.unread ?? new Set()}
         busy={false}
         onSelect={cb.onSelect}
-        onRename={async () => null}
-        onArchive={async () => null}
+        onRename={succeed}
+        onArchive={succeed}
         onDelete={() => {}}
         onAddContexts={cb.onAddContexts}
         onRemoveProjectContext={cb.onRemoveProjectContext}
         onAddFile={cb.onAddFile}
         onRemoveFile={cb.onRemoveFile}
-        onStopServer={async () => null}
+        onStopServer={succeed}
         onSettings={() => {}}
         onMetrics={() => {}}
         sessionsFetches={0}
@@ -172,12 +174,10 @@ export function panel(o: Opts = {}) {
   return { ...cb, ...r, rerender: (v: View | null, selected?: boolean) => r.rerender(el(v, selected)) };
 }
 
-// The pull request rows' names, each with the repository under it, if shown, with the headings and the lines over
-// overlapping ones between them, in order.
+// The pull request rows' names, each with the repository under it, if shown, with the headings between them, in order.
 export const prList = () =>
-  [...document.querySelectorAll(".pr-list-heading .label, .pr-overlap > p, .item.pr")].map((e) => {
+  [...document.querySelectorAll(".pr-list-heading .label, .item.pr")].map((e) => {
     if (e.matches(".label")) return `[${e.textContent}]`;
-    if (e.matches("p")) return `(${e.textContent})`;
     return [".pr-name .sr-only", ".pr-repository"].flatMap((part) => e.querySelector(part)?.textContent ?? []).join(" in ");
   });
 

@@ -3,10 +3,12 @@ import { type QueueItem } from "../util";
 import { type RowContext } from "./rowContext";
 import { RetryOrDelete } from "./RetryOrDelete";
 
-// What can be done with an item that stopped: a failed triage or failed or stopped work, retried or deleted.
+// What can be done with an item that stopped: a failed triage or failed or stopped work, retried or deleted. A queued
+// ticket that a bundle's worker left out of its pull request shows why.
 export function RowActions({ item, env }: { item: QueueItem; env: RowContext }) {
   const { call, onDelete } = env;
   const busy = env.busy.items.has(item.id);
+  if (item.state === "queued" && item.error) return <p className="error">{item.error}</p>;
   if (item.state === "failed") return <RetryOrDelete error={item.error} busy={busy} onRetry={() => call("retry_queue_item", { id: item.id })} onDelete={() => onDelete(item)} />;
   if (item.state === "work_failed") return <RetryOrDelete error={item.error} busy={busy} onRetry={() => call("retry_work", { id: item.id })} onDelete={() => onDelete(item)} />;
   if (item.state === "stopped") return <RetryOrDelete error={null} busy={busy} onRetry={() => call("retry_work", { id: item.id })} onDelete={() => onDelete(item)} />;
