@@ -49,14 +49,15 @@ test("lists the rules that came in and the user's kept ones beside the default's
 test("counts one rule in the singular and leaves out empty lists", async () => {
   const { container } = await renderDetails({ rules_last_update: async () => ({ ...update, incoming_rules: ["- One."], kept_rules: [] }) }, true);
   expect(container.querySelector("summary")?.textContent).toBe("Last update: 1 rule came in, 0 rules of yours kept");
+  expect(items("Came in")).toEqual(["One."]);
   expect(screen.queryByRole("region", { name: "Yours, kept" })).toBeNull();
   expect(container.querySelector("details")?.open).toBe(true);
 });
 
-test("leaves out the Came in list when nothing came in", async () => {
-  await renderDetails({ rules_last_update: async () => ({ ...update, incoming_rules: [] }) });
+test("leaves out the Came in list when nothing came in, and lists a single kept rule", async () => {
+  await renderDetails({ rules_last_update: async () => ({ ...update, incoming_rules: [], kept_rules: [update.kept_rules[0]] }) });
   expect(screen.queryByRole("region", { name: "Came in" })).toBeNull();
-  expect(screen.getByRole("region", { name: "Yours, kept" })).toBeTruthy();
+  expect(items("Yours, kept")).toEqual(["Push often.Default: Push when done."]);
 });
 
 test("restoring asks first, then gives the old rules and hides the update", async () => {
