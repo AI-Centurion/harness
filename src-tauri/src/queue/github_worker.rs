@@ -42,7 +42,7 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
     let launch = serde_json::json!({
         "session": session_id, "model": model, "persona": persona, "agents": agents, "rules": rules, "branch": branch,
         "author": { "name": setting("user.name")?, "email": setting("user.email")? },
-        "environment": serde_json::Map::from_iter(tmux::AGENT_ENV.map(|(name, value)| (name.into(), value.into()))),
+        "environment": serde_json::Map::from_iter(tmux::AGENT_ENV.into_iter().chain(crate::git::NETWORK_LIMITS).map(|(name, value)| (name.into(), value.into()))),
         "plugin": crate::plugins::harness_plugin_files(&crate::plugin_dir(app))?,
     });
     save_sources(app, AgentStart { id: item.id, rules: parts, persona, folder, on_github: true, first_message: prompt })?;
