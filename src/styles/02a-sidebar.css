@@ -116,6 +116,8 @@
    Sized like the sidebar's other one-line notes (.chat-focus), in the warning color so it is seen. */
 .rules-update-notice {
   display: block;
+  width: fit-content;
+  max-width: calc(100% - 24px);
   margin: 4px 12px;
   padding: 0;
   border: 0;
