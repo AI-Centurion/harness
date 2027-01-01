@@ -53,30 +53,14 @@ fn start(app: &mut App) -> Result<(), Box<dyn Error>> {
     std::fs::create_dir_all(&dir)?;
     agent::init(&dir);
     agent::watch();
-    let (conn, rules_talk) = open_database(app, &dir)?;
+    let conn = open_database(app, &dir)?;
     app.manage::<Db>(Mutex::new(conn));
     start_background_work(app);
-    if let Some(talk) = rules_talk {
-        let handle = app.handle().clone();
-        std::thread::spawn(move || {
-            if let Err(e) = commands::settings::start_rules_talk(&handle, &talk.project, &talk.text) {
-                eprintln!("Could not open the conversation about the new rules for agents: {e}");
-            }
-        });
-    }
     Ok(())
 }
 
-/// The conversation to open when the rules for agents have a new default: the project it opens in and its first
-/// message.
-struct RulesTalk {
-    project: String,
-    text: String,
-}
-
-/// Opens the app's database and brings what is kept in it, and the files written from it, up to date. Also gives the
-/// conversation to open about the rules for agents, if one is due.
-fn open_database(app: &App, dir: &Path) -> Result<(Connection, Option<RulesTalk>), Box<dyn Error>> {
+/// Opens the app's database and brings what is kept in it, and the files written from it, up to date.
+fn open_database(app: &App, dir: &Path) -> Result<Connection, Box<dyn Error>> {
     let conn = db::open(dir.join("harness.db"))?;
     if let Err(e) = harness_core::usage::import_files(&conn, &dir.join("usage")) {
         eprintln!("usage: {e}");
@@ -97,12 +81,10 @@ fn open_database(app: &App, dir: &Path) -> Result<(Connection, Option<RulesTalk>
     if let (Ok(dir), Ok(s)) = (data_dir(app.handle()), personas::sync(&conn)) {
         let _ = std::fs::write(dir.join(AGENTS_FILE), personas::agents_json(&s.personas));
     }
-    // Best effort too. Without a project the update stays waiting, and a later start opens its conversation.
-    let talk_in = rules::talk_project(&conn);
-    let rules_talk = rules::sync(&conn, dir, talk_in.is_some()).unwrap_or_else(|e| {
+    // Best effort too: the rules stay as they were, and the next start tries again.
+    if let Err(e) = rules::sync(&conn, dir) {
         eprintln!("Could not bring the rules for agents up to date: {e}");
-        None
-    });
+    }
     // A triager does not outlive the app (see queue.rs), nor does any other helper run.
     if let Err(e) = db::fail_all_triage(&conn) {
         eprintln!("Could not mark the triage that ended with the last run as failed: {e}");
@@ -120,7 +102,7 @@ fn open_database(app: &App, dir: &Path) -> Result<(Connection, Option<RulesTalk>
     if let Err(e) = queue::announce_commands(&conn, HARNESS_COMMANDS) {
         eprintln!("Could not tell the running agents about new harness commands: {e}");
     }
-    Ok((conn, talk_in.zip(rules_talk).map(|(project, text)| RulesTalk { project, text })))
+    Ok(conn)
 }
 
 /// Ends the in-app assistant that Harness no longer has, when an earlier version left it running.

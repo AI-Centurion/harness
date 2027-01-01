@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { invoke, isRemote } from "../transport";
 import { AGENT_WORK_LINE_ENTRY, collapsed, type Project, type PullRequest, type Row, SIDEBAR_BREAKS, subscribeCollapsed, toggleCollapsed, useRefocus, type View } from "../util";
 import { QrIcon } from "../icons";
@@ -51,7 +51,7 @@ export const isMac = navigator.platform.startsWith("Mac");
 const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";
 
 // The sidebar: projects and sessions, a drawer on the phone; then its resize handle and the drawer's backdrop.
-export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, folded, toggleFolded, view, setView, briefId, openTicketRow, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue, openRulesUpdate, chatFocus = null, slack }: {
+export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, folded, toggleFolded, view, setView, briefId, openTicketRow, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue, chatFocus = null, slack }: {
   setupLocked: boolean;
   sidebarRef: D["sidebarRef"];
   closeNav: D["closeNav"];
@@ -120,8 +120,6 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   setSettingsOpen: Setter<boolean>;
   // Starts an issue-report conversation and opens it (issueReport.ts).
   reportIssue: () => Promise<void>;
-  // Opens the conversation about a new default of the Rules for agents, starting one if none is open.
-  openRulesUpdate: () => Promise<void>;
   // The chat whose tab is open (chat.tsx): only its projects show, and they do not drag, until it is minimised.
   chatFocus?: ChatFocus | null;
   // The owner's open Slack conversations, pinned above the projects while Collaborate shows; `open` opens one's tab.
@@ -129,6 +127,12 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
 }) {
   const relaySetUp = useRelaySetUp();
   const belowHidden = useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(AGENT_WORK_LINE_ENTRY));
+  // Whether Settings opened from the rules update's notice, so it opens at the Rules for agents section.
+  const [settingsAtRules, setSettingsAtRules] = useState(false);
+  function openRulesSettings() {
+    setSettingsAtRules(true);
+    setSettingsOpen(true);
+  }
 
   // Opens a project's metrics, or with `global` every project's, remembering the page to go back to on Close.
   function showMetrics(global: boolean) {
@@ -187,7 +191,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
         {projectError && <p className="error">{projectError}</p>}
         {collapsedFailed && <p className="error">{collapsedFailed}</p>}
         {seenError && <p className="error">{seenError}</p>}
-        <RulesUpdateNotice onOpen={openRulesUpdate} />
+        <RulesUpdateNotice onOpen={openRulesSettings} />
         {slack && <SlackRow threads={slack.threads} current={slack.current} filtered={!!chatFocus} openItem={briefId} onOpen={slack.open} onAgent={closeNav} />}
         {chatFocus && !slack?.threads.length && <p className="chat-focus muted">Projects in {chatFocus.title}. Minimise the chat to see them all.</p>}
         <ul
@@ -345,7 +349,14 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           )}
         </div>
         {settingsOpen && (
-          <SettingsDialog onClose={() => setSettingsOpen(false)} onSaved={applySettings} />
+          <SettingsDialog
+            atRules={settingsAtRules}
+            onClose={() => {
+              setSettingsOpen(false);
+              setSettingsAtRules(false);
+            }}
+            onSaved={applySettings}
+          />
         )}
         <div className="usage-panel">
           <AccountUsageRows />

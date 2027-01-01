@@ -16,10 +16,11 @@ import { type SettingsPage } from "./window/SettingsPageList";
 import { SettingsWindow } from "./window/SettingsWindow";
 import { WorkingTrees } from "./WorkingTrees";
 
-// The app's settings. Each change is saved as it is made (useSavedSettings).
-export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s: Settings) => void }) {
+// The app's settings. Each change is saved as it is made (useSavedSettings). `atRules` opens them at the Rules for
+// agents section, with its last update shown.
+export function SettingsDialog({ atRules = false, onClose, onSaved }: { atRules?: boolean; onClose: () => void; onSaved: (s: Settings) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const { settings, error, save, saveWhenIdle, saveNow } = useSavedSettings(onSaved);
+  const { settings, error, save, saveWhenIdle, saveNow, showStored } = useSavedSettings(onSaved);
   const [accountCount, setAccountCount] = useState<number>();
   const [slackSignedIn, setSlackSignedIn] = useState<boolean>();
   const [messagingState, setMessagingState] = useState<string>();
@@ -31,7 +32,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
   }
 
   const pages: (SettingsPage | false)[] = [
-    { name: "General", icon: "sliders", content: <GeneralPage settings={settings} save={save} saveWhenIdle={saveWhenIdle} /> },
+    { name: "General", icon: "sliders", content: <GeneralPage settings={settings} save={save} saveWhenIdle={saveWhenIdle} showStored={showStored} atRules={atRules} /> },
     {
       name: "Limits",
       icon: "gauge",
@@ -67,5 +68,5 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
     },
     { name: "Backups", icon: "archive", content: <BackupSetting /> },
   ];
-  return <SettingsWindow dialog={dialog} pages={pages.filter((p) => p !== false)} error={error} close={() => void close()} onClose={onClose} />;
+  return <SettingsWindow dialog={dialog} pages={pages.filter((p) => p !== false)} startPage={atRules ? "General" : undefined} error={error} close={() => void close()} onClose={onClose} />;
 }

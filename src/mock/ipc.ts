@@ -300,7 +300,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...githubAppAnswers(() => s.projects),
     ...mainTokenAnswers(),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
-    ...rulesUpdateAnswers(new URLSearchParams(location.search).has("rulesUpdate"), () => s.items, (items) => (s.items = items)),
+    ...rulesUpdateAnswers(new URLSearchParams(location.search).has("rulesUpdate"), (rules) => (settings.rules = rules)),
     ...sharedAnswers(s.shared),
     ...followAnswers(s),
     ...promptSizeAnswers(() => s.items, () => s.projects),

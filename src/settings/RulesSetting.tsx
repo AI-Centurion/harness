@@ -1,14 +1,21 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DictatedTextarea } from "../dictation";
 import { HelpTip } from "../HelpTip";
 import { type Settings } from "./types";
-import { type SaveSettings, type SaveSettingsWhenIdle } from "./useSavedSettings";
+import { RulesUpdateDetails } from "./RulesUpdateDetails";
+import { type SaveSettings, type SaveSettingsWhenIdle, type ShowStoredSettings } from "./useSavedSettings";
 import { ConfirmRow } from "./window/ConfirmRow";
 import { SettingsCard, SettingsCardBody } from "./window/SettingsCard";
 
-// The rules every agent gets. Reset to default asks first, as it replaces the user's text for good.
-export function RulesSetting({ settings, save, saveWhenIdle }: { settings: Settings | null; save: SaveSettings; saveWhenIdle: SaveSettingsWhenIdle }) {
+type Props = { settings: Settings | null; save: SaveSettings; saveWhenIdle: SaveSettingsWhenIdle; showStored: ShowStoredSettings; atRules: boolean };
+
+// The rules every agent gets, and their last update. Reset to default asks first, as it replaces the user's text for
+// good. `atRules` scrolls to them and unfolds the update.
+export function RulesSetting({ settings, save, saveWhenIdle, showStored, atRules }: Props) {
   const [resetting, setResetting] = useState(false);
+  useEffect(() => {
+    if (atRules) document.getElementById("rules-title")!.scrollIntoView({ block: "nearest" });
+  }, []);
   return (
     <SettingsCard
       icon="document"
@@ -17,7 +24,9 @@ export function RulesSetting({ settings, save, saveWhenIdle }: { settings: Setti
       titleId="rules-title"
       help={
         <HelpTip about="Rules for agents" id="rules-help">
-          Instructions given to every agent and conversation Harness starts. Agents that are already running keep the rules they started with.
+          Instructions given to every agent and conversation Harness starts. Agents that are already running keep the rules they started with. When
+          Harness has new default rules, it merges them into yours at start: rules you added or removed stay so, and where you and the new default
+          changed the same rule, yours is kept. Restore previous rules puts back your rules from before the last update.
         </HelpTip>
       }
       end={
@@ -38,6 +47,7 @@ export function RulesSetting({ settings, save, saveWhenIdle }: { settings: Setti
         />
       )}
       <SettingsCardBody>
+        <RulesUpdateDetails open={atRules} onRestored={(rules) => showStored({ rules })} />
         <DictatedTextarea
           aria-labelledby="rules-title"
           aria-describedby="rules-help"

@@ -8,7 +8,6 @@ import { SLACK_CLAUDE_LOG } from "./slack";
 import { OVERFLOW_ISSUE } from "./issues";
 import { DARK_MODE_ISSUE } from "./jira";
 import { SYSTEM, SYSTEM_ITEMS, SYSTEM_LOGS } from "./system";
-import { RULES_UPDATE_LOGS } from "./rulesUpdate";
 import { ACCOUNTS, compactedLog, compactingLog, makeItem, makePr, makeProject, makeServer, makeSession } from "./fixtures";
 import { NEW_PROJECT_ID, newProject, newProjectPullRequests } from "./newProject";
 import { SHOP_PROJECT_ID, shopItems, shopProject, shopPullRequests } from "./manyPullRequests";
@@ -198,7 +197,7 @@ const sessions: Session[] = [
 ];
 
 const closedPerHour = [0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 1, 4, ...Array<number>(12).fill(0)];
-const logs = { "sid-dark-mode-toggle": compactedLog, "sid-long-design-talk": compactingLog, "sid-invoice-rounding": SLACK_CLAUDE_LOG, "sid-slack-launch": SLACK_CLAUDE_LOG, ...SYSTEM_LOGS, ...RULES_UPDATE_LOGS };
+const logs = { "sid-dark-mode-toggle": compactedLog, "sid-long-design-talk": compactingLog, "sid-invoice-rounding": SLACK_CLAUDE_LOG, "sid-slack-launch": SLACK_CLAUDE_LOG, ...SYSTEM_LOGS };
 
 const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], accounts: ACCOUNTS, logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS), closedPerHour };
 const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], accounts: [], logs: {}, selected: null, offline: false, shared: { ...makeShared(OWNER_ME), relaySetUp: false }, closedPerHour: Array<number>(24).fill(0) };

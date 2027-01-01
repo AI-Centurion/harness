@@ -17,7 +17,7 @@ fn edited_rules_keep_the_rules_they_replace() {
 #[test]
 fn a_panel_open_while_the_rules_changed_does_not_write_its_old_rules_back() {
     let db = Mutex::new(memory_db());
-    // The panel loaded "Be brief."; the rules conversation then saved "Keep it short.".
+    // The panel loaded "Be brief."; an update at app start then saved "Keep it short.".
     set(&db.lock().unwrap(), &[("rules", "Keep it short."), (rules::PREVIOUS_RULES, "Be brief.")]);
     let form = Form { rules: "Be brief.".into(), rules_before_edit: "Be brief.".into(), chimes: false, ..Form::new() };
     let (result, dir) = form.save(&db);

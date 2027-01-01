@@ -6,11 +6,11 @@ import { OvernightSetting } from "./OvernightSetting";
 import { RulesSetting } from "./RulesSetting";
 import { ThemeSetting } from "./ThemeSetting";
 import { type Settings } from "./types";
-import { type SaveSettings, type SaveSettingsWhenIdle } from "./useSavedSettings";
+import { type SaveSettings, type SaveSettingsWhenIdle, type ShowStoredSettings } from "./useSavedSettings";
 import { SettingsRows } from "./window/SettingsCard";
 import { SettingsRow, SwitchRow } from "./window/SettingsRow";
 
-type Props = { settings: Settings | null; save: SaveSettings; saveWhenIdle: SaveSettingsWhenIdle };
+type Props = { settings: Settings | null; save: SaveSettings; saveWhenIdle: SaveSettingsWhenIdle; showStored: ShowStoredSettings; atRules: boolean };
 
 export function GeneralPage(props: Props) {
   const { settings, save } = props;

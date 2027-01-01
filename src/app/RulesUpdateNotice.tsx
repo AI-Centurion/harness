@@ -1,15 +1,22 @@
 import { useState } from "react";
 import { usePoll } from "../about/usePoll";
+import { type RulesUpdate } from "../settings/types";
+import { invoke } from "../transport";
 
-// The sidebar's line while a new default of the Rules for agents waits for the user's choice (rules.rs); a click opens
-// the conversation about it. It goes once a choice is saved, by the next answer.
+// The sidebar's line after Harness merged new default Rules for agents into the user's rules (rules.rs), until it is
+// clicked: the click marks the update seen and opens it in Settings.
 export function RulesUpdateNotice({ onOpen }: { onOpen: () => void }) {
-  const [pending, setPending] = useState(false);
-  usePoll<boolean>("rules_update_pending", 3000, setPending, () => {});
-  if (!pending) return null;
+  const [update, setUpdate] = useState<RulesUpdate | null>(null);
+  usePoll<RulesUpdate | null>("rules_last_update", 3000, setUpdate, () => {});
+  if (!update || update.seen) return null;
+  function open() {
+    setUpdate((u) => u && { ...u, seen: true });
+    void invoke("mark_rules_update_seen").catch(() => {});
+    onOpen();
+  }
   return (
-    <button className="rules-update-notice" title="Harness has new default Rules for agents. Choose in the conversation whether to use them, keep yours, or go through the changes." onClick={onOpen}>
-      New default rules for agents: choose
+    <button className="rules-update-notice" onClick={open}>
+      Rules for agents updated
     </button>
   );
 }

@@ -20,7 +20,7 @@ pub(crate) fn save_settings(app: AppHandle, db: State<Db>, settings: SettingsToS
 pub(crate) struct SettingsToSave {
     pub(super) rules: String,
     /// The rules as the panel last loaded or saved them. While `rules` equals it, the user has not edited them there,
-    /// so the save leaves the saved rules alone: the rules conversation may have changed them since (rules.rs).
+    /// so the save leaves the saved rules alone: a restore of a rules update may have changed them since (rules.rs).
     pub(super) rules_before_edit: String,
     pub(super) folders_location: String,
     pub(super) notify_mac: bool,
