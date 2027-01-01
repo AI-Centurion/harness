@@ -36,10 +36,12 @@ export function useCommentThreads(owner: boolean, showing: boolean, picked: numb
 // its comments are read, null when none was unread. Marking it read later moves nothing.
 function useFirstUnreadAtOpen(shown: CommentThread | null, comments: ThreadComment[] | null) {
   const [atOpen, setAtOpen] = useState<{ id: number | null; readAt: string | null }>({ id: null, readAt: null });
-  const id = shown?.id ?? null;
-  if (atOpen.id !== id) setAtOpen({ id, readAt: shown?.read_at ?? null });
+  const id = shown ? shown.id : null;
+  if (atOpen.id !== id) setAtOpen({ id, readAt: shown ? shown.read_at : null });
   if (atOpen.id !== id || !comments) return undefined;
-  return comments.find((c) => !c.mine && c.created_at > (atOpen.readAt ?? ""))?.id ?? null;
+  const { readAt } = atOpen;
+  const first = comments.find((c) => !c.mine && (readAt === null || c.created_at > readAt));
+  return first ? first.id : null;
 }
 
 export type CommentThreadsState = ReturnType<typeof useCommentThreads>;

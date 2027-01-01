@@ -8,10 +8,10 @@ import { CommentSourceIcon, commentTabName } from "./CommentTabs";
 import { type CommentThread, type ThreadComment } from "./types";
 
 // One comment: its author, its day and time, which link to it, and its text as Markdown, as the issue panes show it.
-function CommentLine({ comment, firstUnread }: { comment: ThreadComment; firstUnread: boolean }) {
+function CommentLine({ comment }: { comment: ThreadComment }) {
   const body = useDescription(comment.body, "");
   return (
-    <li className="chat-line comment-line" data-mine={comment.mine} data-first-unread={firstUnread || undefined}>
+    <li className="chat-line comment-line" data-mine={comment.mine}>
       <div className="chat-meta">
         <span className="chat-name">{comment.author}</span>{" "}
         <a href={comment.url} onClick={(e) => (e.preventDefault(), openLink(comment.url, true))}>
@@ -45,7 +45,7 @@ export function CommentThreadView({ thread, comments, firstUnreadId, onReply }: 
                 new
               </li>
             )}
-            <CommentLine comment={c} firstUnread={c.id === firstUnreadId} />
+            <CommentLine comment={c} />
           </Fragment>
         ))}
       </ol>
