@@ -112,3 +112,13 @@ fn a_rule_the_user_reworded_stays_though_the_default_removed_it() {
     assert_eq!(m.text, "- Four instead.\n- Two rules here, always.\n- Three.");
     assert_eq!(m.kept_rules, [KeptRule { yours: Some("- Two rules here, always.".into()), default: None }]);
 }
+
+#[test]
+fn defaults_without_a_list_count_their_non_blank_lines() {
+    let old = "# Rules\n\nBe kind.\n\nBe brief.";
+    let new = "# Rules\n\nBe kind.\n\nBe brief.\n\nBe exact.";
+    assert_eq!(merge_onto_default("# Mine\n\nSomething else.\n\nOther.", &[old], new), MergeOutcome::Unrelated);
+}
+
+mod pairing;
+mod splitting;
