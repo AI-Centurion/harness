@@ -23,7 +23,7 @@ fn item_show_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
     let (number, extras) = parse(args)?;
     let home = home.ok_or("HOME is not set.")?;
     let path = app_data(home).join("harness.db");
-    let conn = db::open_read_only(&path).map_err(|e| format!("Could not open {}: {e}", path.display()))?;
+    let conn = db::open_read_only(&path).map_err(|e| format!("Could not open {}: {e}. {RETRY_WITHOUT_SANDBOX}", path.display()))?;
     show(&conn, home, number, extras)
 }
 
