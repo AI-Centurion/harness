@@ -29,7 +29,6 @@ import { useSavedView } from "./app/useSavedView";
 import { usePageHistory } from "./app/usePageHistory";
 import { useProjectCommands } from "./app/useProjectCommands";
 import { issueReport } from "./app/issueReport";
-import { conversationOpener } from "./app/showConversation";
 import { MainPane } from "./app/MainPane";
 import { reloadJiraLists } from "./jira/jira";
 import { QueuePane } from "./app/QueuePane";
@@ -394,7 +393,6 @@ export default function App() {
   }
   const conversationDeps = { load, briefNext, setAllQueue, setSelectedId, setView, setBriefId, setShowBrief, setQueueError, closeNav };
   const reportIssue = issueReport(conversationDeps);
-  const openRulesUpdate = conversationOpener(conversationDeps, "open_rules_update");
   // A selected clarify item shows its conversation, which the back end starts as soon as the item reaches Clarify. When
   // it has none (its start failed, or the item is from before), one starts on Opus now and shows once the queue lists it.
   const clarifyStarting = briefItem?.state === "clarify" && !clarifyTalk ? briefItem.id : null;
@@ -429,7 +427,7 @@ export default function App() {
       className={["app", readOnly && "read-only", guest && "guest", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
       style={{ "--sidebar-w": `${guest || sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
-      {!guest && <Sidebar chatFocus={shared.focus} slack={shared.showing ? { threads: shared.slack.threads, current: shared.slack.current, open: shared.openSlack } : undefined} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, folded, toggleFolded, view, setView, briefId, openTicketRow, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue, openRulesUpdate }} />}
+      {!guest && <Sidebar chatFocus={shared.focus} slack={shared.showing ? { threads: shared.slack.threads, current: shared.slack.current, open: shared.openSlack } : undefined} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, folded, toggleFolded, view, setView, briefId, openTicketRow, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue }} />}
       <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unreadConversations} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} collabUnread={chatEmbedded && shared.on ? shared.unreadConversations : 0} projectDialog={{ dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject }}
         queue={{ openNewItem, openTalk, metricsShown, beforeMetrics, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem }}
         {...{ waitingTotal, drawers, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects: visible, projectRows, setupCheck, projectCommands, paneTerminal, setPaneTerminal, showPane, agentPage, personas, startConversation, showShortcuts }}

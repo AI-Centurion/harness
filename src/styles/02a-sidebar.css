@@ -112,7 +112,7 @@
   border-top: 1px solid var(--line);
 }
 
-/* The line while a new default of the Rules for agents waits for the user's choice; a click opens its conversation.
+/* The line after new default Rules for agents were merged into the user's, until clicked; a click opens them in Settings.
    Sized like the sidebar's other one-line notes (.chat-focus), in the warning color so it is seen. */
 .rules-update-notice {
   display: block;

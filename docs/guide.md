@@ -67,12 +67,12 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 **Settings** (Cmd+, or Ctrl+, from anywhere, or the button at the bottom of the sidebar)
 - The info icon beside a setting explains it. Each change is saved as you make it; text is saved when you pause typing. A persona you edit has its own Save.
 - Rules for agents: instructions given to every queue worker and conversation the app starts.
-  When an update changes the default and your rules are your own, Harness opens a conversation about it and the
-  sidebar shows "New default rules for agents: choose" until you have chosen. The conversation sums up what changed,
-  then asks whether to use the new default, keep your rules, or go through the changes one at a time. Once you agree,
-  its agent saves the result itself; the rules you had before are kept, and the agent can restore them. Closing the
-  conversation is not a choice: the sidebar line opens it again, or a new one. Rules that equal an earlier default
-  are replaced without asking.
+  When an update changes the default, Harness merges it into your rules at start: new rules come in, rules you added
+  or removed stay so, and where you and the new default changed the same rule, yours is kept. The sidebar then shows
+  "Rules for agents updated" until you click it; the click opens this section, which lists the rules that came in and
+  yours that were kept beside the default's version, with "Restore previous rules" to put back what you had. Rules
+  that equal an earlier default are replaced without a notice; rules that resemble no default, written from scratch,
+  are left as they are. Agents already running keep the rules they started with.
 - Notifications: a switch, on by default, for the Mac's own notifications when a worker or conversation asks a question or a pull request is ready to merge. Phones get theirs either way.
 - Show keyboard shortcuts on buttons: a switch, on by default, that shows Cmd+N on New item and Cmd+Shift+N on New chat (Ctrl+N and Ctrl+Shift+N elsewhere than a Mac). The phone layout never shows them.
 - Limits: how many agents run in parallel and how many working trees they share, each next to the number this Mac's memory or free disk space allows for.

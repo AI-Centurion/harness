@@ -8,16 +8,18 @@ import { useFollowedState } from "../../follow/screenStates";
 
 // The window of the app's settings and of a project's: its pages listed on the left and the open one on the right. A
 // phone shows the list first, then a page with a button back to it. Every page stays mounted, so an open edit keeps
-// its text. `project` names the project the settings are for. `close` stores what is still unsaved before it closes.
+// its text. `project` names the project the settings are for. `startPage` opens that page, on a phone too, instead of
+// the first. `close` stores what is still unsaved before it closes.
 export function SettingsWindow(props: {
   dialog: RefObject<HTMLDialogElement | null>;
   project?: string;
   pages: SettingsPage[];
+  startPage?: string;
   error?: string | null;
   close: () => void;
   onClose: () => void;
 }) {
-  const { dialog, project, pages, error, close, onClose } = props;
+  const { dialog, project, pages, startPage, error, close, onClose } = props;
   useModal(dialog);
   const phone = usePhone();
   const id = useId();
@@ -25,11 +27,11 @@ export function SettingsWindow(props: {
   const back = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
-  const [picked, setOpen] = useFollowedState(`settings-page:${project ?? ""}`, pages[0].name);
+  const [picked, setOpen] = useFollowedState(`settings-page:${project ?? ""}`, startPage ?? pages[0].name);
   // A presenter's window may have a page this one does not.
   const open = pages.some((p) => p.name === picked) ? picked : pages[0].name;
   // On the phone: whether a page covers the list.
-  const [pageShown, setPageShown] = useFollowedState("settings-page-shown", false);
+  const [pageShown, setPageShown] = useFollowedState("settings-page-shown", startPage !== undefined);
 
   function openPage(name: string) {
     setOpen(name);

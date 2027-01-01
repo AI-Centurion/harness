@@ -370,15 +370,16 @@ test("lists the archived items once the scenario has one item", async () => {
   expect(archivedItems({})).not.toEqual([]);
 });
 
-test("with ?rulesUpdate, opening the rules update adds its conversation to the scenario's queue", async () => {
+test("with ?rulesUpdate, the rules update shows until its rules are restored, which Settings then shows", async () => {
   window.history.replaceState(null, "", "/mock.html?rulesUpdate");
   try {
-    const scenario = scenarioFrom("?scenario=busy-queue");
-    const back = mockBackEnd(scenario);
-    expect(await back("rules_update_pending")).toBe(true);
-    const talk = (await back("open_rules_update")) as QueueItem;
-    expect(scenario.items.at(-1)).toBe(talk);
-    expect(await back("list_all_queue")).toContain(talk);
+    const back = mockBackEnd(scenarioFrom("?scenario=busy-queue"));
+    expect(await back("rules_last_update")).toMatchObject({ seen: false });
+    await back("mark_rules_update_seen");
+    expect(await back("rules_last_update")).toMatchObject({ seen: true });
+    const restored = await back("restore_rules_before_update");
+    expect(await back("get_settings")).toMatchObject({ rules: restored });
+    expect(await back("rules_last_update")).toBeNull();
   } finally {
     window.history.replaceState(null, "", "/");
   }

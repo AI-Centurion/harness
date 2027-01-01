@@ -1,29 +1,33 @@
-// The rules update (rules.rs): with `?rulesUpdate` a new default of the Rules for agents waits for the user's choice,
-// so the sidebar shows its notice; opening it starts the conversation about it in Harness, or opens the one started.
-import type { Entry } from "../log";
-import type { QueueItem } from "../util";
-import { makeItem } from "./fixtures";
+// The rules update (rules.rs): with `?rulesUpdate` Harness has just merged new default Rules for agents into the
+// user's rules, so the sidebar shows its notice and Settings shows the update, until its rules are restored.
+import type { RulesUpdate } from "../settings/types";
 
-const SESSION = "sid-rules-update";
-const FIRST_MESSAGE = 'The default "Rules for agents" in Harness has changed. The user has rules of their own, so Harness did not replace them.';
+export const RULES_BEFORE_UPDATE = "# How to work in this project\n\n- Never push to main.\n- Link every URL.\n- Keep every token in the macOS keychain.";
+export const RULES_AFTER_UPDATE = "# How to work in this project\n\n- Never push to main.\n- Merge the base branch before you report.\n- Keep every token in the macOS keychain.";
 
-export const RULES_UPDATE_LOG: Entry[] = [
-  { key: "ru1:0", time: "2026-12-01T11:58:00Z", kind: "task", text: FIRST_MESSAGE },
-  { key: "ru2:0", time: "2026-12-01T11:58:20Z", kind: "text", text: "The new default adds one rule: agents merge the base branch before they report. It would remove one of yours: \"Never open a draft pull request.\"\n\nWhat would you like to do?\n1. Use the new default\n2. Keep my rules\n3. Go through the changes" },
-];
+const SAMPLE_UPDATE: RulesUpdate = {
+  incoming_rules: ["- Merge the base branch before you report."],
+  kept_rules: [
+    { yours: "- Never push to main.", default: "- Never commit or push to the default branch." },
+    { yours: null, default: "- Write every URL as a markdown link that says what it is." },
+  ],
+  replaced_rules: RULES_BEFORE_UPDATE,
+  seen: false,
+};
 
-export function rulesUpdateAnswers(waiting: boolean, items: () => QueueItem[], setItems: (items: QueueItem[]) => void) {
-  let talk: QueueItem | null = null;
+// The update's commands; `setRules` changes the rules Settings shows, as a restore does.
+export function rulesUpdateAnswers(updated: boolean, setRules: (rules: string) => void) {
+  let update: RulesUpdate | null = updated ? { ...SAMPLE_UPDATE } : null;
+  if (updated) setRules(RULES_AFTER_UPDATE);
   return {
-    rules_update_pending: () => waiting,
-    open_rules_update: () => {
-      if (!waiting) throw "No rules update is waiting.";
-      if (talk) return talk;
-      talk = makeItem({ id: 400, project_id: "harness", state: "talking", category: null, size: null, model: "opus", agent_kind: "terminal", text: FIRST_MESSAGE, name: "New default rules", description: "New default rules", agent_name: "calm-otter", agent_working: false, agent_asking: true, worker_pane: "%40", worker_session_id: SESSION, created_at: "2026-12-01T11:58:00Z", updated_at: "2026-12-01T11:58:20Z" });
-      setItems([...items(), talk]);
-      return talk;
+    rules_last_update: () => update,
+    mark_rules_update_seen: () => void (update = update && { ...update, seen: true }),
+    restore_rules_before_update: () => {
+      if (!update) throw "There is no rules update to undo.";
+      const rules = update.replaced_rules;
+      update = null;
+      setRules(rules);
+      return rules;
     },
   };
 }
-
-export const RULES_UPDATE_LOGS: Record<string, Entry[]> = { [SESSION]: RULES_UPDATE_LOG };

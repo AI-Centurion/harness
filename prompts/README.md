@@ -23,13 +23,9 @@ The system prompt files are joined in this order, with a blank line between them
 | Leftover reviewer | Its persona's instructions (`personas/leftover-reviewer.md`) | Written in queue/leftover_work.rs: the queue item, the work left in a working tree, and what the default branch changed in its files since |
 | Conversation | Persona (`personas/chat.md`); then appended: `commands.md` as for a worker (not for a persona without Bash), the rules from Settings, the project's instructions and `production.md` as for a worker, then `queue-links.md`, `conversation.md`, `conversation-cleanup.md` (Fable only), `conversation-harness.md` (when the Harness tools are running), `agent-name.md` with the agent's name | The user's text; for a Clarify item, `messages/clarify.md` with the triager's questions and the user's answers from the item's page, or `messages/brief-wrong.md` with the brief and the worker's report. For leftover work Harness saved from a working tree, `messages/leftover-work.md`. When the triager asks again while it is open: `messages/clarify-again.md` with the new questions and answers. When what it started on GitHub has finished: `messages/github-results.md`. When Harness starts after an update that added `harness` commands: `messages/new-commands.md` |
 
-A conversation Harness opens itself at start, when the default rules changed and the user saved rules of their own,
-has `rules-talk.md` as its first message, with the user's rules, the new default and the diff between them
-(src-tauri/src/rules/talk.rs). It asks one question: use the new default, keep their rules, or go through the
-changes; its agent saves the outcome with the `choose_rules` tool, which also restores the previous rules. The
-update stays waiting, with a line in the sidebar, until one of those three is saved; app start opens one
-conversation per default. `past-rules/` holds every earlier text of
-`default-rules.md`: saved rules equal to one of them are replaced with the new default without asking. When you
+When the default rules change, app start merges the new default into rules the user edited, without asking
+(src-tauri/src/rules/merge.rs): the closest earlier default is taken as the one they started from. `past-rules/` holds every earlier text of
+`default-rules.md`: saved rules equal to one of them are replaced with the new default without a notice. When you
 change `default-rules.md`, copy its old text there as the next file and add it to `PAST` in rules.rs.
 
 ## Briefs for follow-up work

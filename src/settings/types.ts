@@ -50,3 +50,12 @@ export type Plugins = { org: string[]; yours: string[]; allowed: Record<string, 
 // The user's personas as saved. newer: defaults that changed in an update after the user edited their copy,
 // by name, kept until the user chooses.
 export type PersonaStore = { personas: Persona[]; newer: Record<string, Persona> };
+// The last merge of new default rules into the user's edited rules (rules/update.rs), until its rules are restored.
+// kept_rules: the user's rules kept over the new default's, each with the default's version; null on either side is a
+// rule that side removed. seen: whether the sidebar's notice was clicked.
+export type RulesUpdate = {
+  incoming_rules: string[];
+  kept_rules: { yours: string | null; default: string | null }[];
+  replaced_rules: string;
+  seen: boolean;
+};

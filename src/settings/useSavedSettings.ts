@@ -8,6 +8,8 @@ import { type Plugins, type Settings } from "./types";
 // it did not, the change is undone. `saveWhenIdle` waits for a pause in the changes, for typing and dragging.
 export type SaveSettings = (change: Partial<Settings>) => Promise<boolean>;
 export type SaveSettingsWhenIdle = (change: Partial<Settings>) => void;
+// Shows a change the back end already stored (useSavedSettings `showStored`).
+export type ShowStoredSettings = (change: Partial<Settings>) => void;
 
 const IDLE_MS = 600;
 
@@ -73,8 +75,8 @@ export function useSavedSettings(onSaved: (s: Settings) => void) {
     const sent = shown.current;
     if (!sent || !stored.current || savesTheSame(sent, stored.current)) return true;
     try {
-      // The rules as last stored, so a save that did not edit them leaves alone rules changed since, as the rules
-      // conversation does (commands/settings/save.rs).
+      // The rules as last stored, so a save that did not edit them leaves alone rules changed since, as a rules
+      // update at app start does (commands/settings/save.rs).
       await invoke("save_settings", { settings: { ...saveArguments(sent), rulesBeforeEdit: stored.current.rules } });
     } catch (e) {
       setError(String(e));
@@ -111,5 +113,11 @@ export function useSavedSettings(onSaved: (s: Settings) => void) {
     idle.current = setTimeout(saveNow, IDLE_MS);
   };
 
-  return { settings, error, save, saveWhenIdle, saveNow };
+  // Shows `change` as already stored, for a value the back end changed itself, so no later save writes the old one back.
+  const showStored: ShowStoredSettings = (change) => {
+    if (stored.current) stored.current = { ...stored.current, ...change };
+    if (shown.current) show({ ...shown.current, ...change });
+  };
+
+  return { settings, error, save, saveWhenIdle, saveNow, showStored };
 }

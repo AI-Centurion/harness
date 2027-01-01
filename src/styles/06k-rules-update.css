@@ -1,0 +1,44 @@
+/* The last update of the Rules for agents, above their text box (settings/RulesUpdateDetails.tsx). */
+.rules-update {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.rules-update summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.rules-update h5 {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rules-update ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.rules-update li {
+  margin: 2px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rules-update li small {
+  display: block;
+  color: var(--muted);
+}
+
+.rules-update > button,
+.rules-update > .settings-question {
+  margin-top: 10px;
+}
+
+.rules-update > .settings-question {
+  margin-left: 0;
+  padding: 0;
+}
