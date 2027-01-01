@@ -10,8 +10,8 @@ pub(super) static CHECKED: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::ne
 /// (`conflict_event`, `changed_head_branch`, `merges_itself`, `pr_outcome`); `check_pr` and the
 /// functions after it only fetch and act. Merged closes the worker and archives the item, except one run on GitHub, which waits in
 /// review until the user archives it (`waits_for_archive`); closed closes the worker and
-/// stops the item, noting it in the brief; checks passed (or none), not a draft and no conflict close the worker and put the
-/// item in review until the merge (a conflict or checks item run on the Mac with automerge off is archived instead: the pull request's own item waits for the merge). Harness merges the
+/// stops the item, noting it in the brief; checks passed (or none), not a draft (a checks item does not wait for one to be
+/// marked ready: `waits_for_ready`) and no conflict close the worker and put the item in review until the merge (a conflict or checks item run on the Mac with automerge off is archived instead: the pull request's own item waits for the merge). Harness merges the
 /// pull request of a code-quality item, or of an item with automerge on, once its checks pass and its worker has finished
 /// (`merge_when_ready`; a conflict gets a conflict item instead). Failed checks on a head not yet seen go to the worker
 /// as a message, or, if its pane is gone, back to the queue for a new worker. Still running: wait, and an item in
@@ -48,9 +48,11 @@ pub(super) enum PrOutcome {
     KeepInReview,
     /// Closed without a merge: close the worker; the item is stopped until the user starts it again.
     Stop,
-    /// Open, checks passed (or none), not a draft and no conflict: close the worker; the item waits in review for the merge.
+    /// Open, checks passed (or none), not a draft (`waits_for_ready`) and no conflict: close the worker; the item waits in
+    /// review for the merge.
     Review,
-    /// Checks running, a failure already told, a draft or a conflict: wait; an item in review goes back to checks.
+    /// Checks running, a failure already told, a draft (`waits_for_ready`) or a conflict: wait; an item in review goes back
+    /// to checks.
     Wait,
     /// Checks failed on a head not yet told: tell the worker, or requeue the item.
     Failed,
@@ -72,10 +74,16 @@ pub(super) fn pr_outcome(pr: &Value, checks: &Value, item: &QueueItem) -> PrOutc
     match pr["state"].as_str() {
         Some("MERGED") => if waits_for_archive(item) { PrOutcome::KeepInReview } else { PrOutcome::Archive },
         Some("CLOSED") => PrOutcome::Stop,
-        _ if matches!(checks["state"].as_str(), Some("passed" | "none")) && pr["isDraft"] != true && pr["mergeable"] != "CONFLICTING" => {
+        _ if matches!(checks["state"].as_str(), Some("passed" | "none")) && !waits_for_ready(pr, item) && pr["mergeable"] != "CONFLICTING" => {
             if archives_when_ready(item) { PrOutcome::Archive } else { PrOutcome::Review }
         }
         _ if checks["state"] == "failed" && item.checks_head.as_deref() != Some(pr["headRefOid"].as_str().unwrap_or_default()) => PrOutcome::Failed,
         _ => PrOutcome::Wait,
     }
+}
+
+/// Whether `item` waits for its pull request `pr` to be marked ready: a draft holds its item, except a checks item, whose
+/// work is done once the checks pass. It leaves the draft as it was, for the pull request's own item or the user.
+fn waits_for_ready(pr: &Value, item: &QueueItem) -> bool {
+    pr["isDraft"] == true && item.kind.as_deref() != Some("checks")
 }

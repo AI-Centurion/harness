@@ -1,4 +1,4 @@
-//! Turning GitHub's auto-merge on and off and asking whether it is on, with the fake `gh` of tests.rs.
+//! Turning GitHub's auto-merge on (never for a draft) and off and asking whether it is on, with the fake `gh` of tests.rs.
 
 use super::*;
 
@@ -32,17 +32,24 @@ fn asking_whether_auto_merge_is_on_gives_gh_s_error_or_an_unreadable_answer() {
 }
 
 #[test]
-fn auto_merge_is_turned_off_and_on_with_gh_pr_merge() {
-    let dir = gh_repo("auto-merge-toggle", "true");
+fn auto_merge_is_turned_off_and_on_with_gh_pr_merge_but_not_on_for_a_draft() {
+    let dir = gh_repo("auto-merge-toggle", r#"echo '{"isDraft":false}'"#);
     let head = "a".repeat(40);
     assert_eq!(disable_auto_merge(&dir, 7), Ok(()));
     assert_eq!(enable_auto_merge(&dir, 7, &head), Ok(()));
-    assert_eq!(gh_calls(&dir), ["pr merge 7 --disable-auto".to_string(), format!("pr merge 7 --squash --auto --match-head-commit {head}")]);
+    assert_eq!(
+        gh_calls(&dir),
+        ["pr merge 7 --disable-auto".to_string(), "pr view 7 --json isDraft".to_string(), format!("pr merge 7 --squash --auto --match-head-commit {head}")]
+    );
+    let draft = gh_repo("auto-merge-draft", r#"echo '{"isDraft":true}'"#);
+    assert_eq!(enable_auto_merge(&draft, 7, &head), Err("The pull request is a draft. Mark it ready for review first.".into()));
+    assert_eq!(gh_calls(&draft), ["pr view 7 --json isDraft"]);
 }
 
 #[test]
 fn turning_auto_merge_on_refuses_a_head_that_is_no_full_hash_and_explains_a_moved_branch() {
-    let dir = gh_repo("auto-merge-moved", "echo 'GraphQL: Head branch was modified' >&2; exit 1");
+    let answer = r#"case "$2" in view) echo '{"isDraft":false}' ;; *) echo 'GraphQL: Head branch was modified' >&2; exit 1 ;; esac"#;
+    let dir = gh_repo("auto-merge-moved", answer);
     for head in ["abc", &"g".repeat(40), &"a".repeat(41)] {
         assert_eq!(enable_auto_merge(&dir, 7, head), Err("Invalid head commit.".into()), "{head}");
     }

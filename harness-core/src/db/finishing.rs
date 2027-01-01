@@ -43,9 +43,11 @@ pub struct NewFinishing<'a> {
 }
 
 /// Inserts the item at `position`, moving the items there and below down one; returns its id. A `conflict` item has
-/// automerge on, unless its pull request waits for the user.
+/// automerge on, unless its pull request waits for the user. A `checks` item never turns automerge on itself
+/// (`no_automerge`): its pull request merges only as its own item or the user already decided.
 pub fn add_finishing_item(conn: &Connection, n: &NewFinishing) -> Result<i64, String> {
     let waits_for_user = n.merged.filter(|_| n.kind == "conflict").map(|pr| pr.waits_for_user);
+    let no_automerge = waits_for_user == Some(true) || n.kind == "checks";
     let tx = conn.unchecked_transaction().map_err(err)?;
     // Found before the insert, which would match itself; a pull request no item opened starts its own group.
     let parent = item_for_pr(&tx, n.folder, n.number)?;
@@ -72,7 +74,7 @@ pub fn add_finishing_item(conn: &Connection, n: &NewFinishing) -> Result<i64, St
                 n.merged.map(|m| serde_json::to_string(&[m]).unwrap_or_default()),
                 n.description,
                 waits_for_user == Some(false),
-                waits_for_user == Some(true)
+                no_automerge
             ],
             |r| r.get(0),
         )
