@@ -129,6 +129,28 @@ fn no_open_talk_before_one_is_recorded() {
 }
 
 #[test]
+fn the_talk_opens_in_the_project_holding_harness_else_the_first_one_shown() {
+    let (c, _) = setup();
+    let project = |name: &str, folder: &str| {
+        let p = db::create_project(&c, name).unwrap();
+        db::add_project_context(&c, &p.id, folder).unwrap();
+        p.id
+    };
+    let archived = project("Old", "/code/harness");
+    db::archive_project(&c, &archived).unwrap();
+    project("Site", "/code/site");
+    assert!(talk_project(&c).is_some_and(|p| p != archived));
+    // A plain project on either side, so only its folder picks the one that holds Harness.
+    let renamed = project("Tools", "/code/harness-harness");
+    project("Web", "/code/web");
+    assert_eq!(talk_project(&c), Some(renamed.clone()));
+    db::archive_project(&c, &renamed).unwrap();
+    let harness = project("Tools 2", "/code/harness");
+    project("Zed", "/code/zed");
+    assert_eq!(talk_project(&c), Some(harness));
+}
+
+#[test]
 fn past_defaults_are_distinct_from_the_current_one() {
     assert!(PAST.iter().all(|p| p.trim_end() != tmux::DEFAULT_RULES.trim_end() && !p.starts_with("<!--")));
 }
