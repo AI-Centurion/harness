@@ -6,28 +6,23 @@ import (
 	"fmt"
 	"os"
 
+	"go.mau.fi/mautrix-gmessages/pkg/connector"
 	"maunium.net/go/mautrix/bridgev2"
 )
 
-// startSignIn links an account: with its cookies, or by showing a QR code. The script, if any, is a check to run on
-// Google's page first.
-func (p *program) startSignIn(method string, cookies map[string]string) (script string, err error) {
+// startSignIn links an account with its cookies. The script, if any, is a check to run on Google's page first.
+func (p *program) startSignIn(cookies map[string]string) (script string, err error) {
 	user, err := p.bridge.GetUserByMXID(p.context(), userAddress)
 	if err != nil {
 		return "", err
 	}
-	if p.signIn, err = p.bridge.Network.CreateLogin(p.context(), user, method); err != nil {
+	if p.signIn, err = p.bridge.Network.CreateLogin(p.context(), user, connector.LoginFlowIDGoogle); err != nil {
 		return "", err
 	}
-	step, err := p.signIn.Start(p.context())
-	if err != nil {
+	if _, err = p.signIn.Start(p.context()); err != nil {
 		return "", err
 	}
-	if step.Type == bridgev2.LoginStepTypeCookies {
-		return p.submitSignIn(cookies)
-	}
-	go p.finishSignIn(step)
-	return "", nil
+	return p.submitSignIn(cookies)
 }
 
 func (p *program) submitSignIn(values map[string]string) (script string, err error) {
@@ -46,16 +41,10 @@ func (p *program) submitSignIn(values map[string]string) (script string, err err
 	return "", nil
 }
 
-// finishSignIn shows each code or emoji until the phone accepts one.
+// finishSignIn shows each emoji until the phone accepts one.
 func (p *program) finishSignIn(step *bridgev2.LoginStep) {
 	for step.Type == bridgev2.LoginStepTypeDisplayAndWait {
-		show := harnessEvent{Type: "state", State: "linking"}
-		if step.DisplayAndWaitParams.Type == bridgev2.LoginDisplayTypeEmoji {
-			show.Emoji = step.DisplayAndWaitParams.Data
-		} else {
-			show.Code = step.DisplayAndWaitParams.Data
-		}
-		emit(show)
+		emit(harnessEvent{Type: "state", State: "linking", Emoji: step.DisplayAndWaitParams.Data})
 		next, err := p.signIn.(bridgev2.LoginProcessDisplayAndWait).Wait(p.context())
 		if errors.Is(err, context.Canceled) {
 			stop("")

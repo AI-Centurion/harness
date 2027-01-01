@@ -34,11 +34,10 @@ pub(crate) fn google_messages_status() -> Status {
     GOOGLE_MESSAGES.status()
 }
 
-/// Pairs an Android phone by `method`: "google" opens Google's sign-in, then google_messages_status has the emoji to tap
-/// on the phone; "qr" puts a code to scan there.
+/// Opens Google's sign-in to pair an Android phone; google_messages_status then has the emoji to tap on the phone.
 #[tauri::command(async)]
-pub(crate) fn link_google_messages(app: AppHandle, method: String) {
-    google_messages::link(&app, &GOOGLE_MESSAGES, method)
+pub(crate) fn link_google_messages(app: AppHandle) {
+    google_messages::link(&app, &GOOGLE_MESSAGES)
 }
 
 #[tauri::command(async)]

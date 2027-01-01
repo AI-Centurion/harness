@@ -17,7 +17,7 @@ func (p *program) answer(c command) {
 	var err error
 	switch c.Type {
 	case "sign_in":
-		answer.Script, err = p.startSignIn(c.Method, c.Cookies)
+		answer.Script, err = p.startSignIn(c.Cookies)
 	case "sign_in_check":
 		answer.Script, err = p.submitSignIn(map[string]string{"botguard_token": c.Result})
 	case "send":

@@ -15,8 +15,7 @@ type command struct {
 	Text         string        `json:"text"`
 	Messages     []readMessage `json:"messages"`
 	ServiceData  string        `json:"service_data"`
-	// For sign_in: "google" with the account's cookies, or "qr".
-	Method  string            `json:"method"`
+	// For sign_in: the account's cookies.
 	Cookies map[string]string `json:"cookies"`
 	// For sign_in_check: what the script in the answer to sign_in gave.
 	Result string `json:"result"`
@@ -30,8 +29,7 @@ type readMessage struct {
 type harnessEvent struct {
 	Type  string `json:"type"`
 	State string `json:"state,omitempty"`
-	// While linking: what the QR code holds, or the emoji to tap on the phone.
-	Code    string `json:"code,omitempty"`
+	// While linking: the emoji to tap on the phone.
 	Emoji   string `json:"emoji,omitempty"`
 	Account string `json:"account,omitempty"`
 	Error   string `json:"error,omitempty"`

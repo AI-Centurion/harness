@@ -1,6 +1,6 @@
 //! Texts from an Android phone, as a device paired with its Google Messages app, through the helper in
 //! `message-bridges/`. Pairing takes the cookies of the phone's Google account, from a sign-in window of Harness's own
-//! that keeps nothing once closed, or a QR code.
+//! that keeps nothing once closed.
 
 use std::collections::HashMap;
 use std::sync::mpsc::channel;
@@ -23,16 +23,16 @@ const COOKIES: [(&str, &str); 6] = [("OSID", "messages.google.com"), ("SID", "go
 /// Sent too when the account has it.
 const OPTIONAL_COOKIE: (&str, &str) = ("__Secure-1PSIDTS", "google.com");
 
-/// Pairs a phone by `method`, "google" or "qr". How far it is, and why it failed, show in the helper's status.
+/// Pairs a phone through Google's sign-in. How far it is, and why it failed, show in the helper's status.
 /// Does nothing while messaging is not enabled.
-pub fn link(app: &AppHandle, helper: &'static Helper, method: String) {
+pub fn link(app: &AppHandle, helper: &'static Helper) {
     if !app.state::<MessagingEnabled>().0 || helper.is_running() {
         return;
     }
     helper.start(app);
     let app = app.clone();
     std::thread::spawn(move || {
-        let result = if method == "qr" { ask_when_ready(helper, json!({ "type": "sign_in", "method": "qr" })).map(|_| ()) } else { sign_in(&app, helper) };
+        let result = sign_in(&app, helper);
         close_window(&app);
         if let Err(e) = result {
             // A cancelled sign-in has already ended the helper.
@@ -61,7 +61,7 @@ fn sign_in(app: &AppHandle, helper: &Helper) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let cookies = wait_for_cookies(app, helper, &window)?;
     let _ = window.hide();
-    let answer = ask_when_ready(helper, json!({ "type": "sign_in", "method": "google", "cookies": cookies }))?;
+    let answer = ask_when_ready(helper, json!({ "type": "sign_in", "cookies": cookies }))?;
     if let Some(script) = answer["script"].as_str() {
         let result = run_check(&window, script)?;
         helper.ask(json!({ "type": "sign_in_check", "result": result }))?;

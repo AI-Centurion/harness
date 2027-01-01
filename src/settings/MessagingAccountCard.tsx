@@ -15,12 +15,11 @@ export function MessagingAccountCard(props: {
   command: string;
   help?: ReactNode;
   before?: ReactNode;
-  // The ways to link an account: each button's label and what its link command gets. The first is the main one.
-  ways: { label: string; args?: Record<string, unknown> }[];
+  linkLabel: string;
   linking: (status: AccountStatus) => ReactNode;
   showLinked: (linked: boolean) => void;
 }) {
-  const { name, command, help, before, ways, linking, showLinked } = props;
+  const { name, command, help, before, linkLabel, linking, showLinked } = props;
   const [tick, setTick] = useState({});
   const status = usePolled<AccountStatus>(`${command}_status`, {}, tick).value;
   const [unlinking, setUnlinking] = useState(false);
@@ -35,8 +34,8 @@ export function MessagingAccountCard(props: {
   }, [waiting]);
   useEffect(() => void (status && showLinked(isLinked(status))), [status?.state]);
 
-  const run = (cmd: string, args?: Record<string, unknown>) =>
-    invoke(cmd, args)
+  const run = (cmd: string) =>
+    invoke(cmd)
       .then(() => setError(null), (e) => setError(String(e)))
       .finally(() => (setUnlinking(false), setTick({})));
   const unlink = () => run(`unlink_${command}`);
@@ -48,7 +47,7 @@ export function MessagingAccountCard(props: {
       tone="ok"
       title={name}
       help={help}
-      end={status && <AccountState status={status} ways={ways} link={(args) => run(`link_${command}`, args)} cancel={unlink} />}
+      end={status && <AccountState status={status} linkLabel={linkLabel} link={() => run(`link_${command}`)} cancel={unlink} />}
     >
       {status && !isLinked(status) && before}
       {shown && <SettingsCardBody>{shown}</SettingsCardBody>}
@@ -76,8 +75,8 @@ export function MessagingAccountCard(props: {
   );
 }
 
-// The end of the heading: the buttons that link an account, or how far that is.
-function AccountState({ status, ways, link, cancel }: { status: AccountStatus; ways: { label: string; args?: Record<string, unknown> }[]; link: (args?: Record<string, unknown>) => void; cancel: () => void }) {
+// The end of the heading: the button that links an account, or how far that is.
+function AccountState({ status, linkLabel, link, cancel }: { status: AccountStatus; linkLabel: string; link: () => void; cancel: () => void }) {
   if (status.state === "connected") return <StatusPill tone="ok">Connected</StatusPill>;
   if (isLinked(status)) return <StatusPill tone="muted">{status.state === "connecting" ? "Connecting…" : "Disconnected"}</StatusPill>;
   if (isRemote) return <StatusPill tone="muted">Link it on the Mac</StatusPill>;
@@ -90,9 +89,9 @@ function AccountState({ status, ways, link, cancel }: { status: AccountStatus; w
         </button>
       </>
     );
-  return ways.map((w, i) => (
-    <button key={w.label} className="close" data-primary={i === 0 || undefined} onClick={() => link(w.args)}>
-      {w.label}
+  return (
+    <button className="close" data-primary onClick={link}>
+      {linkLabel}
     </button>
-  ));
+  );
 }

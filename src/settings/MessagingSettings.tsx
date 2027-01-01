@@ -25,7 +25,7 @@ export function MessagingSettings({ showState }: { showState: (state: string) =>
         name="WhatsApp"
         command="whatsapp"
         before={<SettingsRow name="Use a spare number" note="This link is unofficial, so WhatsApp may ban the number" />}
-        ways={[{ label: "Link WhatsApp" }]}
+        linkLabel="Link WhatsApp"
         linking={({ code }) => code && <LinkingCode code={code} label="QR code for linking WhatsApp" steps={["Open WhatsApp on the phone.", "Go to Settings, then Linked devices.", "Tap Link a device and scan this code."]} />}
         showLinked={showLinked("whatsapp")}
       />
@@ -38,15 +38,13 @@ export function MessagingSettings({ showState }: { showState: (state: string) =>
           </HelpTip>
         }
         before={<SettingsRow name="Texts from an Android phone" note="On the phone: Google Messages, your picture, Device pairing, and sign in there" />}
-        ways={[{ label: "Sign in with Google", args: { method: "google" } }, { label: "Use a QR code", args: { method: "qr" } }]}
-        linking={({ code, emoji }) =>
-          emoji ? (
+        linkLabel="Sign in with Google"
+        linking={({ emoji }) =>
+          emoji && (
             <div className="inbox-link">
               <span className="inbox-link-emoji">{emoji}</span>
               <p>Open Google Messages on the phone and tap this emoji.</p>
             </div>
-          ) : (
-            code && <LinkingCode code={code} label="QR code for pairing Google Messages" steps={["Open Google Messages on the phone.", "Tap your picture, then Device pairing.", "Tap QR code scanner and scan this code."]} />
           )
         }
         showLinked={showLinked("google_messages")}
