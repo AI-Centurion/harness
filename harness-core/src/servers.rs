@@ -42,7 +42,7 @@ static UNREAPED: Mutex<Vec<libc::pid_t>> = Mutex::new(Vec::new());
 /// `tree` and the server's output in `server.log`. A development build has its own: it has its own database too, so in
 /// a shared folder it would take the installed app's servers for ones nobody owns (`sweep_folders`).
 pub fn servers_root(home: &Path) -> PathBuf {
-    home.join(if cfg!(debug_assertions) { "harness-harness/servers-dev" } else { "harness-harness/servers" })
+    crate::harness_folder(home).join("servers")
 }
 
 /// Starts server `launch` of project `project`, for the agent of queue item `item`, from a copy of the git working tree

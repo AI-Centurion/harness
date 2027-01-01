@@ -275,6 +275,13 @@ const SlackIcon = ({ label }: { label?: string }) => (
   </Icon>
 );
 
+// A phone in a speech bubble: a WhatsApp conversation.
+const WhatsappIcon = () => (
+  <Icon>
+    <path d="M1.5 10.5l.7-2.3a4.7 4.7 0 1 1 1.7 1.6zM4.6 4.2c-.4 1.6 1.6 3.6 3.2 3.3l.2-.9-1-.5-.5.4a2 2 0 0 1-.9-.9l.4-.5-.5-1z" />
+  </Icon>
+);
+
 // The System project's helper agents, each with a `label` read out and shown on hover: the judge's gavel, the
 // triager's question mark, the context mapper's folded map and the issue reporter's light bulb.
 const GavelIcon = ({ label }: { label?: string }) => (
@@ -345,4 +352,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };

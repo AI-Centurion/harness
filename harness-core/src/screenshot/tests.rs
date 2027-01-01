@@ -91,7 +91,7 @@ fn playwright_is_installed_once_and_the_page_goes_to_the_script_as_arguments() {
     assert_eq!(stage.read("installs"), "run\n");
     let arguments = stage.read("arguments");
     let (playwright, page) = arguments.split_once('\n').unwrap();
-    assert!(playwright.starts_with(stage.home.join("harness-harness/playwright").to_str().unwrap()), "{playwright}");
+    assert!(playwright.starts_with(crate::harness_folder(&stage.home).join("playwright").to_str().unwrap()), "{playwright}");
     assert_eq!(page, "http://localhost:3000\n/work/a.png\nphone\nSay \"hi\"; $(rm x)\n");
 }
 
@@ -116,9 +116,9 @@ fn a_missing_node_a_failed_install_and_a_broken_script_are_named() {
     assert!(stage.take().unwrap_err().starts_with("The browser script failed"));
     stage.node = "/no/such/node".into();
     assert!(stage.take().unwrap_err().contains("`/no/such/node` is not installed or not on the PATH, and taking a screenshot needs Node.js. Install it, for example with `brew install node`"));
-    std::fs::remove_dir_all(stage.home.join("harness-harness")).unwrap();
+    std::fs::remove_dir_all(crate::harness_folder(&stage.home)).unwrap();
     std::fs::write(&stage.npm, "#!/bin/sh\necho no network >&2\nexit 1\n").unwrap();
     let error = stage.take().unwrap_err();
     assert!(error.starts_with("Could not install playwright-core") && error.ends_with("no network"), "{error}");
-    assert_eq!(std::fs::read_dir(stage.home.join("harness-harness/playwright")).unwrap().count(), 0);
+    assert_eq!(std::fs::read_dir(crate::harness_folder(&stage.home).join("playwright")).unwrap().count(), 0);
 }

@@ -1,0 +1,181 @@
+/* WhatsApp conversations: a tab's view and reply box in Collaborate, the list of all conversations, and the code to scan in Settings. */
+.inbox-unread {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: var(--unread);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  justify-self: end;
+}
+
+.inbox-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  text-align: center;
+}
+
+.inbox-link ol {
+  margin: 0;
+  text-align: left;
+  line-height: 1.8;
+}
+
+.inbox-link svg {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+/* The first button at the header's right end takes the room left; the next one follows it. */
+.chat-new + .chat-new {
+  margin-left: 0;
+}
+
+.chat-new .icon {
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  padding: 0;
+}
+
+.inbox-search {
+  box-sizing: border-box;
+  width: calc(100% - 20px);
+  margin: 10px;
+}
+
+.inbox-dialog .inbox-list {
+  max-height: 50vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0 6px 10px;
+  list-style: none;
+}
+
+.inbox-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  text-align: left;
+}
+
+.inbox-list button:hover:not([aria-current="true"]) {
+  background: var(--hover);
+}
+
+.inbox-name,
+.inbox-last {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbox-list .unread .inbox-name {
+  font-weight: 700;
+}
+
+.inbox-last,
+.inbox-when {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.inbox-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 12px 8px;
+}
+
+.inbox-day {
+  align-self: center;
+  margin: 12px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.inbox-message {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  align-self: flex-start;
+  max-width: 85%;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: var(--menu-bg);
+}
+
+.inbox-message.from-me {
+  align-self: flex-end;
+  background: var(--selected);
+}
+
+.inbox-message strong {
+  color: var(--icon);
+  font-size: 12px;
+}
+
+.inbox-message small {
+  align-self: flex-end;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.inbox-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.inbox-message img,
+.inbox-message video {
+  max-width: 100%;
+  max-height: 340px;
+  border-radius: 6px;
+}
+
+.inbox-message img.sticker {
+  max-height: 140px;
+}
+
+.inbox-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.inbox-reply p {
+  margin: 0;
+}
+
+.inbox-reply textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  resize: none;
+}
+
+.inbox-reply > div {
+  display: flex;
+  gap: 8px;
+}
+
+.inbox-reply button[data-primary] {
+  margin-left: auto;
+}

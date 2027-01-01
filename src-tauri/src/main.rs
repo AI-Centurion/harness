@@ -36,6 +36,7 @@ mod secrets;
 mod server_pages;
 mod setup;
 mod shell_path;
+mod inbox;
 mod slack;
 mod startup;
 mod startup_animation;
