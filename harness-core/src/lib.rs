@@ -94,7 +94,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "queue cleanup",
         usage: "queue cleanup <file>",
-        about: "Add the file's text to this project's queue as a chore.",
+        about: "Queue the file's text as a chore.",
         run: |a| print(cli::queue_cleanup(a).map(|id| id.to_string())),
     },
     HarnessCommand {
