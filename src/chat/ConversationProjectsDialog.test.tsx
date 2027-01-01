@@ -2,8 +2,8 @@ import { fireEvent, render, renderHook, screen, waitFor, within } from "@testing
 import { beforeEach, expect, test, vi } from "vitest";
 import { SLACK_THREADS } from "../mock/slack";
 import { stubDialogElement } from "../test/dialogElement";
-import { SlackProjectsDialog } from "./SlackProjectsDialog";
-import { useSlackTabs } from "./SlackTabs";
+import { useSlackTabs } from "../slack/SlackTabs";
+import { ConversationProjectsDialog } from "./ConversationProjectsDialog";
 
 const [BILLING_THREAD] = SLACK_THREADS;
 const PROJECTS = [
@@ -16,7 +16,7 @@ beforeEach(stubDialogElement);
 
 test("the Slack projects dialog lists archived projects after the active ones, labelled, and saves a ticked one", async () => {
   const onSave = vi.fn(async () => {});
-  render(<SlackProjectsDialog thread={BILLING_THREAD} projects={PROJECTS} onSave={onSave} onClose={() => {}} />);
+  render(<ConversationProjectsDialog name="billing" start={BILLING_THREAD.projects} projects={PROJECTS} onSave={onSave} onClose={() => {}} />);
   const dialog = screen.getByRole("dialog", { name: "Projects in billing" });
   expect(within(dialog).getAllByRole("listitem").map((li) => li.textContent?.trim())).toEqual(["Billing API", "Site", "Old experimentsArchived"]);
   fireEvent.click(within(dialog).getByRole("checkbox", { name: /Old experiments/ }));
@@ -28,7 +28,7 @@ test("unticking a project saves the rest, and a failed save shows its error and 
   const onSave = vi.fn(async () => {
     throw new Error("disk full");
   });
-  render(<SlackProjectsDialog thread={{ ...BILLING_THREAD, projects: ["api", "site"] }} projects={PROJECTS} onSave={onSave} onClose={() => {}} />);
+  render(<ConversationProjectsDialog name="billing" start={["api", "site"]} projects={PROJECTS} onSave={onSave} onClose={() => {}} />);
   const dialog = screen.getByRole("dialog", { name: "Projects in billing" });
   fireEvent.click(within(dialog).getByRole("checkbox", { name: "Billing API" }));
   const save = within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement;
@@ -42,7 +42,7 @@ test("unticking a project saves the rest, and a failed save shows its error and 
 test("Cancel closes the Slack projects dialog without saving, and an empty list says there are no projects", () => {
   const onSave = vi.fn(async () => {});
   const onClose = vi.fn();
-  render(<SlackProjectsDialog thread={BILLING_THREAD} projects={[]} onSave={onSave} onClose={onClose} />);
+  render(<ConversationProjectsDialog name="billing" start={BILLING_THREAD.projects} projects={[]} onSave={onSave} onClose={onClose} />);
   const dialog = screen.getByRole("dialog", { name: "Projects in billing" });
   expect(within(dialog).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["No projects yet."]);
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));

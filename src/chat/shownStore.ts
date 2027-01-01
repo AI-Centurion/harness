@@ -2,10 +2,12 @@ import { type View } from "../util";
 // What each Collaborate tab last showed, by its TabKey: ChatShown.
 const SHOWN_KEY = "chatShown";
 
-// A Collaborate tab: a chat's id, or a Slack conversation's id after "slack:", since the two count separately.
-export type TabKey = number | `slack:${number}`;
+// A Collaborate tab: a chat's id, or a Slack conversation's id after "slack:" or a WhatsApp or text conversation's after
+// "inbox:", since the three count separately.
+export type TabKey = number | `slack:${number}` | `inbox:${number}`;
 export const slackTabKey = (id: number): TabKey => `slack:${id}`;
-export const isSlackTab = (key: TabKey | string) => String(key).startsWith("slack:");
+export const inboxTabKey = (id: number): TabKey => `inbox:${id}`;
+export const tabKind = (key: TabKey | string) => (String(key).startsWith("slack:") ? "slack" : String(key).startsWith("inbox:") ? "inbox" : "chat");
 
 // What the main pane showed while a tab was open: its project, the view in it, and the queue item open in it, as the
 // brief (`showBrief`) or its worker; and whether the project was folded in the sidebar, which older records lack. A
@@ -26,9 +28,9 @@ export function chatShownIn(key: TabKey): ChatShown | null {
   return typeof shown?.project === "string" ? shown : null;
 }
 // Records what tab `key` shows, dropping the records of the tabs of its kind that are not in `openTabsOfKind`, the open ones.
-// The other kind's stay: its tabs may not have been read yet.
+// The other kinds' stay: their tabs may not have been read yet.
 export function rememberChatShown(key: TabKey, shown: ChatShown, openTabsOfKind: { id: TabKey }[]) {
-  const kept = Object.entries(readShown()).filter(([k]) => isSlackTab(k) !== isSlackTab(key) || openTabsOfKind.some((t) => String(t.id) === k));
+  const kept = Object.entries(readShown()).filter(([k]) => tabKind(k) !== tabKind(key) || openTabsOfKind.some((t) => String(t.id) === k));
   try {
     localStorage.setItem(SHOWN_KEY, JSON.stringify({ ...Object.fromEntries(kept), [key]: shown }));
   } catch {}

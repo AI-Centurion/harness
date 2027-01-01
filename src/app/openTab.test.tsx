@@ -10,7 +10,7 @@ const slack = (current: (typeof SLACK_THREADS)[number] | null) => ({ ...stub().s
 
 test("a shown chat's tab keeps to its projects; a comment tab, a hidden pane or unread chats keep to none", () => {
   const chat = openTab(stub(), false);
-  expect([chat?.key, chat?.slackClaudeItem]).toEqual([stub().current?.id, null]);
+  expect([chat?.key, chat?.claudeItem]).toEqual([stub().current?.id, null]);
   expect(openTab(stub({ comments: { ...stub().comments, current: COMMENT_THREADS[0] } }), false)).toBeNull();
   expect(openTab(stub({ showing: false }), false)).toBeNull();
   expect(openTab(stub({ showing: false }), true)?.key).toBe(stub().current?.id);
@@ -26,7 +26,7 @@ test("a Slack tab keeps to its projects and its Slack Claude's item, among the o
     all: false,
     projects: thread.projects,
     view: null,
-    slackClaudeItem: thread.agent_item,
+    claudeItem: thread.agent_item,
     openTabsOfKind: SLACK_THREADS.map((t) => ({ id: `slack:${t.id}` })),
   });
 });

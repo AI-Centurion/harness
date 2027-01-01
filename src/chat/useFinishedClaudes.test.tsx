@@ -3,7 +3,7 @@ import { beforeEach, expect, test } from "vitest";
 import { makeItem } from "../mock/fixtures";
 import { SLACK_THREADS } from "../mock/slack";
 import { type QueueItem } from "../util";
-import { type SlackThread } from "./types";
+import { type SlackThread } from "../slack/types";
 import { useFinishedClaudes } from "./useFinishedClaudes";
 
 // #launch, tab 3, whose Claude is item 300.
@@ -11,7 +11,7 @@ const LAUNCH = SLACK_THREADS[2];
 const claude = (working: boolean) => [makeItem({ id: 300, agent_working: working })];
 type Props = { threads: SlackThread[] | null; workers: QueueItem[]; onScreen: number | null };
 
-const render = (initialProps: Props) => renderHook(({ threads, workers, onScreen }: Props) => [...useFinishedClaudes(threads, workers, onScreen)], { initialProps });
+const render = (initialProps: Props) => renderHook(({ threads, workers, onScreen }: Props) => [...useFinishedClaudes(threads, workers, onScreen, "slackClaudeFinished")], { initialProps });
 
 beforeEach(() => localStorage.clear());
 

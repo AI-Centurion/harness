@@ -21,6 +21,10 @@ export type Conversation = {
   last_kind: string;
   last_from_me: boolean;
   last_at: number;
+  // The ids of the projects the user says it is about, in the order picked.
+  projects: string[];
+  // The queue item the user brought Claude in as, while it runs.
+  agent_item: number | null;
 };
 
 export type Message = {
@@ -34,6 +38,8 @@ export type Message = {
   sent_at: number;
   edited: boolean;
   deleted: boolean;
+  // Whether the conversation's Claude has been given it.
+  seen_by_claude: boolean;
 };
 
 export const SERVICE_NAMES: Record<string, string> = { whatsapp: "WhatsApp", google_messages: "Text" };

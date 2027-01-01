@@ -11,6 +11,7 @@ mod command_costs;
 mod command_handler;
 mod commands;
 mod context_map;
+mod conversation_projects;
 mod database;
 mod dev_window;
 mod dictation;

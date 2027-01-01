@@ -1,4 +1,5 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
+import { ClaudeButtons } from "../chat/ClaudeButtons";
 import { MessageMedia } from "./MessageMedia";
 import { ReplyBox } from "./ReplyBox";
 import { type Conversation, type Message, SERVICE_NAMES } from "./types";
@@ -6,8 +7,9 @@ import { type Conversation, type Message, SERVICE_NAMES } from "./types";
 const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const day = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
 
-// One conversation from a messaging service in Collaborate, its newest message at the bottom, with the reply box under it.
-export function ConversationView({ conversation, messages, onMute, onSent }: { conversation: Conversation; messages: Message[]; onMute: () => void; onSent: () => void }) {
+// One conversation from a messaging service in Collaborate, its newest message at the bottom, with the reply box
+// under it and the buttons that hand it to Claude. With Claude in, a line sits above the first message it has not seen.
+export function ConversationView({ conversation, messages, busy, onMute, onSent, onBringIn, onUpdate }: { conversation: Conversation; messages: Message[]; busy: boolean; onMute: () => void; onSent: () => void; onBringIn: () => void; onUpdate: () => void }) {
   const log = useRef<HTMLDivElement>(null);
   // Whether the newest message was in view, so a new one scrolls into view only then.
   const atEnd = useRef(true);
@@ -15,6 +17,9 @@ export function ConversationView({ conversation, messages, onMute, onSent }: { c
     if (log.current && atEnd.current) log.current.scrollTop = log.current.scrollHeight;
   };
   useLayoutEffect(toEnd, [messages]);
+
+  const unseen = messages.filter((m) => !m.seen_by_claude);
+  const firstUnseen = conversation.agent_item === null ? null : unseen[0]?.id;
 
   return (
     <>
@@ -38,6 +43,7 @@ export function ConversationView({ conversation, messages, onMute, onSent }: { c
           return (
             <Fragment key={m.id}>
               {(!before || day.format(before.sent_at * 1000) !== date) && <p className="inbox-day">{date}</p>}
+              {m.id === firstUnseen && <p className="slack-unseen">claude unseen from this point</p>}
               <div className={m.from_me ? "inbox-message from-me" : "inbox-message"}>
                 {conversation.group && !m.from_me && before?.sender !== m.sender && <strong>{m.sender}</strong>}
                 {m.deleted ? (
@@ -64,6 +70,7 @@ export function ConversationView({ conversation, messages, onMute, onSent }: { c
           onSent();
         }}
       />
+      <ClaudeButtons conversation={conversation} unseen={unseen.length} busy={busy} onBringIn={onBringIn} onUpdate={onUpdate} />
     </>
   );
 }
