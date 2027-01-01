@@ -9,7 +9,7 @@ function when(seconds: number) {
   return (date.toDateString() === new Date().toDateString() ? time : day).format(date);
 }
 
-export function ConversationList({ conversations, openId, onOpen }: { conversations: Conversation[]; openId: number | null; onOpen: (id: number) => void }) {
+export function ConversationList({ conversations, onOpen }: { conversations: Conversation[]; onOpen: (id: number) => void }) {
   const [search, setSearch] = useState("");
   const wanted = search.trim().toLowerCase();
   const shown = conversations.filter((c) => c.name.toLowerCase().includes(wanted));
@@ -19,7 +19,7 @@ export function ConversationList({ conversations, openId, onOpen }: { conversati
       <ul className="inbox-list" aria-label="Conversations">
         {shown.map((c) => (
           <li key={c.id}>
-            <button aria-current={c.id === openId} className={c.unread > 0 && !c.muted ? "unread" : undefined} onClick={() => onOpen(c.id)}>
+            <button className={c.unread > 0 && !c.muted ? "unread" : undefined} onClick={() => onOpen(c.id)}>
               <span className="inbox-name">{c.name}</span>
               <span className="inbox-when">{when(c.last_at)}</span>
               <span className="inbox-last">

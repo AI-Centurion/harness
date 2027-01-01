@@ -52,6 +52,18 @@ pub(crate) fn read_inbox_conversation(app: AppHandle, db: State<Db>, conversatio
     whatsapp::mark_read(&app, &unread)
 }
 
+/// Opens the conversation's tab in Collaborate.
+#[tauri::command(async)]
+pub(crate) fn open_inbox_conversation(db: State<Db>, conversation: i64) -> Result<(), String> {
+    with_db(&db, |c| store::set_tab(c, conversation, true))
+}
+
+/// Closes the conversation's tab; a new message opens it again.
+#[tauri::command(async)]
+pub(crate) fn end_inbox_conversation(db: State<Db>, conversation: i64) -> Result<(), String> {
+    with_db(&db, |c| store::set_tab(c, conversation, false))
+}
+
 #[tauri::command(async)]
 pub(crate) fn mute_inbox_conversation(db: State<Db>, conversation: i64, muted: bool) -> Result<(), String> {
     with_db(&db, |c| store::set_muted(c, conversation, muted))

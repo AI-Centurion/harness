@@ -61,7 +61,7 @@ func (h *helper) onHistory(ctx context.Context, e *events.HistorySync) {
 		if err != nil {
 			continue
 		}
-		u := event{Type: "update"}
+		u := event{Type: "update", History: true}
 		unread := int(chat.GetUnreadCount())
 		// Newest first.
 		for _, m := range chat.GetMessages() {

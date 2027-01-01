@@ -35,8 +35,10 @@ type event struct {
 	People        []person       `json:"people,omitempty"`
 	Conversations []conversation `json:"conversations,omitempty"`
 	Messages      []message      `json:"messages,omitempty"`
-	Edits         []edit         `json:"edits,omitempty"`
-	ReadUpTo      []readUpTo     `json:"read_up_to,omitempty"`
+	// Whether the messages are older ones the phone sent after linking.
+	History  bool       `json:"history,omitempty"`
+	Edits    []edit     `json:"edits,omitempty"`
+	ReadUpTo []readUpTo `json:"read_up_to,omitempty"`
 }
 
 // person names an address. Placeholder: a phone number, used only until a name is known.

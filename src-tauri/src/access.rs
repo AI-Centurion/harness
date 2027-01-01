@@ -278,6 +278,8 @@ pub const LABELS: &[(&str, Label)] = &[
     ("inbox_messages", Private),
     ("inbox_attachment", Private),
     ("read_inbox_conversation", Write),
+    ("open_inbox_conversation", Write),
+    ("end_inbox_conversation", Write),
     ("mute_inbox_conversation", Write),
     ("send_inbox_message", Write),
     ("draft_inbox_reply", Write),

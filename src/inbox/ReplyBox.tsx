@@ -42,7 +42,6 @@ export function ReplyBox({ conversation, onSent }: { conversation: number; onSen
     <div className="inbox-reply">
       {error && <p className="error">{error}</p>}
       <textarea
-        autoFocus
         rows={Math.min(8, Math.max(2, text.split("\n").length))}
         placeholder="Write a reply, or a few words for Claude to draft from"
         aria-label="Reply"
@@ -60,7 +59,7 @@ export function ReplyBox({ conversation, onSent }: { conversation: number; onSen
           {busy === "drafting" ? "Drafting…" : "Draft with Claude"}
         </button>
         {beforeDraft !== null && !busy && <button onClick={() => (change(beforeDraft), setBeforeDraft(null))}>Undo draft</button>}
-        <button className="primary" disabled={!text.trim() || busy !== null} onClick={send}>
+        <button data-primary disabled={!text.trim() || busy !== null} onClick={send}>
           {busy === "sending" ? "Sending…" : "Send"}
         </button>
       </div>

@@ -26,7 +26,21 @@ pub fn create_tables(c: &Connection) -> Result<(), String> {
             UNIQUE (conversation, service_id));
          CREATE INDEX IF NOT EXISTS inbox_messages_by_time ON inbox_messages (conversation, sent_at);",
     )
-    .map_err(text)
+    .map_err(text)?;
+    // When the conversation's tab in Collaborate opened, in milliseconds since 1970; NULL while it has none.
+    let has_tabs = c.prepare("SELECT tab_opened_at FROM inbox_conversations").is_ok();
+    if !has_tabs {
+        c.execute_batch("ALTER TABLE inbox_conversations ADD COLUMN tab_opened_at INTEGER; UPDATE inbox_conversations SET tab_opened_at = id WHERE NOT muted;").map_err(text)?;
+    }
+    Ok(())
+}
+
+const NOW: &str = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
+
+/// Opens the conversation's tab, or closes it until a new message opens it again.
+pub fn set_tab(c: &Connection, conversation: i64, open: bool) -> Result<(), String> {
+    let opened = if open { format!("COALESCE(tab_opened_at, {NOW})") } else { "NULL".into() };
+    c.execute(&format!("UPDATE inbox_conversations SET tab_opened_at = {opened} WHERE id = ?1"), [conversation]).map(|_| ()).map_err(text)
 }
 
 /// What a service reports: new names, conversations, messages and changes to them.
@@ -36,6 +50,8 @@ pub struct Update {
     people: Vec<PersonUpdate>,
     conversations: Vec<ConversationUpdate>,
     messages: Vec<MessageUpdate>,
+    /// Whether the messages are older ones, which open no tab.
+    history: bool,
     edits: Vec<Edit>,
     read_up_to: Vec<ReadUpTo>,
 }
@@ -102,13 +118,20 @@ pub fn save(c: &Connection, service: &str, u: &Update) -> Result<(), String> {
         .map_err(text)?;
     }
     for m in &u.messages {
-        t.execute(
+        let added = t.execute(
             "INSERT INTO inbox_messages (conversation, service_id, sender, from_me, read, kind, text, file_name, mime, sent_at, service_data)
              SELECT id, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 FROM inbox_conversations WHERE service = ?1 AND address = ?2
              ON CONFLICT (conversation, service_id) DO NOTHING",
             params![service, m.conversation, m.id, m.sender, m.from_me, m.read, m.kind, m.text, m.file_name, m.mime, m.sent_at, m.service_data],
         )
         .map_err(text)?;
+        if added > 0 && !u.history && !m.from_me {
+            t.execute(
+                &format!("UPDATE inbox_conversations SET tab_opened_at = COALESCE(tab_opened_at, {NOW}) WHERE service = ?1 AND address = ?2 AND NOT muted"),
+                [service, &m.conversation],
+            )
+            .map_err(text)?;
+        }
     }
     for e in &u.edits {
         // Only the message's own sender may change it. A group admin's deletion of someone else's message is left out.
@@ -154,11 +177,12 @@ pub struct Conversation {
     pub last_kind: String,
     pub last_from_me: bool,
     pub last_at: i64,
+    pub tab_opened_at: Option<i64>,
 }
 
 const CONVERSATIONS: &str = "SELECT v.id, v.service, v.address, COALESCE(NULLIF(v.name, ''), p.name, 'Unnamed group'), v.is_group, v.muted,
         (SELECT COUNT(*) FROM inbox_messages u WHERE u.conversation = v.id AND NOT u.read),
-        CASE WHEN m.deleted THEN 'Message deleted' WHEN m.text = '' THEN m.file_name ELSE m.text END, m.kind, m.from_me, m.sent_at
+        CASE WHEN m.deleted THEN 'Message deleted' WHEN m.text = '' THEN m.file_name ELSE m.text END, m.kind, m.from_me, m.sent_at, v.tab_opened_at
     FROM inbox_conversations v
     JOIN inbox_messages m ON m.id = (SELECT id FROM inbox_messages WHERE conversation = v.id ORDER BY sent_at DESC, id DESC LIMIT 1)
     LEFT JOIN inbox_people p ON p.service = v.service AND p.address = v.address AND NOT v.is_group";
@@ -176,6 +200,7 @@ fn conversation_row(r: &Row) -> rusqlite::Result<Conversation> {
         last_kind: r.get(8)?,
         last_from_me: r.get(9)?,
         last_at: r.get(10)?,
+        tab_opened_at: r.get(11)?,
     })
 }
 
@@ -256,6 +281,7 @@ pub fn read(c: &Connection, conversation: i64) -> Result<Vec<Message>, String> {
     Ok(unread)
 }
 
+/// Muting also closes the tab, and new messages no longer open it.
 pub fn set_muted(c: &Connection, conversation: i64, muted: bool) -> Result<(), String> {
-    c.execute("UPDATE inbox_conversations SET muted = ?2 WHERE id = ?1", params![conversation, muted]).map(|_| ()).map_err(text)
+    c.execute("UPDATE inbox_conversations SET muted = ?2, tab_opened_at = CASE WHEN ?2 THEN NULL ELSE tab_opened_at END WHERE id = ?1", params![conversation, muted]).map(|_| ()).map_err(text)
 }

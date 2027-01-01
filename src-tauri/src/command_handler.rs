@@ -91,6 +91,8 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         commands::inbox::inbox_messages,
         commands::inbox::inbox_attachment,
         commands::inbox::read_inbox_conversation,
+        commands::inbox::open_inbox_conversation,
+        commands::inbox::end_inbox_conversation,
         commands::inbox::mute_inbox_conversation,
         commands::inbox::send_inbox_message,
         commands::inbox::draft_inbox_reply,

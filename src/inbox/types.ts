@@ -12,6 +12,8 @@ export type Conversation = {
   name: string;
   group: boolean;
   muted: boolean;
+  // When its tab in Collaborate opened, in milliseconds since 1970; null while it has none.
+  tab_opened_at: number | null;
   unread: number;
   last_text: string;
   last_kind: string;

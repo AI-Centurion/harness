@@ -22,9 +22,6 @@ import { useNotificationTargets } from "./app/useNotificationTargets";
 import { blockDefaultContextMenu } from "./contextMenu";
 import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { Sidebar } from "./app/Sidebar";
-import { InboxPage } from "./inbox/InboxPage";
-import type { Conversation } from "./inbox/types";
-import { usePolled } from "./inbox/usePolled";
 import { useShortcuts } from "./app/useShortcuts";
 import { toggleChat } from "./app/toggleChat";
 import { useSetupCheck } from "./app/useSetupCheck";
@@ -421,18 +418,6 @@ export default function App() {
 
   const ticket = context ? shownTicket({ briefId, archivedItem, workers, view, project: context, items: queueHere, swept }) : null;
   const readOnly = isReadOnly(me);
-  const [inboxOpen, setInboxOpen] = useState(false);
-  const closeInbox = useCallback(() => setInboxOpen(false), []);
-  const [inboxConversations, reloadInbox] = usePolled<Conversation[]>("inbox_conversations", {}, inboxOpen ? 1500 : 5000);
-  const inbox = { conversations: inboxConversations ?? [], open: inboxOpen, toggle: () => (setInboxOpen(!inboxOpen), closeNav()) };
-  // Opening anything else from the sidebar leaves the inbox.
-  useEffect(closeInbox, [closeInbox, selectedId, view, briefId]);
-  useEffect(() => {
-    // Also a click on the page already open behind it.
-    const onClick = (e: MouseEvent) => (e.target as Element).closest?.("#nav .list") && closeInbox();
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-  }, [closeInbox]);
   return (
     <MeContext.Provider value={me}>
     <ShownPaneContext.Provider value={shownPane}>
@@ -441,7 +426,7 @@ export default function App() {
       className={["app", readOnly && "read-only", guest && "guest", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
       style={{ "--sidebar-w": `${guest || sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
-      {!guest && <Sidebar inbox={inbox} chatFocus={shared.focus} slack={shared.showing ? { threads: shared.slack.threads, current: shared.slack.current, open: shared.openSlack } : undefined} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, folded, toggleFolded, view, setView, briefId, openTicketRow, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue }} />}
+      {!guest && <Sidebar chatFocus={shared.focus} slack={shared.showing ? { threads: shared.slack.threads, current: shared.slack.current, open: shared.openSlack } : undefined} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, folded, toggleFolded, view, setView, briefId, openTicketRow, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue }} />}
       <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unreadConversations} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} collabUnread={chatEmbedded && shared.on ? shared.unreadConversations : 0} projectDialog={{ dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject }}
         queue={{ openNewItem, openTalk, metricsShown, beforeMetrics, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem }}
         {...{ waitingTotal, drawers, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects: visible, projectRows, setupCheck, projectCommands, paneTerminal, setPaneTerminal, showPane, agentPage, personas, startConversation, showShortcuts }}
@@ -524,7 +509,6 @@ export default function App() {
         />
       )}
       {findFocus > 0 && <FindBar focus={findFocus} onClose={() => setFindFocus(0)} />}
-      {inboxOpen && <InboxPage conversations={inbox.conversations} reload={reloadInbox} onClose={closeInbox} />}
       <DevicePrompt me={me} />
       <FollowLayer />
     </div>

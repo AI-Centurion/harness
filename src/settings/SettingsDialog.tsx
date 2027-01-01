@@ -6,6 +6,7 @@ import { AgentsInParallel } from "./AgentsInParallel";
 import { BackupSetting } from "./BackupSetting";
 import { GeneralPage } from "./GeneralPage";
 import { JiraSettings } from "./JiraSettings";
+import { MessagingSettings } from "./MessagingSettings";
 import { PersonasPage } from "./personas/PersonasPage";
 import { RemoteWorkPage } from "./remoteWork/RemoteWorkPage";
 import { SlackSettings } from "./SlackSettings";
@@ -21,6 +22,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
   const { settings, error, save, saveWhenIdle, saveNow } = useSavedSettings(onSaved);
   const [accountCount, setAccountCount] = useState<number>();
   const [slackSignedIn, setSlackSignedIn] = useState<boolean>();
+  const [messagingState, setMessagingState] = useState<string>();
   const jiraAccount = useSavedJiraAccount();
 
   // Stores what was typed just before. When that fails the window stays open with the error; closing again leaves it.
@@ -56,6 +58,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
       state: slackSignedIn === undefined ? undefined : slackSignedIn ? "Signed in" : "Signed out",
       content: <SlackSettings showSignedIn={setSlackSignedIn} />,
     },
+    { name: "Messaging", icon: "phone", state: messagingState, content: <MessagingSettings showState={setMessagingState} /> },
     {
       name: "Jira",
       icon: "checkbox",

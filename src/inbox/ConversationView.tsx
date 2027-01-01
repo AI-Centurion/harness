@@ -1,16 +1,13 @@
-import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
-import { invoke } from "../transport";
+import { Fragment, useLayoutEffect, useRef } from "react";
 import { MessageMedia } from "./MessageMedia";
 import { ReplyBox } from "./ReplyBox";
 import type { Conversation, Message } from "./types";
-import { usePolled } from "./usePolled";
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const day = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
 
-// One conversation, its newest message at the bottom, with the reply box under it. Showing it marks it read.
-export function ConversationView({ conversation, reloadList }: { conversation: Conversation; reloadList: () => void }) {
-  const [messages, reload] = usePolled<Message[]>("inbox_messages", { conversation: conversation.id }, 1000);
+// One WhatsApp conversation in Collaborate, its newest message at the bottom, with the reply box under it.
+export function ConversationView({ conversation, messages, onMute, onSent }: { conversation: Conversation; messages: Message[]; onMute: () => void; onSent: () => void }) {
   const log = useRef<HTMLDivElement>(null);
   // Whether the newest message was in view, so a new one scrolls into view only then.
   const atEnd = useRef(true);
@@ -19,22 +16,14 @@ export function ConversationView({ conversation, reloadList }: { conversation: C
   };
   useLayoutEffect(toEnd, [messages]);
 
-  useEffect(() => {
-    const read = () => {
-      if (conversation.unread > 0 && document.hasFocus()) invoke("read_inbox_conversation", { conversation: conversation.id }).then(reloadList, () => {});
-    };
-    read();
-    window.addEventListener("focus", read);
-    return () => window.removeEventListener("focus", read);
-  }, [conversation.id, conversation.unread, reloadList]);
-
-  const mute = () => invoke("mute_inbox_conversation", { conversation: conversation.id, muted: !conversation.muted }).then(reloadList, () => {});
   return (
-    <div className="inbox-conversation">
-      <header>
-        <h3>{conversation.name}</h3>
-        <button onClick={mute}>{conversation.muted ? "Unmute" : "Mute"}</button>
-      </header>
+    <>
+      <p className="slack-about muted">
+        WhatsApp {conversation.group ? "group" : "chat"}
+        <button className="slack-mute" title="Closes the tab, and new messages no longer open it. Unmute in Settings, Messaging." onClick={onMute}>
+          Mute
+        </button>
+      </p>
       <div
         className="inbox-log"
         ref={log}
@@ -43,7 +32,7 @@ export function ConversationView({ conversation, reloadList }: { conversation: C
           atEnd.current = l.scrollHeight - l.scrollTop - l.clientHeight < 60;
         }}
       >
-        {messages?.map((m, i) => {
+        {messages.map((m, i) => {
           const date = day.format(m.sent_at * 1000);
           const before = messages[i - 1];
           return (
@@ -72,10 +61,9 @@ export function ConversationView({ conversation, reloadList }: { conversation: C
         conversation={conversation.id}
         onSent={() => {
           atEnd.current = true;
-          void reload();
-          reloadList();
+          onSent();
         }}
       />
-    </div>
+    </>
   );
 }

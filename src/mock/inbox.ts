@@ -3,14 +3,14 @@ import type { Conversation, Message } from "../inbox/types";
 // The inbox's commands answered with made-up chats.
 const now = Math.floor(Date.now() / 1000);
 const conversation = (id: number, name: string, last_text: string, more: Partial<Conversation> = {}): Conversation => ({
-  id, service: "whatsapp", name, group: false, muted: false, unread: 0, last_text, last_kind: "text", last_from_me: false, last_at: now - id * 3000, ...more,
+  id, service: "whatsapp", name, group: false, muted: false, tab_opened_at: id, unread: 0, last_text, last_kind: "text", last_from_me: false, last_at: now - id * 3000, ...more,
 });
 const message = (id: number, text: string, more: Partial<Message> = {}): Message => ({
   id, sender: "Maria Smith", from_me: false, kind: "text", text, file_name: "", mime: "", sent_at: now - 9000 + id * 300, edited: false, deleted: false, ...more,
 });
 const conversations = [
   conversation(1, "Maria Smith", "Could you look at the new lease today?", { unread: 2 }),
-  conversation(2, "Oak Street project", "Plans attached", { group: true, unread: 5, muted: true }),
+  conversation(2, "Oak Street project", "Plans attached", { group: true, unread: 5, muted: true, tab_opened_at: null }),
   conversation(3, "+44 7700 900123", "", { last_kind: "audio" }),
   conversation(4, "Tom Baker", "See you Thursday", { last_from_me: true }),
 ];
@@ -27,6 +27,8 @@ export const inboxAnswers = {
   inbox_conversations: () => conversations,
   inbox_messages: () => messages,
   read_inbox_conversation: () => null,
+  open_inbox_conversation: () => null,
+  end_inbox_conversation: () => null,
   mute_inbox_conversation: () => null,
   send_inbox_message: () => null,
   draft_inbox_reply: () => "Hi Maria, I'll read it this afternoon and come back to you by [time].",
