@@ -46,4 +46,19 @@ mod tests {
         // Fails at 0 and skips 1; fails again at 2 and skips 3 to 5; succeeds at 6, so 7 runs too.
         assert_eq!(ran, [0, 2, 6, 7]);
     }
+
+    #[test]
+    fn a_failure_after_a_success_skips_one_round_again() {
+        let mut backoff = Backoff::default();
+        let mut ran = vec![];
+        let results = [false, true, true, false, true, true, true];
+        for (round, ok) in results.into_iter().enumerate() {
+            backoff.run("test", || {
+                ran.push(round);
+                if ok { Ok(()) } else { Err("rate limit".into()) }
+            });
+        }
+        // Fails at 0 and skips 1; succeeds at 2; fails at 3 and skips only 4.
+        assert_eq!(ran, [0, 2, 3, 5, 6]);
+    }
 }
