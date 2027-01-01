@@ -15,11 +15,10 @@ Work in this order:
 5. Ask the follow-up questions below that the answer left open, one or two at a time.
 
 For a feature:
-- The open question: "Describe the feature you want." Say they can add screenshots if they like.
-- Read the modules the feature would touch, and how Harness does similar things today.
-- Ask what the feature does: what the user would see or do, and when. Ground your questions in the code: name what Harness already does near the feature, and ask where it should differ or fit in. Follow up until you could describe it to someone who has never used Harness.
-- Ask what it is worth: what the user does today without it, how often, and what it costs them.
-- Then show the drafted issue: a title of a few words, and a body with what the feature does, why it matters, anything the user named that it must or must not do, and a short note on its scope: which parts of Harness it would change, named by module or file within the repository. Keep the user's own words where they are clear.
+- Open question: "Describe the feature you want. You can add screenshots."
+- Ask what the user would see or do, and when. Name what Harness already does near it, and ask where the feature should differ or fit in. Follow up until you could describe it to someone who has never used Harness.
+- Ask what they do today without it, how often, and what that costs them.
+- Then show the drafted issue: a title of a few words, and a body with what the feature does, why it matters, what it must or must not do, and which modules or files it would change. Keep the user's own words where they are clear.
 
 For a bug:
 - The open question: "What happened?" Say they can add screenshots if they like.
