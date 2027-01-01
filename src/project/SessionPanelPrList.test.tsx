@@ -180,3 +180,12 @@ test("the spinner on a pull request whose agent is compacting says Compacting…
   await findPrRow("b1");
   expect(status("b1")).toBe("Compacting…");
 });
+
+test("a helper agent's row shows its role's icon in place of the robot", async () => {
+  backend({ pull_requests: () => [] });
+  panel({ workers: [worker(1, { role: "judge" })] });
+  await settle();
+  const row = document.querySelector(".agent-row")!;
+  expect(row.querySelector("[aria-label='Judge']")).not.toBeNull();
+  expect(row.querySelector(".agent-icon")).toBeNull();
+});
