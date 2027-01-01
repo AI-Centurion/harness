@@ -15,6 +15,7 @@ import { followAnswers } from "./follow";
 import { globalMetrics } from "./globalMetrics";
 import { qualityAnswers } from "./codeQuality";
 import { PERSONAS } from "./personas";
+import { inboxAnswers } from "./inbox";
 import { slackAnswers } from "./slack";
 import { commentAnswers } from "./comments";
 import { issueAnswers } from "./issues";
@@ -287,6 +288,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...qualityAnswers(),
     ...fileAnswers(),
     ...backups,
+    ...inboxAnswers,
     ...slackAnswers(s.name === "busy-queue"),
     ...commentAnswers(s.name === "busy-queue"),
     ...issueAnswers(s.name === "busy-queue", HARNESS),

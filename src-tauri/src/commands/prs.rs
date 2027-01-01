@@ -26,7 +26,7 @@ pub(crate) async fn pull_request_tokens(app: AppHandle, cwd: String, path: Strin
         let own = project.map(|p| workspace::root(&home).join(&p.id).to_string_lossy().into_owned());
         let first = project.and_then(|p| p.project_contexts.first()).map(|f| f.path.clone());
         // Both pools, shared by every repository; the branch tells this pull request's sessions apart.
-        let trees = home.join("harness-harness").to_string_lossy().into_owned();
+        let trees = harness_core::harness_folder(&home).to_string_lossy().into_owned();
         let dirs: Vec<PathBuf> = [Some(cwd.clone()), tree, first, own].into_iter().flatten().map(|f| sessions::records_dir(&claude, &f)).collect();
         usage::pull_request_tokens(&app.state::<usage::TokenScans>(), &dirs, &cwd, &path, &trees, &sessions)
     })

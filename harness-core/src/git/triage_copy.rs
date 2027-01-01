@@ -4,7 +4,7 @@ use super::*;
 
 /// Where triagers read repository `main`: a detached working tree of it under `home`, named for its path.
 pub fn triage_copy(home: &Path, main: &Path) -> PathBuf {
-    home.join("harness-harness/triage").join(folder_key(main))
+    crate::harness_folder(home).join("triage").join(folder_key(main))
 }
 
 /// A folder name for the repository whose main checkout is `main`: its path with `/` as `-`, as

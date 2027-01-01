@@ -9,7 +9,7 @@ const MARK: &str = "# Written by Harness: cargo builds in this folder compile th
 
 /// The cargo config Harness writes for kache: in Harness's folder, an ancestor of every working tree of the pool.
 pub fn config_file(home: &Path) -> PathBuf {
-    home.join("harness-harness/.cargo/config.toml")
+    crate::harness_folder(home).join(".cargo/config.toml")
 }
 
 /// kache's store and its log folder under `home`, kache's defaults on macOS, where a sandboxed build writes.

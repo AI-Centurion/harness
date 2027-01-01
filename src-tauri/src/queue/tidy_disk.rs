@@ -24,10 +24,14 @@ fn wire_kache(app: &AppHandle) {
 
 /// Removes the slots' build caches that are too big or for a repository their slot left (git.rs `trim_caches`), and
 /// empties Go's and uv's caches when over their limits (`TOOL_CACHES`), with the app's PATH. Logs what it did.
+/// A development build leaves Go's and uv's alone: the whole Mac shares them.
 fn trim_caches(app: &AppHandle) {
     if let Ok(home) = home(app) {
         let pool = crate::git::pool(&home);
         crate::git::trim_caches(&pool, crate::git::KEEP_AFTER_LEAVING, crate::git::CACHE_LIMIT).iter().for_each(|l| eprintln!("{l}"));
+    }
+    if cfg!(debug_assertions) {
+        return;
     }
     let path = std::env::var("PATH").unwrap_or_default();
     harness_core::tool_caches::TOOL_CACHES.iter().filter_map(|c| c.trim(&path)).for_each(|l| eprintln!("{l}"));

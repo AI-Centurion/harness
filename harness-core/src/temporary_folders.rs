@@ -13,7 +13,7 @@ const HOUR: i64 = 3;
 
 /// The folder under `home` holding every agent's temporary folder.
 pub fn root(home: &Path) -> PathBuf {
-    home.join("harness-harness/temporary")
+    crate::harness_folder(home).join("temporary")
 }
 
 /// The night the folders are to be cleaned for now, local time (`night`).

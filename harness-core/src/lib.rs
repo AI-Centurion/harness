@@ -59,6 +59,12 @@ pub fn identifier() -> &'static str {
     if cfg!(debug_assertions) { "dev.harness.desktop.dev" } else { "dev.harness.desktop" }
 }
 
+/// Harness's own folder under `home`: the working trees, their caches, the projects' folders and the agents' temporary
+/// files. A debug build has its own, as its database does not know what the installed app's agents hold there.
+pub fn harness_folder(home: &Path) -> PathBuf {
+    home.join(if cfg!(debug_assertions) { "harness-harness-dev" } else { "harness-harness" })
+}
+
 /// The binary that runs the `harness` commands and hooks: `harness-command` next to the running binary `exe`, which
 /// starts without loading the app's window libraries; `exe` itself when it is missing, as in a build without it.
 pub fn command_binary(exe: PathBuf) -> PathBuf {
