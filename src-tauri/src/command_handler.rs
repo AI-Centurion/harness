@@ -126,7 +126,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         commands::settings::set_project_automatic,
         commands::settings::set_automatic,
         commands::settings::set_trim_prompts,
-        commands::settings::set_work_view,
         commands::settings::set_theme,
         commands::settings::set_project_dependabot_prs,
         commands::settings::set_project_pr_visibility,

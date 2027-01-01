@@ -53,7 +53,7 @@ type SessionPanelProps = {
   onRemoveFile?: (path: string) => void;
   cwds: string[];
   open: boolean;
-  // Which of the repository at a folder's pull requests the Pull requests group shows.
+  // Which of the repository at a folder's pull requests the Work group shows.
   prVisibility: (cwd: string) => PrVisibility;
   // Whether Dependabot's pull requests in the repository at a folder count as ones I am involved in.
   dependabotPrs: (cwd: string) => boolean;

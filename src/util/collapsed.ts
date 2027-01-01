@@ -1,5 +1,4 @@
 import { invoke } from "../transport";
-import { flushSync } from "react-dom";
 
 // Panel groups whose contents are hidden, as `<project id>/<group name>`, shared by every session panel of
 // the project. `<project id>/` marks a project whose groups were set up (see seedCollapsed), and "/" that
@@ -29,8 +28,8 @@ function saveCollapsed() {
 }
 const collapsedReady = invoke<string[] | null>("get_collapsed_groups").then(
   (saved) => {
-    // Older versions named the Agents group "Sub-agents" and Project context "Contexts"; the next save stores the new names.
-    if (saved) setCollapsed(saved.map((n) => n.replace(/(^|\/)Sub-agents$/, "$1Agents").replace(/(^|\/)Contexts$/, "$1Project context")));
+    // Older versions named Project context "Contexts"; the next save stores the new name.
+    if (saved) setCollapsed(saved.map((n) => n.replace(/(^|\/)Contexts$/, "$1Project context")));
     return true;
   },
   (e) => {
@@ -41,19 +40,13 @@ const collapsedReady = invoke<string[] | null>("get_collapsed_groups").then(
 // Waits for the database's list, so a click before it answers cannot save a list missing the saved entries.
 export async function toggleCollapsed(name: string) {
   if (!(await collapsedReady)) return;
-  const change = () => setCollapsed(collapsed.includes(name) ? collapsed.filter((n) => n !== name) : [...collapsed, name]);
-  // Working tree rows move between their group and their agents, and agent rows between theirs and their pull
-  // requests; the shared view-transition-name animates the move.
-  if ((name.endsWith("/Working trees") || name.endsWith("/Agents")) && document.startViewTransition) document.startViewTransition(() => flushSync(change));
-  else change();
+  setCollapsed(collapsed.includes(name) ? collapsed.filter((n) => n !== name) : [...collapsed, name]);
   saveCollapsed();
 }
 // A new project shows only its Project context; its other groups start collapsed, and open as they fill once its first
 // context is added (groupsOpenAsTheyFill.ts), which NEW_PROJECT_MARK waits for.
 const NEW_PROJECT_SHUT = [
   "Work",
-  "Pull requests",
-  "Agents",
   "GH Issues",
   "Jira",
   "Timers",
@@ -61,7 +54,6 @@ const NEW_PROJECT_SHUT = [
   "Important files",
   "Artifacts",
   "Branches",
-  "Working trees",
   NEW_PROJECT_MARK,
 ];
 // Sets up the groups of projects not seen before: the first time, every project keeps the names an older version

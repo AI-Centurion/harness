@@ -24,7 +24,6 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     assert_eq!((s.ram_gb, s.free_disk_gb, s.recommended_agents, s.recommended_trees), (None, None, None, None));
     assert!(s.automatic);
     assert!(s.trim_prompts);
-    assert!(!s.work_view);
     assert_eq!(s.default_rules, tmux::DEFAULT_RULES);
     assert_eq!(s.production_rules, tmux::PRODUCTION_RULES);
     assert_eq!(s.personas, personas::load(&c).unwrap());
@@ -54,7 +53,6 @@ fn read_settings_gives_the_saved_values() {
             (FREE_DISK_GB, "101"),
             (db::AUTOMATIC, "false"),
             (harness_core::proxy::TRIM_PROMPTS, "false"),
-            (WORK_VIEW, "true"),
         ],
     );
     let saved: Vec<personas::Persona> = personas::defaults().into_iter().filter(|p| !p.role.is_empty()).collect();
@@ -77,7 +75,6 @@ fn read_settings_gives_the_saved_values() {
     assert_eq!((s.recommended_agents, s.recommended_trees), (Some(4), Some(25)));
     assert!(!s.automatic);
     assert!(!s.trim_prompts);
-    assert!(s.work_view);
     assert_eq!(s.personas.personas, saved);
 }
 

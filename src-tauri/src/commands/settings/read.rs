@@ -26,7 +26,6 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         recommended_trees: free_disk_gb.map(queue::recommended_trees),
         automatic,
         trim_prompts: harness_core::proxy::enabled(c)?,
-        work_view: read_bool_setting(c, WORK_VIEW, false)?,
         theme: theme::read_theme(c)?,
         default_rules: tmux::DEFAULT_RULES,
         production_rules: tmux::PRODUCTION_RULES,

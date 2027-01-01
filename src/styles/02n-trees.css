@@ -8,21 +8,6 @@
   font-size: 11px;
 }
 
-/* A working tree under the agent that holds it, while Working trees is collapsed: in line with the agent's name. */
-.item.nested-tree {
-  padding-left: 28px;
-}
-
-/* An agent under its pull request's row while Agents is collapsed, one step further in than the row, and its tree
-   one step further again. */
-.pr-agents .agent-row .line {
-  padding-left: calc(24px + var(--depth, 0) * 14px);
-}
-
-.pr-agents .item.nested-tree {
-  padding-left: calc(42px + var(--depth, 0) * 14px);
-}
-
 /* A folder's + or − in the file tree: in the row's left padding, so the names line up with the rows that have none. */
 .item .expand {
   flex: none;
@@ -48,15 +33,6 @@
    border takes it). */
 .file-tree .item {
   padding-left: calc(27px + var(--depth) * 12px);
-}
-
-/* Under a context heading (App.tsx `treeRows`) the trees and their files sit one step further in. */
-.item.tree.nested {
-  padding-left: 22px;
-}
-
-.nested-trees .file-tree .item {
-  padding-left: calc(39px + var(--depth) * 12px);
 }
 
 .file-tree-note.muted {
