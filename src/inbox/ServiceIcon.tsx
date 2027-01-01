@@ -1,4 +1,8 @@
-import { TalkIcon, WhatsappIcon } from "../icons";
+import { InstagramIcon, TalkIcon, WhatsappIcon } from "../icons";
 
-// The mark of the messaging service a conversation is in: WhatsApp's, or a speech bubble for texts.
-export const ServiceIcon = ({ service }: { service: string }) => (service === "whatsapp" ? <WhatsappIcon /> : <TalkIcon />);
+// The mark of the messaging service a conversation is in: a speech bubble for texts.
+export function ServiceIcon({ service }: { service: string }) {
+  if (service === "whatsapp") return <WhatsappIcon />;
+  if (service === "instagram") return <InstagramIcon />;
+  return <TalkIcon />;
+}

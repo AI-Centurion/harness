@@ -25,6 +25,7 @@ async function open(more: Record<string, () => unknown> = {}) {
     jira_account: () => null,
     whatsapp_status: () => UNLINKED,
     google_messages_status: () => UNLINKED,
+    instagram_status: () => UNLINKED,
     inbox_conversations: () => [],
     list_claude_accounts: () => [],
     list_paused_claude_accounts: () => [],

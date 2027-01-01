@@ -4,7 +4,7 @@
 use tauri::{AppHandle, State};
 
 use crate::inbox::store::{self, Conversation, Message};
-use crate::inbox::{draft, google_messages, helper::Status, helper_of, MessagingEnabled, GOOGLE_MESSAGES, WHATSAPP};
+use crate::inbox::{draft, google_messages, helper::Status, helper_of, instagram, MessagingEnabled, GOOGLE_MESSAGES, INSTAGRAM, WHATSAPP};
 use crate::{with_db, Db};
 
 /// Whether messaging is on for this user (feature_flags.rs).
@@ -37,13 +37,30 @@ pub(crate) fn google_messages_status() -> Status {
 /// Opens Google's sign-in to pair an Android phone; google_messages_status then has the emoji to tap on the phone.
 #[tauri::command(async)]
 pub(crate) fn link_google_messages(app: AppHandle) {
-    google_messages::link(&app, &GOOGLE_MESSAGES)
+    google_messages::SIGN_IN.link(&app, &GOOGLE_MESSAGES)
 }
 
 #[tauri::command(async)]
 pub(crate) fn unlink_google_messages(app: AppHandle) -> Result<(), String> {
-    google_messages::close_window(&app);
+    google_messages::SIGN_IN.close(&app);
     GOOGLE_MESSAGES.unlink(&app)
+}
+
+#[tauri::command(async)]
+pub(crate) fn instagram_status() -> Status {
+    INSTAGRAM.status()
+}
+
+/// Opens Instagram's sign-in, which links the account; instagram_status has how far it is.
+#[tauri::command(async)]
+pub(crate) fn link_instagram(app: AppHandle) {
+    instagram::SIGN_IN.link(&app, &INSTAGRAM)
+}
+
+#[tauri::command(async)]
+pub(crate) fn unlink_instagram(app: AppHandle) -> Result<(), String> {
+    instagram::SIGN_IN.close(&app);
+    INSTAGRAM.unlink(&app)
 }
 
 /// Every conversation, or none while messaging is off.

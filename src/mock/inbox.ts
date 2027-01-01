@@ -13,6 +13,7 @@ const conversations = [
   conversation(2, "Oak Street project", "Plans attached", { group: true, unread: 5, muted: true, tab_opened_at: null }),
   conversation(3, "+44 7700 900123", "", { last_kind: "audio" }),
   conversation(4, "Tom Baker", "See you Thursday", { last_from_me: true, service: "google_messages" }),
+  conversation(5, "Priya Patel", "Do you ship to Leeds?", { service: "instagram" }),
 ];
 const messages = [
   message(1, "Morning! Did the landlord get back to you?"),
@@ -25,6 +26,7 @@ const messages = [
 export const inboxAnswers = {
   whatsapp_status: () => ({ state: "connected", code: null, account: "+44 7700 900456", error: null }),
   google_messages_status: () => ({ state: "linking", code: null, emoji: "🦊", account: null, error: null }),
+  instagram_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
   inbox_conversations: () => conversations,
   inbox_messages: () => messages,
   read_inbox_conversation: () => null,

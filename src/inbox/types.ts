@@ -36,6 +36,6 @@ export type Message = {
   deleted: boolean;
 };
 
-export const SERVICE_NAMES: Record<string, string> = { whatsapp: "WhatsApp", google_messages: "Text" };
+export const SERVICE_NAMES: Record<string, string> = { whatsapp: "WhatsApp", google_messages: "Text", instagram: "Instagram" };
 
 export const KIND_NAMES: Record<string, string> = { image: "Photo", video: "Video", audio: "Voice note", document: "Document", sticker: "Sticker", other: "Message" };
