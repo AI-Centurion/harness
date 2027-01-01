@@ -7,7 +7,9 @@ import { COMMENT_THREADS, commentAnswers, THREAD_COMMENTS } from "../mock/commen
 import { slackAnswers } from "../mock/slack";
 import { OWNER_ME } from "../mock/shared";
 import { CommentThreadView } from "./CommentThreadView";
-import { useCommentTabs } from "./CommentTabs";
+import { GitHubIcon, JiraIcon, PullIcon } from "../icons";
+import { CommentBox } from "./CommentBox";
+import { CommentSourceIcon, useCommentTabs } from "./CommentTabs";
 import { useCommentThreads } from "./useCommentThreads";
 
 const [WEB_91, ISSUE_57, PULL_63] = COMMENT_THREADS;
@@ -128,7 +130,7 @@ test("one tab is picked across chats, Slack and comments, and unread comment thr
   expect(result.current.unreadConversations).toBe(unreadSlack + 2);
 });
 
-test("each comment tab picks and ends its own thread, and a comment's time opens it", () => {
+test("each comment tab picks and ends its own thread, and a comment's time opens it in the browser", () => {
   backend();
   const onPick = vi.fn();
   const onEnd = vi.fn();
@@ -136,8 +138,44 @@ test("each comment tab picks and ends its own thread, and a comment's time opens
   result.current[1].onPick();
   result.current[2].end?.onEnd();
   expect([onPick.mock.calls, onEnd.mock.calls]).toEqual([[[ISSUE_57.id]], [[PULL_63.id]]]);
-  const [first] = THREAD_COMMENTS[ISSUE_57.id];
-  render(<CommentThreadView thread={ISSUE_57} comments={[first]} firstUnreadId={null} onReply={vi.fn()} />);
+  const first = THREAD_COMMENTS[PULL_63.id].at(-1)!;
+  render(<CommentThreadView thread={PULL_63} comments={[first]} firstUnreadId={null} onReply={vi.fn()} />);
   fireEvent.click(document.querySelector(`a[href="${first.url}"]`)!);
   expect(calls("open_url")).toEqual([{ url: first.url }]);
+});
+
+test("a tab is unread only with unread comments, and shows where its thread is", () => {
+  const { result } = renderHook(() => useCommentTabs({ threads: COMMENT_THREADS, current: null, onPick: vi.fn(), onEnd: vi.fn() }));
+  expect(result.current.map((t) => t.unread)).toEqual([true, false, true]);
+  const { container } = render(<>{result.current.map((t) => t.tab)}</>);
+  expect(container.querySelectorAll(".chat-tab-dot")).toHaveLength(2);
+  const html = (node: React.ReactNode) => render(<>{node}</>).container.innerHTML;
+  expect(COMMENT_THREADS.map((t) => html(<CommentSourceIcon thread={t} />))).toEqual([html(<JiraIcon />), html(<GitHubIcon />), html(<PullIcon />)]);
+});
+
+test("the comment box is disabled while empty and while sending, and shows no error once sent", async () => {
+  let finish = () => {};
+  const onSend = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+  const { container } = render(<CommentBox project={null} draftKey="comment-box-test" onSend={onSend} />);
+  expect(button("Comment").disabled).toBe(true);
+  expect(container.querySelector(".error")).toBeNull();
+  fireEvent.change(screen.getByRole("textbox", { name: "Add a comment" }), { target: { value: " Thanks " } });
+  fireEvent.click(button("Comment"));
+  expect(button("Sending…").disabled).toBe(true);
+  expect((screen.getByRole("textbox", { name: "Add a comment" }) as HTMLTextAreaElement).readOnly).toBe(true);
+  await act(async () => finish());
+  expect(onSend).toHaveBeenCalledWith("Thanks");
+  expect(container.querySelector(".error")).toBeNull();
+  expect(button("Comment").disabled).toBe(true);
+});
+
+test("ending a tab while none is picked, and a comment as old as the read marker is read", async () => {
+  const [, c1002] = THREAD_COMMENTS[ISSUE_57.id];
+  backend({ ...commentAnswers(true), comment_threads: () => [{ ...ISSUE_57, read_at: c1002.created_at }] });
+  const picked = vi.fn();
+  const { result } = renderHook(() => useCommentThreads(true, true, null, true, picked));
+  await waitFor(() => expect(result.current.firstUnreadId).toBeNull());
+  const none = renderHook(() => useCommentThreads(true, false, null, false, picked));
+  await act(() => none.result.current.end(ISSUE_57.id));
+  expect(picked).not.toHaveBeenCalled();
 });
