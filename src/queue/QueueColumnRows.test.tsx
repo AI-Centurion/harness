@@ -84,7 +84,7 @@ test("a queued row waiting for running items says which", () => {
   expect(blocked.title).toBe("Waiting for 1: One; 2: Two");
   expect(blocked.getAttribute("aria-label")).toBe("Waiting for 1: One; 2: Two");
   expect(blocked.getAttribute("role")).toBe("img");
-  expect(blocked.textContent).toBe("⏳");
+  expect(blocked.querySelector(".sad-panda")).not.toBeNull();
   expect(li(5).querySelector(".queue-blocked")).toBeNull();
 });
 
