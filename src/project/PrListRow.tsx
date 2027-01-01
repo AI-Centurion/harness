@@ -1,6 +1,6 @@
-import { type Worker, workOn } from "../util";
+import { workOn } from "../util";
 import { Dot } from "../queue";
-import { type FolderPr, prKey } from "./folderPr";
+import { type FolderPr } from "./folderPr";
 import { PrBadges } from "./PrBadges";
 import { type PrListRowProps } from "./PrList";
 import { PrMark, prStatus } from "./PrMark";
@@ -8,12 +8,6 @@ import { PrName } from "./PrName";
 import { PrRow } from "./PrRow";
 import { RemoveButton } from "./RemoveButton";
 import { type GroupedPr } from "./groupPrs";
-
-// The status line under a row; none for an agent already listed under the row.
-function findStatusLine(p: FolderPr, workers: Worker[], under: Map<string, Worker[]>) {
-  const status = prStatus(p, workOn(workers, p.headRefName));
-  return under.get(prKey(p))?.some((w) => w.id === status?.agent?.item) ? null : status;
-}
 
 // The classes that fit a row into the blue block of an expanded pull request.
 const joinBlockClasses = (block: PrListRowProps["block"], expanded: boolean) =>
@@ -42,11 +36,10 @@ export function PrListRow({ row, block, list }: PrListRowProps) {
         depth={depth}
         blockClass={joinBlockClasses(block, isExpanded(p))}
         current={list.isOpen(p)}
-        status={agentIcons ? prStatus(p, workOn(workers, p.headRefName)) : findStatusLine(p, workers, list.under)}
+        status={prStatus(p, workOn(workers, p.headRefName))}
         onOpen={() => list.onView({ session: list.rowKey, pr: p.number, cwd: p.cwd })}
-        onOpenAgent={(item) => list.onWorker?.(item)}
-        remove={list.removable && <RemoveButton label={`Close #${p.number}`} />}
-        agentIcons={agentIcons?.(p)}
+        remove={<RemoveButton label={`Close #${p.number}`} />}
+        agentIcons={agentIcons(p)}
       >
         {ready && <span className="gutter"><Dot kind="ready" /></span>}
         <PrMark p={p} ready={ready} agents={workOn(workers, p.headRefName)} />

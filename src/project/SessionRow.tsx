@@ -35,8 +35,6 @@ export function SessionRow({ row, open, onHide, ...shared }: SharedRowProps & { 
           rowKey={row.key}
           cwds={row.cwds}
           open={open}
-          sessionsFetches={shared.sessionsFetches}
-          sessionsBusy={shared.sessionsBusy}
           view={view}
           onView={shared.onView}
           onPrs={shared.onPrs}

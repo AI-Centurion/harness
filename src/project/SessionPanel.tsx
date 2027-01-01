@@ -1,33 +1,31 @@
-import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
-import { coldNote, collapsed, type OpenTicketRow, type PrVisibility, type PullRequest, type Repo, type Session, setWorktrees, subscribeCollapsed, useVerdicts, type View, type Worker } from "../util";
-import { BranchIcon, TreeIcon } from "../icons";
+import { useEffect, useRef } from "react";
+import { coldNote, type OpenTicketRow, type PrVisibility, type PullRequest, type Repo, type Session, setWorktrees, useVerdicts, type View, type Worker } from "../util";
+import { BranchIcon } from "../icons";
 import { Group } from "./Group";
-import { type FolderPr, prKey } from "./folderPr";
+import { type FolderPr } from "./folderPr";
 import { usePolls } from "./usePolls";
 import { repoLabel, splitRepos, useFolderRepos } from "./useFolderRepos";
 import { readCachedPrs } from "./prCleanup";
 import { usePullRequestPolls } from "./usePullRequestPolls";
 import { collectFoundFiles, groupFilesByFolder, listAddedFiles } from "./importantFiles";
 import { makeRelevanceTest } from "./prFilters";
-import { PullRequestsGroup } from "./PullRequestsGroup";
 import { useFileTrees } from "./useFileTrees";
 import { type RenameWorker } from "./WorkerRow";
-import { AgentsGroup } from "./AgentsGroup";
 import { ProjectContextGroup } from "./ProjectContextGroup";
 import { ImportantFilesGroup } from "./ImportantFilesGroup";
 import { ArtifactsGroup } from "./ArtifactsGroup";
 import { SystemRunsGroup } from "./SystemRunsGroup";
 import { BranchRows, listBranches } from "./BranchRows";
-import { countOnceKnown, listShownTrees, makeHeldTreeTest, renderTreeRows } from "./treeRows";
 import { type SharedRowProps } from "./ProjectSessions";
 import { useShownPrs } from "./useShownPrs";
-import { findAgentBranch, usePlacedAgents } from "./agentPrs";
-import { PrAgents } from "./PrAgents";
+import { findAgentBranch } from "./agentPrs";
 import { WorkGroup } from "./WorkGroup";
-import { useWorkView } from "./workView";
 import { TimersGroup } from "../timers/TimersGroup";
 import { IssuesGroup } from "../issues/IssuesGroup";
 import { JiraGroup } from "../jira/JiraGroup";
+
+// A count shows once every folder has answered (an error lists no rows), not from the first one alone.
+const countOnceKnown = (known: boolean, n: number) => (known ? n : undefined);
 
 type SessionPanelProps = {
   workers?: Worker[];
@@ -59,8 +57,6 @@ type SessionPanelProps = {
   prVisibility: (cwd: string) => PrVisibility;
   // Whether Dependabot's pull requests in the repository at a folder count as ones I am involved in.
   dependabotPrs: (cwd: string) => boolean;
-  sessionsFetches: number;
-  sessionsBusy: boolean;
   view: View | null;
   onView: (v: View) => void;
   onPrs: (cwd: string, prs: PullRequest[]) => void;
@@ -97,21 +93,13 @@ export function SessionPanel(props: SessionPanelProps) {
   const filesKnown = cwds.every((cwd) => cwd in filesBy);
   const branches = listBranches(repoList);
   const trees = useFileTrees(project, rowKey, view, onView);
-  const worktreeCount = repoList.reduce((n, r) => n + listShownTrees(r, workers).length, 0);
-  // While Working trees is collapsed, each held tree shows under its agent instead.
-  const treesShut = useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(`${project}/Working trees`));
   const shown = useShownPrs({ ...props, prs, workers, repoList, relevant, label });
-  const shownRows = shown.loaded ? shown.arranged.visible?.map((r) => r.pr) : undefined;
-  const agentsHead = useRef<HTMLElement>(null);
-  const workView = useWorkView();
-  const { under, left, homeward } = usePlacedAgents(project, running, shownRows, repoList);
   const agentRow = {
     unread: props.unread,
     openWorker: props.openTicketRow?.worker,
     onWorker: props.onWorker,
     onEndWorker: props.onEndWorker,
     onRenameWorker: props.onRenameWorker,
-    holdsTree: makeHeldTreeTest(treesShut, repoList, workers),
     trees,
     branchOf: (w: Worker) => findAgentBranch(w, prs, repoList),
   };
@@ -120,48 +108,20 @@ export function SessionPanel(props: SessionPanelProps) {
     <div className="slide" data-open={open} inert={!open}>
       <div className="panel">
         {session?.cold && <p className="muted">{coldNote(session.cold)}</p>}
-        {workView ? (
-          <WorkGroup
-            project={project}
-            rowKey={rowKey}
-            onView={onView}
-            workers={workers}
-            running={running}
-            repoList={repoList}
-            verdicts={verdicts}
-            shown={shown}
-            repoErrors={repoErrors}
-            label={label}
-            polls={polls}
-            agentRow={agentRow}
-          />
-        ) : (
-          <>
-            <PullRequestsGroup
-              project={project}
-              rowKey={rowKey}
-              onView={onView}
-              onWorker={props.onWorker}
-              workers={workers}
-              verdicts={verdicts}
-              shown={shown}
-              repoErrors={repoErrors}
-              label={label}
-              polls={polls}
-              under={under}
-              below={(p, depth) => <PrAgents key={`agents:${prKey(p)}`} depth={depth} agents={under.get(prKey(p))} homeward={homeward} home={agentsHead} {...agentRow} />}
-            />
-            <AgentsGroup
-              project={project}
-              all={running}
-              running={left}
-              fetches={props.sessionsFetches}
-              busy={props.sessionsBusy}
-              headRef={agentsHead}
-              {...agentRow}
-            />
-          </>
-        )}
+        <WorkGroup
+          project={project}
+          rowKey={rowKey}
+          onView={onView}
+          workers={workers}
+          running={running}
+          repoList={repoList}
+          verdicts={verdicts}
+          shown={shown}
+          repoErrors={repoErrors}
+          label={label}
+          polls={polls}
+          agentRow={agentRow}
+        />
         <ProjectRowGroups
           project={project}
           projectContexts={projectContexts}
@@ -192,11 +152,6 @@ export function SessionPanel(props: SessionPanelProps) {
         <Group project={project} text="Branches" icon={<BranchIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, branches.length)}>
           <BranchRows branches={branches} pre={pre} rowKey={rowKey} view={view} onView={onView} />
         </Group>
-        {!workView && (
-          <WorkingTreesGroup project={project} multi={multi} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, worktreeCount)}>
-            {renderTreeRows(repoList, multi, workers, trees, label)}
-          </WorkingTreesGroup>
-        )}
       </div>
     </div>
   );
@@ -230,14 +185,5 @@ function ProjectRowGroups({
       {system && <SystemRunsGroup {...row} />}
       {projectContexts && <ProjectContextGroup project={row.project} contexts={projectContexts} folderRepos={folderRepos} trees={trees} onAdd={onAddContexts} onRemove={onRemoveProjectContext} />}
     </>
-  );
-}
-
-// The working trees of the project's folders; nested under each folder's name when it has several.
-function WorkingTreesGroup({ project, multi, fetches, busy, count, children }: { project: string; multi: boolean; fetches: number; busy: boolean; count: number | undefined; children: ReactNode }) {
-  return (
-    <Group project={project} text="Working trees" icon={<TreeIcon />} fetches={fetches} busy={busy} count={count}>
-      <ul className={multi ? "nested-trees" : undefined}>{children}</ul>
-    </Group>
   );
 }

@@ -1,6 +1,6 @@
-import { fireEvent, render } from "@testing-library/react";
-import { expect, onTestFinished, test, vi } from "vitest";
-import { type FolderPr, prKey } from "./folderPr";
+import { render } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { type FolderPr } from "./folderPr";
 import { type GroupedPr } from "./groupPrs";
 import { type ArrangedPrs } from "./arrangePrs";
 import { PrList } from "./PrList";
@@ -28,7 +28,6 @@ const drawList = (rows: GroupedPr<FolderPr>[], expanded: number[], props: Partia
       onView={() => {}}
       workers={[]}
       verdicts={[]}
-      under={new Map()}
       agentIcons={() => <span />}
       isExpanded={(p) => expanded.includes(p.number)}
       below={(p, _depth, blockClass) => <li key={`below:${p.number}`} data-below={`${p.number}:${blockClass}`} />}
@@ -52,18 +51,8 @@ test("a row ready to merge has a red dot, which the project's red count counts, 
   expect([...container.querySelectorAll("li[data-anchor]")].map((li) => li.querySelector(".gutter > .dot")?.getAttribute("aria-label") ?? null)).toEqual(["Ready to merge", null]);
 });
 
-test("pressing a row's status line does nothing in a list that opens no agents", () => {
-  const onError = vi.fn((e: Event) => e.preventDefault());
-  window.addEventListener("error", onError);
-  onTestFinished(() => window.removeEventListener("error", onError));
-  const workers = [{ id: 5, branch: "b1", agent_working: true, worker_pane: "%5", state: "working", text: "Fix it" }] as unknown as Parameters<typeof PrList>[0]["workers"];
-  const { container } = drawList([row(1)], [], { workers, agentIcons: undefined });
-  fireEvent.click(container.querySelector("button.pr-status")!);
-  expect(onError).not.toHaveBeenCalled();
-});
-
 test("an expanded pull request's descendants sit in its blue block, and the last one ends it", () => {
-  expect(draw([row(1), row(2, 1), row(3, 2), row(4)], [1], { removable: true })).toEqual([
+  expect(draw([row(1), row(2, 1), row(3, 2), row(4)], [1])).toEqual([
     "pull-request:1:removable",
     "1:in-block",
     "pull-request:2:removable in-block",
@@ -76,32 +65,32 @@ test("an expanded pull request's descendants sit in its blue block, and the last
 });
 
 test("an expanded pull request with no descendants ends its own block without the end class, which its agents carry", () => {
-  expect(draw([row(1), row(2)], [1], { removable: true })).toEqual(["pull-request:1:removable", "1:", "pull-request:2:removable", "2:"]);
+  expect(draw([row(1), row(2)], [1])).toEqual(["pull-request:1:removable", "1:", "pull-request:2:removable", "2:"]);
 });
 
 test("an expanded descendant at the end of the block does not take the end class", () => {
-  expect(draw([row(1), row(2, 1)], [1, 2], { removable: true })).toEqual(["pull-request:1:removable", "1:in-block", "pull-request:2:removable in-block", "2:"]);
+  expect(draw([row(1), row(2, 1)], [1, 2])).toEqual(["pull-request:1:removable", "1:in-block", "pull-request:2:removable in-block", "2:"]);
 });
 
 const drawRow = (props: Partial<Parameters<typeof PrRow>[0]>) =>
   render(
-    <PrRow p={pr(7)} depth={0} current={false} status={null} onOpen={() => {}} onOpenAgent={() => {}} {...props}>
+    <PrRow p={pr(7)} depth={0} current={false} status={null} onOpen={() => {}} remove={<span />} agentIcons={<span />} {...props}>
       name
     </PrRow>,
   ).container;
 
-test("a removable row with no block class has only the removable class", () => {
-  expect(drawRow({ remove: <span /> }).querySelector("li")!.className).toBe("removable");
+test("a row with no block class has only the removable class", () => {
+  expect(drawRow({}).querySelector("li")!.className).toBe("removable");
 });
 
-test("a Work row with no status shows no spinner", () => {
-  expect(drawRow({ agentIcons: <span /> }).querySelector(".spinner")).toBeNull();
+test("a row with no status shows no spinner", () => {
+  expect(drawRow({}).querySelector(".spinner")).toBeNull();
 });
 
-test("a Work row with a status shows a spinner labelled with it, and no status line", () => {
-  const row = drawRow({ agentIcons: <span />, status: { text: "Checks running" } as Parameters<typeof PrRow>[0]["status"] });
+test("a row with a status shows a spinner labelled with it, and no status line", () => {
+  const row = drawRow({ status: { text: "Checks running" } as Parameters<typeof PrRow>[0]["status"] });
   expect(row.querySelector(".spinner")!.getAttribute("aria-label")).toBe("Checks running");
-  expect(row.querySelectorAll("li > *")).toHaveLength(2);
+  expect(row.querySelectorAll("li > *")).toHaveLength(3);
 });
 
 test("a long name keeps its last 16 letters apart, and a short one its second half", () => {
@@ -113,21 +102,4 @@ test("a long name keeps its last 16 letters apart, and a short one its second ha
   };
   expect(parts("feature/a-very-long-branch-name")).toEqual(["feature/a-very-l", "ong-branch-name"]);
   expect(parts("abcdef")).toEqual(["abc", "def"]);
-});
-
-test("a list that expands no pull request has no blue block", () => {
-  expect(draw([row(1), row(2, 1)], [], { isExpanded: undefined, removable: true })).toEqual(["pull-request:1:removable", "1:", "pull-request:2:removable", "2:"]);
-});
-
-test("a row keeps its checks line while an agent that is not working is listed under it", () => {
-  const checking = { ...row(1), pr: { ...pr(1), checks: { state: "pending", failing: [], running: [] } } as unknown as FolderPr };
-  const under = new Map([[prKey(checking.pr), [{ id: 5 }] as unknown as Parameters<typeof PrList>[0]["workers"]]]);
-  const { container } = drawList([checking], [], { under, agentIcons: undefined });
-  expect(container.querySelector(".pr-status")?.textContent).toContain("Running checks");
-});
-
-test("a row with nothing running has no status line while an agent is listed under it", () => {
-  const under = new Map([[prKey(pr(1)), [{ id: 5 }] as unknown as Parameters<typeof PrList>[0]["workers"]]]);
-  const { container } = drawList([row(1)], [], { under, agentIcons: undefined });
-  expect(container.querySelector(".pr-status")).toBeNull();
 });

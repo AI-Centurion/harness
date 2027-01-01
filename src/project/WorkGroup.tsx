@@ -14,9 +14,8 @@ import { PrListFoot } from "./PrListFoot";
 import { type ShownPrs } from "./useShownPrs";
 import { PrAgentIcons } from "./PrAgentIcons";
 import { toggleExpandedWorkRow, useExpandedWorkRows } from "./expandedWorkRows";
-import { type AgentRowProps } from "./AgentWithTree";
-import { WorkAgent } from "./WorkAgent";
-import { pickAgentsDot } from "./AgentsGroup";
+import { type AgentRowProps, WorkAgent } from "./WorkAgent";
+import { pickAgentsDot } from "./agentsDot";
 import { placeWork } from "./workRows";
 import { useFollowedValue } from "../follow/screenStates";
 
@@ -38,10 +37,9 @@ type WorkGroupProps = {
   agentRow: AgentRowProps;
 };
 
-// The Work group, shown in place of Pull requests, Agents and Working trees while Settings' switch is on (workView.ts):
-// pull requests, each with an icon per agent on it (conversations among them) at the right of its row, which show the
-// agents under it; then the workers with no pull request, and the conversations with none. An agent's tree icon shows
-// its working tree under it.
+// The Work group: the project's pull requests, each with an icon per agent on it (conversations among them) at the
+// right of its row, which show the agents under it; then the workers with no pull request, and the conversations with
+// none. An agent's tree icon shows its working tree under it.
 export function WorkGroup({ project, shown, polls, running, repoList, agentRow, repoErrors, label, ...props }: WorkGroupProps) {
   const { arranged, loaded, grouping } = shown;
   const errors = listPrErrors(repoErrors, polls.prsErrors, label);
@@ -52,7 +50,7 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
   const expandedRows = useFollowedValue(`work-rows:${project}`, rows, { ownerOnly: true });
   const prRowName = (p: FolderPr) => `${project}/${prKey(p)}`;
   const isExpanded = (p: FolderPr) => expandedRows.includes(prRowName(p));
-  const { branchOf, holdsTree: _, ...agentProps } = agentRow;
+  const { branchOf, ...agentProps } = agentRow;
   const renderAgent = (w: Worker, branch?: string) => {
     const agentRowName = `${project}/agent-${w.id}`;
     return <WorkAgent key={`worker-${w.id}`} w={w} branch={branch} treeShown={expandedRows.includes(agentRowName)} onToggleTree={() => toggleExpandedWorkRow(agentRowName)} {...agentProps} />;
@@ -75,13 +73,10 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
         {loaded && arranged.visible && (
           <PrList
             {...props}
-            onWorker={agentRow.onWorker}
             rows={arranged.visible}
             arranged={arranged}
             label={label}
             isOpen={shown.isOpen}
-            under={under}
-            removable
             agentIcons={(p) => <PrAgentIcons pr={p.number} agents={agentsOn(p)} unread={agentRow.unread} expanded={isExpanded(p)} onToggle={() => toggleExpandedWorkRow(prRowName(p))} />}
             isExpanded={(p) => agentsOn(p).length > 0 && isExpanded(p)}
             below={(p, depth, blockClass) =>

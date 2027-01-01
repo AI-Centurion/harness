@@ -13,7 +13,6 @@ import { useSessions } from "./app/useSessions";
 import { useProjectDrag } from "./app/useProjectDrag";
 import { useWaiting } from "./app/useWaiting";
 import { setChimesOn } from "./app/useChimes";
-import { setWorkView } from "./project/workView";
 import { applyTheme } from "./settings/theme";
 import { type Swept, usePrSweep } from "./app/usePrSweep";
 import { openTab } from "./app/openTab";
@@ -69,10 +68,6 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const collapsedFailed = useSyncExternalStore(subscribeCollapsed, () => collapsedError);
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [sessionsFetches, setSessionsFetches] = useState(0);
-  // Calls answered, so overlapping calls (the 5 s poll and refreshes after actions) count as in flight until all answer.
-  const [sessionsDone, setSessionsDone] = useState(0);
-  const sessionsBusy = sessionsDone < sessionsFetches;
   const [tmuxSessions, setTmuxSessions] = useState<string[]>([]);
   // The project whose Add project context, project settings or delete dialog is open.
   const [dialog, setDialog] = useState<Open["dialog"]>(wasOpen.dialog);
@@ -141,7 +136,6 @@ export default function App() {
     invoke<Settings>("get_settings").then((s) => {
       applySettings(s);
       setChimesOn(s.chimes);
-      setWorkView(s.work_view);
       applyTheme(s.theme);
     }, () => {});
     // The per-project ids of the "Only Relevant PRs" menu switch an older version kept.
@@ -152,7 +146,7 @@ export default function App() {
 
   const projectCommands = useProjectCommands({ reload: () => void Promise.all([load(), loadTmux()]) });
   const { projects, setLoadedProjects, busyProjects, loadStarted, loadLanded, projectError, unarchiveError, unarchive, toggleAutomatic } = projectCommands;
-  const { loadSessions, loadTmux, loads, load } = useSessions({ setSessionsFetches, setSessions, setSessionsDone, setTmuxSessions, setProjects: setLoadedProjects, setDialog, setLoadError, loadStarted, loadLanded });
+  const { loadSessions, loadTmux, loads, load } = useSessions({ setSessions, setTmuxSessions, setProjects: setLoadedProjects, setDialog, setLoadError, loadStarted, loadLanded });
   // A queue command; pausing or resuming a queue also lists the projects again, for the pause icon in the sidebar.
   const queueCall: typeof callQueue = async (cmd, args) => {
     const ok = await callQueue(cmd, args);
@@ -426,7 +420,7 @@ export default function App() {
       className={["app", readOnly && "read-only", guest && "guest", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
       style={{ "--sidebar-w": `${guest || sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
-      {!guest && <Sidebar chatFocus={shared.focus} slack={shared.showing ? { threads: shared.slack.threads, current: shared.slack.current, open: shared.openSlack } : undefined} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, folded, toggleFolded, view, setView, briefId, openTicketRow, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue }} />}
+      {!guest && <Sidebar chatFocus={shared.focus} slack={shared.showing ? { threads: shared.slack.threads, current: shared.slack.current, open: shared.openSlack } : undefined} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, folded, toggleFolded, view, setView, briefId, openTicketRow, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue }} />}
       <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unreadConversations} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} collabUnread={chatEmbedded && shared.on ? shared.unreadConversations : 0} projectDialog={{ dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject }}
         queue={{ openNewItem, openTalk, metricsShown, beforeMetrics, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem }}
         {...{ waitingTotal, drawers, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects: visible, projectRows, setupCheck, projectCommands, paneTerminal, setPaneTerminal, showPane, agentPage, personas, startConversation, showShortcuts }}
