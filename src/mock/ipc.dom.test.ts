@@ -331,10 +331,11 @@ test("lists no archived items for a scenario with no items, and adds a reported 
   expect(s.items).toEqual([item]);
 });
 
-test("gives the busy queue the Slack threads, issues, Jira, timers, runs, commands and usage, and an empty one none", async () => {
+test("gives the busy queue the Slack threads, comment threads, issues, Jira, timers, runs, commands and usage, and an empty one none", async () => {
   const empty = mockBackEnd(scenarioFrom("?scenario=empty"));
   const calls: [string, Record<string, unknown>][] = [
     ["slack_threads", {}],
+    ["comment_threads", {}],
     ["folder_repos", { paths: [HARNESS] }],
     ["jira_account", {}],
     ["list_timers", {}],

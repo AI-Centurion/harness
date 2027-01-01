@@ -106,6 +106,16 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   messages still show in a tab that is open for another reason.
 - Settings → Slack lists the muted senders of the signed-in workspace, each with an Unmute button.
 
+**Jira and GitHub comments** (the comment tabs in Collaborate)
+- Every 2 minutes Harness looks for new comments on the Jira tickets, GitHub issues and pull requests that involve you
+  (you opened it, it is assigned to you, you review it, commented on it or are mentioned in it), in the repositories
+  and Jira projects connected to your projects. Each one with a new comment from a person opens a tab in Collaborate,
+  with a dot while it has comments you have not seen. Bots' comments are left out.
+- The first look only notes the time, so older comments open no tabs. Your own comments never mark a tab unread.
+- The box under the comments posts a reply under your own account: on Jira through your Jira sign-in, on GitHub
+  through the `gh` signed in on this Mac, never the Harness GitHub App.
+- End closes the tab until someone else comments again. Comment tabs show only to you, not to invited people.
+
 **Phone** ("Pair phone" at the bottom of the sidebar, once the relay is set up in Settings → Remote work)
 - Shows a QR code that pairs one phone, with full access. The relay passes on encrypted frames only.
   A phone with full access gets the same projects, terminals, agents and pull requests, with a row of keys under the terminal.

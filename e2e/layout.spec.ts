@@ -402,8 +402,15 @@ test.describe("desktop", () => {
     await dialog.getByRole("button", { name: "End chat" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(chat.getByRole("tab")).toHaveText(["billing", "ann", "launch", "Billing launch"]);
-    await chat.getByRole("button", { name: "3 more chats, some unread" }).click();
-    await expect(chat.getByRole("list", { name: "More chats" }).getByRole("listitem")).toHaveText(["design0×", "Site copy1×", "Weekly reviewAll×"]);
+    await chat.getByRole("button", { name: "6 more chats, some unread" }).click();
+    await expect(chat.getByRole("list", { name: "More chats" }).getByRole("listitem")).toHaveText([
+      "design0×",
+      "WEB-91 Checkout button hidden behind the keyboard on small phones×",
+      "#57 Sidebar flickers when a pull request merges×",
+      "#63 Keep the pull request list while it refreshes×",
+      "Site copy1×",
+      "Weekly reviewAll×",
+    ]);
     await page.keyboard.press("Escape");
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-chat-ended.png");
