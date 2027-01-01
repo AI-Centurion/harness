@@ -37,15 +37,19 @@ async function main() {
     r = await record(from);
   }
   const hello = (first) => ({ name: r.name, ...(first && from ? { [from.kind]: from.code } : {}) });
-  const socket = () => new WebSocket(`${location.origin.replace(/^http/, "ws")}/r/${room}/device`);
+  const socket = (signal) => {
+    const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/r/${room}/device`);
+    signal?.addEventListener("abort", () => ws.close());
+    return ws;
+  };
   // A tunnel that moves off the relay onto a data channel straight to the Mac once one opens.
-  const tunnel = async (first) => {
-    const opened = await Link.open(socket(), r.device, r.mac, hello(first));
+  const tunnel = async (first, signal) => {
+    const opened = await Link.open(socket(signal), r.device, r.mac, hello(first));
     goDirect(opened.link);
     return opened;
   };
-  // A new tunnel, after the last one closed.
-  const connect = async () => (await tunnel(false)).link;
+  // A new tunnel, after the last one closed. The app aborts `signal` when it gives up on it.
+  const connect = async (signal) => (await tunnel(false, signal)).link;
   let opened;
   try {
     opened = await tunnel(true);
