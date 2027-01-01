@@ -117,15 +117,6 @@ fn refs_finds_constants_and_shell_names_but_not_comments_or_strings() {
 }
 
 #[test]
-fn the_commands_help_names_every_language() {
-    let languages = source::language_names("and");
-    for name in ["code def", "code refs", "code outline"] {
-        let command = crate::HARNESS_COMMANDS.iter().find(|c| c.name == name).unwrap();
-        assert!(command.about.contains(&languages), "{name}: {}", command.about);
-    }
-}
-
-#[test]
 fn def_finds_a_method_on_a_generic_go_type() {
     let dir = repo_with("languages-generic", &[("box.go", "package app\n\nfunc (b Box[T]) Take() T { return b.v }\n")]);
     assert_eq!(def(&dir, "Box.Take").unwrap(), "box.go:3-3\n3  func (b Box[T]) Take() T { return b.v }");

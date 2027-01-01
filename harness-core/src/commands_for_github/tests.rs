@@ -27,7 +27,7 @@ fn a_command_is_known_by_its_one_heavy_part() {
         "echo 'cargo test'",
         "cargo test; cargo clippy",
         "sleep 60; npm test",
-        "harness-command check", "npm test; harness-command check --rust",
+        "harness-command check", "npm test; harness-command check --all",
         "cat > a <<E\nnpm test\nE",
     ] {
         assert_eq!(kind(none), None, "{none}");

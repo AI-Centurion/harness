@@ -38,7 +38,7 @@ fn a_new_command_is_announced_once_to_every_running_agent() {
     assert_eq!(messages.iter().map(|m| m.item_id).collect::<Vec<_>>(), running);
     for m in &messages {
         assert!(m.harness);
-        assert!(m.text.contains("- `harness-command item tick <number> \"<box text>\"`: Tick the one box"), "{}", m.text);
+        assert!(m.text.contains("- `harness-command item tick <number> \"<box text>\"`: "), "{}", m.text);
         assert!(!m.text.contains("queue add"), "{}", m.text);
         assert!(!m.text.contains("{{"), "{}", m.text);
     }
