@@ -49,7 +49,7 @@ fn a_done_report_goes_back_from_a_tree_with_uncommitted_files_or_with_results_to
     let uncommitted = refusal(false, Some(tree), dirty).unwrap();
     assert!(uncommitted.contains(tree) && uncommitted.contains("/reports/1.md"), "{uncommitted}");
     let unfinished = refusal(true, Some(tree), clean).unwrap();
-    assert!(unfinished.contains("run-on-github") && unfinished.contains("/reports/1.md"), "{unfinished}");
+    assert!(unfinished.contains("commands you started on GitHub") && unfinished.contains("/reports/1.md"), "{unfinished}");
     assert_eq!(refusal(true, Some(tree), dirty), Some(uncommitted), "uncommitted files are to be dealt with first");
     assert_eq!(refusal(false, Some(tree), clean), None);
     assert_eq!(refusal(false, None, dirty), None);

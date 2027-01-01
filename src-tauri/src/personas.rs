@@ -40,6 +40,9 @@ pub const ISSUE_REPORTER: &str = "issue-reporter";
 pub const LEFTOVER_REVIEWER: &str = "leftover-reviewer";
 pub const ROLES: &[&str] = &[TRIAGER, MAPPER, JUDGE, SLACK_TRIAGER, SLACK_VOICE, ISSUE_REPORTER, LEFTOVER_REVIEWER];
 
+/// The persona that gets no question blocks: its changes are small, and it reports `brief wrong` when it is stuck.
+const WITHOUT_QUESTION_BLOCKS: &str = "simple-coder";
+
 /// Defaults no longer shipped: the conversation personas that `chat` replaced.
 const RETIRED: &[&str] = &["researcher", "actor"];
 
@@ -212,9 +215,11 @@ pub fn agents_json(personas: &[Persona]) -> String {
             }
             let mut tools: Vec<String> = p.tools.split(',').map(str::trim).filter(|t| !t.is_empty()).map(String::from).collect();
             if !tools.is_empty() {
-                // A tools list is the agent's whole tool set; question blocks, skills and the Harness tools are always
-                // available. Only conversations are started with the Harness tools' server, so workers do not get them.
-                let always = ["AskUserQuestion".to_string(), "Skill".to_string()].into_iter().chain(crate::tools::names());
+                // A tools list is the agent's whole tool set; question blocks (but for WITHOUT_QUESTION_BLOCKS), skills
+                // and the Harness tools are always available. Only conversations are started with the Harness tools'
+                // server, so workers do not get them.
+                let questions = (p.name != WITHOUT_QUESTION_BLOCKS).then(|| "AskUserQuestion".to_string());
+                let always = questions.into_iter().chain(["Skill".to_string()]).chain(crate::tools::names());
                 for t in always {
                     if !tools.contains(&t) {
                         tools.push(t);

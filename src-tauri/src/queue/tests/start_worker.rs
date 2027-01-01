@@ -34,15 +34,6 @@ fn free_branch_adds_a_number_past_local_and_remote_branches() {
 }
 
 #[test]
-fn only_a_fable_worker_is_told_how_to_add_queue_items() {
-    let rules = worker_cleanup_rules(Some("fable"));
-    assert!(rules.contains("queue cleanup <file>") && rules.contains("Only when your item asks"));
-    for model in [Some("opus"), Some("sonnet"), None] {
-        assert_eq!(worker_cleanup_rules(model), "");
-    }
-}
-
-#[test]
 fn branch_base_slugs_the_name_then_the_description_then_the_text() {
     let base = |name: Option<&str>, description: Option<&str>, text: &str| {
         branch_base(&QueueItem { name: name.map(Into::into), description: description.map(Into::into), text: text.into(), ..item(1, "p", "queued") })

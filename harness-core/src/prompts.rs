@@ -60,12 +60,6 @@ pub fn fill(text: &str, vars: &[(&str, &str)]) -> String {
 /// (search_path.rs `for_agents`).
 pub const COMMAND: &str = "harness-command";
 
-/// The path of the binary that runs the `harness` commands as it is, for a launchd plist's `ProgramArguments` (the
-/// `{{exe}}` placeholder).
-pub fn exe() -> String {
-    std::env::current_exe().map(|e| crate::command_binary(e).to_string_lossy().into_owned()).unwrap_or_else(|_| "harness".into())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,14 +104,14 @@ mod tests {
     }
 
     #[test]
-    fn the_exe_placeholder_names_the_binary_that_runs_the_commands() {
-        let binary = crate::command_binary(std::env::current_exe().unwrap()).to_string_lossy().into_owned();
-        assert_eq!(exe(), binary);
+    fn fill_replaces_each_placeholder_once() {
+        assert_eq!(fill("run {{a}} then {{b}}, {{a}}", &[("a", "x {{b}}"), ("b", "y")]), "run x {{b}} then y, x {{b}}");
     }
 
     #[test]
-    fn fill_replaces_each_placeholder_once() {
-        assert_eq!(fill("run {{a}} then {{b}}, {{a}}", &[("a", "x {{b}}"), ("b", "y")]), "run x {{b}} then y, x {{b}}");
+    #[should_panic(expected = "A prompt has an unclosed {{.")]
+    fn fill_fails_on_a_placeholder_without_an_end() {
+        fill("{{a}} {{b", &[("a", "x")]);
     }
 
     #[test]

@@ -71,10 +71,10 @@ pub(super) fn handoff_message(from: &str, transcript: &Path, session: &Path, bra
         text.push_str("\n\nIt had no branch in progress.");
         return text;
     }
-    text.push_str("\n\nBranches it had in progress; run the command shown to pick one up:");
+    text.push_str("\n\nBranches it had in progress; take a working tree of one to pick it up:");
     for b in branches {
         let pr = b.pr.as_deref().map_or(String::new(), |pr| format!(" (pull request {pr})"));
-        text.push_str(&format!("\n- {}{pr}: `harness-command worktree {}`", b.branch, b.branch));
+        text.push_str(&format!("\n- {}{pr}", b.branch));
     }
     text
 }

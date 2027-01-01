@@ -31,7 +31,7 @@ pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Resul
     let db = app.state::<Db>();
     let data = data_dir(app)?;
     let session_id = uuid::Uuid::new_v4().to_string();
-    let parts = rules_parts(app, project, "Worker instructions", &github_sections(agent_name))?;
+    let parts = rules_parts(app, project, command_help_on_github(), "Worker instructions", &github_sections(agent_name))?;
     let rules = rules_text(&parts);
     let rules_file = tmux::write_rules(&data, &format!("worker-rules-{}.md", item.id), &rules)?.ok_or("The worker has no rules.")?;
     let model = item.model.as_deref().filter(|m| tmux::MODELS.contains(m));
@@ -112,9 +112,9 @@ pub(super) fn check_item_fits_github(item: &QueueItem) -> Result<(), String> {
     }
 }
 
-/// The sections the rules of agent `agent_name` on a runner end with, which tell it nothing of secrets.
-pub(super) fn github_sections(agent_name: &str) -> [String; 3] {
-    [queue_link_rules(), WORKER_ON_GITHUB.to_string(), crate::names::rule(agent_name)]
+/// The sections the rules of agent `agent_name` on a runner end with.
+pub(super) fn github_sections(agent_name: &str) -> [String; 2] {
+    [queue_link_rules(), prompts::fill(WORKER_ON_GITHUB, &[("name", agent_name)])]
 }
 
 /// A new run like `run`, whose runner is sent the images in this Mac's attachments folder `attachments` and puts its own

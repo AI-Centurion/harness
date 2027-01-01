@@ -87,10 +87,10 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "secret request",
         usage: "secret request <name> \"<why it is needed>\"",
-        about: "Ask the user for a secret; prints the path of a file that holds it.",
+        about: "Ask the user for a secret, never in the chat; prints the path of a file that holds it. Use only that path, inside commands, as in --file <path> or \"$(cat <path>)\", and never print the value. If the app is still unreachable, ask the user to restart Harness.",
         run: secrets::request,
     },
-    HarnessCommand { name: "secret done", usage: "secret done <path>", about: "Delete that file.", run: secrets::done },
+    HarnessCommand { name: "secret done", usage: "secret done <path>", about: "Delete that file when you are done with it.", run: secrets::done },
     HarnessCommand {
         name: "queue add",
         usage: "queue add <file>",
@@ -154,7 +154,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "item show",
         usage: "item show <number> [--history] [--transcript]",
-        about: "Print queue item or conversation <number>, of any project, also a finished or archived one: its title, project, state, pull request, text, brief and report. --history adds its notes and renames; --transcript adds what was said in each of its sessions, without the tool calls. It only reads.",
+        about: "Print queue item or conversation <number>, of any project, also a finished or archived one: its title, project, state, pull request, text, brief and report. --history adds its notes and renames; --transcript adds what was said in each of its sessions, without the tool calls. It only reads. Use it instead of sqlite3 or Claude's session files.",
         run: |a| print(cli::item_show(a)),
     },
     HarnessCommand {
@@ -178,19 +178,19 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "server",
         usage: "server [--user-facing] [--wait] [--database <name>] <name> <url> \"<command>\" | server stop <name>",
-        about: "Copy this working tree and run <command> on the copy as a server at <url>, and print its process id. With --user-facing it is for the user to look at: listed on the project's row until the user deletes it, and opened in the user's browser on its first start, not on a restart. Without, it is yours for tests and builds: hidden, and stopped when you end. With --wait the command returns once <url> answers; if the server exits first, or does not answer within 90 seconds, it fails and prints the end of the server's log. With --database, Harness drops the database <name> of this Mac's Postgres when the server is stopped for good, and keeps it when the server is restarted: name a copy you made for this server, whose name starts with preview_. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command. `server stop <name>` stops the project's server called <name>, with or without --user-facing, deletes its copy and takes it off the project's row, as Delete does; with no such server it lists the names there are.",
+        about: "Start every server with this, not as a background task, on a port no other server uses. Copies this working tree and runs <command> on the copy as a server at <url>, and prints its process id. With --user-facing it is for the user to look at: listed on the project's row until the user deletes it, and opened in the user's browser on its first start, not on a restart. Without, it is yours for tests and builds: hidden, and stopped when you end. With --wait the command returns once <url> answers; if the server exits first, or does not answer within 90 seconds, it fails and prints the end of the server's log. With --database, Harness drops the database <name> of this Mac's Postgres when the server is stopped for good, and keeps it when the server is restarted: name a copy you made for this server, whose name starts with preview_. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command. Stop a server you no longer need, and say so: `server stop <name>` stops the project's server called <name>, with or without --user-facing, deletes its copy and takes it off the project's row, as Delete does; with no such server it lists the names there are.",
         run: |a| print(servers::server_cli(a)),
     },
     HarnessCommand {
         name: "check",
         usage: "check [--rust | --ui] [--all]",
-        about: "Run this working tree's checks from .github/workflows/check.yml at once, plus cargo clippy when that file does not run it, after npm ci when node_modules is out of date. Prints one line per step and the error lines of each failed one; --rust or --ui runs one side only. Where `npm test` is `vitest run`, only the tests that import a file changed since the default branch run; --all runs every test. For an agent, a step that a GitHub workflow accepts runs there, not here, on the pushed commit, so commit and push first: the check starts it as run-on-github does, and says so when it could not. One working tree on this Mac runs its checks at a time: another waits up to 5 minutes for its turn, then stops without checking anything and says to run it again.",
+        about: "Run this working tree's checks from .github/workflows/check.yml at once, plus cargo clippy when that file does not run it, after npm ci when node_modules is out of date. Prints one line per step and the error lines of each failed one; --rust or --ui runs one side only. Where `npm test` is `vitest run`, only the tests that import a file changed since the default branch run; --all runs every test. For an agent, a step that a GitHub workflow accepts runs there, not here, on the pushed commit, so commit and push first: the check starts it as run-on-github does, and says so when it could not. One working tree on this Mac runs its checks at a time: another waits up to 5 minutes for its turn, then stops without checking anything and says to run it again. Do not pipe it to tail, which hides its progress.",
         run: check::run_cli,
     },
     HarnessCommand {
         name: "run-on-github",
         usage: "run-on-github [--pull-request <number>] \"<command>\" [\"<command>\" ...]",
-        about: "Run tests, a build or screenshots on GitHub instead of on this Mac: starts each <command> a GitHub workflow accepts, on the branch's pushed commit, so commit and push first. Returns at once and names the commands to run here. Harness sends you one message with the results when all it started have finished, so go on or end your turn. Give one command per argument, not a chain (`a && b`), from the folder it runs in. --pull-request is for a command about a pull request other than the branch's own.",
+        about: "Run tests, a build, a docker build, coverage, screenshots or a /harness:deklonk command on GitHub instead of on this Mac; a quick run of the few tests you are working on needs none of this. Starts each <command> a GitHub workflow accepts, on the branch's pushed commit, so commit and push first. Returns at once and names the commands to run here. Harness sends you one message with the results when all it started have finished, so go on or end your turn. Give one command per argument, not a chain (`a && b`), from the folder it runs in. --pull-request is for a command about a pull request other than the branch's own.",
         run: |a| print(run_on_github::run_on_github(a)),
     },
     HarnessCommand {
@@ -202,25 +202,25 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "worktree",
         usage: "worktree <branch>",
-        about: "Take a working tree of this repository with <branch> checked out and print its path, trying every 10 seconds for 2 minutes while every tree is in use. A queue worker leaves out <branch> and gets its folder, branch and report file.",
+        about: "Take a working tree of this repository with <branch> checked out and print its path, trying every 10 seconds for 2 minutes while every tree is in use. A queue worker leaves out <branch> and gets its folder, branch and report file: run it before anything else, after being idle, and when the folder is gone; it restores your uncommitted files. If it gives up, run it again, which keeps your place in the line. If it says the disk is nearly full, tell the user.",
         run: |a| print(cli::worktree_cli(a)),
     },
     HarnessCommand {
         name: "pr",
         usage: "pr [--wait]",
-        about: "Show this working tree's branch: its pull request's number, state and merge state, how far it is ahead of and behind origin/<base> (fetching first), each check's result, and the failing lines of each failed job's log. With --wait, first wait quietly until no check is running (at most 30 minutes).",
+        about: "Use this instead of gh pr checks, gh run or a sleep loop. Shows this working tree's branch: its pull request's number, state and merge state, how far it is ahead of and behind origin/<base> (fetching first), each check's result, and the failing lines of each failed job's log. With --wait, first wait quietly until no check is running (at most 30 minutes).",
         run: |a| print(pr::pr_cli(a)),
     },
     HarnessCommand {
         name: "workflow-run",
         usage: "workflow-run [<run id> | --branch <branch>] [--repository <owner/name>] [--wait]",
-        about: "Show a GitHub Actions run: its workflow, commit and state, each job's result, and the failing lines of each failed job's log. With --branch, show the newest run of each workflow on that branch, such as a release on main after a merge; with neither, those of the branch checked out here. --repository names another repository than this folder's. With --wait, first wait quietly until the runs have ended (at most 30 minutes), also for ones GitHub is about to start.",
+        about: "Use this instead of gh run for a run that is not one of the pull request's checks. Shows a GitHub Actions run: its workflow, commit and state, each job's result, and the failing lines of each failed job's log. With --branch, show the newest run of each workflow on that branch, such as a release on main after a merge; with neither, those of the branch checked out here. --repository names another repository than this folder's. With --wait, first wait quietly until the runs have ended (at most 30 minutes), also for ones GitHub is about to start.",
         run: |a| print(workflow_run::workflow_run_cli(a)),
     },
     HarnessCommand {
         name: "screenshot",
         usage: "screenshot <url> <file> [--phone] [--click \"<button text>\"]",
-        about: "Save a picture of the page at <url> to <file> (.png or .jpg) and print the page's console errors, in a headless browser, so no window opens: at desktop size, or phone size with --phone, after pressing the button with the --click text. The repository needs no Playwright: the first run installs a copy in Harness's own folder.",
+        about: "Save a picture of the page at <url> to <file> (.png or .jpg) and print the page's console errors, in a headless browser, so no window opens: at desktop size, or phone size with --phone, after pressing the button with the --click text. Write a browser script only for more steps than that. The repository needs no Playwright: the first run installs a copy in Harness's own folder.",
         run: |a| print(screenshot::screenshot_cli(a)),
     },
     HarnessCommand {
@@ -238,7 +238,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "code def",
         usage: "code def <name>",
-        about: "Print each definition of <name> (a function, method, type, constant or component; Foo::bar or Foo.bar for bar in Foo or defined on Foo) in the Rust, TypeScript, TSX, JavaScript, Python, Go, Java, Kotlin, C, C++, C#, Ruby, PHP, Swift and shell files under this folder: its path and line range, then its doc comments and whole body with line numbers.",
+        about: "Use the code commands instead of grep and sed on files in the languages named here. Prints each definition of <name> (a function, method, type, constant or component; Foo::bar or Foo.bar for bar in Foo or defined on Foo) in the Rust, TypeScript, TSX, JavaScript, Python, Go, Java, Kotlin, C, C++, C#, Ruby, PHP, Swift and shell files under this folder: its path and line range, then its doc comments and whole body with line numbers.",
         run: code::def_cli,
     },
     HarnessCommand {
@@ -285,19 +285,24 @@ pub fn usage(name: &str) -> String {
     format!("Usage: harness-command {line}")
 }
 
+/// What an agent needs to know about running the commands that no single command's text says.
+const COMMAND_NOTES: &str = "\
+Give worktree, check and secret request a 10-minute Bash timeout. Run pr --wait and workflow-run --wait with run_in_background and end your turn.
+If a command says \"Could not open\" or cannot reach the Harness app, retry it with the Bash sandbox off.";
+
 /// What `--help` prints: every command in `HARNESS_COMMANDS` with what it does. `opens_app` says whether the binary
-/// opens the Harness app when given no command, as the app does and `harness-command` does not.
+/// opens the Harness app when given no command, as the app does and `harness-command` does not. Agents get the help of
+/// `harness-command` in their prompt (queue/command_help.rs), so it has notes for them and leaves out the hooks.
 pub fn help(opens_app: bool) -> String {
-    let commands: Vec<(String, &str)> =
-        HARNESS_COMMANDS.iter().map(|c| (c.usage.to_string(), c.about)).chain([("-h, --help".to_string(), "Show this text.")]).collect();
-    let hooks: Vec<(String, &str)> = HOOK_COMMANDS.iter().map(|(name, about)| (format!("{name} <dir>"), *about)).collect();
-    let width = commands.iter().chain(&hooks).map(|(u, _)| u.chars().count()).max().unwrap_or(0) + 3;
-    let lines = |rows: &[(String, &str)]| -> String { rows.iter().map(|(u, a)| format!("  {u:<width$}{a}\n")).collect() };
+    let line = |usage: &str, about: &str| format!("  {usage}\n      {about}\n");
+    let commands: String = HARNESS_COMMANDS.iter().map(|c| line(c.usage, c.about)).collect();
+    let commands = commands + &line("-h, --help", "Show this text.");
+    if !opens_app {
+        return format!("Usage: harness-command <command>\n\n{COMMAND_NOTES}\n\nCommands:\n{commands}");
+    }
+    let hooks: String = HOOK_COMMANDS.iter().map(|(name, about)| line(&format!("{name} <dir>"), about)).collect();
     format!(
-        "Usage: harness [command]\n\n{}Commands:\n{}\nRun by Claude Code as a session's status line and hooks, not by hand:\n{}",
-        if opens_app { "With no command, opens the Harness app. " } else { "" },
-        lines(&commands),
-        lines(&hooks)
+        "Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n{commands}\nRun by Claude Code as a session's status line and hooks, not by hand:\n{hooks}"
     )
 }
 
@@ -377,27 +382,25 @@ mod tests {
     }
 
     #[test]
-    fn help_lists_every_command_with_what_it_does_in_one_column() {
-        let text = help(false);
-        assert!(text.starts_with("Usage: harness [command]\n\nCommands:\n"));
-        let column = text.lines().find_map(|l| l.find("Show this text.")).unwrap();
-        for c in HARNESS_COMMANDS {
-            let line = text.lines().find(|l| l.starts_with(&format!("  {} ", c.usage))).unwrap_or_else(|| panic!("{}", c.usage));
-            assert_eq!(line.find(c.about), Some(column), "{line}");
-        }
-        assert!(text.contains("  -h, --help "));
-        assert!(text.contains("Run it again with the same <name> to restart the server:"));
-        let (_, hooks) = text.split_once("Run by Claude Code as a session's status line and hooks, not by hand:\n").unwrap();
-        for (name, about) in HOOK_COMMANDS {
-            let line = hooks.lines().find(|l| l.starts_with(&format!("  {name} <dir> "))).unwrap_or_else(|| panic!("{name}"));
-            assert_eq!(line.find(about), Some(column), "{line}");
+    fn help_lists_every_command_with_what_it_does_on_the_next_line() {
+        for text in [help(false), help(true)] {
+            for c in HARNESS_COMMANDS {
+                assert!(text.contains(&format!("\n  {}\n      {}\n", c.usage, c.about)), "{}", c.usage);
+            }
+            assert!(text.contains("\n  -h, --help\n      Show this text.\n"));
         }
     }
 
     #[test]
-    fn only_the_apps_help_says_it_opens_the_app_with_no_command() {
-        assert!(help(true).starts_with("Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n"));
-        assert!(!help(false).contains("opens the Harness app"));
+    fn only_the_agents_help_has_notes_and_only_the_apps_lists_the_hooks() {
+        let (agents, app) = (help(false), help(true));
+        assert!(agents.starts_with("Usage: harness-command <command>\n\nGive worktree, check"));
+        assert!(app.starts_with("Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n"));
+        assert!(!app.contains(COMMAND_NOTES) && !agents.contains("opens the Harness app"));
+        for (name, about) in HOOK_COMMANDS {
+            let line = format!("\n  {name} <dir>\n      {about}\n");
+            assert!(app.contains(&line) && !agents.contains(&line), "{name}");
+        }
     }
 
     #[test]
@@ -428,7 +431,7 @@ mod tests {
             assert_eq!(fails(name, &[]), 2, "{name}");
             assert_eq!(fails(name, &["a", "b"]), 2, "{name}");
         }
-        for name in ["queue add", "queue cleanup", "item tick", "item open-boxes", "message", "server", "timer add", "timer remove", "timer finding", "run-on-github", "publish-images", "automerge stop", "comment reply"] {
+        for name in ["queue add", "queue cleanup", "item tick", "item open-boxes", "message", "server", "timer add", "timer remove", "timer finding", "run-on-github", "publish-images", "queue move", "item show", "screenshot", "automerge stop", "comment reply"] {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
         assert_eq!(fails("pr", &["--now"]), 1);

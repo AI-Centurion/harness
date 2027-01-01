@@ -1,3 +1,3 @@
-GitHub ran what you gave `harness-command run-on-github`, on commit {{commit}} of branch {{branch}}:
+GitHub ran what you started there, on commit {{commit}} of branch {{branch}}:
 
 {{results}}
