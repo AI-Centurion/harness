@@ -47,21 +47,19 @@ pub(super) fn side_changes(base: &[String], side: &[String]) -> SideChanges {
     changes
 }
 
-/// The ranges of base and side that differ, each run of changes as one pair of ranges.
+/// The ranges of base and side that differ, each run of changes as one pair of ranges. A change starting where the
+/// last one ended in the base continues its run: an unchanged stretch between them would hold at least one rule.
 fn changed_ranges(base: &[String], side: &[String]) -> Vec<(Range<usize>, Range<usize>)> {
     let mut ranges: Vec<(Range<usize>, Range<usize>)> = Vec::new();
-    let mut joins_last = false;
     for op in capture_diff_slices(Algorithm::Myers, base, side) {
         let (tag, old, new) = op.as_tag_tuple();
         if tag == DiffTag::Equal {
-            joins_last = false;
             continue;
         }
         match ranges.last_mut() {
-            Some(last) if joins_last => *last = (last.0.start..old.end, last.1.start..new.end),
+            Some(last) if last.0.end == old.start => *last = (last.0.start..old.end, last.1.start..new.end),
             _ => ranges.push((old, new)),
         }
-        joins_last = true;
     }
     ranges
 }
@@ -93,12 +91,9 @@ fn reworded_pairs(old: &[String], new: &[String]) -> Vec<(usize, usize)> {
 }
 
 /// The Dice coefficient of the two rules' sets of words, ignoring case and punctuation: 1 for the same words, 0 for
-/// none in common.
+/// none in common. Two rules without words, such as blank lines, give NaN, which is below any threshold.
 fn shared_words(a: &str, b: &str) -> f64 {
     let words = |s: &str| s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect::<HashSet<_>>();
     let (a, b) = (words(a), words(b));
-    if a.is_empty() || b.is_empty() {
-        return 0.0;
-    }
     2.0 * a.intersection(&b).count() as f64 / (a.len() + b.len()) as f64
 }
