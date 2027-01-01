@@ -168,3 +168,19 @@ fn steps_run_at_once_and_each_gives_its_output_and_result() {
     let (starts, ends): (Vec<_>, Vec<_>) = names.partition(|n| n.ends_with(".start.json"));
     assert_eq!((starts.len(), ends.len()), (2, 2), "{starts:?} {ends:?}");
 }
+
+#[test]
+fn a_plan_fails_when_a_command_fails_and_runs_no_step_after_a_failed_setup() {
+    let dir = temp_dir("run-plan");
+    let records = StepRecords { files: dir.join("records"), waited: Duration::ZERO };
+    let step_ran = dir.join("step-ran");
+    let exit_code = |setup: &'static str, step: &str| {
+        let _ = std::fs::remove_file(&step_ran);
+        let steps = vec![Step::new("a", &format!("touch '{}'; {step}", step_ran.display()))];
+        run_plan(&Plan { setup: vec![setup], steps }, &child_path(), &records)
+    };
+    assert_eq!((exit_code("true", "true"), step_ran.exists()), (0, true));
+    assert_eq!((exit_code("true", "false"), step_ran.exists()), (1, true));
+    assert_eq!((exit_code("false", "true"), step_ran.exists()), (1, false));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

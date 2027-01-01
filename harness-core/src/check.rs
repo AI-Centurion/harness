@@ -36,7 +36,8 @@ const CLIPPY: &str = "cargo clippy --workspace --all-targets";
 /// Folders added to the steps' PATH when they exist, so `npm`, `npx` and `node` are found from a bare PATH.
 const TOOL_DIRS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
 
-/// `harness-command check [--all]`, run in a working tree; `--all` runs every test. Exit code 1 when a step failed, there is no workflow or its turn did not come.
+/// `harness-command check [--all]`, run in a working tree; `--all` runs every test. Exit code 1 when a step failed,
+/// there is no workflow or its turn did not come.
 pub fn run_cli(args: &[String]) -> i32 {
     let every_test = args == ["--all"];
     if !every_test && !args.is_empty() {
@@ -66,13 +67,18 @@ pub fn run_cli(args: &[String]) -> i32 {
         return 1;
     };
     let records = StepRecords { files: crate::command_runs::run_files_folder(&home()), waited: asked.elapsed() };
-    for command in plan.setup {
-        if !report(&run_step(command, &path, &records)) {
+    run_plan(&plan, &path, &records)
+}
+
+/// Runs `plan` and prints how each command went; exit code 1 when one failed. A failed setup command ends it.
+fn run_plan(plan: &Plan, path: &str, records: &StepRecords) -> i32 {
+    for command in &plan.setup {
+        if !report(&run_step(command, path, records)) {
             return 1;
         }
     }
     let mut failed = false;
-    run_parallel(&plan.steps, &path, &records, |outcome| failed |= !report(outcome));
+    run_parallel(&plan.steps, path, records, |outcome| failed |= !report(outcome));
     i32::from(failed)
 }
 
