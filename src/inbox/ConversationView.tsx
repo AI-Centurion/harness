@@ -50,7 +50,7 @@ export function ConversationView({ conversation, messages, busy, onMute, onSent,
                   <em className="muted">Message deleted</em>
                 ) : (
                   <>
-                    <MessageMedia message={m} onLoad={toEnd} />
+                    <MessageMedia key={m.media_version} message={m} onLoad={toEnd} />
                     {m.text && <span className="inbox-text">{m.text}</span>}
                   </>
                 )}

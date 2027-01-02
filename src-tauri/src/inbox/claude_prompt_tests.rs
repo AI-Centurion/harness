@@ -36,6 +36,7 @@ fn message(id: i64, kind: &str, text: &str) -> Message {
         mime: String::new(),
         sent_at: id,
         service_data: String::new(),
+        media_version: String::new(),
         edited: false,
         deleted: false,
         conversation: 1,

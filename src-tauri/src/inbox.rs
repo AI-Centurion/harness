@@ -6,6 +6,7 @@ pub(crate) mod claude;
 mod claude_prompt;
 pub(crate) mod google_messages;
 pub(crate) mod helper;
+mod media_file;
 pub(crate) mod store;
 pub(crate) mod whatsapp;
 

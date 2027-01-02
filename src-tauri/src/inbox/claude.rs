@@ -94,5 +94,5 @@ pub fn end_all(app: &AppHandle, service: &str) -> Result<(), String> {
 /// told so.
 fn download_files(conversation: &Conversation, messages: &[Message]) -> FilePaths {
     let files = messages.iter().rev().filter(|m| !m.deleted && matches!(m.kind.as_str(), "image" | "document")).take(FILES_GIVEN);
-    files.filter_map(|m| Some((m.id, helper_of(conversation).download(conversation, m).ok()?.display().to_string()))).collect()
+    files.filter_map(|m| Some((m.id, helper_of(conversation).download(conversation, m).ok()?.path.display().to_string()))).collect()
 }

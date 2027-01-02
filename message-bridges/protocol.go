@@ -89,6 +89,15 @@ type edit struct {
 	FromMe       bool   `json:"from_me"`
 	Text         string `json:"text"`
 	Deleted      bool   `json:"deleted"`
+	// What takes the place of what the message held.
+	Media *media `json:"media,omitempty"`
+}
+
+type media struct {
+	Kind        string `json:"kind"`
+	FileName    string `json:"file_name"`
+	Mime        string `json:"mime"`
+	ServiceData string `json:"service_data"`
 }
 
 // readUpTo: the user read the conversation on another device, up to this time.

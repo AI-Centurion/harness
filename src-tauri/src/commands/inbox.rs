@@ -67,8 +67,9 @@ pub(crate) fn inbox_messages(db: State<Db>, conversation: i64) -> Result<Vec<Mes
 pub(crate) fn inbox_attachment(db: State<Db>, message: i64) -> Result<String, String> {
     let message = with_db(&db, |c| store::message(c, message))?;
     let conversation = with_db(&db, |c| store::conversation(c, message.conversation))?;
-    let bytes = std::fs::read(helper_of(&conversation).download(&conversation, &message)?).map_err(|e| e.to_string())?;
-    Ok(format!("data:{};base64,{}", message.mime, crate::git::base64(&bytes)))
+    let file = helper_of(&conversation).download(&conversation, &message)?;
+    let bytes = std::fs::read(&file.path).map_err(|e| e.to_string())?;
+    Ok(format!("data:{};base64,{}", file.mime, crate::git::base64(&bytes)))
 }
 
 /// Marks the conversation read here and in its service, where the senders may see that it was read.

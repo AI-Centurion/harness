@@ -37,6 +37,8 @@ export type Message = {
   text: string;
   file_name: string;
   mime: string;
+  // Differs once other media takes the place of the message's.
+  media_version: string;
   sent_at: number;
   edited: boolean;
   deleted: boolean;

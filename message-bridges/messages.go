@@ -30,3 +30,15 @@ func messageFrom(room id.RoomID, eventID id.EventID, sender id.UserID, kind even
 	}
 	return m, true
 }
+
+// withNewContent is the edit of a message to c. A photo first comes as a text, and as an edit once the phone has it.
+func withNewContent(change edit, kind event.Type, c *event.MessageEventContent) edit {
+	m, ok := messageFrom(id.RoomID(change.Conversation), id.EventID(change.ID), id.UserID(change.Sender), kind, &event.Content{Parsed: c}, 0)
+	if !ok || m.Kind == "text" {
+		change.Text = c.Body
+		return change
+	}
+	change.Text = m.Text
+	change.Media = &media{Kind: m.Kind, FileName: m.FileName, Mime: m.Mime, ServiceData: m.ServiceData}
+	return change
+}
