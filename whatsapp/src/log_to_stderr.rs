@@ -2,7 +2,7 @@
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
 
-struct StderrLog;
+pub struct StderrLog;
 
 impl Log for StderrLog {
     fn enabled(&self, metadata: &Metadata) -> bool {

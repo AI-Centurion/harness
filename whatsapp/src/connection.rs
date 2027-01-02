@@ -36,7 +36,7 @@ pub async fn start(helper: Arc<Helper>, store: SqliteStore) -> Result<BotHandle,
     Ok(bot.spawn())
 }
 
-async fn on_connection_event(helper: &Arc<Helper>, client: &Arc<Client>, event: &WhatsAppEvent) {
+pub async fn on_connection_event(helper: &Arc<Helper>, client: &Arc<Client>, event: &WhatsAppEvent) {
     match event {
         WhatsAppEvent::PairingQrCode(qr) => helper.output.emit(&Event { code: qr.code.clone(), ..Event::state("linking", "") }),
         WhatsAppEvent::PairSuccess(_) => {

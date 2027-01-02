@@ -13,7 +13,7 @@ mod with_a_client {
     use whatsapp_rust::waproto::whatsapp as wa;
 
     use super::super::support::{helper, offline_client};
-    use crate::commands::{downloadable_part, mark_read, parse_jid};
+    use crate::commands::{answer, downloadable_part, mark_read, media_file_name, parse_jid};
     use crate::protocol::{Command, MessageToMarkRead};
 
     #[test]
@@ -60,5 +60,38 @@ mod with_a_client {
         let person = r#"{"chat":"111@s.whatsapp.net","sender":"111@s.whatsapp.net"}"#.to_string();
         assert!(mark_read(&client, &read(vec![("1", group)])).await.is_err());
         assert!(mark_read(&client, &read(vec![("2", person)])).await.is_err());
+    }
+
+    /// What the helper answers to `command` while it is not connected.
+    async fn answered(test: &str, command: Command) -> serde_json::Value {
+        let (helper, written) = helper(test);
+        let client = offline_client(&helper.folder).await;
+        std::fs::write(helper.folder.join("media").join(media_file_name("111@s.whatsapp.net", "fetched")), "photo").unwrap();
+        answer(&helper, &client, command).await;
+        written.events().remove(0)
+    }
+
+    fn command(kind: &str, message_id: &str, service_data: &str) -> Command {
+        Command { request: 3, kind: kind.into(), conversation: "111@s.whatsapp.net".into(), text: "hi".into(), message_id: message_id.into(), service_data: service_data.into(), ..Command::default() }
+    }
+
+    #[tokio::test]
+    async fn every_command_is_answered_with_its_number_and_what_went_wrong() {
+        let unknown = answered("answer-unknown", command("dance", "", "")).await;
+        assert_eq!(unknown, serde_json::json!({ "type": "answer", "request": 3, "error": "unknown command \"dance\"" }));
+        let read = answered("answer-read", command("read", "", "")).await;
+        assert_eq!(read, serde_json::json!({ "type": "answer", "request": 3 }));
+        let sent = answered("answer-send", command("send", "", "")).await;
+        assert!(sent["request"] == 3 && !sent["error"].as_str().unwrap().is_empty(), "{sent}");
+    }
+
+    #[tokio::test]
+    async fn a_file_fetched_before_is_given_again_and_a_text_has_none() {
+        let fetched = answered("answer-fetched", command("download", "fetched", "")).await;
+        assert!(fetched["file"].as_str().unwrap().ends_with(&media_file_name("111@s.whatsapp.net", "fetched")), "{fetched}");
+        let text = answered("answer-text", command("download", "text", r#"{"chat":"111@s.whatsapp.net","sender":"111@s.whatsapp.net"}"#)).await;
+        assert_eq!(text["error"], "This message has no file.");
+        let unreadable = answered("answer-unreadable", command("download", "new", "nope")).await;
+        assert!(unreadable["error"].as_str().unwrap().starts_with("unreadable service data"), "{unreadable}");
     }
 }
