@@ -31,7 +31,7 @@ func messageFrom(room id.RoomID, eventID id.EventID, sender id.UserID, kind even
 	return m, true
 }
 
-// withNewContent is the edit of a message to c. A photo first comes as a text, and as an edit once the phone has it.
+// withNewContent is the edit of a message to c, which can turn a text into a photo or file.
 func withNewContent(change edit, kind event.Type, c *event.MessageEventContent) edit {
 	m, ok := messageFrom(id.RoomID(change.Conversation), id.EventID(change.ID), id.UserID(change.Sender), kind, &event.Content{Parsed: c}, 0)
 	if !ok || m.Kind == "text" {

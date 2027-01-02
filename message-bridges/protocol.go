@@ -9,7 +9,7 @@ import (
 // command is what Harness sends. Request numbers the answer.
 type command struct {
 	Request int64 `json:"request"`
-	// sign_in, sign_in_check, send, read, download or unlink.
+	// sign_in, send, read, download or unlink.
 	Type         string        `json:"type"`
 	Conversation string        `json:"conversation"`
 	Text         string        `json:"text"`
@@ -17,8 +17,6 @@ type command struct {
 	ServiceData  string        `json:"service_data"`
 	// For sign_in: the account's cookies.
 	Cookies map[string]string `json:"cookies"`
-	// For sign_in_check: what the script in the answer to sign_in gave.
-	Result string `json:"result"`
 }
 
 type readMessage struct {
@@ -27,30 +25,19 @@ type readMessage struct {
 
 // harnessEvent is what this program sends. Type: state, linked, update or answer.
 type harnessEvent struct {
-	Type  string `json:"type"`
-	State string `json:"state,omitempty"`
-	// While linking: the emoji to tap on the phone.
-	Emoji   string `json:"emoji,omitempty"`
-	Account string `json:"account,omitempty"`
-	Error   string `json:"error,omitempty"`
-	Request int64  `json:"request,omitempty"`
-	File    string `json:"file,omitempty"`
-	// Google's extra check: a script to run on its page, whose result goes back in sign_in_check.
-	Script        string         `json:"script,omitempty"`
+	Type          string         `json:"type"`
+	State         string         `json:"state,omitempty"`
+	Account       string         `json:"account,omitempty"`
+	Error         string         `json:"error,omitempty"`
+	Request       int64          `json:"request,omitempty"`
+	File          string         `json:"file,omitempty"`
 	People        []person       `json:"people,omitempty"`
 	Conversations []conversation `json:"conversations,omitempty"`
 	Messages      []message      `json:"messages,omitempty"`
 	// Whether the messages are older ones, read when the account was linked.
-	History      bool          `json:"history,omitempty"`
-	Edits        []edit        `json:"edits,omitempty"`
-	ReadUpTo     []readUpTo    `json:"read_up_to,omitempty"`
-	PhoneNumbers []phoneNumber `json:"phone_numbers,omitempty"`
-}
-
-// phoneNumber is the number of the person at an address.
-type phoneNumber struct {
-	Address string `json:"address"`
-	Number  string `json:"number"`
+	History  bool       `json:"history,omitempty"`
+	Edits    []edit     `json:"edits,omitempty"`
+	ReadUpTo []readUpTo `json:"read_up_to,omitempty"`
 }
 
 type person struct {

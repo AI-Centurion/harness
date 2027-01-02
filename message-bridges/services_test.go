@@ -7,16 +7,21 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 )
 
-func TestEachServiceOffersItsCookieSignIn(t *testing.T) {
+func TestInstagramOffersItsCookieSignIn(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"google_messages", "instagram"} {
-		s, err := newService(name)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if !slices.ContainsFunc(s.network.GetLoginFlows(), func(f bridgev2.LoginFlow) bool { return f.ID == s.cookieSignIn }) {
-			t.Errorf("%s has no sign-in named %q", name, s.cookieSignIn)
-		}
+	s, err := newService("instagram")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(s.network.GetLoginFlows(), func(f bridgev2.LoginFlow) bool { return f.ID == s.cookieSignIn }) {
+		t.Errorf("Instagram has no sign-in named %q", s.cookieSignIn)
+	}
+}
+
+func TestGoogleMessagesIsNoLongerHere(t *testing.T) {
+	t.Parallel()
+	if _, err := newService("google_messages"); err == nil {
+		t.Error("google_messages was accepted; the Rust program in google-messages/ runs it")
 	}
 }
 
