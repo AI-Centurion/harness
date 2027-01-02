@@ -22,6 +22,8 @@ const conversations = [
   conversation(10, "Ada Okafor", "Are you coming to the meetup?", { service: "discord", unread: 1 }),
   conversation(11, "Ada, Ben, Chloe", "Chloe: I booked the court for 7", { service: "discord", group: true, unread: 3 }),
   conversation(12, "#general · Tea Club", "@Will Carter which oolong was it?", { service: "discord", group: true, unread: 1, last_kind: "image" }),
+  conversation(13, "Sam Lee", "Can you sign off the revised plan before 3?", { service: "teams", unread: 1 }),
+  conversation(14, "Riverside site team", "Inspection checklist.xlsx", { service: "teams", group: true, unread: 2, last_kind: "document" }),
 ];
 const messages = [
   message(1, "Morning! Did the landlord get back to you?"),
@@ -59,7 +61,22 @@ const emails = [
   }),
 ];
 const isEmail = (id: unknown) => conversations.some((c) => c.id === id && c.service === "gmail");
-const messagesOf = (id: unknown) => (isEmail(id) ? emails : id === 8 ? renovation : id === 12 ? teaClub : messages);
+
+// Microsoft Teams chats: one with Sam, and the site team's group chat with a photo and a shared file.
+const teamsChats: Record<number, Message[]> = {
+  13: [
+    message(91, "Morning Will, the engineer sent the revised plan.", { sender: "Sam Lee", sent_at: now - 7200 }),
+    message(92, "Thanks, I'll read it after the site visit.", { from_me: true, sent_at: now - 7000 }),
+    message(93, "Can you sign off the revised plan before 3?", { sender: "Sam Lee", sent_at: now - 900, edited: true }),
+  ],
+  14: [
+    message(101, "The new window frames are in.", { sender: "Priya Patel", sent_at: now - 5400 }),
+    message(102, "Looks good", { sender: "Priya Patel", kind: "image", file_name: "Picture", mime: "image/jpeg", media_version: "teams-photo", sent_at: now - 5300 }),
+    message(103, "", { sender: "Sam Lee", deleted: true, sent_at: now - 3000 }),
+    message(104, "", { sender: "Sam Lee", kind: "document", file_name: "Inspection checklist.xlsx", sent_at: now - 1200 }),
+  ],
+};
+const messagesOf = (id: unknown) => (isEmail(id) ? emails : id === 8 ? renovation : id === 12 ? teaClub : (teamsChats[id as number] ?? messages));
 
 export const inboxAnswers = {
   whatsapp_status: () => ({ state: "connected", code: null, account: "+44 7700 900456", error: null }),
@@ -70,6 +87,9 @@ export const inboxAnswers = {
   telegram_api_credentials: () => ({ api_id: "1234567", api_hash_saved: true }),
   linkedin_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
   gmail_status: () => ({ state: "connected", code: null, account: "will@acme.example", error: null }),
+  teams_status: () => ({ state: "connected", code: null, account: "will@contoso.example", error: null }),
+  link_teams: () => null,
+  unlink_teams: () => null,
   gmail_tab_emails: () => "primary",
   set_gmail_tab_emails: () => null,
   inbox_conversations: () => conversations,

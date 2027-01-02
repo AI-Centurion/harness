@@ -11,13 +11,19 @@ export function ConversationAbout({ conversation, onMute }: { conversation: Conv
     <>
       <p className="slack-about muted">
         {isEmail ? <GmailAccount name={service} /> : `${service} ${conversation.group ? "group" : "chat"}`}
-        <button className="slack-mute" title="Closes the tab, and new messages no longer open it. Unmute on the service's page in Settings." onClick={onMute}>
+        <button className="slack-mute" title={muteTitle(conversation.service)} onClick={onMute}>
           Mute
         </button>
       </p>
       {isEmail && <h3 className="email-subject">{conversation.name}</h3>}
     </>
   );
+}
+
+// Teams keeps its own muted chats out of Graph's reach, so Harness's Mute is separate from the one in Teams.
+function muteTitle(service: string) {
+  const title = "Closes the tab, and new messages no longer open it. Unmute on the service's page in Settings.";
+  return service === "teams" ? `${title} Mutes it in Harness only, not in Teams.` : title;
 }
 
 function GmailAccount({ name }: { name: string }) {

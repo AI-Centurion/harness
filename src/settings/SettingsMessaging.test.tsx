@@ -6,6 +6,7 @@ import { DiscordSettings } from "./DiscordSettings";
 import { GmailSettings } from "./GmailSettings";
 import { GoogleMessagesSettings } from "./GoogleMessagesSettings";
 import { InstagramSettings } from "./InstagramSettings";
+import { TeamsSettings } from "./TeamsSettings";
 import { WhatsAppSettings } from "./WhatsAppSettings";
 
 afterEach(cleanup);
@@ -21,6 +22,7 @@ async function show(page: React.ReactElement, status: object = UNLINKED) {
     discord_status: status,
     linkedin_status: status,
     gmail_status: status,
+    teams_status: status,
     gmail_tab_emails: "primary",
     inbox_conversations: [
       { id: 1, service: "whatsapp", name: "Oak Street project", muted: true },
@@ -137,4 +139,28 @@ test("Keep leaves the account connected", async () => {
   expect(screen.getByRole("button", { name: "Disconnect" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Disconnect and delete" })).toBeNull();
   expect(invoke).not.toHaveBeenCalledWith("unlink_instagram");
+});
+
+test("Teams says only work and school accounts work, signs in in the browser, and shows Microsoft's refusal", async () => {
+  await show(<TeamsSettings showConnected={() => {}} />);
+  expect(screen.getByText("Personal Microsoft accounts don't work")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in with Microsoft" }));
+  await act(async () => {});
+  expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toContain("link_teams");
+  cleanup();
+  await show(<TeamsSettings showConnected={() => {}} />, { ...UNLINKED, state: "linking" });
+  expect(screen.getByText("Answer on Microsoft's page in your browser.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await act(async () => {});
+  expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toContain("unlink_teams");
+  cleanup();
+  const refused = "Your organization's administrator has to approve Harness first. Ask them to approve it for Microsoft Teams, then sign in again.";
+  await show(<TeamsSettings showConnected={() => {}} />, { ...UNLINKED, error: refused });
+  expect(screen.getByText(refused)).toBeTruthy();
+});
+
+test("disconnecting Teams says Teams keeps the chats", async () => {
+  await show(<TeamsSettings showConnected={() => {}} />, { ...UNLINKED, state: "connected", account: "will@contoso.test" });
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  expect(screen.getByText("Harness deletes its copy of your chats. Teams keeps them.")).toBeTruthy();
 });
