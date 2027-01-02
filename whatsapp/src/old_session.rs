@@ -13,11 +13,17 @@ pub fn remove_go_session(folder: &Path) -> bool {
     let found = folder.join(GO_SESSION_FILES[0]).exists();
     for name in GO_SESSION_FILES {
         let file = folder.join(name);
-        if let Err(e) = std::fs::remove_file(&file)
-            && e.kind() != std::io::ErrorKind::NotFound
-        {
+        if let Err(e) = remove_if_present(&file) {
             log::warn!("could not remove {}: {e}", file.display());
         }
     }
     found && !folder.join(SESSION_FILE).exists()
+}
+
+/// Removes `file`; a file that is already gone is no error.
+pub fn remove_if_present(file: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
 }
