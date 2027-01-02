@@ -1,0 +1,23 @@
+# The LinkedIn helper: a program of its own that Harness starts, signed in to the user's LinkedIn account with the
+# cookies of Harness's sign-in window (src-tauri/src/inbox/linkedin.rs). It reads LinkedIn's messages through the web
+# site's own requests. Written for Harness from what the site sends; no code of mautrix-linkedin or message-bridges/,
+# which are AGPL. It runs on threads, not an async runtime, as the Google Messages helper does.
+[package]
+name = "harness-linkedin"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The program logs through `log`; main.rs sends warnings to stderr, as stdout carries the events.
+log = "0.4"
+# HTTP to LinkedIn, with the same TLS setup as the WhatsApp and Google Messages helpers: rustls, with ring as its
+# cryptography and the Mozilla root certificates built in.
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# Names downloaded files by a hash of their message.
+sha2 = "0.10"
+# The token LinkedIn wants with each sent message, so that a retry is not sent twice.
+uuid = { version = "1", features = ["v4"] }

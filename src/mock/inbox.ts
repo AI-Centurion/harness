@@ -18,6 +18,7 @@ const conversations = [
   conversation(6, "Lease renewal, 14 Elm Road", "The landlord agreed to the longer notice period.", { service: "gmail", group: true, unread: 1 }),
   conversation(7, "Lena Fischer", "Can we move the viewing to 4pm?", { service: "telegram", unread: 1 }),
   conversation(8, "Harbour Street renovation", "Quote from the tiler", { service: "telegram", group: true, unread: 2, last_kind: "document" }),
+  conversation(9, "Dan Okafor", "Thanks for connecting. Are you hiring for the Leeds office?", { service: "linkedin", unread: 1 }),
 ];
 const messages = [
   message(1, "Morning! Did the landlord get back to you?"),
@@ -56,6 +57,7 @@ export const inboxAnswers = {
   instagram_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
   telegram_status: () => ({ state: "connected", code: null, account: "Will Carter", error: null }),
   telegram_api_credentials: () => ({ api_id: "1234567", api_hash_saved: true }),
+  linkedin_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
   gmail_status: () => ({ state: "connected", code: null, account: "will@acme.example", error: null }),
   gmail_tab_emails: () => "primary",
   set_gmail_tab_emails: () => null,
