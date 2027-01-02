@@ -13,8 +13,9 @@ pub(super) enum Secret {
     Setting(&'static str),
 }
 
-/// Every secret the database holds. The Slack tokens, the Claude and DeepSeek accounts' tokens and keys, and the
-/// secrets agents ask for are not here: they live in the Keychain or in short-lived files, never in the database.
+/// Every secret the database holds. The Slack tokens, the Claude and DeepSeek accounts' tokens and keys, the Telegram API
+/// hash, and the secrets agents ask for are not here: they live in the Keychain or in short-lived files, never in the
+/// database.
 pub(super) const SECRETS: &[Secret] = &[
     // The phones' notification endpoints and their keys: anyone holding them can send this user's phones notifications.
     Secret::Table("push_subscriptions"),

@@ -24,7 +24,7 @@ export const SERVICE_SHAPES = {
       <path d="M8 9h8M12 9v7" />
     </>
   ),
-  paperPlane: <path d="M21 4 3 11l6 2.5L11.5 20zM9 13.5 21 4" />,
+  telegram: <path d="M21 4 3 11l6 2.5L11.5 20zM9 13.5 21 4" />,
   discord: <path d="M7 7c3-1 7-1 10 0 2 3 3 6 3 10-2 1.5-3 2-4 2l-1-2M7 7c-2 3-3 6-3 10 2 1.5 3 2 4 2l1-2M8 16c2.5 1 5.5 1 8 0M9.5 12v.5M14.5 12v.5" />,
   linkedin: (
     <>

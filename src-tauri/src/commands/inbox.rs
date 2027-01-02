@@ -7,7 +7,8 @@ use tauri::{AppHandle, Manager, State};
 use crate::inbox::store::{self, Conversation, Message};
 use crate::inbox::gmail::{self, TabEmails};
 use crate::inbox::outgoing_files::{self, OutgoingFiles};
-use crate::inbox::{account_of, claude, google_messages, helper::Status, instagram, messenger, MessagingEnabled, whatsapp, GOOGLE_MESSAGES, INSTAGRAM, MESSENGER, WHATSAPP};
+use crate::inbox::telegram::{self, ApiCredentials};
+use crate::inbox::{account_of, claude, google_messages, helper::Status, instagram, messenger, MessagingEnabled, whatsapp, GOOGLE_MESSAGES, INSTAGRAM, MESSENGER, TELEGRAM, WHATSAPP};
 use crate::{with_db, Db};
 
 /// Whether messaging is on for this user (feature_flags.rs).
@@ -85,6 +86,41 @@ pub(crate) fn unlink_messenger(app: AppHandle) -> Result<(), String> {
     messenger::SIGN_IN.close(&app);
     claude::end_all(&app, messenger::MESSENGER.id)?;
     MESSENGER.unlink(&app.state::<Db>())
+}
+
+#[tauri::command(async)]
+pub(crate) fn telegram_status() -> Status {
+    TELEGRAM.status()
+}
+
+/// Shows a QR login link for the phone to scan, in telegram_status, once the API ID and API hash are saved.
+#[tauri::command(async)]
+pub(crate) fn link_telegram(app: AppHandle) {
+    TELEGRAM.start(&app)
+}
+
+/// Signs Harness out of the Telegram account, or cancels signing in.
+#[tauri::command(async)]
+pub(crate) fn unlink_telegram(app: AppHandle) -> Result<(), String> {
+    claude::end_all(&app, telegram::TELEGRAM.id)?;
+    TELEGRAM.unlink(&app.state::<Db>())
+}
+
+/// The account's two-step password, while telegram_status asks for it.
+#[tauri::command(async)]
+pub(crate) fn submit_telegram_password(password: String) -> Result<(), String> {
+    telegram::submit_password(&TELEGRAM, &password)
+}
+
+#[tauri::command(async)]
+pub(crate) fn telegram_api_credentials(db: State<Db>) -> ApiCredentials {
+    telegram::api_credentials(&db)
+}
+
+/// Saves the API ID and API hash from my.telegram.org; an empty `api_hash` keeps the saved one.
+#[tauri::command(async)]
+pub(crate) fn save_telegram_api_credentials(db: State<Db>, api_id: String, api_hash: String) -> Result<(), String> {
+    telegram::save_api_credentials(&db, &api_id, &api_hash)
 }
 
 #[tauri::command(async)]

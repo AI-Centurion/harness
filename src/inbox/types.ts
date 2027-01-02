@@ -1,9 +1,12 @@
 // What the inbox commands answer with (src-tauri/src/inbox/).
 export type AccountStatus = {
-  state: "unlinked" | "starting" | "linking" | "connecting" | "connected" | "disconnected";
+  // password: Telegram asks for the account's two-step password.
+  state: "unlinked" | "starting" | "linking" | "password" | "connecting" | "connected" | "disconnected";
   // While linking: what the QR code to scan holds, or the emoji to tap on the phone.
   code: string | null;
   emoji?: string | null;
+  // While asking for the password: the hint the user gave with it.
+  password_hint?: string | null;
   account: string | null;
   error: string | null;
 };
@@ -71,6 +74,6 @@ export type Message = {
 
 export const personName = (p: Person) => p.name || p.address;
 
-export const SERVICE_NAMES: Record<string, string> = { whatsapp: "WhatsApp", google_messages: "Text", instagram: "Instagram", messenger: "Messenger", gmail: "Gmail" };
+export const SERVICE_NAMES: Record<string, string> = { whatsapp: "WhatsApp", google_messages: "Text", instagram: "Instagram", messenger: "Messenger", telegram: "Telegram", gmail: "Gmail" };
 
 export const KIND_NAMES: Record<string, string> = { image: "Photo", video: "Video", audio: "Voice note", document: "Document", sticker: "Sticker", other: "Message" };

@@ -119,3 +119,8 @@ license-files = []
 crate = "harness-google-messages"
 expression = "LicenseRef-Harness-own-crate"
 license-files = []
+
+[[licenses.clarify]]
+crate = "harness-telegram"
+expression = "LicenseRef-Harness-own-crate"
+license-files = []

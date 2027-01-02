@@ -32,16 +32,24 @@ pub struct Service {
     pub arguments: &'static [&'static str],
     /// Given to the helper after its folder while no account is linked.
     pub link_argument: Option<&'static str>,
+    /// Reads the environment variables the helper is started with, such as the account's API keys. Its error, as when
+    /// a key is missing, shows in place of starting the helper.
+    pub environment: Option<HelperEnvironment>,
 }
+
+pub type HelperEnvironment = fn(&Db) -> Result<Vec<(&'static str, String)>, String>;
 
 #[derive(Serialize, Clone)]
 pub struct Status {
-    /// unlinked, starting, linking, connecting, connected or disconnected.
+    /// unlinked, starting, linking, password (waiting for the account's two-step password), connecting, connected or
+    /// disconnected.
     pub state: String,
     /// While linking: what the QR code to scan holds.
     pub code: Option<String>,
     /// While linking: the emoji to tap on the phone.
     pub emoji: Option<String>,
+    /// While asking for the two-step password: the hint the user gave with it, if any.
+    pub password_hint: Option<String>,
     /// The linked account, once connected.
     pub account: Option<String>,
     pub error: Option<String>,
@@ -60,7 +68,7 @@ impl Helper {
     pub fn new(service: &'static Service) -> Helper {
         Helper {
             service,
-            status: Mutex::new(Status { state: "unlinked".into(), code: None, emoji: None, account: None, error: None }),
+            status: Mutex::new(Status { state: "unlinked".into(), code: None, emoji: None, password_hint: None, account: None, error: None }),
             input: Mutex::new(None),
             answers: Mutex::default(),
             next_request: AtomicI64::new(1),
@@ -82,6 +90,7 @@ impl Helper {
         s.state = state.into();
         s.code = None;
         s.emoji = None;
+        s.password_hint = None;
         s.error = error;
     }
 
@@ -186,11 +195,13 @@ impl Helper {
     /// Runs `program` with the service's arguments until it ends, handling its events.
     fn run_program(&self, db: &Db, program: &Path, folder: &Path) -> Result<(), String> {
         let name = self.service.name;
+        let environment = self.service.environment.map_or(Ok(Vec::new()), |read| read(db))?;
         let log = std::fs::File::create(folder.join("helper.log")).map_err(|e| e.to_string())?;
         let mut child = Command::new(program)
             .args(self.service.arguments)
             .arg(folder)
             .args(self.service.link_argument.filter(|_| !self.is_linked(db)))
+            .envs(environment)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(log)
@@ -222,6 +233,7 @@ impl Helper {
                 s.state = now;
                 s.code = field("code");
                 s.emoji = field("emoji");
+                s.password_hint = field("password_hint");
                 s.error = field("error");
                 if let Some(account) = field("account") {
                     s.account = Some(account);
