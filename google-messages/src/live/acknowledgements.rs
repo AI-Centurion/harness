@@ -24,22 +24,18 @@ pub fn send_acknowledgements(client: &Client) {
         return;
     }
     let browser = device_address(&client.session().browser);
-    let entries = ids
-        .iter()
-        .map(|id| {
-            FieldValue::Message(
-                Message::new(2)
-                    .text(1, id.clone())
-                    .message(2, browser.clone()),
-            )
-        })
-        .collect();
-    let request = Message::new(4)
-        .message(1, client.request_header(&new_uuid()))
-        .message(2, Message::new(0))
-        .with(4, FieldValue::List(entries));
+    let request = acknowledgement(client.request_header(&new_uuid()), &ids, &browser);
     if let Err(e) = client.post_json(ACKNOWLEDGE, &request) {
         log::warn!("could not acknowledge deliveries: {}", e.for_user());
         client.live.put_back_acknowledgements(ids);
     }
+}
+
+/// The acknowledgement of `ids`, each with the browser's address.
+pub fn acknowledgement(header: Message, ids: &[String], browser: &Message) -> Message {
+    let entries = ids
+        .iter()
+        .map(|id| FieldValue::Message(Message::new(2).text(1, id.clone()).message(2, browser.clone())))
+        .collect();
+    Message::new(4).message(1, header).message(2, Message::new(0)).with(4, FieldValue::List(entries))
 }

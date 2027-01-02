@@ -67,6 +67,11 @@ pub fn web_app_version() -> Message {
         .int(9, 6)
 }
 
+/// The request header (PROTOCOL.md 3.3) of a Google-account client.
+pub fn request_header(request_id: &str, access_token: Vec<u8>) -> Message {
+    Message::new(7).text(1, request_id).text(3, "GDitto").bytes(6, access_token).message(7, web_app_version())
+}
+
 pub fn device_address(address: &DeviceAddress) -> Message {
     Message::new(3)
         .int(1, address.user_number)
@@ -77,11 +82,7 @@ pub fn device_address(address: &DeviceAddress) -> Message {
 impl Client {
     /// The request header (PROTOCOL.md 3.3) with `request_id` and the current access token.
     pub fn request_header(&self, request_id: &str) -> Message {
-        Message::new(7)
-            .text(1, request_id)
-            .text(3, "GDitto")
-            .bytes(6, self.session().access_token.clone())
-            .message(7, web_app_version())
+        request_header(request_id, self.session().access_token.clone())
     }
 
     /// Posts `request` to the phone. Signs out when the relay says this client is no longer paired.
