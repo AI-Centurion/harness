@@ -10,9 +10,10 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use super::helper::{Helper, Service};
+use super::helper_build::HelperSource;
 use super::MessagingEnabled;
 
-pub const GOOGLE_MESSAGES: Service = Service { id: "google_messages", name: "Google Messages", source: "message-bridges", arguments: &["google_messages"], link_argument: Some("link") };
+pub const GOOGLE_MESSAGES: Service = Service { id: "google_messages", name: "Google Messages", source: HelperSource::GoModule("message-bridges"), arguments: &["google_messages"], link_argument: Some("link") };
 
 const WINDOW: &str = "google-sign-in";
 const SIGN_IN_PAGE: &str = "https://accounts.google.com/AccountChooser?continue=https://messages.google.com/web/config";

@@ -1,0 +1,20 @@
+# The WhatsApp helper: a program of its own that Harness starts, linked to the user's account as a device
+# (src-tauri/src/inbox/whatsapp.rs). On whatsapp-rust, which is MIT throughout from 0.9.0: 0.7.0 and older held AGPL
+# files from Signal. Pinned, as it is below 1.0.0 and changes between releases.
+[package]
+name = "harness-whatsapp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+whatsapp-rust = "=0.9.0"
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt-multi-thread", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The library logs through `log`; main.rs sends warnings to stderr, as stdout carries the events.
+log = "0.4"
+# Base64 for the media part kept in a message's service_data, as the Go helper wrote it; as in harness-core.
+ct-codecs = "1"
+# Names downloaded files by a hash of the message, not by the ID its sender chose; already a dependency of the library.
+sha2 = "0.11"

@@ -1,9 +1,9 @@
-//! The helper programs (Go) that link the user's messaging accounts, one for each service. Harness starts a helper, gives
+//! The helper programs that link the user's messaging accounts, one for each service. Harness starts a helper, gives
 //! it one JSON command per line and reads one JSON event per line; the helper ends with Harness, as its input closes.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::mpsc::{channel, Sender};
@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
+use super::helper_build::{build_helper, HelperSource};
 use super::store::{self, Conversation, Message};
 use super::MessagingEnabled;
 use crate::commands::settings::data_dir;
@@ -24,8 +25,8 @@ pub struct Service {
     /// As in the inbox's tables, and the folder its session is in.
     pub id: &'static str,
     pub name: &'static str,
-    /// The helper's source folder in the repository.
-    pub source: &'static str,
+    /// Where the helper's source is in the repository.
+    pub source: HelperSource,
     /// Given to the helper before its folder.
     pub arguments: &'static [&'static str],
     /// Given to the helper after its folder while no account is linked.
@@ -167,7 +168,7 @@ impl Helper {
         let folder = data_dir(app)?.join(self.service.id);
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
         let log = std::fs::File::create(folder.join("helper.log")).map_err(|e| e.to_string())?;
-        let mut child = Command::new(build(self.service, &folder)?)
+        let mut child = Command::new(build_helper(name, &self.service.source, &folder)?)
             .args(self.service.arguments)
             .arg(&folder)
             .args(self.service.link_argument.filter(|_| !self.is_linked(app)))
@@ -259,28 +260,4 @@ impl Helper {
         let answer = self.ask(command)?;
         answer["file"].as_str().map(PathBuf::from).ok_or_else(|| format!("{} gave no file.", self.service.name))
     }
-}
-
-/// Builds the helper from this checkout, which takes a moment when nothing changed.
-// proof of concept: bundle the built helpers with the app, as harness-command is, before a release carries this.
-fn build(service: &Service, folder: &Path) -> Result<PathBuf, String> {
-    let name = service.name;
-    if !cfg!(debug_assertions) {
-        return Err(format!("{name} works only in a development build so far."));
-    }
-    let program = folder.join("helper");
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(service.source);
-    // mautrix needs Go's second JSON library, which Go 1.26 still counts as an experiment.
-    let built = Command::new("go")
-        .current_dir(source)
-        .env("GOEXPERIMENT", "jsonv2")
-        .args(["build", "-o"])
-        .arg(&program)
-        .arg(".")
-        .output()
-        .map_err(|e| format!("Could not run Go to build the {name} helper: {e}"))?;
-    if !built.status.success() {
-        return Err(format!("The {name} helper did not build: {}", String::from_utf8_lossy(&built.stderr)));
-    }
-    Ok(program)
 }
