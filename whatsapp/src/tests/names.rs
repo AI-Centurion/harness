@@ -30,3 +30,12 @@ fn the_saved_name_wins_over_the_chosen_one_and_both_are_kept() {
     assert_eq!(reopened.person(&ann, "").name, "Ann Lee");
     assert_eq!(reopened.everyone().len(), 1);
 }
+
+#[test]
+fn a_name_that_cannot_be_written_down_is_still_known_until_the_helper_ends() {
+    let file = names_file("unwritable");
+    std::fs::create_dir_all(&file).unwrap();
+    let names = Names::open(file);
+    names.save(&Jid::pn("111"), "Ann");
+    assert_eq!(names.person(&Jid::pn("111"), "").name, "Ann");
+}

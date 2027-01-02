@@ -30,3 +30,11 @@ fn a_go_session_beside_a_new_one_is_only_removed() {
 fn no_go_session_asks_for_nothing() {
     assert!(!remove_go_session(&folder("none", &[])));
 }
+
+#[test]
+fn a_file_that_cannot_be_removed_does_not_stop_the_new_link() {
+    let folder = folder("stuck", &["session.db"]);
+    std::fs::create_dir_all(folder.join("session.db-wal").join("inside")).unwrap();
+    assert!(remove_go_session(&folder));
+    assert!(folder.join("session.db-wal").exists());
+}

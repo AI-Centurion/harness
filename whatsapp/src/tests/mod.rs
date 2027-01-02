@@ -1,7 +1,13 @@
+mod client;
 mod commands;
+mod connection;
 mod content;
+mod events;
+mod history;
 mod incoming;
 mod main;
 mod names;
 mod old_session;
+mod output;
 mod protocol;
+mod support;

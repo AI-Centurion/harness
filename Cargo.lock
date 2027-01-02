@@ -2412,7 +2412,9 @@ dependencies = [
 name = "harness-whatsapp"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "ct-codecs",
+ "flate2",
  "log",
  "serde",
  "serde_json",

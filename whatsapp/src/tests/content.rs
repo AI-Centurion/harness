@@ -94,3 +94,58 @@ fn service_data_reads_what_the_go_helper_wrote() {
 fn service_data_leaves_out_media_a_message_does_not_have() {
     assert_eq!(ServiceData::new("a@s.whatsapp.net".into(), "b@s.whatsapp.net".into(), &[]).write(), r#"{"chat":"a@s.whatsapp.net","sender":"b@s.whatsapp.net"}"#);
 }
+
+#[test]
+fn a_video_voice_message_and_sticker_keep_their_kind_and_type() {
+    let mut video = wa::message::VideoMessage::default();
+    video.caption = Some("clip".into());
+    video.mimetype = Some("video/mp4".into());
+    let mut audio = wa::message::AudioMessage::default();
+    audio.mimetype = Some("audio/ogg".into());
+    let mut sticker = wa::message::StickerMessage::default();
+    sticker.mimetype = Some("image/webp".into());
+    let (mut v, mut a, mut s) = (wa::Message::default(), wa::Message::default(), wa::Message::default());
+    v.video_message = MessageField::some(video);
+    a.audio_message = MessageField::some(audio);
+    s.sticker_message = MessageField::some(sticker);
+    let shown = |m: &wa::Message| {
+        let c = content_of(m).unwrap();
+        let media = wa::Message::decode_from_slice(&c.media).unwrap();
+        (c.kind, c.text, c.mime, media == *m)
+    };
+    assert_eq!(shown(&v), ("video", "clip".into(), "video/mp4".into(), true));
+    assert_eq!(shown(&a), ("audio", String::new(), "audio/ogg".into(), true));
+    assert_eq!(shown(&s), ("sticker", String::new(), "image/webp".into(), true));
+}
+
+#[test]
+fn a_contact_card_and_polls_show_as_text() {
+    let mut card = wa::message::ContactMessage::default();
+    card.display_name = Some("Bo".into());
+    let mut m = wa::Message::default();
+    m.contact_message = MessageField::some(card);
+    assert_eq!(content_of(&m).unwrap().text, "Contact: Bo");
+    let mut poll = wa::message::PollCreationMessage::default();
+    poll.name = Some("Lunch?".into());
+    let (mut first, mut third) = (wa::Message::default(), wa::Message::default());
+    first.poll_creation_message = MessageField::some(poll.clone());
+    third.poll_creation_message_v3 = MessageField::some(poll);
+    assert_eq!((content_of(&first).unwrap().text, content_of(&third).unwrap().kind), ("Poll: Lunch?".to_string(), "other"));
+}
+
+#[test]
+fn an_edit_to_nothing_shown_is_no_edit() {
+    let mut change = wa::message::ProtocolMessage::default();
+    change.r#type = Some(ChangeType::MESSAGE_EDIT);
+    assert_eq!(edit_of(&change, "c", "s", false), None);
+    change.edited_message = MessageField::some(wa::Message::default());
+    assert_eq!(edit_of(&change, "c", "s", false), None);
+}
+
+#[test]
+fn other_protocol_messages_are_no_edit() {
+    let mut change = wa::message::ProtocolMessage::default();
+    change.r#type = Some(ChangeType::EPHEMERAL_SETTING);
+    assert_eq!(edit_of(&change, "c", "s", false), None);
+    assert_eq!(edit_of(&wa::message::ProtocolMessage::default(), "c", "s", false), None);
+}
