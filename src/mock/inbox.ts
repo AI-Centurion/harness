@@ -1,4 +1,4 @@
-import type { Conversation, Message } from "../inbox/types";
+import type { Conversation, Email, Message, Person } from "../inbox/types";
 
 // The inbox's commands answered with made-up chats.
 const now = Math.floor(Date.now() / 1000);
@@ -6,13 +6,15 @@ const conversation = (id: number, name: string, last_text: string, more: Partial
   id, service: "whatsapp", name, group: false, number: null, muted: false, tab_opened_at: id, unread: 0, last_text, last_kind: "text", last_from_me: false, last_at: now - id * 3000, projects: [], agent_item: null, ...more,
 });
 const message = (id: number, text: string, more: Partial<Message> = {}): Message => ({
-  id, sender: "Maria Smith", from_me: false, kind: "text", text, file_name: "", mime: "", sent_at: now - 9000 + id * 300, edited: false, deleted: false, seen_by_claude: false, ...more,
+  id, sender: "Maria Smith", from_me: false, kind: "text", text, file_name: "", mime: "", sent_at: now - 9000 + id * 300, edited: false, deleted: false, seen_by_claude: false, email: null, ...more,
 });
 const conversations = [
   conversation(1, "Maria Smith", "Could you look at the new lease today?", { unread: 2, number: "+44 7700 900111" }),
   conversation(2, "Oak Street project", "Plans attached", { group: true, unread: 5, muted: true, tab_opened_at: null }),
   conversation(3, "+44 7700 900123", "", { last_kind: "audio", number: "+44 7700 900123" }),
   conversation(4, "Tom Baker", "See you Thursday", { last_from_me: true, service: "google_messages" }),
+  conversation(5, "Priya Patel", "Do you ship to Leeds?", { service: "instagram" }),
+  conversation(6, "Lease renewal, 14 Elm Road", "The landlord agreed to the longer notice period.", { service: "gmail", group: true, unread: 1 }),
 ];
 const messages = [
   message(1, "Morning! Did the landlord get back to you?"),
@@ -22,16 +24,36 @@ const messages = [
   message(5, "Could you look at the new lease today?"),
 ];
 
+const maria: Person = { name: "Maria Smith", address: "maria@oak.example", me: false };
+const sam: Person = { name: "Sam Lee", address: "sam@oak.example", me: false };
+const will: Person = { name: "Will", address: "will@acme.example", me: true };
+const email = (more: Partial<Email> = {}): Email => ({ subject: "Lease renewal, 14 Elm Road", recipients: [will], quoted: "", attachments: [], reply_to: [maria], reply_all_cc: [], ...more });
+const emails = [
+  message(61, "Hi Will, our lease ends in March and we'd like to stay another year.", { sent_at: now - 90_000, email: email() }),
+  message(62, "Thanks Maria. I'll ask the landlord about a longer notice period.", { sent_at: now - 86_000, from_me: true, email: email({ recipients: [maria] }) }),
+  message(63, "Hi Will,\n\nThe landlord agreed to the longer notice period. The new lease is attached. Could you read clause 7 before we sign on Friday?\n\nSam is copied in, as he'll be paying the deposit.\n\nMaria", {
+    sent_at: now - 600,
+    email: email({ recipients: [will, sam], reply_all_cc: [sam], quoted: "On Wednesday Will wrote:\n> I'll ask the landlord about a longer notice period.", attachments: [{ part: "1", file_name: "Smith lease v3.pdf", size: 240_000 }] }),
+  }),
+];
+const isEmail = (id: unknown) => conversations.some((c) => c.id === id && c.service === "gmail");
+
 export const inboxAnswers = {
   whatsapp_status: () => ({ state: "connected", code: null, account: "+44 7700 900456", error: null }),
   google_messages_status: () => ({ state: "linking", code: null, emoji: "🦊", account: null, error: null }),
+  instagram_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
+  gmail_status: () => ({ state: "connected", code: null, account: "will@acme.example", error: null }),
+  gmail_tab_emails: () => "primary",
+  set_gmail_tab_emails: () => null,
   inbox_conversations: () => conversations,
-  inbox_messages: () => messages,
+  inbox_messages: (a?: Record<string, unknown>) => (isEmail(a?.conversation) ? emails : messages),
   read_inbox_conversation: () => null,
   open_inbox_conversation: () => null,
   end_inbox_conversation: () => null,
   mute_inbox_conversation: () => null,
   send_inbox_message: () => null,
+  send_email_reply: () => null,
+  save_email_attachment: () => null,
 };
 
 type Args = Record<string, unknown>;
@@ -53,7 +75,7 @@ export function inboxAnswersWith(messagingOn: boolean) {
     ...inboxAnswers,
     messaging_enabled: () => messagingOn,
     inbox_conversations: () => (messagingOn ? current : []),
-    inbox_messages: (a: Args) => messages.map((m) => ({ ...m, seen_by_claude: seen.has(given(a).conversation) && m.id < messages.length })),
+    inbox_messages: (a: Args) => inboxAnswers.inbox_messages(a).map((m, i, all) => ({ ...m, seen_by_claude: seen.has(given(a).conversation) && i < all.length - 1 })),
     set_inbox_projects: (a: Args) => change(given(a).conversation, { projects: given(a).projects }),
     bring_claude_into_inbox_conversation: (a: Args) => (seen.add(given(a).conversation), change(given(a).conversation, { agent_item: INBOX_CLAUDE })),
     name_inbox_contact: (a: Args & { name?: string }) => change(given(a).conversation, { name: a.name }),

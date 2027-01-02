@@ -72,6 +72,17 @@ test("only Send sends the reply, and empties the box", async () => {
   expect(shared.inbox.refresh).toHaveBeenCalled();
 });
 
+test("Enter sends a chat reply, and ⇧Enter starts a new line", async () => {
+  backend(inboxAnswers);
+  chat(openOnMaria());
+  const reply = screen.getByRole("textbox", { name: "Reply" });
+  fireEvent.change(reply, { target: { value: "on my way" } });
+  await act(async () => void fireEvent.keyDown(reply, { key: "Enter", shiftKey: true }));
+  expect(calls("send_inbox_message")).toEqual([]);
+  await act(async () => void fireEvent.keyDown(reply, { key: "Enter" }));
+  expect(calls("send_inbox_message")).toEqual([{ conversation: MARIA.id, text: "on my way" }]);
+});
+
 test("a reply that could not be sent stays in the box, with the error shown", async () => {
   backend({ ...inboxAnswers, send_inbox_message: () => Promise.reject("WhatsApp is disconnected") });
   chat(openOnMaria());

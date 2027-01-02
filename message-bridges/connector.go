@@ -116,7 +116,7 @@ func stateMessage(s *status.BridgeState) string {
 	if s.Message != "" {
 		return s.Message
 	}
-	return fmt.Sprintf("The phone's link ended (%s).", s.Error)
+	return fmt.Sprintf("The account's link ended (%s).", s.Error)
 }
 
 // awaitStatus gives the result of sending the text in event.
@@ -134,7 +134,7 @@ func (h *harnessConnector) SendMessageStatus(_ context.Context, s *bridgev2.Mess
 	switch s.Status {
 	case event.MessageStatusSuccess:
 	case event.MessageStatusFail, event.MessageStatusRetriable:
-		failure = errors.New("The phone could not send this.")
+		failure = errors.New("This could not be sent.")
 		if s.Message != "" {
 			failure = errors.New(s.Message)
 		} else if s.InternalError != nil {
@@ -154,7 +154,7 @@ func (h *harnessConnector) SendMessageStatus(_ context.Context, s *bridgev2.Mess
 		}
 		return
 	}
-	// The phone took the text and failed later.
+	// The service took the text and failed later.
 	if text, ok := h.sent[about.SourceEventID]; ok && failure != nil {
 		delete(h.sent, about.SourceEventID)
 		emitFromBridge(harnessEvent{Type: "update", Edits: []edit{{

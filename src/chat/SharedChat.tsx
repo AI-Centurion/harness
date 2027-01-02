@@ -176,7 +176,7 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
         </h2>
         {open && current && <FollowMeButton />}
         {open && owner && shared.inbox.conversations.length > 0 && (
-          <button className="chat-new" title="Find a WhatsApp or text conversation" onClick={(e) => (e.stopPropagation(), setFindingConversation(true))}>
+          <button className="chat-new" title="Find a conversation or email" onClick={(e) => (e.stopPropagation(), setFindingConversation(true))}>
             <TalkIcon /> Messages
           </button>
         )}
