@@ -1,5 +1,8 @@
 //! Tests of the helper against made-up data and a stand-in for Google.
 
+mod harness_side;
+mod sign_in_tests;
+mod stand_in;
 mod worked_examples;
 
 /// Bytes from lower-case hex.

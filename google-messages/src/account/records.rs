@@ -34,20 +34,17 @@ pub fn translate(account: &mut AccountState, records: &[Fields], read_up_to: i64
             let _ = waiting.send((new.message, new.status));
             continue;
         }
-        let late_id = account.late_confirmations.get(&new.temporary_id).cloned();
-        let kept = account.messages.get(&new.id).cloned().or_else(|| {
-            late_id.map(|harness_id| crate::account::state::KeptMessage {
-                harness_id,
-                ..new.kept.clone()
-            })
-        });
+        let late = account.late_confirmations.remove(&new.temporary_id);
+        let kept = account.messages.get(&new.id).cloned().or(late);
         match kept {
             Some(kept) => match compare(&kept, &new, record, deletions_count) {
                 Change::New => {
                     account.messages.insert(new.id.clone(), new.kept.clone());
                     out.messages.push(new.message);
                 }
-                Change::Ignored => {}
+                Change::Ignored => {
+                    account.messages.entry(new.id.clone()).or_insert(kept);
+                }
                 Change::Edits(edits) => {
                     account
                         .messages

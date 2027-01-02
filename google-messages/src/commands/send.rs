@@ -4,6 +4,7 @@ use std::sync::mpsc::channel;
 
 use crate::account::addresses::{USER, conversation_address, conversation_id};
 use crate::account::messages::is_failure;
+use crate::account::state::KeptMessage;
 use crate::account::updates::fetch_conversation;
 use crate::client::{Client, now_millis};
 use crate::crypto::new_uuid;
@@ -16,6 +17,8 @@ const ACCEPTED: i64 = 1;
 /// Failed for a moment: send the same request again.
 const TEMPORARY_FAILURES: [i64; 2] = [2, 3];
 const REFUSED: i64 = 4;
+/// The status of a message still on its way (PROTOCOL.md 11.2).
+const SENDING: i64 = 5;
 
 /// What to send: the parts of the message, and how Harness shows it until the phone confirms it.
 pub struct Outgoing {
@@ -52,6 +55,7 @@ pub fn send(client: &Client, outgoing: Outgoing) -> Result<(), String> {
         .account()
         .awaiting_confirmation
         .insert(temporary_id.clone(), confirmed);
+    let part_count = outgoing.parts.len();
     let parts = outgoing
         .parts
         .into_iter()
@@ -86,11 +90,21 @@ pub fn send(client: &Client, outgoing: Outgoing) -> Result<(), String> {
             Ok(())
         }
         Err(_) => {
+            let waiting = KeptMessage {
+                conversation: conversation.clone(),
+                harness_id: temporary_id.clone(),
+                sender: USER.into(),
+                from_me: true,
+                status: SENDING,
+                text: outgoing.shown.text.clone(),
+                file_ready: true,
+                parts: part_count,
+                time: now_millis() * 1000,
+                deleted: false,
+            };
             let mut account = client.account();
             account.awaiting_confirmation.remove(&temporary_id);
-            account
-                .late_confirmations
-                .insert(temporary_id.clone(), temporary_id.clone());
+            account.late_confirmations.insert(temporary_id.clone(), waiting);
             drop(account);
             let shown = HarnessMessage {
                 conversation: conversation_address(&conversation),

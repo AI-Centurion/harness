@@ -15,8 +15,9 @@ pub struct AccountState {
     pub messages: HashMap<String, KeptMessage>,
     /// Sends waiting for the phone's first record of their message, by temporary ID.
     pub awaiting_confirmation: HashMap<String, Sender<(Message, i64)>>,
-    /// Harness's ID of a message this client sent, when the phone confirmed it too late: by temporary ID.
-    pub late_confirmations: HashMap<String, String>,
+    /// Sends the phone did not confirm in time, as Harness shows them, under the temporary ID that is also their ID in
+    /// Harness, until the phone's first record of them arrives.
+    pub late_confirmations: HashMap<String, KeptMessage>,
     /// The phone's database is syncing, or the conversations are being listed again: a "deleted" status then means
     /// nothing (PROTOCOL.md 11.4).
     pub syncing: bool,
