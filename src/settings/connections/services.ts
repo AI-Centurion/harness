@@ -1,7 +1,7 @@
 import type { Tone } from "../window/SettingsCard";
 import type { SettingsIconName } from "../window/SettingsIcon";
 
-export type ServiceId = "slack" | "jira" | "whatsapp" | "google_messages" | "instagram" | "telegram" | "gmail" | "teams" | "google";
+export type ServiceId = "slack" | "jira" | "whatsapp" | "google_messages" | "instagram" | "telegram" | "discord" | "linkedin" | "gmail" | "teams" | "google";
 
 // A service Harness can connect to. `messaging`: only for the users messaging is on for. `cancelCommand`: stops
 // a sign-in that has not finished.
@@ -22,6 +22,8 @@ export const SERVICES: Service[] = [
   { id: "google_messages", name: "Google Messages", icon: "speechBox", tone: "accent", note: "Texts from an Android phone", messaging: true, cancelCommand: "unlink_google_messages" },
   { id: "instagram", name: "Instagram", icon: "instagram", tone: "pr", note: "Direct messages", messaging: true, cancelCommand: "unlink_instagram" },
   { id: "telegram", name: "Telegram", icon: "telegram", tone: "accent", note: "Chats and groups", messaging: true, cancelCommand: "unlink_telegram" },
+  { id: "discord", name: "Discord", icon: "discord", tone: "pr", note: "Direct messages and mentions", messaging: true, cancelCommand: "unlink_discord" },
+  { id: "linkedin", name: "LinkedIn", icon: "linkedin", tone: "series-1", note: "Messages", messaging: true, cancelCommand: "unlink_linkedin" },
   { id: "gmail", name: "Gmail", icon: "envelope", tone: "pr", note: "Read and answer email", messaging: true, cancelCommand: "unlink_gmail" },
   { id: "teams", name: "Microsoft Teams", icon: "teams", tone: "pr", note: "Chats from a work or school account", messaging: true, cancelCommand: "unlink_teams" },
   { id: "google", name: "Google", icon: "drive", tone: "ok", note: "Drive documents and contacts", messaging: true, cancelCommand: "google_cancel_sign_in" },
@@ -32,6 +34,4 @@ export const COMING_SOON: { name: string; icon: SettingsIconName; tone: Tone; no
   { name: "Facebook Messenger", icon: "facebook", tone: "series-1" },
   { name: "Outlook", icon: "envelope", tone: "series-1" },
   { name: "Signal", icon: "speechBubble", tone: "series-1" },
-  { name: "Discord", icon: "discord", tone: "pr" },
-  { name: "LinkedIn", icon: "linkedin", tone: "series-1" },
 ];

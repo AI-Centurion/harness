@@ -112,7 +112,7 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   messages still show in a tab that is open for another reason.
 - Settings → Slack lists the muted senders of the signed-in workspace, each with an Unmute button.
 
-**Messaging** (WhatsApp, Google Messages, Instagram, Telegram, Gmail and Microsoft Teams tabs in Collaborate, for the users it is switched on for)
+**Messaging** (WhatsApp, Google Messages, Instagram, Telegram, Discord, Gmail and Microsoft Teams tabs in Collaborate, for the users it is switched on for)
 - A new message from a person opens a tab for the conversation. Only your Send button, or Enter, sends a reply.
 - In a Google Messages (text) chat, the paperclip at the left of Send attaches photos and files, several at a time and of
   any type; pasting a photo into the reply box, or dropping files on it, attaches them too. Send works with no text.
@@ -121,7 +121,7 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 - Files over 100 MiB say "Not added: too large to send in a text chat" and are left out. A carrier may refuse a smaller
   file in a chat that goes as MMS; the message in the chat then says "Not sent: the file is too large for this
   conversation".
-- WhatsApp, Instagram and Telegram chats send text only.
+- WhatsApp, Instagram, Telegram and Discord chats send text only.
 - Microsoft Teams: check it on the Connections page, then Sign in with Microsoft on its page, in the browser. Only work
   and school accounts work; Microsoft does not let apps read a personal account's Teams chats. Some organizations let
   only their administrator approve apps: the page then says so, and once it is approved, sign in again.
@@ -141,6 +141,19 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 - Harness marks a chat read in Telegram once you read it in its tab. Claude reads a chat only once you press Bring in
   Claude.
 - Disconnect signs Harness out of the account and deletes Harness's copy of its chats.
+
+**Discord** (Settings → Connections, then Settings → Discord; for the users messaging is on for)
+- Harness signs in to your own Discord account, not a bot. Discord does not allow other programs on a personal account,
+  so it may lock or close the account; the page says so above Sign in to Discord.
+- Sign in to Discord opens Discord's own page in a window that keeps nothing once closed. Two-factor and captcha steps
+  work there as usual; once Discord shows your chats, the window closes and Harness keeps the sign-in on this Mac.
+- A new direct or group message opens a tab in Collaborate, with older messages, names, photos and files. In a server,
+  only a message that mentions you or one of your roles opens a tab; @everyone and @here do not. Conversations and
+  servers muted in Discord open no tabs.
+- Harness marks a conversation read in Discord once you read it in its tab, and sends no typing signals. Claude reads a
+  conversation only once you press Bring in Claude.
+- When Discord ends the sign-in, the page says so; sign in again to go on.
+- Disconnect signs Harness out of the account and deletes Harness's copy of its chats and files.
 
 **Jira and GitHub comments** (the comment tabs in Collaborate)
 - Every 2 minutes Harness looks for new comments on the Jira tickets, GitHub issues and pull requests that involve you

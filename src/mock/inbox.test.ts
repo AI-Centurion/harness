@@ -27,8 +27,8 @@ test("naming a contact renames its conversation, and Claude has then seen all bu
 });
 
 test("every service has a status, and what changes nothing in the mock answers null", () => {
-  const statuses = [inboxAnswers.whatsapp_status(), inboxAnswers.google_messages_status(), inboxAnswers.instagram_status(), inboxAnswers.telegram_status(), inboxAnswers.gmail_status(), inboxAnswers.teams_status()];
-  expect(statuses.map((s) => s.state)).toEqual(["connected", "linking", "unlinked", "connected", "connected", "connected"]);
+  const statuses = [inboxAnswers.whatsapp_status(), inboxAnswers.google_messages_status(), inboxAnswers.instagram_status(), inboxAnswers.telegram_status(), inboxAnswers.discord_status(), inboxAnswers.linkedin_status(), inboxAnswers.gmail_status(), inboxAnswers.teams_status()];
+  expect(statuses.map((s) => s.state)).toEqual(["connected", "linking", "unlinked", "connected", "connected", "unlinked", "connected", "connected"]);
   expect(inboxAnswers.gmail_tab_emails()).toBe("primary");
   const unchanging = ["set_gmail_tab_emails", "read_inbox_conversation", "open_inbox_conversation", "end_inbox_conversation", "mute_inbox_conversation", "send_inbox_message", "send_email_reply", "save_email_attachment", "add_outgoing_file_part", "remove_outgoing_file", "send_inbox_file", "link_teams", "unlink_teams"] as const;
   expect(unchanging.map((command) => inboxAnswers[command]())).toEqual(unchanging.map(() => null));
@@ -65,4 +65,13 @@ test("a Teams chat has an edited message, and a Teams group a photo, a deleted m
   const group = on.inbox_conversations().find((c) => c.service === "teams" && c.group)!;
   expect(on.inbox_messages({ conversation: chat.id }).at(-1)!.edited).toBe(true);
   expect(on.inbox_messages({ conversation: group.id }).map((m) => [m.kind, m.deleted])).toEqual([["text", false], ["image", false], ["text", true], ["document", false]]);
+});
+
+test("Discord has a direct message, a group, and a server channel whose newest message mentions the user with a photo", () => {
+  const on = inboxAnswersWith(true);
+  const discord = on.inbox_conversations().filter((c) => c.service === "discord");
+  expect(discord.map((c) => c.group)).toEqual([false, true, true]);
+  const server = discord.find((c) => c.name.startsWith("#"))!;
+  const newest = on.inbox_messages({ conversation: server.id }).at(-1)!;
+  expect([newest.kind, newest.text]).toEqual(["image", "@Will Carter which oolong was it you brought last week?"]);
 });

@@ -1,4 +1,5 @@
 import { type ReactNode } from "react";
+import { SERVICE_SHAPES } from "./settings/window/serviceShapes";
 
 // 12px line icons drawn in the icon colour (--icon): a panel group's type on its heading, or, with a `label`
 // (read out and shown on hover), what a pull request row says about you. `className` adds to "icon", for an icon that
@@ -296,6 +297,13 @@ const TelegramIcon = () => (
   </Icon>
 );
 
+// A game controller's face: a Discord chat.
+const DiscordIcon = () => (
+  <Icon>
+    <path d="M3.5 3.5c1.5-.5 3.5-.5 5 0 1 1.5 1.5 3 1.5 5-1 .75-1.5 1-2 1l-.5-1M3.5 3.5c-1 1.5-1.5 3-1.5 5 1 .75 1.5 1 2 1l.5-1M4 8c1.25.5 2.75.5 4 0M4.75 6v.25M7.25 6v.25" />
+  </Icon>
+);
+
 const EnvelopeIcon = () => (
   <Icon>
     <path d="M1.5 2.5h9v7h-9zM1.5 3L6 6.5 10.5 3" />
@@ -310,6 +318,15 @@ const TeamsIcon = () => (
 const InstagramIcon = () => (
   <Icon>
     <path d="M4 1.5h4A2.5 2.5 0 0 1 10.5 4v4A2.5 2.5 0 0 1 8 10.5H4A2.5 2.5 0 0 1 1.5 8V4A2.5 2.5 0 0 1 4 1.5zM6 4.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM8.4 3.6h.01" />
+  </Icon>
+);
+
+// LinkedIn's mark as the Connections page draws it, halved from its 24px grid, with the line kept as thick as the others.
+const LinkedInIcon = () => (
+  <Icon>
+    <g transform="scale(0.5)" strokeWidth="2.4">
+      {SERVICE_SHAPES.linkedin}
+    </g>
   </Icon>
 );
 
@@ -383,4 +400,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PaperclipIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TeamsIcon, TelegramIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DiscordIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LinkedInIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PaperclipIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TeamsIcon, TelegramIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };

@@ -7,11 +7,13 @@ import { ConnectionsPage } from "./connections/ConnectionsPage";
 import type { ServiceId } from "./connections/services";
 import { useConnections } from "./connections/useConnections";
 import { GeneralPage } from "./GeneralPage";
+import { DiscordSettings } from "./DiscordSettings";
 import { GoogleSettings } from "../google/GoogleSettings";
 import { GmailSettings } from "./GmailSettings";
 import { GoogleMessagesSettings } from "./GoogleMessagesSettings";
 import { InstagramSettings } from "./InstagramSettings";
 import { JiraSettings } from "./JiraSettings";
+import { LinkedInSettings } from "./LinkedInSettings";
 import { PersonasPage } from "./personas/PersonasPage";
 import { RemoteWorkPage } from "./remoteWork/RemoteWorkPage";
 import { SlackSettings } from "./SlackSettings";
@@ -32,6 +34,8 @@ const SERVICE_PAGES: Record<ServiceId, ComponentType<{ showConnected: (connected
   google_messages: GoogleMessagesSettings,
   instagram: InstagramSettings,
   telegram: TelegramSettings,
+  discord: DiscordSettings,
+  linkedin: LinkedInSettings,
   gmail: GmailSettings,
   teams: TeamsSettings,
   google: GoogleSettings,

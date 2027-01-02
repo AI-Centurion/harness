@@ -1,21 +1,20 @@
 //! Linking a messaging account by signing in on the service's own website, in a window that keeps nothing once closed.
-//! The website's cookies then go to the service's helper, which links the account with them.
+//! The website's cookies, or a token its page keeps, then go to the service's helper, which links the account with them.
+//! Neither is logged, put in an error or shown.
 
-use std::collections::HashMap;
+mod handover;
+
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use tauri::webview::Cookie;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use super::helper::Helper;
 use super::MessagingEnabled;
+pub use handover::Handover;
 
 /// Google refuses to sign in a browser it does not know, and the webview's own name leaves out Safari.
 const SAFARI: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
-
-/// A cookie's name and the site it belongs to.
-pub type CookieName = (&'static str, &'static str);
 
 /// Runs a script on the window's page and gives its result.
 type PageCheck = fn(&WebviewWindow, &str) -> Result<String, String>;
@@ -27,9 +26,7 @@ pub struct SignInWindow {
     pub page: &'static str,
     /// Whether the window is at a page that shows only once the user has signed in.
     pub is_signed_in: fn(&Url) -> bool,
-    pub needed_cookies: &'static [CookieName],
-    /// Sent too when the account has them.
-    pub optional_cookies: &'static [CookieName],
+    pub handover: Handover,
     /// For a script the service may want run on its page before it links the account.
     pub run_check: Option<PageCheck>,
 }
@@ -71,9 +68,9 @@ impl SignInWindow {
             .user_agent(SAFARI)
             .build()
             .map_err(|e| e.to_string())?;
-        let cookies = self.wait_for_cookies(app, helper, &window)?;
+        let handed_over = self.wait_for_handover(app, helper, &window)?;
         let _ = window.hide();
-        let answer = ask_when_ready(helper, json!({ "type": "sign_in", "cookies": cookies }))?;
+        let answer = ask_when_ready(helper, sign_in_command(handed_over))?;
         if let Some(script) = answer["script"].as_str() {
             let run_check = self.run_check.ok_or("The sign-in asks for a check Harness does not know.")?;
             helper.ask(json!({ "type": "sign_in_check", "result": run_check(&window, script)? }))?;
@@ -81,33 +78,39 @@ impl SignInWindow {
         Ok(())
     }
 
-    /// Waits for the user to sign in, which ends on the service's own page with its cookies set.
-    fn wait_for_cookies(&self, app: &AppHandle, helper: &Helper, window: &WebviewWindow) -> Result<HashMap<String, String>, String> {
-        let started = Instant::now();
-        while started.elapsed() < Duration::from_secs(15 * 60) {
-            std::thread::sleep(Duration::from_secs(1));
+    /// Waits for the user to sign in, which ends on the service's own page with its cookies set or its token kept.
+    /// Gives what the sign_in command carries: `cookies` or `token`. Two-factor and captcha steps come before that page.
+    fn wait_for_handover(&self, app: &AppHandle, helper: &Helper, window: &WebviewWindow) -> Result<Value, String> {
+        let every_second = Repeat { pause: Duration::from_secs(1), limit: Duration::from_secs(15 * 60) };
+        every_second.until_some(|| {
             if app.get_webview_window(self.label).is_none() || !helper.is_running() {
                 return Err("The sign-in window was closed before the sign-in finished.".into());
             }
             if !window.url().is_ok_and(|url| (self.is_signed_in)(&url)) {
-                continue;
+                return Ok(None);
             }
-            if let Some(cookies) = self.pick_cookies(&window.cookies().map_err(|e| e.to_string())?) {
-                return Ok(cookies);
+            self.handover.collect(window)
+        })
+    }
+}
+
+/// How often a step is tried again, and for how long.
+struct Repeat {
+    pause: Duration,
+    limit: Duration,
+}
+
+impl Repeat {
+    /// Tries `step` after each pause until it gives something or fails; fails once `limit` has passed.
+    fn until_some<T>(&self, mut step: impl FnMut() -> Result<Option<T>, String>) -> Result<T, String> {
+        let started = Instant::now();
+        while started.elapsed() < self.limit {
+            std::thread::sleep(self.pause);
+            if let Some(found) = step()? {
+                return Ok(found);
             }
         }
         Err("The sign-in took too long. Try again.".into())
-    }
-
-    /// The cookies the helper wants, or None while a needed one is missing.
-    fn pick_cookies(&self, all: &[Cookie]) -> Option<HashMap<String, String>> {
-        let value = |(name, site): &CookieName| {
-            let cookie = all.iter().find(|c| c.name() == *name && c.domain().is_some_and(|d| d.trim_start_matches('.') == *site))?;
-            Some((name.to_string(), cookie.value().to_string()))
-        };
-        let mut picked = self.needed_cookies.iter().map(value).collect::<Option<HashMap<_, _>>>()?;
-        picked.extend(self.optional_cookies.iter().filter_map(value));
-        Some(picked)
     }
 }
 
@@ -122,36 +125,50 @@ fn ask_when_ready(helper: &Helper, command: Value) -> Result<Value, String> {
     helper.ask(command)
 }
 
+/// The helper's sign_in command, carrying the cookies or token the window handed over.
+fn sign_in_command(mut handed_over: Value) -> Value {
+    handed_over["type"] = json!("sign_in");
+    handed_over
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const WINDOW: SignInWindow = SignInWindow {
-        label: "test",
-        title: "Test",
-        page: "https://chat.test",
-        is_signed_in: |_| true,
-        needed_cookies: &[("session", "chat.test"), ("user", "chat.test")],
-        optional_cookies: &[("device", "chat.test")],
-        run_check: None,
-    };
+    #[test]
+    fn the_sign_in_command_carries_what_the_window_handed_over() {
+        let command = sign_in_command(json!({ "token": "made-up-token" }));
+        assert_eq!(command, json!({ "type": "sign_in", "token": "made-up-token" }));
+    }
 
-    fn cookie(name: &'static str, value: &'static str, site: &'static str) -> Cookie<'static> {
-        Cookie::build((name, value)).domain(site).build()
+    const QUICK: Repeat = Repeat { pause: Duration::from_millis(1), limit: Duration::from_millis(200) };
+
+    #[test]
+    fn a_step_is_tried_again_until_it_gives_something() {
+        let mut tries = 0;
+        let found = QUICK.until_some(|| {
+            tries += 1;
+            Ok((tries == 3).then_some("handed over"))
+        });
+        assert_eq!((found, tries), (Ok("handed over"), 3));
     }
 
     #[test]
-    fn nothing_is_picked_while_a_needed_cookie_is_missing_or_another_sites() {
-        assert_eq!(WINDOW.pick_cookies(&[cookie("session", "s", ".chat.test")]), None);
-        assert_eq!(WINDOW.pick_cookies(&[cookie("session", "s", "chat.test"), cookie("user", "u", "other.test")]), None);
+    fn a_failed_step_ends_the_wait_with_its_error() {
+        let found: Result<(), String> = QUICK.until_some(|| Err("The sign-in window was closed before the sign-in finished.".into()));
+        assert_eq!(found.unwrap_err(), "The sign-in window was closed before the sign-in finished.");
     }
 
     #[test]
-    fn the_needed_cookies_are_picked_with_the_optional_ones_there_are_and_no_others() {
-        let needed = [cookie("session", "s", ".chat.test"), cookie("user", "u", "chat.test"), cookie("advert", "a", "chat.test")];
-        let picked = |all: &[(&str, &str)]| Some(all.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect());
-        assert_eq!(WINDOW.pick_cookies(&needed), picked(&[("session", "s"), ("user", "u")]));
-        let with_device: Vec<_> = needed.into_iter().chain([cookie("device", "d", "chat.test")]).collect();
-        assert_eq!(WINDOW.pick_cookies(&with_device), picked(&[("session", "s"), ("user", "u"), ("device", "d")]));
+    fn the_wait_gives_up_once_its_limit_has_passed() {
+        let found: Result<(), String> = Repeat { pause: Duration::from_millis(1), limit: Duration::from_millis(20) }.until_some(|| Ok(None));
+        assert_eq!(found.unwrap_err(), "The sign-in took too long. Try again.");
+    }
+
+    #[test]
+    fn a_helper_that_is_not_running_is_not_waited_for() {
+        let helper = Helper::new(&super::super::discord::DISCORD);
+        let asked = ask_when_ready(&helper, json!({ "type": "sign_in" }));
+        assert_eq!(asked.unwrap_err(), "The Discord helper did not start.");
     }
 }

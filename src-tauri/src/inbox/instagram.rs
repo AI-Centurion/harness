@@ -4,7 +4,7 @@ use tauri::Url;
 
 use super::helper::Service;
 use super::helper_build::HelperSource;
-use super::sign_in_window::SignInWindow;
+use super::sign_in_window::{Handover, SignInWindow};
 
 pub const INSTAGRAM: Service = Service { id: "instagram", name: "Instagram", source: HelperSource::GoModule("message-bridges"), arguments: &["instagram"], link_argument: Some("link"), environment: None };
 
@@ -13,8 +13,10 @@ pub static SIGN_IN: SignInWindow = SignInWindow {
     title: "Sign in to Instagram",
     page: "https://www.instagram.com/accounts/login/",
     is_signed_in,
-    needed_cookies: &[("sessionid", "instagram.com"), ("csrftoken", "instagram.com"), ("ds_user_id", "instagram.com")],
-    optional_cookies: &[("rur", "instagram.com"), ("shbid", "instagram.com"), ("shbts", "instagram.com"), ("mid", "instagram.com"), ("ig_did", "instagram.com")],
+    handover: Handover::Cookies {
+        needed: &[("sessionid", "instagram.com"), ("csrftoken", "instagram.com"), ("ds_user_id", "instagram.com")],
+        optional: &[("rur", "instagram.com"), ("shbid", "instagram.com"), ("shbts", "instagram.com"), ("mid", "instagram.com"), ("ig_did", "instagram.com")],
+    },
     run_check: None,
 };
 

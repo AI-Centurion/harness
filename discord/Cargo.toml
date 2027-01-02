@@ -1,0 +1,24 @@
+# The Discord helper: a program of its own that Harness starts, signed in to the user's own account with the token
+# Discord's web page hands over after the user signs in there (src-tauri/src/inbox/discord.rs). A small client over
+# Discord's REST API and gateway, written here rather than taken from a library: mautrix-discord is AGPL, and the Rust
+# Discord libraries (serenity, twilight) are for bot accounts. It runs on threads, not an async runtime: the gateway and
+# each command wait on their own.
+[package]
+name = "harness-discord"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# main.rs sends warnings to stderr, as stdout carries the events.
+log = "0.4"
+# HTTP to Discord's REST API and its file servers, with the TLS setup of the Google Messages helper: rustls, with ring
+# as its cryptography and the Mozilla root certificates built in. MIT OR Apache-2.0.
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# The root certificates for the gateway's TLS, as ureq uses them. CDLA-Permissive-2.0.
+webpki-roots = "1"
+# The gateway's WebSocket, over the TLS stream gateway/socket.rs opens itself. MIT OR Apache-2.0.
+tungstenite = "0.29"
