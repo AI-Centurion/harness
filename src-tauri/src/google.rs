@@ -71,10 +71,6 @@ impl SignIn {
     pub(crate) fn google(&self, db: &Db) -> Result<Google<'static>, CallError> {
         Ok(Google { token: token::access(self, db)?, send: &send })
     }
-
-    pub(crate) fn email(&self, db: &Db) -> Result<Option<String>, String> {
-        with_db(db, |c| account::status(c, self)).map(|s| s.email)
-    }
 }
 
 /// Calls to Google about Drive and contacts.
