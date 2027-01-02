@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::inbox::store::{self, Conversation, Message};
 use crate::inbox::gmail::{self, TabEmails};
 use crate::inbox::outgoing_files::{self, OutgoingFiles};
-use crate::inbox::{account_of, claude, google_messages, helper::Status, instagram, MessagingEnabled, whatsapp, GOOGLE_MESSAGES, INSTAGRAM, WHATSAPP};
+use crate::inbox::{account_of, claude, google_messages, helper::Status, instagram, teams, MessagingEnabled, whatsapp, GOOGLE_MESSAGES, INSTAGRAM, WHATSAPP};
 use crate::{with_db, Db};
 
 /// Whether messaging is on for this user (feature_flags.rs).
@@ -96,6 +96,23 @@ pub(crate) fn set_gmail_tab_emails(db: State<Db>, emails: TabEmails) -> Result<(
     gmail::set_tab_emails(&db, emails)
 }
 
+#[tauri::command(async)]
+pub(crate) fn teams_status() -> Status {
+    teams::status()
+}
+
+/// Opens Microsoft's sign-in in the browser; teams_status has how far it is.
+#[tauri::command(async)]
+pub(crate) fn link_teams(app: AppHandle) -> Result<(), String> {
+    teams::link(&app)
+}
+
+/// Cancels a sign-in that waits; else disconnects and deletes Harness's copy of the chats.
+#[tauri::command(async)]
+pub(crate) fn unlink_teams(app: AppHandle) -> Result<(), String> {
+    teams::unlink(&app)
+}
+
 /// Every conversation, or none while messaging is off.
 #[tauri::command(async)]
 pub(crate) fn inbox_conversations(db: State<Db>, enabled: State<MessagingEnabled>) -> Result<Vec<Conversation>, String> {
@@ -155,9 +172,9 @@ pub(crate) fn mute_inbox_conversation(app: AppHandle, db: State<Db>, conversatio
 
 /// Sends `text` as the user; the user's Send button.
 #[tauri::command(async)]
-pub(crate) fn send_inbox_message(db: State<Db>, conversation: i64, text: String) -> Result<(), String> {
+pub(crate) fn send_inbox_message(app: AppHandle, db: State<Db>, conversation: i64, text: String) -> Result<(), String> {
     let conversation = with_db(&db, |c| store::conversation(c, conversation))?;
-    account_of(&conversation).send(&conversation, &text)
+    account_of(&conversation).send(&app, &conversation, &text)
 }
 
 /// The largest file a text chat sends, in bytes; a larger one is not added to the reply.

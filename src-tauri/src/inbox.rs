@@ -1,6 +1,6 @@
 //! The inbox: people's messages from the services the user connects, for reading and replying in Harness. What it keeps
 //! (store.rs) says nothing specific to one service. Each chat service has a helper program (helper.rs); Harness reads
-//! Gmail itself (gmail.rs). Claude reads a conversation (claude.rs) only when the user brings it in, and only the
+//! Gmail (gmail.rs) and Microsoft Teams (teams.rs) itself. Claude reads a conversation (claude.rs) only when the user brings it in, and only the
 //! user's Send button sends.
 
 pub(crate) mod claude;
@@ -15,6 +15,7 @@ mod media_file;
 pub(crate) mod outgoing_files;
 mod sign_in_window;
 pub(crate) mod store;
+pub(crate) mod teams;
 pub(crate) mod whatsapp;
 
 use std::path::Path;
@@ -56,6 +57,7 @@ pub(crate) fn start(app: &AppHandle, enabled: bool) {
     }
     if enabled {
         gmail::start(app);
+        teams::start(app);
     }
 }
 
@@ -63,9 +65,13 @@ pub(crate) fn start(app: &AppHandle, enabled: bool) {
 pub(crate) enum LinkedAccount {
     Chats(&'static Helper),
     Gmail,
+    Teams,
 }
 
 pub(crate) fn account_of(conversation: &Conversation) -> LinkedAccount {
+    if conversation.service == teams::ID {
+        return LinkedAccount::Teams;
+    }
     let helper = helpers().into_iter().find(|h| h.service.id == conversation.service);
     helper.map_or(LinkedAccount::Gmail, LinkedAccount::Chats)
 }
@@ -76,6 +82,7 @@ impl LinkedAccount {
         match self {
             LinkedAccount::Chats(helper) => helper.name(),
             LinkedAccount::Gmail => gmail::NAME,
+            LinkedAccount::Teams => teams::NAME,
         }
     }
 
@@ -83,13 +90,15 @@ impl LinkedAccount {
         match self {
             LinkedAccount::Chats(helper) => helper.mark_read(conversation, messages),
             LinkedAccount::Gmail => gmail::mark_read(&app.state::<Db>(), messages),
+            LinkedAccount::Teams => teams::mark_read(&app.state::<Db>(), conversation),
         }
     }
 
     /// Sends a chat message. An email is answered with `gmail::send_reply`, which says to whom.
-    pub(crate) fn send(&self, to: &Conversation, text: &str) -> Result<(), String> {
+    pub(crate) fn send(&self, app: &AppHandle, to: &Conversation, text: &str) -> Result<(), String> {
         match self {
             LinkedAccount::Chats(helper) => helper.send(to, text),
+            LinkedAccount::Teams => teams::send(app, to, text),
             LinkedAccount::Gmail => Err("Reply to one of the conversation's emails.".into()),
         }
     }
@@ -111,6 +120,7 @@ impl LinkedAccount {
                 // Gmail's files come with no type, only a name.
                 media_file::ready_to_open(&path, "application/octet-stream", &path.to_string_lossy())
             }
+            LinkedAccount::Teams => teams::download(app, from, message),
         }
     }
 }
