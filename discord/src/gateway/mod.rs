@@ -2,28 +2,22 @@
 //! session, so nothing sent meanwhile is lost), is kept alive with heartbeats, and hands each event on. A dropped
 //! connection is tried again after a wait that doubles up to a minute; a rejected sign-in ends it.
 
+mod outcome;
+mod resume;
 mod socket;
+mod waits;
 
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
 use crate::helper::Helper;
 use crate::session::Token;
-use socket::{Ended, Socket};
-
-/// What the connection waits between tries.
-#[derive(Clone)]
-pub struct Timing {
-    pub first_retry: Duration,
-    pub longest_retry: Duration,
-}
-
-impl Timing {
-    pub fn discord() -> Timing {
-        Timing { first_retry: Duration::from_secs(1), longest_retry: Duration::from_secs(60) }
-    }
-}
+use outcome::Outcome;
+use resume::Resume;
+use socket::Socket;
+pub use waits::Timing;
+use waits::{jitter, sleep_unless_stopping};
 
 pub enum GatewayEnd {
     /// The helper is stopping.
@@ -31,32 +25,6 @@ pub enum GatewayEnd {
     /// Discord no longer takes the sign-in.
     SignedOut,
 }
-
-/// What resuming the last session needs.
-#[derive(Default)]
-struct Resume {
-    session_id: String,
-    url: String,
-    sequence: Option<i64>,
-}
-
-/// How one connection ended.
-enum Outcome {
-    Stopped,
-    SignedOut,
-    /// Discord refused in a way no retry mends.
-    Fatal(String),
-    /// Try again; `fresh`: start a new session rather than resume. `lasted`: whether it was up long enough to count as
-    /// working, which starts the waits between tries afresh.
-    Retry { why: String, fresh: bool, lasted: bool },
-}
-
-/// Close codes after which the session cannot be resumed: invalid sequence, session timed out.
-const FRESH_SESSION_CODES: [u16; 2] = [4007, 4009];
-/// Authentication failed.
-const SIGNED_OUT_CODE: u16 = 4004;
-/// Close codes a user account should never see, which no retry mends: invalid API version, invalid intents and the like.
-const FATAL_CODES: [u16; 5] = [4010, 4011, 4012, 4013, 4014];
 
 /// Keeps the gateway connected until the helper stops or the sign-in is rejected, passing each dispatch's name and data
 /// to `dispatch`.
@@ -86,10 +54,9 @@ pub fn run(helper: &Helper, token: &Token, timing: &Timing, dispatch: &mut dyn F
 }
 
 fn connect_once(helper: &Helper, token: &Token, resume: &mut Resume, dispatch: &mut dyn FnMut(&str, &Value)) -> Outcome {
-    let url = if resume.url.is_empty() { helper.endpoints.gateway.clone() } else { with_query(&resume.url, &helper.endpoints.gateway) };
-    let mut socket = match Socket::connect(&url) {
+    let mut socket = match Socket::connect(&resume.url(&helper.endpoints.gateway)) {
         Ok(socket) => socket,
-        Err(why) => return Outcome::Retry { why, fresh: false, lasted: false },
+        Err(why) => return Outcome::retry(why),
     };
     let started = Instant::now();
     let outcome = keep_up(helper, token, resume, &mut socket, dispatch);
@@ -114,12 +81,8 @@ fn keep_up(helper: &Helper, token: &Token, resume: &mut Resume, socket: &mut Soc
         Ok(None) => return Outcome::Stopped,
         Err(outcome) => return outcome,
     };
-    let opening = match (&resume.sequence, resume.session_id.is_empty()) {
-        (Some(sequence), false) => json!({ "op": 6, "d": { "token": token.secret(), "session_id": resume.session_id, "seq": sequence } }),
-        _ => identify(token),
-    };
-    if let Err(e) = socket.send(&opening) {
-        return retry_after(e);
+    if let Err(e) = socket.send(&resume.opening(token)) {
+        return Outcome::of(e);
     }
     let mut next_beat = Instant::now() + jitter(interval);
     let mut acknowledged = true;
@@ -133,7 +96,7 @@ fn keep_up(helper: &Helper, token: &Token, resume: &mut Resume, socket: &mut Soc
                 return Outcome::Retry { why: "Discord stopped answering the connection's heartbeats.".into(), fresh: false, lasted: ready };
             }
             if let Err(e) = socket.send(&json!({ "op": 1, "d": resume.sequence })) {
-                return retry_after(e);
+                return Outcome::of(e);
             }
             acknowledged = false;
             next_beat = Instant::now() + interval;
@@ -141,18 +104,12 @@ fn keep_up(helper: &Helper, token: &Token, resume: &mut Resume, socket: &mut Soc
         let payload = match socket.read() {
             Ok(Some(payload)) => payload,
             Ok(None) => continue,
-            Err(e) => return retry_after(e),
+            Err(e) => return Outcome::of(e),
         };
         match payload["op"].as_i64() {
             Some(0) => {
-                if let Some(s) = payload["s"].as_i64() {
-                    resume.sequence = Some(s);
-                }
+                resume.note(&payload);
                 let name = payload["t"].as_str().unwrap_or_default();
-                if name == "READY" {
-                    resume.session_id = payload["d"]["session_id"].as_str().unwrap_or_default().into();
-                    resume.url = payload["d"]["resume_gateway_url"].as_str().unwrap_or_default().into();
-                }
                 ready |= name == "READY" || name == "RESUMED";
                 dispatch(name, &payload["d"]);
             }
@@ -181,67 +138,8 @@ fn wait_for_hello(helper: &Helper, socket: &mut Socket) -> Result<Option<Duratio
                 return Ok(Some(Duration::from_millis(millis)));
             }
             Ok(_) => {}
-            Err(e) => return Err(retry_after(e)),
+            Err(e) => return Err(Outcome::of(e)),
         }
     }
-    Err(Outcome::Retry { why: "Discord's gateway did not say hello.".into(), fresh: false, lasted: false })
-}
-
-/// What a user's browser sends to start a session. No presence: the user's own status stays as they set it.
-fn identify(token: &Token) -> Value {
-    json!({
-        "op": 2,
-        "d": {
-            "token": token.secret(),
-            "properties": { "os": "Mac OS X", "browser": "Safari", "device": "", "browser_user_agent": crate::rest::USER_AGENT },
-            "compress": false,
-        }
-    })
-}
-
-fn retry_after(ended: Ended) -> Outcome {
-    match ended {
-        Ended::Closed(Some(SIGNED_OUT_CODE)) => Outcome::SignedOut,
-        Ended::Closed(Some(code)) if FATAL_CODES.contains(&code) => Outcome::Fatal(format!("Discord refused the gateway connection (code {code}).")),
-        Ended::Closed(Some(code)) => Outcome::Retry { why: format!("Discord closed the connection (code {code})."), fresh: FRESH_SESSION_CODES.contains(&code), lasted: false },
-        Ended::Closed(None) => Outcome::Retry { why: "Discord closed the connection.".into(), fresh: false, lasted: false },
-        Ended::Failed(why) => Outcome::Retry { why, fresh: false, lasted: false },
-    }
-}
-
-/// The resume address with the query of the first address, as Discord's resume_gateway_url comes without one.
-fn with_query(resume_url: &str, gateway: &str) -> String {
-    let query = gateway.split_once('?').map(|(_, q)| q).unwrap_or_default();
-    let base = resume_url.trim_end_matches('/');
-    if query.is_empty() || resume_url.contains('?') { resume_url.into() } else { format!("{base}/?{query}") }
-}
-
-/// A part of `longest` that differs each time, so that many clients do not all try again at once.
-fn jitter(longest: Duration) -> Duration {
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
-    longest.mul_f64(f64::from(nanos % 1000) / 1000.0)
-}
-
-/// Sleeps for `wait`, a second at a time; false when the helper began stopping.
-fn sleep_unless_stopping(helper: &Helper, wait: Duration) -> bool {
-    let until = Instant::now() + wait;
-    while Instant::now() < until {
-        if helper.is_stopping() {
-            return false;
-        }
-        std::thread::sleep((until - Instant::now()).min(Duration::from_millis(200)));
-    }
-    !helper.is_stopping()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_resume_address_keeps_the_version_and_encoding() {
-        let gateway = "wss://gateway.discord.gg/?v=9&encoding=json";
-        assert_eq!(with_query("wss://gateway-us-east1-b.discord.gg", gateway), "wss://gateway-us-east1-b.discord.gg/?v=9&encoding=json");
-        assert_eq!(with_query("ws://127.0.0.1:9/?v=9", gateway), "ws://127.0.0.1:9/?v=9");
-    }
+    Err(Outcome::retry("Discord's gateway did not say hello."))
 }
