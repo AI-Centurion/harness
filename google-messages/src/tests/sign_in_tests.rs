@@ -13,7 +13,15 @@ use crate::wire::{Fields, JsonFields};
 
 /// The actions of the requests the helper sent to the phone.
 pub fn actions_sent(google: &StandInGoogle) -> Vec<i64> {
-    google.requests_to(SEND_MESSAGE).iter().map(|r| Fields::parse(&JsonFields::new(&r.json()).message(2).bytes(12)).unwrap().int(2)).collect()
+    google
+        .requests_to(SEND_MESSAGE)
+        .iter()
+        .map(|r| {
+            Fields::parse(&JsonFields::new(&r.json()).message(2).bytes(12))
+                .unwrap()
+                .int(2)
+        })
+        .collect()
 }
 
 #[test]
@@ -22,7 +30,12 @@ fn linking_shows_the_emoji_then_sends_linked_before_anything_about_the_account()
     let folder = TestFolder::new();
     let helper = linked_helper(&google, &folder);
     let events = helper.events();
-    let position = |kind: &str| events.iter().position(|e| e["type"] == kind || e["state"] == kind).unwrap();
+    let position = |kind: &str| {
+        events
+            .iter()
+            .position(|e| e["type"] == kind || e["state"] == kind)
+            .unwrap()
+    };
     let linking = &events[position("linking")];
     assert!(!linking["emoji"].as_str().unwrap().is_empty());
     assert!(position("answer") < position("linking"));
@@ -33,12 +46,20 @@ fn linking_shows_the_emoji_then_sends_linked_before_anything_about_the_account()
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(folder.0.join(SESSION_FILE)).unwrap().permissions().mode();
+        let mode = std::fs::metadata(folder.0.join(SESSION_FILE))
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o600);
-        assert_eq!(std::fs::metadata(&folder.0).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(
+            std::fs::metadata(&folder.0).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
     }
     assert_eq!(&actions_sent(&google)[..2], [44, 45]);
-    wait_until("the take-over after linking", || actions_sent(&google).contains(&16));
+    wait_until("the take-over after linking", || {
+        actions_sent(&google).contains(&16)
+    });
     helper.stop().unwrap();
 }
 
@@ -64,7 +85,10 @@ fn the_wrong_emoji_is_reported() {
     let folder = TestFolder::new();
     let mut helper = RunningHelper::start(&google, &folder, true);
     helper.ask(json!({"type": "sign_in", "cookies": made_up_cookies()}));
-    assert_eq!(helper.wait_for_state("unlinked")["error"], "The wrong emoji was tapped on the phone. Try again.");
+    assert_eq!(
+        helper.wait_for_state("unlinked")["error"],
+        "The wrong emoji was tapped on the phone. Try again."
+    );
 }
 
 #[test]
@@ -74,7 +98,13 @@ fn a_phone_that_does_not_answer_fails_the_sign_in_and_cancels_it() {
     let folder = TestFolder::new();
     let mut helper = RunningHelper::start(&google, &folder, true);
     let answer = helper.ask(json!({"type": "sign_in", "cookies": made_up_cookies()}));
-    assert!(answer["error"].as_str().unwrap().starts_with("Your phone did not answer."), "{answer}");
+    assert!(
+        answer["error"]
+            .as_str()
+            .unwrap()
+            .starts_with("Your phone did not answer."),
+        "{answer}"
+    );
     assert_eq!(actions_sent(&google), [44, 47]);
 }
 
@@ -84,7 +114,10 @@ fn missing_cookies_fail_the_sign_in() {
     let folder = TestFolder::new();
     let mut helper = RunningHelper::start(&google, &folder, true);
     let answer = helper.ask(json!({"type": "sign_in", "cookies": {"SID": "only"}}));
-    assert_eq!(answer["error"], "Google's sign-in cookies are missing. Sign in again.");
+    assert_eq!(
+        answer["error"],
+        "Google's sign-in cookies are missing. Sign in again."
+    );
 }
 
 #[test]
@@ -113,7 +146,11 @@ fn the_bot_check_gives_a_script_and_its_answer_signs_in_as_that_browser() {
     assert_eq!(checked.get("error"), None, "{checked}");
     helper.wait_for("linked", |e| e["type"] == "linked");
     let retry = google.requests_to(SIGN_IN).pop().unwrap();
-    let answer_field = JsonFields::new(&retry.json()).message(2).message(39).field(1).clone();
+    let answer_field = JsonFields::new(&retry.json())
+        .message(2)
+        .message(39)
+        .field(1)
+        .clone();
     assert_eq!(answer_field, "made-up-token");
     assert_eq!(retry.header("user-agent"), Some("Made-up Safari"));
     assert_eq!(retry.header("sec-ch-ua"), None);
@@ -140,6 +177,7 @@ fn a_failed_bot_check_in_the_browser_is_an_error() {
     let folder = TestFolder::new();
     let mut helper = RunningHelper::start(&google, &folder, true);
     helper.ask(json!({"type": "sign_in", "cookies": made_up_cookies()}));
-    let checked = helper.ask(json!({"type": "sign_in_check", "result": json!({"error": "timed out"}).to_string()}));
+    let checked = helper
+        .ask(json!({"type": "sign_in_check", "result": json!({"error": "timed out"}).to_string()}));
     assert_eq!(checked["error"], BLOCKED);
 }

@@ -45,7 +45,10 @@ pub struct TestFolder(pub PathBuf);
 
 impl TestFolder {
     pub fn new() -> TestFolder {
-        TestFolder(std::env::temp_dir().join(format!("harness-google-messages-test-{}", crate::crypto::new_uuid())))
+        TestFolder(std::env::temp_dir().join(format!(
+            "harness-google-messages-test-{}",
+            crate::crypto::new_uuid()
+        )))
     }
 }
 
@@ -55,18 +58,27 @@ impl Drop for TestFolder {
     }
 }
 
-/// The helper's stdout: whole lines, parsed.
+/// The helper's stdout so far: the events of whole lines, and the start of the next line.
+#[derive(Default)]
+struct Written {
+    events: Vec<Value>,
+    unfinished_line: Vec<u8>,
+}
+
+/// The helper's stdout, shared with the test, which waits on the condition for new events.
 #[derive(Clone, Default)]
-struct EventLines(Arc<(Mutex<(Vec<Value>, Vec<u8>)>, Condvar)>);
+struct EventLines(Arc<(Mutex<Written>, Condvar)>);
 
 impl Write for EventLines {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         let (lines, changed) = &*self.0;
         let mut lines = lines.lock().unwrap();
-        lines.1.extend_from_slice(bytes);
-        while let Some(end) = lines.1.iter().position(|b| *b == b'\n') {
-            let line: Vec<u8> = lines.1.drain(..=end).collect();
-            lines.0.push(serde_json::from_slice(&line).expect("every event line is JSON"));
+        lines.unfinished_line.extend_from_slice(bytes);
+        while let Some(end) = lines.unfinished_line.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = lines.unfinished_line.drain(..=end).collect();
+            lines
+                .events
+                .push(serde_json::from_slice(&line).expect("every event line is JSON"));
         }
         changed.notify_all();
         Ok(bytes.len())
@@ -87,14 +99,34 @@ pub struct RunningHelper {
 impl RunningHelper {
     /// Starts the helper on `folder`, with `link` when no account is linked.
     pub fn start(google: &Arc<StandInGoogle>, folder: &TestFolder, link: bool) -> RunningHelper {
+        RunningHelper::start_with_timing(google, folder, link, fast_timing())
+    }
+
+    pub fn start_with_timing(
+        google: &Arc<StandInGoogle>,
+        folder: &TestFolder,
+        link: bool,
+        timing: Timing,
+    ) -> RunningHelper {
         let events = EventLines::default();
         let (reader, writer) = std::io::pipe().unwrap();
-        let start = Start { folder: folder.0.clone(), link, http: google.clone(), timing: fast_timing(), output: Output::new(events.clone(), link) };
+        let start = Start {
+            folder: folder.0.clone(),
+            link,
+            http: google.clone(),
+            timing,
+            output: Output::new(events.clone(), link),
+        };
         let (done, finished) = channel();
         std::thread::spawn(move || {
             let _ = done.send(run(start, std::io::BufReader::new(reader)));
         });
-        RunningHelper { input: Some(writer), events, finished, next_request: 0 }
+        RunningHelper {
+            input: Some(writer),
+            events,
+            finished,
+            next_request: 0,
+        }
     }
 
     /// Sends `command` with the next request number, and gives that number.
@@ -113,7 +145,9 @@ impl RunningHelper {
     /// Sends `command` and waits for its answer.
     pub fn ask(&mut self, command: Value) -> Value {
         let request = self.send(command);
-        self.wait_for(&format!("the answer to {request}"), |e| e["type"] == "answer" && e["request"] == request)
+        self.wait_for(&format!("the answer to {request}"), |e| {
+            e["type"] == "answer" && e["request"] == request
+        })
     }
 
     /// Waits for the first event, from the start, that matches.
@@ -122,21 +156,34 @@ impl RunningHelper {
         let until = Instant::now() + PATIENCE;
         let mut lines = lines.lock().unwrap();
         loop {
-            if let Some(found) = lines.0.iter().find(|e| matches(e)) {
+            if let Some(found) = lines.events.iter().find(|e| matches(e)) {
                 return found.clone();
             }
             let left = until.saturating_duration_since(Instant::now());
-            assert!(!left.is_zero(), "no event for {what}; events so far: {:#?}", lines.0);
+            assert!(
+                !left.is_zero(),
+                "no event for {what}; events so far: {:#?}",
+                lines.events
+            );
             lines = changed.wait_timeout(lines, left).unwrap().0;
         }
     }
 
     pub fn wait_for_state(&self, state: &str) -> Value {
-        self.wait_for(&format!("state {state}"), |e| e["type"] == "state" && e["state"] == state)
+        self.wait_for(&format!("state {state}"), |e| {
+            e["type"] == "state" && e["state"] == state
+        })
+    }
+
+    /// Waits until `count` events match.
+    pub fn wait_for_count(&self, what: &str, count: usize, matches: impl Fn(&Value) -> bool) {
+        wait_until(what, || {
+            self.events().iter().filter(|e| matches(e)).count() >= count
+        });
     }
 
     pub fn events(&self) -> Vec<Value> {
-        self.events.0.0.lock().unwrap().0.clone()
+        self.events.0.0.lock().unwrap().events.clone()
     }
 
     /// Closes the input, as Harness does to stop the helper, and waits for the run to end.
@@ -146,9 +193,10 @@ impl RunningHelper {
     }
 
     pub fn wait_until_finished(&self) -> Result<(), String> {
-        self.finished.recv_timeout(PATIENCE).expect("the helper ended")
+        self.finished
+            .recv_timeout(PATIENCE)
+            .expect("the helper ended")
     }
-
 }
 
 /// The cookies Harness's sign-in window gives, made up.

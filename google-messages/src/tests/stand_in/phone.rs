@@ -10,8 +10,8 @@ use crate::wire::{FieldValue, Fields, Message};
 
 /// The phone's pairing key of PROTOCOL.md example 1.
 const PHONE_PRIVATE: [u8; 32] = [
-    0x12, 0xc7, 0x7d, 0xc4, 0xa8, 0xdc, 0x1c, 0x78, 0xfd, 0x50, 0x19, 0xd8, 0xc5, 0x3e, 0x0e, 0xba, 0xaf, 0xf5, 0xc5, 0xd0, 0xa0, 0xea, 0xb8, 0xf5, 0x03, 0x07, 0x2e, 0xee, 0xdf, 0x3b,
-    0x2f, 0xc3,
+    0x12, 0xc7, 0x7d, 0xc4, 0xa8, 0xdc, 0x1c, 0x78, 0xfd, 0x50, 0x19, 0xd8, 0xc5, 0x3e, 0x0e, 0xba,
+    0xaf, 0xf5, 0xc5, 0xd0, 0xa0, 0xea, 0xb8, 0xf5, 0x03, 0x07, 0x2e, 0xee, 0xdf, 0x3b, 0x2f, 0xc3,
 ];
 
 /// What the phone does with a text sent from Harness.
@@ -90,8 +90,14 @@ impl Phone {
             45 => self.answer_closing(&request_id, &Fields::parse(&inner.bytes(3)).unwrap()),
             46 | 47 => Vec::new(),
             _ => {
-                let Some(keys) = self.keys.clone() else { return Vec::new() };
-                let body = if inner.has(5) { Fields::parse(&payload::decrypt(&keys, &inner.bytes(5)).unwrap()).unwrap() } else { Fields::default() };
+                let Some(keys) = self.keys.clone() else {
+                    return Vec::new();
+                };
+                let body = if inner.has(5) {
+                    Fields::parse(&payload::decrypt(&keys, &inner.bytes(5)).unwrap()).unwrap()
+                } else {
+                    Fields::default()
+                };
                 self.answer(&request_id, action, &body)
             }
         }
@@ -105,11 +111,31 @@ impl Phone {
         let key = SecretKey::from_slice(&PHONE_PRIVATE).unwrap();
         let point = key.public_key().to_encoded_point(false);
         let coordinate = |c: &[u8]| [&[0u8][..], c].concat();
-        let description = Message::new(2).int(1, 1).message(2, Message::new(2).bytes(1, coordinate(point.x().unwrap())).bytes(2, coordinate(point.y().unwrap())));
-        let body = Message::new(4).int(1, 1).bytes(2, vec![0x30; 32]).int(3, 100).message(4, description);
-        self.phone_message = Message::new(2).int(1, 3).bytes(2, body.to_binary()).to_binary();
-        let answer = Message::new(7).bytes(5, self.phone_message.clone()).int(6, 1).int(7, 1);
-        vec![Reply { request_id: request_id.into(), action: 44, unencrypted: answer.to_binary(), encrypted: None }]
+        let description = Message::new(2).int(1, 1).message(
+            2,
+            Message::new(2)
+                .bytes(1, coordinate(point.x().unwrap()))
+                .bytes(2, coordinate(point.y().unwrap())),
+        );
+        let body = Message::new(4)
+            .int(1, 1)
+            .bytes(2, vec![0x30; 32])
+            .int(3, 100)
+            .message(4, description);
+        self.phone_message = Message::new(2)
+            .int(1, 3)
+            .bytes(2, body.to_binary())
+            .to_binary();
+        let answer = Message::new(7)
+            .bytes(5, self.phone_message.clone())
+            .int(6, 1)
+            .int(7, 1);
+        vec![Reply {
+            request_id: request_id.into(),
+            action: 44,
+            unencrypted: answer.to_binary(),
+            encrypted: None,
+        }]
     }
 
     fn answer_closing(&mut self, request_id: &str, container: &Fields) -> Vec<Reply> {
@@ -120,7 +146,10 @@ impl Phone {
             Some(code) => Message::new(7).int(1, 1).int(2, code),
             None => {
                 let closing = Fields::parse(&container.bytes(4)).unwrap();
-                let key = Fields::parse(&closing.bytes(2)).unwrap().message(1).message(2);
+                let key = Fields::parse(&closing.bytes(2))
+                    .unwrap()
+                    .message(1)
+                    .message(2);
                 let point = [&[4u8][..], &key.bytes(1)[1..], &key.bytes(2)[1..]].concat();
                 let browser_key = p256::PublicKey::from_sec1_bytes(&point).unwrap();
                 let own = SecretKey::from_slice(&PHONE_PRIVATE).unwrap();
@@ -129,22 +158,54 @@ impl Phone {
                 Message::new(7)
             }
         };
-        vec![Reply { request_id: request_id.into(), action: 45, unencrypted: answer.to_binary(), encrypted: None }]
+        vec![Reply {
+            request_id: request_id.into(),
+            action: 45,
+            unencrypted: answer.to_binary(),
+            encrypted: None,
+        }]
     }
 
     fn answer(&mut self, request_id: &str, action: i64, body: &Fields) -> Vec<Reply> {
-        let reply = |body: Message| Reply { request_id: request_id.into(), action, unencrypted: Vec::new(), encrypted: Some(body.to_binary()) };
+        let reply = |body: Message| Reply {
+            request_id: request_id.into(),
+            action,
+            unencrypted: Vec::new(),
+            encrypted: Some(body.to_binary()),
+        };
         match action {
             16 => {
                 self.running_id = request_id.into();
                 Vec::new()
             }
             22 => vec![reply(Message::new(1))],
-            1 => vec![reply(Message::new(5).with(2, FieldValue::List(self.conversations.iter().cloned().map(FieldValue::Message).collect())))],
+            1 => vec![reply(
+                Message::new(5).with(
+                    2,
+                    FieldValue::List(
+                        self.conversations
+                            .iter()
+                            .cloned()
+                            .map(FieldValue::Message)
+                            .collect(),
+                    ),
+                ),
+            )],
             2 => {
                 let conversation = body.text(2);
-                let records = if body.has(5) { Vec::new() } else { self.messages.iter().filter(|m| Fields::parse(&m.to_binary()).unwrap().text(7) == conversation).cloned().collect() };
-                vec![reply(Message::new(5).with(2, FieldValue::List(records.into_iter().map(FieldValue::Message).collect())))]
+                let records = if body.has(5) {
+                    Vec::new()
+                } else {
+                    self.messages
+                        .iter()
+                        .filter(|m| Fields::parse(&m.to_binary()).unwrap().text(7) == conversation)
+                        .cloned()
+                        .collect()
+                };
+                vec![reply(Message::new(5).with(
+                    2,
+                    FieldValue::List(records.into_iter().map(FieldValue::Message).collect()),
+                ))]
             }
             3 => self.answer_send(request_id, body),
             10 => {
@@ -157,22 +218,42 @@ impl Phone {
 
     fn answer_send(&mut self, request_id: &str, body: &Fields) -> Vec<Reply> {
         self.sent.push(body.clone());
-        let accepted = Reply { request_id: request_id.into(), action: 3, unencrypted: Vec::new(), encrypted: Some(Message::new(3).int(3, 1).to_binary()) };
+        let accepted = Reply {
+            request_id: request_id.into(),
+            action: 3,
+            unencrypted: Vec::new(),
+            encrypted: Some(Message::new(3).int(3, 1).to_binary()),
+        };
         if self.send_behaviour == SendBehaviour::ConfirmNothing {
             return vec![accepted];
         }
         let record = self.sent_record(body, 1);
-        vec![accepted, self.update(Message::new(3).message(3, Message::new(2).with(2, FieldValue::List(vec![FieldValue::Message(record)]))))]
+        vec![
+            accepted,
+            self.update(Message::new(3).message(
+                3,
+                Message::new(2).with(2, FieldValue::List(vec![FieldValue::Message(record)])),
+            )),
+        ]
     }
 
     /// The record of a message sent with `body`, with `status`.
     pub fn sent_record(&mut self, body: &Fields, status: i64) -> Message {
         self.next_message += 1;
         let message = body.message(3);
-        let parts = message.messages(10).iter().map(|p| FieldValue::Message(Message::new(5).message(2, Message::new(1).text(1, p.message(2).text(1))))).collect();
+        let parts = message
+            .messages(10)
+            .iter()
+            .map(|p| FieldValue::Message(sent_part(p)))
+            .collect();
         Message::new(25)
             .text(1, format!("sent-{}", self.next_message))
-            .message(4, Message::new(6).int(2, status).text(4, if status == 8 { "No service" } else { "" }))
+            .message(
+                4,
+                Message::new(6)
+                    .int(2, status)
+                    .text(4, if status == 8 { "No service" } else { "" }),
+            )
             .int(5, super::records::START_MICROS + 60_000_000)
             .text(7, body.text(2))
             .text(9, OWN_PARTICIPANT)
@@ -182,6 +263,29 @@ impl Phone {
 
     /// An update for the active web client.
     pub fn update(&self, update: Message) -> Reply {
-        Reply { request_id: self.running_id.clone(), action: 16, unencrypted: Vec::new(), encrypted: Some(update.to_binary()) }
+        Reply {
+            request_id: self.running_id.clone(),
+            action: 16,
+            unencrypted: Vec::new(),
+            encrypted: Some(update.to_binary()),
+        }
     }
+}
+
+/// A part of a sent message as the phone records it: its text, or its file.
+fn sent_part(part: &Fields) -> Message {
+    if !part.has(3) {
+        return Message::new(5).message(2, Message::new(1).text(1, part.message(2).text(1)));
+    }
+    let file = part.message(3);
+    let recorded = Message::new(14)
+        .int(1, file.int(1))
+        .text(2, file.text(2))
+        .text(4, file.text(4))
+        .int(5, file.int(5))
+        .bytes(11, file.bytes(11))
+        .text(14, file.text(14));
+    Message::new(5)
+        .text(1, "sent-file-part")
+        .message(3, recorded)
 }

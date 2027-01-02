@@ -8,7 +8,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
 use crate::client::{Client, FILES_FOLDER, Timing};
-use crate::exchange::command::unreadable_command_request;
+use crate::exchange::command::{json_error_without_values, unreadable_command_request};
 use crate::exchange::{Command, Event, Output};
 use crate::session::Session;
 use crate::transport::Http;
@@ -94,14 +94,17 @@ fn read_commands(
             }
             match serde_json::from_str::<Command>(&line) {
                 Ok(command) => client.spawn(move |client| commands::answer(client, command)),
-                // The line may hold message text, so only the error is logged.
-                Err(e) => match unreadable_command_request(&line) {
-                    Some(request) => client.output.emit(Event {
-                        error: format!("unreadable command: {e}"),
-                        ..Event::answer(request)
-                    }),
-                    None => log::warn!("unreadable command: {e}"),
-                },
+                // The line may hold message text, so neither it nor serde's message is passed on.
+                Err(e) => {
+                    let why = format!("unreadable command: {}", json_error_without_values(&e));
+                    match unreadable_command_request(&line) {
+                        Some(request) => client.output.emit(Event {
+                            error: why,
+                            ..Event::answer(request)
+                        }),
+                        None => log::warn!("{why}"),
+                    }
+                }
             }
         }
         let _ = input_ended.send(());

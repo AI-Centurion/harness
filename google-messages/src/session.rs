@@ -64,9 +64,12 @@ impl Session {
 
     pub fn load(folder: &Path) -> Result<Option<Session>, String> {
         match std::fs::read(folder.join(SESSION_FILE)) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map(Some)
-                .map_err(|e| format!("The saved Google Messages session is unreadable: {e}")),
+            Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| {
+                format!(
+                    "The saved Google Messages session is unreadable: {}",
+                    crate::exchange::command::json_error_without_values(&e)
+                )
+            }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(format!(
                 "Could not read the saved Google Messages session: {e}"

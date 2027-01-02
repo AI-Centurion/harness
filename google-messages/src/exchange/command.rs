@@ -38,6 +38,22 @@ pub struct MessageToMarkRead {
     pub service_data: String,
 }
 
+/// What is wrong with unreadable JSON, by kind and place only: serde's own message can quote a value, such as
+/// message text or a token.
+pub fn json_error_without_values(error: &serde_json::Error) -> String {
+    let kind = match error.classify() {
+        serde_json::error::Category::Io => "could not be read",
+        serde_json::error::Category::Syntax => "is not valid JSON",
+        serde_json::error::Category::Data => "has a field of the wrong type",
+        serde_json::error::Category::Eof => "ends too early",
+    };
+    format!(
+        "it {kind} (line {}, column {})",
+        error.line(),
+        error.column()
+    )
+}
+
 /// The answer to an unreadable command line, when it has a request number to answer.
 pub fn unreadable_command_request(line: &str) -> Option<i64> {
     serde_json::from_str::<serde_json::Value>(line).ok()?["request"].as_i64()

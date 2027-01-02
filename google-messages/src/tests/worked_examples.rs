@@ -35,14 +35,20 @@ fn key32(text: &str) -> [u8; 32] {
 }
 
 fn example_handshake() -> ukey2::Handshake {
-    ukey2::start(SecretKey::from_slice(&hex(CLIENT_PRIVATE)).unwrap(), key32(CLIENT_RANDOM))
+    ukey2::start(
+        SecretKey::from_slice(&hex(CLIENT_PRIVATE)).unwrap(),
+        key32(CLIENT_RANDOM),
+    )
 }
 
 #[test]
 fn example_1_builds_the_closing_and_the_opening() {
     let handshake = example_handshake();
     assert_eq!(to_hex(&handshake.closing), CLOSING);
-    assert_eq!(to_hex(&sha2::Sha512::digest(&handshake.closing)), "28ccead7069bbd78755a72facec623a0de91f230512bbaeb5d1ea6c6c5fc00f2fe27c3bd04c5a4c6ac94b5099ebd309049fb992b2f62f1fb4ddc16d76a04dae9");
+    assert_eq!(
+        to_hex(&sha2::Sha512::digest(&handshake.closing)),
+        "28ccead7069bbd78755a72facec623a0de91f230512bbaeb5d1ea6c6c5fc00f2fe27c3bd04c5a4c6ac94b5099ebd309049fb992b2f62f1fb4ddc16d76a04dae9"
+    );
     assert_eq!(to_hex(&handshake.opening), OPENING);
 }
 
@@ -51,10 +57,24 @@ fn example_1_reads_the_phone_key_and_agrees_on_the_emoji() {
     let handshake = example_handshake();
     let phone_key = ukey2::phone_public_key(&hex(PHONE_MESSAGE)).unwrap();
     let point = phone_key.to_encoded_point(false);
-    assert_eq!(to_hex(point.x().unwrap()), "39dcf20711d5e22228a86cc1ae20590483f82a827e304451e5ce3e9f6969eba6");
-    assert_eq!(to_hex(point.y().unwrap()), "4a129e92e3f821b26baf52948070f1927871ecb5cdc5fcf089ad2b3bc1805173");
-    let agreed = agree(&handshake.pairing_key, &phone_key, &handshake.opening, &hex(PHONE_MESSAGE));
-    assert_eq!(to_hex(&agreed.authentication), "96db1db367562d59db9f8d4dfbce5bd95cdc9b82b9681f38250b35d1ae23281a");
+    assert_eq!(
+        to_hex(point.x().unwrap()),
+        "39dcf20711d5e22228a86cc1ae20590483f82a827e304451e5ce3e9f6969eba6"
+    );
+    assert_eq!(
+        to_hex(point.y().unwrap()),
+        "4a129e92e3f821b26baf52948070f1927871ecb5cdc5fcf089ad2b3bc1805173"
+    );
+    let agreed = agree(
+        &handshake.pairing_key,
+        &phone_key,
+        &handshake.opening,
+        &hex(PHONE_MESSAGE),
+    );
+    assert_eq!(
+        to_hex(&agreed.authentication),
+        "96db1db367562d59db9f8d4dfbce5bd95cdc9b82b9681f38250b35d1ae23281a"
+    );
     assert_eq!(to_hex(&agreed.next_step), NEXT_STEP);
     assert_eq!(pairing_emoji(&agreed.authentication, 0).unwrap(), "🧦");
     assert_eq!(pairing_emoji(&agreed.authentication, 1).unwrap(), "🧀");
@@ -75,25 +95,40 @@ fn example_2_derives_the_request_keys_of_both_versions() {
     assert_eq!(java_hash(&hex(CLIENT_PART)), 499_328_236);
     assert_eq!(java_hash(&hex(SERVER_PART)), 136_986_400);
     let version_0 = request_keys(&key32(NEXT_STEP), 0).unwrap();
-    assert_eq!((to_hex(&version_0.aes), to_hex(&version_0.hmac)), (CLIENT_PART.to_string(), SERVER_PART.to_string()));
+    assert_eq!(
+        (to_hex(&version_0.aes), to_hex(&version_0.hmac)),
+        (CLIENT_PART.to_string(), SERVER_PART.to_string())
+    );
     let version_1 = request_keys(&key32(NEXT_STEP), 1).unwrap();
-    assert_eq!((to_hex(&version_1.aes), to_hex(&version_1.hmac)), (AES_KEY_1.to_string(), HMAC_KEY_1.to_string()));
+    assert_eq!(
+        (to_hex(&version_1.aes), to_hex(&version_1.hmac)),
+        (AES_KEY_1.to_string(), HMAC_KEY_1.to_string())
+    );
     assert!(request_keys(&key32(NEXT_STEP), 2).is_err());
 }
 
 #[test]
 fn example_3_encrypts_and_decrypts_a_request() {
-    let keys = RequestKeys { aes: key32(AES_KEY_1), hmac: key32(HMAC_KEY_1) };
+    let keys = RequestKeys {
+        aes: key32(AES_KEY_1),
+        hmac: key32(HMAC_KEY_1),
+    };
     let body = hex("120235371a0431303933");
     let counter: [u8; 16] = hex("000102030405060708090a0b0c0d0e0f").try_into().unwrap();
     let whole = payload::encrypt_with_counter(&keys, &body, counter);
-    assert_eq!(to_hex(&whole), "da682ea0e78518699b22000102030405060708090a0b0c0d0e0f97f9416edca930dea347138204395a167416e2b15d71b7b617b80a77e845c571");
+    assert_eq!(
+        to_hex(&whole),
+        "da682ea0e78518699b22000102030405060708090a0b0c0d0e0f97f9416edca930dea347138204395a167416e2b15d71b7b617b80a77e845c571"
+    );
     assert_eq!(payload::decrypt(&keys, &whole).unwrap(), body);
     let mut tampered = whole.clone();
     tampered[0] ^= 1;
     assert!(payload::decrypt(&keys, &tampered).is_err());
     assert!(payload::decrypt(&keys, &whole[..47]).is_err());
-    assert_eq!(payload::decrypt(&keys, &payload::encrypt(&keys, &body)).unwrap(), body);
+    assert_eq!(
+        payload::decrypt(&keys, &payload::encrypt(&keys, &body)).unwrap(),
+        body
+    );
 }
 
 fn example_4_key() -> JsonWebKey {
@@ -108,10 +143,16 @@ fn example_4_key() -> JsonWebKey {
 
 #[test]
 fn example_4_signs_a_token_refresh() {
-    let key = RefreshKey::from_private_bytes(&hex("59927f97792ef0a0ca5773e41cd62c90f0d3517c5cfa30f887362c97d03769a5")).unwrap();
+    let key = RefreshKey::from_private_bytes(&hex(
+        "59927f97792ef0a0ca5773e41cd62c90f0d3517c5cfa30f887362c97d03769a5",
+    ))
+    .unwrap();
     assert_eq!(key.to_json_web_key(), example_4_key());
     let public_key_info = key.public_key_info();
-    assert_eq!(to_hex(&public_key_info), "3059301306072a8648ce3d020106082a8648ce3d030107034200047b4c86c55ba442b0b3de9ed355d0b42f4f6f6fb598b5a3a6cf132d74a1ea2889c39b31e6ab2bc21c35eebcb1b1a02dcafc3bbeb0ab0440eb16449d8b317a9061");
+    assert_eq!(
+        to_hex(&public_key_info),
+        "3059301306072a8648ce3d020106082a8648ce3d030107034200047b4c86c55ba442b0b3de9ed355d0b42f4f6f6fb598b5a3a6cf132d74a1ea2889c39b31e6ab2bc21c35eebcb1b1a02dcafc3bbeb0ab0440eb16449d8b317a9061"
+    );
     let verifying = VerifyingKey::from_sec1_bytes(&public_key_info[26..]).unwrap();
     let text = "3f1e8a52-6c0d-4b7e-9a14-2d5c8e7f0b61:1767268800123000";
     let given = Signature::from_der(&hex("3046022100e4ddaea547f63a596282e74d5786c5517512e18ccd43198a7560aea7a71bd8c5022100bb98b53a7c96aba03c77c8a64d29e0042f435bc4022832284212c8620ea00c76")).unwrap();
@@ -148,10 +189,16 @@ fn example_5_encrypts_a_file_in_small_pieces() {
 fn example_5_encrypts_a_file_in_full_size_pieces() {
     let key = key32("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f");
     let file: Vec<u8> = (0..70_000u32).map(|i| (i % 251) as u8).collect();
-    assert_eq!(to_hex(&Sha256::digest(&file)), "9dc177c2fde29dea8e7c29f7ddf147b7c449c99d049c62f3aac0a5933ecf76a3");
+    assert_eq!(
+        to_hex(&Sha256::digest(&file)),
+        "9dc177c2fde29dea8e7c29f7ddf147b7c449c99d049c62f3aac0a5933ecf76a3"
+    );
     let encrypted = encrypt_file_with(&key, &file, 15, |piece| [0xb0 + piece as u8; 12]);
     assert_eq!(encrypted.len(), 70_086);
-    assert_eq!(to_hex(&Sha256::digest(&encrypted)), "7545e6402a4ce8e81b0e4717cbce94cfacf39dd706d06c177bba589e42809119");
+    assert_eq!(
+        to_hex(&Sha256::digest(&encrypted)),
+        "7545e6402a4ce8e81b0e4717cbce94cfacf39dd706d06c177bba589e42809119"
+    );
     assert_eq!(decrypt_file(&key, &encrypted).unwrap(), file);
 }
 
@@ -171,8 +218,14 @@ fn a_file_with_a_piece_moved_or_cut_is_refused() {
 #[test]
 fn example_6_writes_an_acknowledgement_in_the_json_array_form() {
     let header = request_header("0b6f2d3e-1c4a-4e8b-9f70-5a2c3d4e5f60", vec![1, 2, 3, 4]);
-    let browser = device_address(&DeviceAddress { user_number: 7, source_id: "s1".into(), network: "GDitto".into() });
-    let written = acknowledgement(header, &["abc".to_string()], &browser).to_json().to_string();
+    let browser = device_address(&DeviceAddress {
+        user_number: 7,
+        source_id: "s1".into(),
+        network: "GDitto".into(),
+    });
+    let written = acknowledgement(header, &["abc".to_string()], &browser)
+        .to_json()
+        .to_string();
     assert_eq!(
         written,
         r#"[["0b6f2d3e-1c4a-4e8b-9f70-5a2c3d4e5f60",null,"GDitto",null,null,"AQIDBA==",[null,null,2026,9,2,null,4,null,6]],[],null,[["abc",[7,"s1","GDitto"]]]]"#
@@ -181,10 +234,16 @@ fn example_6_writes_an_acknowledgement_in_the_json_array_form() {
 
 #[test]
 fn example_7_makes_the_authorization_header() {
-    assert_eq!(authorization("ExampleOnlyNotARealValue/AbC-dEf_123", 1_767_268_800), "SAPISIDHASH 1767268800_d73111471a6e74127b9f8f70e15d60ba6e3ff2db");
+    assert_eq!(
+        authorization("ExampleOnlyNotARealValue/AbC-dEf_123", 1_767_268_800),
+        "SAPISIDHASH 1767268800_d73111471a6e74127b9f8f70e15d60ba6e3ff2db"
+    );
 }
 
 #[test]
 fn example_8_names_the_device() {
-    assert_eq!(device_name("6f0b2c4e-8d1a-4f3b-9c7e-a5d2e1f08b34"), "messages-web-6f0b2c4e8d1a4f3b9c7ea5d2e1f08b34");
+    assert_eq!(
+        device_name("6f0b2c4e-8d1a-4f3b-9c7e-a5d2e1f08b34"),
+        "messages-web-6f0b2c4e8d1a4f3b9c7ea5d2e1f08b34"
+    );
 }

@@ -35,7 +35,16 @@ pub fn send_acknowledgements(client: &Client) {
 pub fn acknowledgement(header: Message, ids: &[String], browser: &Message) -> Message {
     let entries = ids
         .iter()
-        .map(|id| FieldValue::Message(Message::new(2).text(1, id.clone()).message(2, browser.clone())))
+        .map(|id| {
+            FieldValue::Message(
+                Message::new(2)
+                    .text(1, id.clone())
+                    .message(2, browser.clone()),
+            )
+        })
         .collect();
-    Message::new(4).message(1, header).message(2, Message::new(0)).with(4, FieldValue::List(entries))
+    Message::new(4)
+        .message(1, header)
+        .message(2, Message::new(0))
+        .with(4, FieldValue::List(entries))
 }

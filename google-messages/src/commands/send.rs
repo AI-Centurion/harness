@@ -104,7 +104,9 @@ pub fn send(client: &Client, outgoing: Outgoing) -> Result<(), String> {
             };
             let mut account = client.account();
             account.awaiting_confirmation.remove(&temporary_id);
-            account.late_confirmations.insert(temporary_id.clone(), waiting);
+            account
+                .late_confirmations
+                .insert(temporary_id.clone(), waiting);
             drop(account);
             let shown = HarnessMessage {
                 conversation: conversation_address(&conversation),

@@ -69,7 +69,11 @@ pub fn web_app_version() -> Message {
 
 /// The request header (PROTOCOL.md 3.3) of a Google-account client.
 pub fn request_header(request_id: &str, access_token: Vec<u8>) -> Message {
-    Message::new(7).text(1, request_id).text(3, "GDitto").bytes(6, access_token).message(7, web_app_version())
+    Message::new(7)
+        .text(1, request_id)
+        .text(3, "GDitto")
+        .bytes(6, access_token)
+        .message(7, web_app_version())
 }
 
 pub fn device_address(address: &DeviceAddress) -> Message {
