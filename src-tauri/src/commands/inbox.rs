@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::inbox::store::{self, Conversation, Message};
 use crate::inbox::gmail::{self, TabEmails};
+use crate::inbox::outlook;
 use crate::inbox::{account_of, claude, google_messages, helper::Status, instagram, MessagingEnabled, whatsapp, GOOGLE_MESSAGES, INSTAGRAM, WHATSAPP};
 use crate::{with_db, Db};
 
@@ -92,6 +93,33 @@ pub(crate) fn gmail_tab_emails(db: State<Db>) -> Result<TabEmails, String> {
 #[tauri::command(async)]
 pub(crate) fn set_gmail_tab_emails(db: State<Db>, emails: TabEmails) -> Result<(), String> {
     gmail::set_tab_emails(&db, emails)
+}
+
+#[tauri::command(async)]
+pub(crate) fn outlook_status() -> Status {
+    outlook::status()
+}
+
+/// Opens Microsoft's sign-in in the browser; outlook_status has how far it is.
+#[tauri::command(async)]
+pub(crate) fn link_outlook(app: AppHandle) -> Result<(), String> {
+    outlook::link(&app)
+}
+
+#[tauri::command(async)]
+pub(crate) fn unlink_outlook(app: AppHandle) -> Result<(), String> {
+    outlook::unlink(&app)
+}
+
+/// Which new Outlook emails open a tab in Collaborate.
+#[tauri::command(async)]
+pub(crate) fn outlook_tab_emails(db: State<Db>) -> Result<outlook::TabEmails, String> {
+    outlook::tab_emails(&db)
+}
+
+#[tauri::command(async)]
+pub(crate) fn set_outlook_tab_emails(db: State<Db>, emails: outlook::TabEmails) -> Result<(), String> {
+    outlook::set_tab_emails(&db, emails)
 }
 
 /// Every conversation, or none while messaging is off.

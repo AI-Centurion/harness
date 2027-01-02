@@ -302,6 +302,12 @@ pub fn has_conversation(c: &Connection, service: &str, address: &str) -> Result<
     c.query_row("SELECT EXISTS (SELECT 1 FROM inbox_conversations WHERE service = ?1 AND address = ?2)", [service, address], |r| r.get(0)).map_err(text)
 }
 
+/// Whether the inbox has the message `service_id` in any conversation of `service`.
+pub fn has_message(c: &Connection, service: &str, service_id: &str) -> Result<bool, String> {
+    let query = "SELECT EXISTS (SELECT 1 FROM inbox_messages m JOIN inbox_conversations v ON v.id = m.conversation WHERE v.service = ?1 AND m.service_id = ?2)";
+    c.query_row(query, [service, service_id], |r| r.get(0)).map_err(text)
+}
+
 /// Every conversation with a message, the newest first.
 pub fn conversations(c: &Connection) -> Result<Vec<Conversation>, String> {
     let mut q = c.prepare(&format!("{CONVERSATIONS} ORDER BY m.sent_at DESC")).map_err(text)?;

@@ -1,6 +1,6 @@
 //! The inbox: people's messages from the services the user connects, for reading and replying in Harness. What it keeps
 //! (store.rs) says nothing specific to one service. Each chat service has a helper program (helper.rs); Harness reads
-//! Gmail itself (gmail.rs). Claude reads a conversation (claude.rs) only when the user brings it in, and only the
+//! Gmail (gmail.rs) and Outlook (outlook.rs) itself, with what email services share in email.rs. Claude reads a conversation (claude.rs) only when the user brings it in, and only the
 //! user's Send button sends.
 
 pub(crate) mod claude;
@@ -12,6 +12,7 @@ pub(crate) mod helper;
 mod helper_build;
 pub(crate) mod instagram;
 mod media_file;
+pub(crate) mod outlook;
 mod sign_in_window;
 pub(crate) mod store;
 pub(crate) mod whatsapp;
@@ -51,6 +52,7 @@ pub(crate) fn start(app: &AppHandle, enabled: bool) {
     }
     if enabled {
         gmail::start(app);
+        outlook::start(app);
     }
 }
 
@@ -60,11 +62,14 @@ const NOT_AN_EMAIL: &str = "This message is not an email.";
 pub(crate) enum LinkedAccount {
     Chats(&'static Helper),
     Gmail,
+    Outlook,
 }
 
 pub(crate) fn account_of(conversation: &Conversation) -> LinkedAccount {
-    let helper = helpers().into_iter().find(|h| h.service.id == conversation.service);
-    helper.map_or(LinkedAccount::Gmail, LinkedAccount::Chats)
+    if let Some(helper) = helpers().into_iter().find(|h| h.service.id == conversation.service) {
+        return LinkedAccount::Chats(helper);
+    }
+    if conversation.service == outlook::ID { LinkedAccount::Outlook } else { LinkedAccount::Gmail }
 }
 
 impl LinkedAccount {
@@ -73,6 +78,7 @@ impl LinkedAccount {
         match self {
             LinkedAccount::Chats(helper) => helper.name(),
             LinkedAccount::Gmail => gmail::NAME,
+            LinkedAccount::Outlook => outlook::NAME,
         }
     }
 
@@ -80,6 +86,7 @@ impl LinkedAccount {
         match self {
             LinkedAccount::Chats(helper) => helper.mark_read(conversation, messages),
             LinkedAccount::Gmail => gmail::mark_read(&app.state::<Db>(), messages),
+            LinkedAccount::Outlook => outlook::mark_read(&app.state::<Db>(), messages),
         }
     }
 
@@ -87,7 +94,7 @@ impl LinkedAccount {
     pub(crate) fn send(&self, to: &Conversation, text: &str) -> Result<(), String> {
         match self {
             LinkedAccount::Chats(helper) => helper.send(to, text),
-            LinkedAccount::Gmail => Err("Reply to one of the conversation's emails.".into()),
+            LinkedAccount::Gmail | LinkedAccount::Outlook => Err("Reply to one of the conversation's emails.".into()),
         }
     }
 
@@ -96,6 +103,7 @@ impl LinkedAccount {
         match self {
             LinkedAccount::Chats(_) => Err(NOT_AN_EMAIL.into()),
             LinkedAccount::Gmail => gmail::send_reply(app, thread, message, text, sender_only),
+            LinkedAccount::Outlook => outlook::send_reply(app, thread, message, text, sender_only),
         }
     }
 
@@ -104,6 +112,7 @@ impl LinkedAccount {
         match self {
             LinkedAccount::Chats(_) => Err(NOT_AN_EMAIL.into()),
             LinkedAccount::Gmail => gmail::save_attachment(app, message, part),
+            LinkedAccount::Outlook => outlook::save_attachment(app, message, part),
         }
     }
 
@@ -111,11 +120,13 @@ impl LinkedAccount {
     pub(crate) fn download(&self, app: &AppHandle, from: &Conversation, message: &Message, index: usize) -> Result<MediaFile, String> {
         match self {
             LinkedAccount::Chats(helper) => helper.download(from, message),
-            LinkedAccount::Gmail => {
-                let path = gmail::download(app, message, index)?;
-                // Gmail's files come with no type, only a name.
-                media_file::ready_to_open(&path, "application/octet-stream", &path.to_string_lossy())
-            }
+            LinkedAccount::Gmail => email_file(&gmail::download(app, message, index)?),
+            LinkedAccount::Outlook => email_file(&outlook::download(app, message, index)?),
         }
     }
+}
+
+/// An email's attached file, ready to open. Email services give a file no type, only a name.
+fn email_file(path: &std::path::Path) -> Result<MediaFile, String> {
+    media_file::ready_to_open(path, "application/octet-stream", &path.to_string_lossy())
 }

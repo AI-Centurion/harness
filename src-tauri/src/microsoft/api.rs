@@ -23,7 +23,8 @@ impl Graph<'_> {
     }
 
     pub fn download(&self, path: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, CallError> {
-        self.get_url(crate::oauth::authorize_url(&format!("{GRAPH}{path}"), query))
+        let url = format!("{GRAPH}{path}");
+        self.get_url(if query.is_empty() { url } else { crate::oauth::authorize_url(&url, query) })
     }
 
     /// The answer at a whole address Graph gave, such as the next page of a list.

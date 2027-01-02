@@ -21,7 +21,7 @@ pub struct ThreadEmail {
 }
 
 /// Which of a changed thread's emails are new to the user, so may open a tab.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum New {
     None,
     These(HashSet<String>),
