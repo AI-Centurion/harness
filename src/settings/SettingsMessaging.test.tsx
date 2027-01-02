@@ -1,26 +1,116 @@
-// Settings has a Messaging page only for the users messaging is on for.
-import { act, render, screen } from "@testing-library/react";
+// The pages of the messaging services: how each is linked, and its own muted conversations.
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { expect, test, vi } from "vitest";
-import { stubDialogElement } from "../test/dialogElement";
-import { SettingsDialog } from "./SettingsDialog";
+import { afterEach, expect, test, vi } from "vitest";
+import { GmailSettings } from "./GmailSettings";
+import { GoogleMessagesSettings } from "./GoogleMessagesSettings";
+import { InstagramSettings } from "./InstagramSettings";
+import { WhatsAppSettings } from "./WhatsAppSettings";
 
-test.each([
-  ["on", () => Promise.resolve(true), 1],
-  ["off", () => Promise.resolve(false), 0],
-  ["not known", () => Promise.reject("no answer"), 0],
-])("with messaging %s", async (_, enabled, pages) => {
-  stubDialogElement();
-  const answers: Record<string, () => unknown> = {
-    messaging_enabled: enabled,
-    whatsapp_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
-    list_claude_accounts: () => [],
-    list_paused_claude_accounts: () => [],
-    list_claude_account_thresholds: () => ({}),
-    get_settings: () => new Promise(() => {}),
+afterEach(cleanup);
+
+const UNLINKED = { state: "unlinked", code: null, emoji: null, account: null, error: null };
+
+async function show(page: React.ReactElement, status: object = UNLINKED) {
+  const answers: Record<string, unknown> = {
+    whatsapp_status: status,
+    google_messages_status: status,
+    instagram_status: status,
+    gmail_status: status,
+    gmail_tab_emails: "primary",
+    inbox_conversations: [
+      { id: 1, service: "whatsapp", name: "Oak Street project", muted: true },
+      { id: 2, service: "google_messages", name: "Tom Baker", muted: true },
+      { id: 3, service: "google_messages", name: "Maria Smith", muted: false },
+    ],
   };
-  vi.mocked(invoke).mockImplementation((async (cmd: string) => answers[cmd]?.()) as typeof invoke);
-  render(<SettingsDialog onClose={() => {}} onSaved={() => {}} />);
+  vi.mocked(invoke).mockImplementation((async (cmd: string) => answers[cmd]) as typeof invoke);
+  render(page);
   await act(async () => {});
-  expect(screen.queryAllByRole("tab", { hidden: true, name: "Messaging" })).toHaveLength(pages);
+}
+
+test("Google Messages is linked by signing in with Google only", async () => {
+  await show(<GoogleMessagesSettings showConnected={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
+  await act(async () => {});
+  expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toContain("link_google_messages");
+  expect(screen.queryByText(/QR/)).toBeNull();
+});
+
+test("Google Messages shows the emoji to tap on the phone", async () => {
+  await show(<GoogleMessagesSettings showConnected={() => {}} />, { ...UNLINKED, state: "linking", emoji: "🦊" });
+  expect(screen.getByText("🦊")).toBeTruthy();
+});
+
+test("Instagram is linked by signing in, after a warning that the account may be banned", async () => {
+  await show(<InstagramSettings showConnected={() => {}} />);
+  expect(screen.getByText(/may restrict or ban the account/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in to Instagram" }));
+  await act(async () => {});
+  expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toContain("link_instagram");
+});
+
+test("disconnecting Instagram says who keeps the chats, and deletes only after a second press", async () => {
+  await show(<InstagramSettings showConnected={() => {}} />, { ...UNLINKED, state: "connected", account: "oakstreet" });
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  expect(screen.getByText("Harness deletes its copy of your chats. Instagram keeps them.")).toBeTruthy();
+  expect(invoke).not.toHaveBeenCalledWith("unlink_instagram");
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect and delete" }));
+  await act(async () => {});
+  expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toContain("unlink_instagram");
+});
+
+test("WhatsApp shows a code to scan", async () => {
+  await show(<WhatsAppSettings showConnected={() => {}} />, { ...UNLINKED, state: "linking", code: "abc" });
+  expect(screen.getByRole("img", { name: "QR code for linking WhatsApp" })).toBeTruthy();
+});
+
+test("each page lists its own service's muted conversations, and unmutes them", async () => {
+  await show(<GoogleMessagesSettings showConnected={() => {}} />);
+  expect(screen.queryByText("Oak Street project")).toBeNull();
+  expect(screen.queryByText("Maria Smith")).toBeNull();
+  expect(screen.getByText("Tom Baker")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+  await act(async () => {});
+  expect(invoke).toHaveBeenCalledWith("mute_inbox_conversation", { conversation: 2, muted: false });
+});
+
+test("Gmail is linked by signing in with Google, in the browser", async () => {
+  await show(<GmailSettings showConnected={() => {}} />);
+  expect(screen.queryByRole("combobox")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
+  await act(async () => {});
+  expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toContain("link_gmail");
+  cleanup();
+  await show(<GmailSettings showConnected={() => {}} />, { ...UNLINKED, state: "linking" });
+  expect(screen.getByText("Answer on Google's page in your browser.")).toBeTruthy();
+});
+
+test("with Gmail linked, the user picks which emails open a tab, and a choice that was not saved goes back", async () => {
+  await show(<GmailSettings showConnected={() => {}} />, { ...UNLINKED, state: "connected", account: "will@acme.test" });
+  const choice = screen.getByRole<HTMLSelectElement>("combobox", { name: "Emails that open a tab" });
+  await act(async () => void fireEvent.change(choice, { target: { value: "inbox" } }));
+  expect(invoke).toHaveBeenCalledWith("set_gmail_tab_emails", { emails: "inbox" });
+  expect(choice.value).toBe("inbox");
+  vi.mocked(invoke).mockImplementation((async (cmd: string) => (cmd === "set_gmail_tab_emails" ? Promise.reject("disk full") : "primary")) as typeof invoke);
+  await act(async () => void fireEvent.change(choice, { target: { value: "none" } }));
+  expect(screen.getByText("disk full")).toBeTruthy();
+  expect(choice.value).toBe("primary");
+});
+
+test("signing out of Gmail says what goes, and does it only after a second press", async () => {
+  await show(<GmailSettings showConnected={() => {}} />, { ...UNLINKED, state: "connected", account: "will@acme.test" });
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(screen.getByText("Harness deletes its copy of your emails. Gmail keeps them.")).toBeTruthy();
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Sign out and delete" })));
+  expect(invoke).toHaveBeenCalledWith("unlink_gmail");
+});
+
+test("Keep leaves the account connected", async () => {
+  await show(<InstagramSettings showConnected={() => {}} />, { ...UNLINKED, state: "connected", account: "oakstreet" });
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+  expect(screen.getByRole("button", { name: "Disconnect" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Disconnect and delete" })).toBeNull();
+  expect(invoke).not.toHaveBeenCalledWith("unlink_instagram");
 });

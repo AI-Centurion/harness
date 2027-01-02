@@ -4,23 +4,26 @@ import { DependabotCheckbox } from "./DependabotCheckbox";
 import { isReadOnly, useMe } from "../sharing";
 import { FoldersColumn } from "./FoldersColumn";
 import { GitHubColumn } from "./GitHubColumn";
+import { GoogleDriveSection } from "./GoogleDriveSection";
+import { useMessagingEnabled } from "../settings/useMessagingEnabled";
 import { useAdding } from "./useAdding";
 
-// The page of a project with no code yet: the person's GitHub repositories and the folders on the Mac, each added to
-// the project with one click. Once one is in, a banner says so and offers the next step. Someone who cannot change
-// the project reads only that it has no code yet.
+// The page of a project with no context yet: the person's GitHub repositories, the folders on the Mac and, where Google
+// is available, their Google Drive, each added to the project with one click. Once one is in, a banner says so and offers the next step. Someone who cannot change
+// the project reads only that it has no context yet.
 export function NewProjectPage({ name, onAdd, onChat, onNewItem }: { name: string; onAdd: (items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>; onChat: () => void; onNewItem: () => void }) {
   const readOnly = isReadOnly(useMe());
   const adding = useAdding(onAdd);
+  const googleEnabled = useMessagingEnabled();
   if (readOnly)
     return (
       <div className="new-project">
-        <p className="muted">This project has no code yet. Only its owner can add a repository or folder.</p>
+        <p className="muted">This project has no context yet. Only its owner can add some.</p>
       </div>
     );
   return (
     <div className="new-project">
-      <h1>Add code to {name}</h1>
+      <h1>Add context to {name}</h1>
       {adding.added.length > 0 && (
         <div className="added-banner" role="status">
           <span className="tick" aria-hidden="true">
@@ -40,7 +43,10 @@ export function NewProjectPage({ name, onAdd, onChat, onNewItem }: { name: strin
       <DependabotCheckbox checked={adding.dependabot} onChange={adding.setDependabot} />
       <div className="source-columns">
         <GitHubColumn adding={adding} />
-        <FoldersColumn adding={adding} />
+        <div>
+          <FoldersColumn adding={adding} />
+          {googleEnabled && <GoogleDriveSection adding={adding} />}
+        </div>
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::db::{self, Project};
 use crate::{Db, with_db, home};
-use crate::{git, queue, server_pages, servers, tmux, usage, workspace};
+use crate::{git, google, queue, server_pages, servers, tmux, usage, workspace};
 
 #[tauri::command]
 pub(crate) async fn list_projects(app: AppHandle, include_archived: bool) -> Result<Vec<Project>, String> {
@@ -114,10 +114,11 @@ pub(crate) fn add_project_context(db: State<Db>, id: String, path: String, depen
     Ok(added)
 }
 
-/// False if the folder was not one of the project's project contexts. Only the database row goes; the folder stays on disk.
+/// False if the folder was not one of the project's project contexts. Only the database row goes; the folder stays on
+/// disk, unless it is Harness's copy of a Google Drive document.
 #[tauri::command(async)]
-pub(crate) fn remove_project_context(db: State<Db>, id: String, path: String) -> Result<bool, String> {
-    with_db(&db, |c| db::remove_project_context(c, &id, &path))
+pub(crate) fn remove_project_context(app: AppHandle, db: State<Db>, id: String, path: String) -> Result<bool, String> {
+    with_db(&db, |c| google::copies::remove_project_context(c, &home(&app)?, &id, &path))
 }
 
 #[tauri::command]

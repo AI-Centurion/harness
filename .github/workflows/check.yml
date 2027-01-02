@@ -214,11 +214,42 @@ jobs:
             target
           key: ${{ steps.rust-cache.outputs.key }}
 
+  licences:
+    # A proof of concept, which runs no checks.
+    if: github.head_ref != 'harness-for-business-owners'
+    # Fails when a Rust dependency may only be used under a licence deny.toml does not list, such as GPL or AGPL.
+    name: Rust dependency licences
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CARGO_DENY_VERSION: 0.22.3
+      CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+    steps:
+      - uses: actions/checkout@v7
+      # A named step, so `harness-command check` leaves it out: a Mac may not have cargo-deny.
+      - name: Install cargo-deny
+        run: |
+          archive="cargo-deny-$CARGO_DENY_VERSION-x86_64-unknown-linux-musl"
+          curl -fsSL -o "$RUNNER_TEMP/$archive.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/$CARGO_DENY_VERSION/$archive.tar.gz"
+          echo "$CARGO_DENY_SHA256  $RUNNER_TEMP/$archive.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$archive.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
+      # Every Cargo.toml, so a crate outside the root workspace is checked too. All of them run, so every failure shows.
+      - name: Check the licences of every crate's dependencies
+        run: |
+          failed=0
+          for manifest in $(git ls-files -- Cargo.toml '*/Cargo.toml'); do
+            echo "Checking $manifest"
+            cargo-deny --manifest-path "$manifest" --config deny.toml check licenses || failed=1
+          done
+          exit "$failed"
+
   started-run-result:
     # A pull request does not show the jobs of a run started by workflow_dispatch, but does show its commit's statuses.
     # e2e.yml sets this status to pending when it starts the run.
     name: Show a started run's result on the pull request
-    needs: [typecheck, ui-tests, rust, mac]
+    needs: [typecheck, ui-tests, rust, mac, licences]
     if: always() && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5

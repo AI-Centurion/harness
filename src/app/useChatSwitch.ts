@@ -1,5 +1,5 @@
 import { type Dispatch, type MutableRefObject, type SetStateAction, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type ChatShown, type ChatView, chatShownIn, followView, isSlackTab, rememberChatShown, type TabKey } from "../chat";
+import { type ChatShown, type ChatView, chatShownIn, followView, rememberChatShown, type TabKey, tabKind } from "../chat";
 import { type Project, type QueueItem, readView, type View } from "../util";
 import { type OpenTab } from "./openTab";
 import { useFoldedProject } from "./useFoldedProject";
@@ -15,13 +15,13 @@ export function chatViewProject(view: ChatView, allQueue: QueueItem[]): string |
 
 // Keeps the queue and the main pane on the open Collaborate tab's projects (`tab`: null when none shows or the projects
 // are not read yet), and holds whether the selected project is folded in the sidebar.
-// - A switch to another tab, a chat's or a Slack conversation's, shows what that tab last showed while it was open, the
+// - A switch to another tab, a chat's or a conversation's, shows what that tab last showed while it was open, the
 //   project folded if it was. A tab that never showed one of its projects, or whose project has left it, opens the
 //   project of the view its chat's Claude last showed, else the first in the sidebar, unfolded.
 // - At the first read, when a minimised tab opens again, and when the project shown leaves the tab, a project in the
 //   tab stays, and one outside it moves as in a switch.
-// - A Slack tab with a Claude leaves the pane to that Claude's conversation, which useSlackClaudePane opens. While a
-//   Slack tab stays open, what a notification or a link opened outside its projects stays too.
+// - A Slack, WhatsApp or text tab with a Claude leaves the pane to that Claude's conversation, which useClaudePane
+//   opens. While such a tab stays open, what a notification or a link opened outside its projects stays too.
 // - In a tab with no projects, an owner keeps the project shown and a guest sees none.
 export function useChatSwitch({ tab, guest, active, allQueue, selectedId, view, briefId, showBrief, briefNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, closeArchived, openChatProject }: {
   tab: OpenTab | null;
@@ -111,11 +111,11 @@ export function useChatSwitch({ tab, guest, active, allQueue, selectedId, view, 
     const shown = chatShownIn(tab.key);
     const switched = shownTab !== null && shownTab !== tab.key;
     const stays = !switched && scope.includes(selectedId ?? "");
-    if (stays || tab.slackClaudeItem !== null) {
+    if (stays || tab.claudeItem !== null) {
       if (shownTab !== tab.key) foldAsIn(shown);
       return;
     }
-    if (isSlackTab(tab.key) && !opened && !untouched(shown)) return;
+    if (tabKind(tab.key) !== "chat" && !opened && !untouched(shown)) return;
     moveTo(tab, shown);
   }, [key, scopeIds, first]);
 

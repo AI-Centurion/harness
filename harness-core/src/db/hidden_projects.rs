@@ -35,6 +35,8 @@ pub fn system_project(conn: &Connection) -> Result<Project, String> {
 
 /// The `role` of a conversation a Slack thread started.
 pub const ROLE_SLACK: &str = "slack";
+/// The `role` of a conversation a WhatsApp or text conversation started.
+pub const ROLE_MESSAGING: &str = "messaging";
 /// The `role` of a conversation started from the version line's plus button.
 pub const ROLE_ISSUE_REPORT: &str = "issue-report";
 

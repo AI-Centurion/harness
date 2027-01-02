@@ -123,6 +123,8 @@ jobs:
       - name: Build the app
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          # Built into the app (src-tauri/src/google.rs); without it, connecting Google says this build cannot.
+          HARNESS_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           npm run build
           TAURI_CONFIG="{\"version\":\"$VERSION\"}" scripts/mac-release/build-on-linux.sh

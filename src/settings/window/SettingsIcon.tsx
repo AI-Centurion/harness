@@ -1,7 +1,9 @@
 import { GITHUB_MARK } from "../../icons";
+import { SERVICE_SHAPES } from "./serviceShapes";
 
 // Settings' icons, drawn as lines on a 24px grid; GitHub's mark is a filled shape on a 16px grid.
 const SHAPES = {
+  ...SERVICE_SHAPES,
   sliders: (
     <>
       <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />

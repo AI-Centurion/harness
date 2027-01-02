@@ -1,0 +1,46 @@
+/* Settings, Connections: the services in two columns, each a label with a checkbox at its end. */
+.connection-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: hidden;
+}
+
+/* Each cell draws the line above it; the first row's is under the card's own border. */
+.connection {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  margin-top: -1px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.connection:nth-of-type(odd) {
+  border-right: 1px solid var(--line);
+}
+
+.connection > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 0 0 auto;
+}
+
+.connection[data-coming-soon] {
+  opacity: 0.55;
+}
+
+.connection-list > :is(.settings-question, .error) {
+  grid-column: 1 / -1;
+  margin-left: 0;
+}
+
+@media (max-width: 700px) {
+  .settings-separator {
+    height: 14px;
+    margin: 0;
+    border-block: 1px solid var(--line);
+    background: var(--bg);
+  }
+}

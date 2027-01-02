@@ -1,6 +1,6 @@
 //! Signing in to a service with OAuth and PKCE, no client secret: the random values (pkce.rs), the localhost listener
-//! the service sends the browser back to (callback.rs) and the Keychain the tokens go to (keychain.rs). Slack and
-//! Cloudflare use it.
+//! the service sends the browser back to (callback.rs) and the Keychain the tokens go to (keychain.rs). Slack,
+//! Cloudflare and Google use it.
 
 pub mod callback;
 pub mod keychain;

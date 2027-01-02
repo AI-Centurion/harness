@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { type ClaudeNews, tabDotLabel } from "../chat/ChatButton";
+import { ClaudeTabDot } from "../chat/ClaudeTabDot";
 import { type CollaborateTab } from "../chat/collaborateTab";
 import { ContextButton, ProjectCount } from "../chat/ContextButton";
+import { ConversationProjectsDialog } from "../chat/ConversationProjectsDialog";
 import { SlackIcon } from "../icons";
 import { tabName } from "./channelName";
-import { SlackProjectsDialog } from "./SlackProjectsDialog";
 import { type SlackProject, type SlackThread } from "./types";
 
 type SlackTabsProps = { threads: SlackThread[]; waiting: Set<number>; asking: Set<number>; finished: Set<number>; current: SlackThread | null; projects: SlackProject[]; onPick: (id: number) => void; onEnd: (id: number) => void; onProjects: (id: number, projects: string[]) => Promise<unknown> };
@@ -21,8 +21,7 @@ export function useSlackTabs({ threads, waiting, asking, finished, current, proj
   const endTitle = (t: SlackThread) => (t.agent_item === null ? "End: a new mention opens it again" : "End, with its Claude: a new mention opens it again");
   const tabs = threads.map((t): CollaborateTab => {
     const picked = t.id === current?.id;
-    const claudeNews: ClaudeNews = asking.has(t.id) ? "asking" : finished.has(t.id) ? "finished" : null;
-    const dot = <TabDot unread={t.unread} claudeNews={claudeNews} red={waiting.has(t.id)} />;
+    const dot = <ClaudeTabDot conversation={t} news={{ asking, finished, waiting }} />;
     return {
       key: `slack-${t.id}`,
       name: tabName(t),
@@ -52,12 +51,6 @@ export function useSlackTabs({ threads, waiting, asking, finished, current, proj
       end: { label: `End ${tabName(t)}`, title: endTitle(t), onEnd: () => onEnd(t.id) },
     };
   });
-  const dialog = choosing && current && <SlackProjectsDialog thread={current} projects={projects} onSave={(picked) => onProjects(current.id, picked)} onClose={() => setChoosing(false)} />;
+  const dialog = choosing && current && <ConversationProjectsDialog name={tabName(current)} start={current.projects} projects={projects} onSave={(picked) => onProjects(current.id, picked)} onClose={() => setChoosing(false)} />;
   return { tabs, dialog };
-}
-
-// The tab's dot, named for what it stands for: unread messages, a Claude that asks or finished, or both; red when `red`.
-function TabDot({ unread, claudeNews, red }: { unread: number; claudeNews: ClaudeNews; red: boolean }) {
-  const label = tabDotLabel(unread, claudeNews);
-  return label ? <span className={red ? "chat-tab-dot claude-needs-you" : "chat-tab-dot"} role="img" aria-label={label} /> : null;
 }

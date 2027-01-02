@@ -118,3 +118,14 @@ fn changing_a_project_that_does_not_exist_says_so() {
     let conn = open(":memory:").unwrap();
     assert_eq!(rename_project(&conn, "gone", "new name"), Err("No project with id gone.".into()));
 }
+
+#[test]
+fn copies_of_google_drive_documents_come_after_the_other_contexts() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "Alpha").unwrap();
+    let copy = format!("/home/projects/{}/google-drive/Plan", p.id);
+    for path in [copy.as_str(), "/code/alpha"] {
+        add_project_context(&conn, &p.id, path).unwrap();
+    }
+    assert_eq!(list_projects(&conn, true).unwrap()[0].project_contexts.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["/code/alpha", copy.as_str()]);
+}

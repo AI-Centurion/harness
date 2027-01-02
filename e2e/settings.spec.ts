@@ -4,7 +4,7 @@ import { NOW } from "../src/mock/scenarios";
 import { clipped } from "./clipped";
 import { openSidebarDrawer } from "./openSidebarDrawer";
 
-const APP_PAGES = ["General", "Limits", "Remote work", "Accounts", "Personas", "Slack", "Jira", "Backups"];
+const APP_PAGES = ["General", "Limits", "Remote work", "Accounts", "Personas", "Backups", "Connections", "Slack", "Jira"];
 const PROJECT_PAGES = ["Instructions", "Accounts", "Pull requests"];
 
 async function open(page: Page, isMobile: boolean) {

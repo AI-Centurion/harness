@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
-import { type ContextTab, TABS } from "./staged";
+import { type ContextTab } from "./staged";
 
-export function ContextTabs({ tab, onTab }: { tab: ContextTab; onTab: (tab: ContextTab) => void }) {
+export function ContextTabs({ tabs, tab, onTab }: { tabs: [ContextTab, string][]; tab: ContextTab; onTab: (tab: ContextTab) => void }) {
   // Left and Right move between the tabs, as in any tab list. The focus moves to the new tab once its panel has mounted,
   // so the Folder tab's filter does not take it.
   const byKey = useRef(false);
@@ -13,12 +13,13 @@ export function ContextTabs({ tab, onTab }: { tab: ContextTab; onTab: (tab: Cont
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
     byKey.current = true;
-    onTab(tab === "repo" ? "folder" : "repo");
+    const step = e.key === "ArrowRight" ? 1 : tabs.length - 1;
+    onTab(tabs[(tabs.findIndex(([kind]) => kind === tab) + step) % tabs.length][0]);
   }
 
   return (
     <div role="tablist" aria-label="Kind of context" className="tabs" onKeyDown={onKeyDown}>
-      {TABS.map(([kind, label]) => (
+      {tabs.map(([kind, label]) => (
         <button
           key={kind}
           type="button"

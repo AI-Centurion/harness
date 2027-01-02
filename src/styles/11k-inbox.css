@@ -1,4 +1,4 @@
-/* WhatsApp conversations: a tab's view and reply box in Collaborate, the list of all conversations, and the code to scan in Settings. */
+/* Conversations from messaging services: a tab's view and reply box in Collaborate, the list of all conversations, and the code to scan in Settings. */
 .inbox-unread {
   min-width: 18px;
   padding: 1px 6px;
@@ -18,6 +18,11 @@
   gap: 14px;
   padding: 16px;
   text-align: center;
+}
+
+.inbox-link-emoji {
+  font-size: 64px;
+  line-height: 1;
 }
 
 .inbox-link ol {
@@ -178,4 +183,149 @@
 
 .inbox-reply button[data-primary] {
   margin-left: auto;
+}
+
+/* An email thread: its subject, each email as a card the width of the panel, and who a reply goes to. */
+.email-subject {
+  margin: 0;
+  padding: 8px 12px 6px;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.email {
+  flex: none;
+  border-radius: 8px;
+  background: var(--menu-bg);
+  overflow: hidden;
+}
+
+.email > :not(.email-heading) {
+  margin: 0 12px 10px;
+}
+
+.email-heading {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+}
+
+.email-heading:hover {
+  background: var(--hover);
+}
+
+.email-heading strong {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  color: var(--fg);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email-heading[aria-expanded="true"] {
+  padding-bottom: 1px;
+}
+
+.email-heading[aria-expanded="true"] strong {
+  color: var(--icon);
+  font-weight: 600;
+}
+
+.email[data-from-me] .email-heading[aria-expanded="true"] strong {
+  color: var(--accent);
+}
+
+.email-heading span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email-heading small {
+  flex: none;
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.email-recipients {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.email-quote-button {
+  padding: 0 7px;
+  font-size: 12px;
+  line-height: 14px;
+}
+
+.email-quote {
+  color: var(--muted);
+}
+
+.email-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.email-files button {
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.email-files p {
+  width: 100%;
+  margin: 0;
+}
+
+.email-to {
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.email-to span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.email-to select {
+  flex: none;
+  max-width: 50%;
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.email-send {
+  align-items: center;
+}
+
+.email-send .claude-buttons {
+  padding: 0;
+}
+
+.email-send .muted {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.inbox-reply .email-send .muted + button {
+  margin-left: 0;
 }
