@@ -33,12 +33,12 @@ impl Account {
         if self.status.state != "unlinked" {
             return None;
         }
-        self.end_run(state);
+        self.replace_run(state);
         Some(self.run)
     }
 
-    /// Ends the run there is, and shows `state`.
-    pub fn end_run(&mut self, state: &str) {
+    /// Ends the run there is for a new one, which shows `state`.
+    pub fn replace_run(&mut self, state: &str) {
         self.run += 1;
         self.status = with_state(state, None);
     }

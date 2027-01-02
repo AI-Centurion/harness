@@ -40,7 +40,7 @@ fn a_sign_in_that_was_cancelled_shows_nothing_more() {
     let mut account = Account::unlinked();
     let cancelled = account.begin("linking").unwrap();
     assert_eq!(account.begin("linking"), None, "one sign-in at a time");
-    account.end_run("unlinked");
+    account.replace_run("unlinked");
     assert!(!account.show(cancelled, with_state("connected", None)));
     assert_eq!(account.status.state, "unlinked");
     let run = account.begin("linking").unwrap();
