@@ -16,6 +16,8 @@ const conversations = [
   conversation(4, "Tom Baker", "See you Thursday", { last_from_me: true, service: "google_messages" }),
   conversation(5, "Priya Patel", "Do you ship to Leeds?", { service: "instagram" }),
   conversation(6, "Lease renewal, 14 Elm Road", "The landlord agreed to the longer notice period.", { service: "gmail", group: true, unread: 1 }),
+  conversation(7, "Sam Lee", "Can you sign off the revised plan before 3?", { service: "teams", unread: 1 }),
+  conversation(8, "Riverside site team", "Inspection checklist.xlsx", { service: "teams", group: true, unread: 2, last_kind: "document" }),
 ];
 const messages = [
   message(1, "Morning! Did the landlord get back to you?"),
@@ -39,15 +41,34 @@ const emails = [
 ];
 const isEmail = (id: unknown) => conversations.some((c) => c.id === id && c.service === "gmail");
 
+// Microsoft Teams chats: one with Sam, and the site team's group chat with a photo and a shared file.
+const teamsChats: Record<number, Message[]> = {
+  7: [
+    message(71, "Morning Will, the engineer sent the revised plan.", { sender: "Sam Lee", sent_at: now - 7200 }),
+    message(72, "Thanks, I'll read it after the site visit.", { from_me: true, sent_at: now - 7000 }),
+    message(73, "Can you sign off the revised plan before 3?", { sender: "Sam Lee", sent_at: now - 900, edited: true }),
+  ],
+  8: [
+    message(81, "The new window frames are in.", { sender: "Priya Patel", sent_at: now - 5400 }),
+    message(82, "Looks good", { sender: "Priya Patel", kind: "image", file_name: "Picture", mime: "image/jpeg", media_version: "teams-photo", sent_at: now - 5300 }),
+    message(83, "", { sender: "Sam Lee", deleted: true, sent_at: now - 3000 }),
+    message(84, "", { sender: "Sam Lee", kind: "document", file_name: "Inspection checklist.xlsx", sent_at: now - 1200 }),
+  ],
+};
+const messagesOf = (id: unknown) => (isEmail(id) ? emails : (teamsChats[id as number] ?? messages));
+
 export const inboxAnswers = {
   whatsapp_status: () => ({ state: "connected", code: null, account: "+44 7700 900456", error: null }),
   google_messages_status: () => ({ state: "linking", code: null, emoji: "🦊", account: null, error: null }),
   instagram_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
   gmail_status: () => ({ state: "connected", code: null, account: "will@acme.example", error: null }),
+  teams_status: () => ({ state: "connected", code: null, account: "will@contoso.example", error: null }),
+  link_teams: () => null,
+  unlink_teams: () => null,
   gmail_tab_emails: () => "primary",
   set_gmail_tab_emails: () => null,
   inbox_conversations: () => conversations,
-  inbox_messages: (a?: Record<string, unknown>) => (isEmail(a?.conversation) ? emails : messages),
+  inbox_messages: (a?: Record<string, unknown>) => messagesOf(a?.conversation),
   read_inbox_conversation: () => null,
   open_inbox_conversation: () => null,
   end_inbox_conversation: () => null,

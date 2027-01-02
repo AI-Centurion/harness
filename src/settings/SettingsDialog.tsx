@@ -15,6 +15,7 @@ import { JiraSettings } from "./JiraSettings";
 import { PersonasPage } from "./personas/PersonasPage";
 import { RemoteWorkPage } from "./remoteWork/RemoteWorkPage";
 import { SlackSettings } from "./SlackSettings";
+import { TeamsSettings } from "./TeamsSettings";
 import { type Settings } from "./types";
 import { useSavedSettings } from "./useSavedSettings";
 import { useMessagingEnabled } from "./useMessagingEnabled";
@@ -30,6 +31,7 @@ const SERVICE_PAGES: Record<ServiceId, ComponentType<{ showConnected: (connected
   google_messages: GoogleMessagesSettings,
   instagram: InstagramSettings,
   gmail: GmailSettings,
+  teams: TeamsSettings,
   google: GoogleSettings,
 };
 

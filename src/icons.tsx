@@ -294,6 +294,12 @@ const EnvelopeIcon = () => (
     <path d="M1.5 2.5h9v7h-9zM1.5 3L6 6.5 10.5 3" />
   </Icon>
 );
+// A T in a rounded square, as on the Connections page: a Microsoft Teams chat.
+const TeamsIcon = () => (
+  <Icon>
+    <path d="M3.5 1.5h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM4 4.5h4M6 4.5v4" />
+  </Icon>
+);
 const InstagramIcon = () => (
   <Icon>
     <path d="M4 1.5h4A2.5 2.5 0 0 1 10.5 4v4A2.5 2.5 0 0 1 8 10.5H4A2.5 2.5 0 0 1 1.5 8V4A2.5 2.5 0 0 1 4 1.5zM6 4.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM8.4 3.6h.01" />
@@ -370,4 +376,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PaperclipIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PaperclipIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TeamsIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };

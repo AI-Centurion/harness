@@ -112,7 +112,7 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   messages still show in a tab that is open for another reason.
 - Settings → Slack lists the muted senders of the signed-in workspace, each with an Unmute button.
 
-**Messaging** (WhatsApp, Google Messages, Instagram and Gmail tabs in Collaborate, for the users it is switched on for)
+**Messaging** (WhatsApp, Google Messages, Instagram, Gmail and Microsoft Teams tabs in Collaborate, for the users it is switched on for)
 - A new message from a person opens a tab for the conversation. Only your Send button, or Enter, sends a reply.
 - In a Google Messages (text) chat, the paperclip at the left of Send attaches photos and files, several at a time and of
   any type; pasting a photo into the reply box, or dropping files on it, attaches them too. Send works with no text.
@@ -122,6 +122,13 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   file in a chat that goes as MMS; the message in the chat then says "Not sent: the file is too large for this
   conversation".
 - WhatsApp and Instagram chats send text only.
+- Microsoft Teams: check it on the Connections page, then Sign in with Microsoft on its page, in the browser. Only work
+  and school accounts work; Microsoft does not let apps read a personal account's Teams chats. Some organizations let
+  only their administrator approve apps: the page then says so, and once it is approved, sign in again.
+- Teams one-to-one and group chats come in every 20 seconds, with names, pasted pictures, shared files, edits and
+  deletions; meeting and channel chats do not. Reading a chat marks it read in Teams. Replies send text only.
+- Mute in a Teams chat mutes it in Harness only: Microsoft does not share the chats muted in Teams. Disconnect deletes
+  Harness's copy of the chats; Teams keeps them.
 
 **Jira and GitHub comments** (the comment tabs in Collaborate)
 - Every 2 minutes Harness looks for new comments on the Jira tickets, GitHub issues and pull requests that involve you
