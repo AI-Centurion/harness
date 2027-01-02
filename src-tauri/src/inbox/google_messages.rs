@@ -8,9 +8,10 @@ use serde_json::Value;
 use tauri::WebviewWindow;
 
 use super::helper::Service;
+use super::helper_build::HelperSource;
 use super::sign_in_window::SignInWindow;
 
-pub const GOOGLE_MESSAGES: Service = Service { id: "google_messages", name: "Google Messages", source: "message-bridges", arguments: &["google_messages"], link_argument: Some("link") };
+pub const GOOGLE_MESSAGES: Service = Service { id: "google_messages", name: "Google Messages", source: HelperSource::GoModule("message-bridges"), arguments: &["google_messages"], link_argument: Some("link") };
 
 pub static SIGN_IN: SignInWindow = SignInWindow {
     label: "google-sign-in",
