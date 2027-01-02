@@ -49,7 +49,7 @@ pub async fn on_message_event(helper: &Helper, client: &Arc<Client>, event: &Wha
     }
 }
 
-fn group_named(group: &Jid, name: &str) -> Event {
+pub fn group_named(group: &Jid, name: &str) -> Event {
     Event { conversations: vec![Conversation { address: group.to_string(), name: name.into(), group: true }], ..Event::update() }
 }
 
@@ -64,7 +64,7 @@ pub async fn emit_names(helper: &Helper, client: &Client) {
 }
 
 /// Passes on the older chats the phone sends after linking, one update per chat, then the names people chose.
-async fn on_history(helper: &Helper, client: &Arc<Client>, history: &LazyHistorySync) {
+pub async fn on_history(helper: &Helper, client: &Arc<Client>, history: &LazyHistorySync) {
     let own = client.pn();
     let mut chats = history.stream();
     loop {
@@ -80,7 +80,7 @@ async fn on_history(helper: &Helper, client: &Arc<Client>, history: &LazyHistory
 }
 
 /// One chat's older messages, newest first, and the group's name. `own`: this account's address.
-async fn older_chat(helper: &Helper, client: &Client, own: Option<&Jid>, chat: &wa::Conversation) -> Event {
+pub async fn older_chat(helper: &Helper, client: &Client, own: Option<&Jid>, chat: &wa::Conversation) -> Event {
     let mut update = Event { history: true, ..Event::update() };
     let Ok(jid) = chat.id.parse::<Jid>() else { return update };
     let mut unread = chat.unread_count.unwrap_or(0) as i64;
@@ -99,7 +99,7 @@ async fn older_chat(helper: &Helper, client: &Client, own: Option<&Jid>, chat: &
 }
 
 /// The names people chose for themselves, as the older chats list them.
-async fn chosen_names(helper: &Helper, client: &Client, chosen: &[wa::Pushname]) -> Event {
+pub async fn chosen_names(helper: &Helper, client: &Client, chosen: &[wa::Pushname]) -> Event {
     let mut update = Event::update();
     for p in chosen {
         let (Some(id), Some(name)) = (p.id.as_deref(), p.pushname.as_deref()) else { continue };

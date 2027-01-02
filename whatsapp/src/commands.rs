@@ -34,7 +34,7 @@ pub async fn answer(helper: &Helper, client: &Arc<Client>, command: Command) {
     }
 }
 
-fn parse_jid(address: &str) -> Result<Jid, String> {
+pub fn parse_jid(address: &str) -> Result<Jid, String> {
     address.parse().map_err(|e| format!("not a WhatsApp address: {address}: {e}"))
 }
 
@@ -51,7 +51,7 @@ async fn send(helper: &Helper, client: &Client, c: &Command) -> Result<(), Strin
 }
 
 /// Also shows the senders that their messages were read, as WhatsApp's own apps do.
-async fn mark_read(client: &Client, c: &Command) -> Result<(), String> {
+pub async fn mark_read(client: &Client, c: &Command) -> Result<(), String> {
     let mut by_sender: HashMap<(String, String), Vec<&str>> = HashMap::new();
     for m in &c.messages {
         let data = ServiceData::read(&m.service_data)?;
@@ -83,7 +83,7 @@ async fn download(helper: &Helper, client: &Client, c: &Command) -> Result<PathB
 }
 
 /// The photo, video, voice message, sticker or document in `media`.
-fn downloadable_part(media: &wa::Message) -> Option<&dyn Downloadable> {
+pub fn downloadable_part(media: &wa::Message) -> Option<&dyn Downloadable> {
     let parts: [Option<&dyn Downloadable>; 5] = [
         media.image_message.as_option().map(|m| m as &dyn Downloadable),
         media.video_message.as_option().map(|m| m as &dyn Downloadable),

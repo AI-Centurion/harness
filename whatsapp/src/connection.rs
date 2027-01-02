@@ -66,7 +66,7 @@ async fn on_connection_event(helper: &Arc<Helper>, client: &Arc<Client>, event: 
 }
 
 /// Why WhatsApp ended the link, in words for the user.
-fn logged_out_reason(out: &LoggedOut) -> String {
+pub fn logged_out_reason(out: &LoggedOut) -> String {
     let said = out.logout_message.as_ref().and_then(|m| m.header.clone().or(m.subtext.clone()));
     let why = said.unwrap_or_else(|| match out.reason {
         ConnectFailureReason::AccountLocked => "the account is locked".into(),
