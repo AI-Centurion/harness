@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { FileIcon, PaperclipIcon } from "../icons";
 import { ZoomImage } from "../images";
-import { fileSize } from "./EmailMessage";
+import { fileSize } from "./fileSize";
 import { type Attachments } from "./useAttachments";
 
 // The photos and files attached to a text chat's reply, above its box: each a tile with a preview, or a document icon
