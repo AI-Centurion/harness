@@ -18,6 +18,7 @@ while read -r command; do
     echo "$command" >> "$0/commands"
     request=$(echo "$command" | sed -n 's/.*"request":\([0-9]*\).*/\1/p')
     case "$command" in
+        *'"text":"never"'*) ;;
         *'"text":"refuse"'*) echo "{\"type\":\"answer\",\"request\":$request,\"error\":\"Maria blocked you.\"}" ;;
         *'"type":"download"'*) echo picture > "$0/photo"; echo "{\"type\":\"answer\",\"request\":$request,\"file\":\"$0/photo\"}" ;;
         *) echo "{\"type\":\"answer\",\"request\":$request}" ;;
@@ -74,7 +75,7 @@ fn a_helper_links_an_account_saves_its_messages_and_carries_out_commands() {
             helper.send(&conversation, "refuse"),
             helper.mark_read(&conversation, &messages),
             helper.download(&conversation, &messages[0]),
-            helper.send_file(&conversation, Path::new("/made-up/notes.txt"), "The notes"),
+            helper.send_file(&conversation, Path::new("/made-up/3f2a"), "notes.txt", "The notes"),
         )
     });
     assert_eq!((status.state.as_str(), status.account.as_deref(), ready), ("connected", Some("+44 20"), true));
@@ -86,8 +87,24 @@ fn a_helper_links_an_account_saves_its_messages_and_carries_out_commands() {
     assert_eq!(commands[0], json!({ "type": "send", "conversation": "maria", "text": "hello", "request": 1 }));
     assert_eq!(commands[2]["messages"], json!([{ "id": "m1", "service_data": "key" }]));
     assert_eq!(sent_file, Ok(()));
-    assert_eq!(commands[4], json!({ "type": "send_file", "conversation": "maria", "file": "/made-up/notes.txt", "text": "The notes", "request": 5 }));
+    assert_eq!(commands[4], json!({ "type": "send_file", "conversation": "maria", "file": "/made-up/3f2a", "file_name": "notes.txt", "text": "The notes", "request": 5 }));
     assert_eq!(helper.status().state, "unlinked");
+}
+
+#[test]
+fn a_file_send_waits_for_its_answer_until_the_helper_stops() {
+    let (db, folder, helper) = (database(), temporary_folder(), Helper::new(&SERVICE));
+    let sent = while_running(&helper, &db, &folder, || {
+        let conversation = with_db(&db, store::conversations).unwrap().remove(0);
+        std::thread::scope(|threads| {
+            let sending = threads.spawn(|| helper.send_file(&conversation, Path::new("/made-up/3f2a"), "big.mov", "never"));
+            std::thread::sleep(Duration::from_millis(200));
+            assert!(!sending.is_finished());
+            helper.stop(None);
+            sending.join().unwrap()
+        })
+    });
+    assert_eq!(sent, Err("Test Service did not answer.".into()));
 }
 
 #[test]
