@@ -8,7 +8,7 @@ use crate::inbox::store::{self, Conversation, Message};
 use crate::inbox::gmail::{self, TabEmails};
 use crate::inbox::outgoing_files::{self, OutgoingFiles};
 use crate::inbox::telegram::{self, ApiCredentials};
-use crate::inbox::{account_of, claude, google_messages, helper::Status, instagram, linkedin, MessagingEnabled, whatsapp, GOOGLE_MESSAGES, INSTAGRAM, LINKEDIN, TELEGRAM, WHATSAPP};
+use crate::inbox::{account_of, claude, discord, google_messages, helper::Status, instagram, linkedin, MessagingEnabled, whatsapp, DISCORD, GOOGLE_MESSAGES, INSTAGRAM, LINKEDIN, TELEGRAM, WHATSAPP};
 use crate::{with_db, Db};
 
 /// Whether messaging is on for this user (feature_flags.rs).
@@ -103,6 +103,26 @@ pub(crate) fn telegram_api_credentials(db: State<Db>) -> ApiCredentials {
 #[tauri::command(async)]
 pub(crate) fn save_telegram_api_credentials(db: State<Db>, api_id: String, api_hash: String) -> Result<(), String> {
     telegram::save_api_credentials(&db, &api_id, &api_hash)
+}
+
+#[tauri::command(async)]
+pub(crate) fn discord_status() -> Status {
+    DISCORD.status()
+}
+
+/// Opens Discord's sign-in, which links the account once it shows the user's messages; discord_status has how far it is.
+#[tauri::command(async)]
+pub(crate) fn link_discord(app: AppHandle) {
+    discord::SIGN_IN.link(&app, &DISCORD)
+}
+
+/// Signs Harness's sign-in out of Discord, erases it, and deletes Harness's copy of the account's messages; or cancels
+/// signing in.
+#[tauri::command(async)]
+pub(crate) fn unlink_discord(app: AppHandle) -> Result<(), String> {
+    discord::SIGN_IN.close(&app);
+    claude::end_all(&app, discord::DISCORD.id)?;
+    DISCORD.unlink(&app.state::<Db>())
 }
 
 #[tauri::command(async)]

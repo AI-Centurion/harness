@@ -5,7 +5,8 @@ and stdout (`protocol.go`). It runs the [mautrix-meta](https://github.com/mautri
 replaced: `connector.go` and `account.go` turn what the bridge would send to a Matrix server into Harness's events.
 `services.go` sets up the bridge for Instagram, the only service here.
 
-Google Messages no longer runs here: Harness's own Rust program in `google-messages/` replaced it.
+Google Messages no longer runs here: Harness's own Rust program in `google-messages/` replaced it. Discord never ran
+here: it has its own Rust program in `discord/`, free of the AGPL (see its README).
 
 `go.mod` replaces `github.com/imroc/req/v3` with the fork mautrix-meta needs; Go ignores the same line in mautrix-meta's
 own `go.mod`.

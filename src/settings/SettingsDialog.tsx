@@ -7,6 +7,7 @@ import { ConnectionsPage } from "./connections/ConnectionsPage";
 import type { ServiceId } from "./connections/services";
 import { useConnections } from "./connections/useConnections";
 import { GeneralPage } from "./GeneralPage";
+import { DiscordSettings } from "./DiscordSettings";
 import { GoogleSettings } from "../google/GoogleSettings";
 import { GmailSettings } from "./GmailSettings";
 import { GoogleMessagesSettings } from "./GoogleMessagesSettings";
@@ -32,6 +33,7 @@ const SERVICE_PAGES: Record<ServiceId, ComponentType<{ showConnected: (connected
   google_messages: GoogleMessagesSettings,
   instagram: InstagramSettings,
   telegram: TelegramSettings,
+  discord: DiscordSettings,
   linkedin: LinkedInSettings,
   gmail: GmailSettings,
   google: GoogleSettings,
