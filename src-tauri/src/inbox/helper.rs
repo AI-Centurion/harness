@@ -47,7 +47,7 @@ pub struct Status {
 }
 
 pub struct Helper {
-    service: &'static Service,
+    pub service: &'static Service,
     status: Mutex<Status>,
     input: Mutex<Option<ChildStdin>>,
     answers: Mutex<HashMap<i64, Sender<Value>>>,

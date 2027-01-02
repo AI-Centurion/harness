@@ -6,6 +6,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
+use super::email::Email;
+
 fn text(e: rusqlite::Error) -> String {
     e.to_string()
 }
@@ -48,6 +50,11 @@ pub fn create_tables(c: &Connection) -> Result<(), String> {
     if !has_given_name {
         c.execute_batch("ALTER TABLE inbox_conversations ADD COLUMN given_name TEXT;").map_err(text)?;
     }
+    // What an email has beyond a chat message (email.rs), as JSON; NULL for a chat message.
+    let has_email = c.prepare("SELECT email FROM inbox_messages").is_ok();
+    if !has_email {
+        c.execute_batch("ALTER TABLE inbox_messages ADD COLUMN email TEXT;").map_err(text)?;
+    }
     Ok(())
 }
 
@@ -63,77 +70,79 @@ pub fn set_tab(c: &Connection, conversation: i64, open: bool) -> Result<(), Stri
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct Update {
-    people: Vec<PersonUpdate>,
-    conversations: Vec<ConversationUpdate>,
-    messages: Vec<MessageUpdate>,
+    pub people: Vec<PersonUpdate>,
+    pub conversations: Vec<ConversationUpdate>,
+    pub messages: Vec<MessageUpdate>,
     /// Whether the messages are older ones, which open no tab.
-    history: bool,
-    edits: Vec<Edit>,
-    read_up_to: Vec<ReadUpTo>,
-    phone_numbers: Vec<PhoneNumber>,
+    pub history: bool,
+    pub edits: Vec<Edit>,
+    pub read_up_to: Vec<ReadUpTo>,
+    pub phone_numbers: Vec<PhoneNumber>,
 }
 
 #[derive(Deserialize)]
-struct PhoneNumber {
-    address: String,
-    number: String,
+pub struct PhoneNumber {
+    pub address: String,
+    pub number: String,
 }
 
 #[derive(Deserialize)]
-struct PersonUpdate {
-    address: String,
-    name: String,
+pub struct PersonUpdate {
+    pub address: String,
+    pub name: String,
     /// A phone number in place of a name: kept only while no name is known.
-    placeholder: bool,
+    pub placeholder: bool,
 }
 
 #[derive(Deserialize)]
-struct ConversationUpdate {
-    address: String,
-    name: String,
-    group: bool,
+pub struct ConversationUpdate {
+    pub address: String,
+    pub name: String,
+    pub group: bool,
 }
 
 #[derive(Deserialize)]
-struct MessageUpdate {
-    conversation: String,
-    id: String,
-    sender: String,
-    from_me: bool,
-    read: bool,
-    kind: String,
-    text: String,
-    file_name: String,
-    mime: String,
-    sent_at: i64,
-    service_data: String,
+pub struct MessageUpdate {
+    pub conversation: String,
+    pub id: String,
+    pub sender: String,
+    pub from_me: bool,
+    pub read: bool,
+    pub kind: String,
+    pub text: String,
+    pub file_name: String,
+    pub mime: String,
+    pub sent_at: i64,
+    pub service_data: String,
+    #[serde(default)]
+    pub email: Option<Email>,
 }
 
 #[derive(Deserialize)]
-struct Edit {
-    conversation: String,
-    id: String,
-    sender: String,
-    from_me: bool,
-    text: String,
-    deleted: bool,
+pub struct Edit {
+    pub conversation: String,
+    pub id: String,
+    pub sender: String,
+    pub from_me: bool,
+    pub text: String,
+    pub deleted: bool,
     /// The photo or file that takes the place of what the message held, as when the phone has finished downloading it.
     #[serde(default)]
-    media: Option<Media>,
+    pub media: Option<Media>,
 }
 
 #[derive(Deserialize)]
-struct Media {
-    kind: String,
-    file_name: String,
-    mime: String,
-    service_data: String,
+pub struct Media {
+    pub kind: String,
+    pub file_name: String,
+    pub mime: String,
+    pub service_data: String,
 }
 
 #[derive(Deserialize)]
-struct ReadUpTo {
-    conversation: String,
-    at: i64,
+pub struct ReadUpTo {
+    pub conversation: String,
+    pub at: i64,
 }
 
 pub fn save(c: &Connection, service: &str, u: &Update) -> Result<(), String> {
@@ -152,11 +161,12 @@ pub fn save(c: &Connection, service: &str, u: &Update) -> Result<(), String> {
         .map_err(text)?;
     }
     for m in &u.messages {
+        let email = m.email.as_ref().map(serde_json::to_string).transpose().map_err(|e| e.to_string())?;
         let added = t.execute(
-            "INSERT INTO inbox_messages (conversation, service_id, sender, from_me, read, kind, text, file_name, mime, sent_at, service_data)
-             SELECT id, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 FROM inbox_conversations WHERE service = ?1 AND address = ?2
+            "INSERT INTO inbox_messages (conversation, service_id, sender, from_me, read, kind, text, file_name, mime, sent_at, service_data, email)
+             SELECT id, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13 FROM inbox_conversations WHERE service = ?1 AND address = ?2
              ON CONFLICT (conversation, service_id) DO NOTHING",
-            params![service, m.conversation, m.id, m.sender, m.from_me, m.read, m.kind, m.text, m.file_name, m.mime, m.sent_at, m.service_data],
+            params![service, m.conversation, m.id, m.sender, m.from_me, m.read, m.kind, m.text, m.file_name, m.mime, m.sent_at, m.service_data, email],
         )
         .map_err(text)?;
         if added > 0 && !u.history && !m.from_me {
@@ -287,6 +297,11 @@ pub fn set_given_name(c: &Connection, conversation: i64, name: &str) -> Result<(
     c.execute("UPDATE inbox_conversations SET given_name = ?2 WHERE id = ?1", params![conversation, name]).map(|_| ()).map_err(text)
 }
 
+/// Whether the inbox has the conversation at `address` in `service`.
+pub fn has_conversation(c: &Connection, service: &str, address: &str) -> Result<bool, String> {
+    c.query_row("SELECT EXISTS (SELECT 1 FROM inbox_conversations WHERE service = ?1 AND address = ?2)", [service, address], |r| r.get(0)).map_err(text)
+}
+
 /// Every conversation with a message, the newest first.
 pub fn conversations(c: &Connection) -> Result<Vec<Conversation>, String> {
     let mut q = c.prepare(&format!("{CONVERSATIONS} ORDER BY m.sent_at DESC")).map_err(text)?;
@@ -321,10 +336,11 @@ pub struct Message {
     pub conversation: i64,
     /// Whether the conversation's Claude has been given it.
     pub seen_by_claude: bool,
+    pub email: Option<Email>,
 }
 
 const MESSAGES: &str = "SELECT m.id, m.service_id, COALESCE(p.name, 'Unknown number'), m.from_me, m.kind, m.text, m.file_name, m.mime, m.sent_at,
-        m.service_data, m.edited, m.deleted, m.conversation, m.seen_by_claude
+        m.service_data, m.edited, m.deleted, m.conversation, m.seen_by_claude, m.email
     FROM inbox_messages m JOIN inbox_conversations v ON v.id = m.conversation
     LEFT JOIN inbox_people p ON p.service = v.service AND p.address = m.sender";
 
@@ -352,6 +368,7 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
         deleted: r.get(11)?,
         conversation: r.get(12)?,
         seen_by_claude: r.get(13)?,
+        email: r.get::<_, Option<String>>(14)?.and_then(|email| serde_json::from_str(&email).ok()),
     })
 }
 

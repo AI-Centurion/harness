@@ -36,9 +36,11 @@ fn a_heic_photo_opens_as_jpeg() {
     let file = downloaded(b"");
     let made = Command::new("/usr/bin/sips").args(["-s", "format", "heic"]).arg(icon).arg("--out").arg(&file).output().unwrap();
     assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
-    let ready = ready_to_open(&file, "image/heic", "IMG_0135.heic").unwrap();
-    assert_eq!(ready.mime, "image/jpeg");
-    assert!(std::fs::read(&ready.path).unwrap().starts_with(&[0xff, 0xd8]));
+    for (mime, name) in [("image/heic", "photo"), ("application/octet-stream", "IMG_0135.HEIC")] {
+        let ready = ready_to_open(&file, mime, name).unwrap();
+        assert_eq!(ready.mime, "image/jpeg");
+        assert!(std::fs::read(&ready.path).unwrap().starts_with(&[0xff, 0xd8]));
+    }
 }
 
 #[cfg(target_os = "macos")]

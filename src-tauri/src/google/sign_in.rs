@@ -3,12 +3,13 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use rusqlite::Connection;
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
 use super::account::{self, Account, Status};
 use super::api::{send, Body, Google, Request};
-use super::{client_secret, token, ACCESS, CLIENT_ID, CONTACTS, DRIVE, KEYCHAIN, REDIRECT, REFRESH, SCOPES};
+use super::{client_secret, token, SignIn, ACCESS, CLIENT_ID, REDIRECT, REFRESH, SIGN_INS};
 use crate::oauth::{self, callback, pkce};
 use crate::{with_db, Db};
 
@@ -26,7 +27,7 @@ impl Drop for Running {
     }
 }
 
-pub fn sign_in(app: &AppHandle, db: &Db) -> Result<Status, String> {
+pub fn sign_in(sign_in: &SignIn, app: &AppHandle, db: &Db) -> Result<Status, String> {
     // Before the browser opens, since no sign-in can finish without it.
     client_secret()?;
     if SIGNING_IN.swap(true, Ordering::SeqCst) {
@@ -37,16 +38,16 @@ pub fn sign_in(app: &AppHandle, db: &Db) -> Result<Status, String> {
     let listener = callback::bind(&REDIRECT)?;
     let redirect = listener.redirect_uri();
     let (state, verifier) = (pkce::random_token()?, pkce::random_token()?);
-    let url = consent_page(&redirect, &state, &pkce::challenge(&verifier)?);
+    let url = consent_page(sign_in, &redirect, &state, &pkce::challenge(&verifier)?);
     app.opener().open_url(url, None::<&str>).map_err(|e| format!("Could not open the browser: {e}"))?;
     let query = listener.wait(Instant::now() + WAIT, || CANCEL.load(Ordering::SeqCst))?;
     let tokens = token::exchange(oauth::code("Google", &query, &state)?, verifier, redirect)?;
-    check_scopes(&tokens.scopes)?;
+    check_scopes(sign_in, &tokens.scopes)?;
     let email = email(&Google { token: tokens.access.clone(), send: &send })?;
-    token::save(&tokens)?;
+    token::save(sign_in, &tokens)?;
     with_db(db, |c| {
-        account::save(c, &Account { email, expires_at: token::now() + tokens.expires_in })?;
-        account::status(c)
+        account::save(c, sign_in, &Account { email, expires_at: token::now() + tokens.expires_in })?;
+        account::status(c, sign_in)
     })
 }
 
@@ -55,23 +56,36 @@ pub fn cancel_sign_in() {
 }
 
 /// Revokes the sign-in at Google, deletes its tokens and forgets the account. The Drive copies in projects stay, and
-/// are no longer updated.
-pub fn sign_out(db: &Db) -> Result<Status, String> {
-    if let Some(token) = KEYCHAIN.read(REFRESH) {
+/// are no longer updated. Google would end Harness's other sign-in to the same account too, so while there is one,
+/// the access stays at Google and only its tokens here go.
+pub fn sign_out(sign_in: &SignIn, db: &Db) -> Result<Status, String> {
+    if let Some(token) = sign_in.keychain.read(REFRESH).filter(|_| !with_db(db, |c| shares_account(c, sign_in)).unwrap_or(true)) {
         // Best effort: the user can also remove Harness on Google's page.
         let _ = send(&Request { method: "POST", url: "https://oauth2.googleapis.com/revoke".into(), token: None, body: Body::Form(vec![("token", token)]) });
     }
-    KEYCHAIN.delete(ACCESS)?;
-    KEYCHAIN.delete(REFRESH)?;
-    with_db(db, |c| account::clear(c).and_then(|_| account::status(c)))
+    sign_in.keychain.delete(ACCESS)?;
+    sign_in.keychain.delete(REFRESH)?;
+    with_db(db, |c| account::clear(c, sign_in).and_then(|_| account::status(c, sign_in)))
+}
+
+/// Whether another of Harness's sign-ins is to the same Google account.
+pub fn shares_account(c: &Connection, sign_in: &SignIn) -> Result<bool, String> {
+    let Some(own) = account::read(c, sign_in)? else { return Ok(false) };
+    for other in SIGN_INS.iter().filter(|s| s.account_key != sign_in.account_key) {
+        if account::read(c, other)?.is_some_and(|a| a.email == own.email) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Google's consent page. `access_type=offline` and `prompt=consent` make Google send a refresh token each time.
-pub fn consent_page(redirect: &str, state: &str, challenge: &str) -> String {
+pub fn consent_page(sign_in: &SignIn, redirect: &str, state: &str, challenge: &str) -> String {
+    let scopes: Vec<&str> = sign_in.scopes.iter().map(|(scope, _)| *scope).chain(["openid", "email"]).collect();
     let params = [
         ("client_id", CLIENT_ID),
         ("response_type", "code"),
-        ("scope", &SCOPES.join(" ")),
+        ("scope", &scopes.join(" ")),
         ("redirect_uri", redirect),
         ("state", state),
         ("code_challenge", challenge),
@@ -83,8 +97,8 @@ pub fn consent_page(redirect: &str, state: &str, challenge: &str) -> String {
 }
 
 /// Google's page has a checkbox for each permission, so one can be missing.
-pub fn check_scopes(granted: &[String]) -> Result<(), String> {
-    let missing: Vec<&str> = [(DRIVE, "Drive"), (CONTACTS, "contacts")].into_iter().filter(|(scope, _)| !granted.iter().any(|g| g == scope)).map(|(_, name)| name).collect();
+pub fn check_scopes(sign_in: &SignIn, granted: &[String]) -> Result<(), String> {
+    let missing: Vec<&str> = sign_in.scopes.iter().filter(|(scope, _)| !granted.iter().any(|g| g == scope)).map(|(_, name)| *name).collect();
     if missing.is_empty() {
         return Ok(());
     }

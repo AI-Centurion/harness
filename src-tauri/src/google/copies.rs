@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager};
 
 use super::api::Google;
 use super::drive::{self, DriveItem, Kind};
-use super::{account, signed_in};
+use super::{account, signed_in, DRIVE_AND_CONTACTS};
 use crate::{db, home, with_db, workspace, Db};
 
 /// The folder in a project's own folder that holds its copies; harness-core lists these contexts last
@@ -117,7 +117,7 @@ fn delete_copy(home: &Path, path: &Path) -> Result<(), String> {
 pub fn keep_up_to_date(app: AppHandle) {
     std::thread::spawn(move || loop {
         let db = app.state::<Db>();
-        if let (Ok(home), Ok(Some(_))) = (home(&app), with_db(&db, account::read)) {
+        if let (Ok(home), Ok(Some(_))) = (home(&app), with_db(&db, |c| account::read(c, &DRIVE_AND_CONTACTS))) {
             for copy in with_db(&db, all).unwrap_or_default() {
                 if let Err(e) = signed_in(&db).and_then(|google| update(&db, &home, &google, &copy)) {
                     eprintln!("Google Drive copy {}: {e}", copy.path.display());

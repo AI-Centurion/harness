@@ -12,7 +12,7 @@ pub struct MediaFile {
 
 /// `downloaded` with the ending of its type, and a HEIC photo as a JPEG one. Each is made beside it once.
 pub fn ready_to_open(downloaded: &Path, mime: &str, file_name: &str) -> Result<MediaFile, String> {
-    if matches!(mime, "image/heic" | "image/heif") {
+    if is_heic(mime, file_name) {
         return Ok(MediaFile { path: jpeg_of(downloaded)?, mime: "image/jpeg".into() });
     }
     let path = match ending(mime, file_name) {
@@ -20,6 +20,12 @@ pub fn ready_to_open(downloaded: &Path, mime: &str, file_name: &str) -> Result<M
         None => downloaded.to_path_buf(),
     };
     Ok(MediaFile { path, mime: mime.into() })
+}
+
+/// Some senders give no picture type, so the name counts too.
+fn is_heic(mime: &str, file_name: &str) -> bool {
+    let name = file_name.to_ascii_lowercase();
+    matches!(mime, "image/heic" | "image/heif") || (!mime.starts_with("image/") && (name.ends_with(".heic") || name.ends_with(".heif")))
 }
 
 fn ending(mime: &str, file_name: &str) -> Option<String> {
