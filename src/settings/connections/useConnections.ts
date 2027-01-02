@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { GoogleStatus } from "../../google/types";
 import type { AccountStatus } from "../../inbox/types";
 import { loadJiraAccount, useSavedJiraAccount } from "../../jira/jiraAccount";
 import { invoke, isRemote } from "../../transport";
@@ -20,8 +21,11 @@ function savedChecks(): ServiceId[] {
   }
 }
 
-const isConnected = (service: ServiceId): Promise<boolean> =>
-  service === "slack" ? invoke<SlackStatus>("slack_status").then((s) => !!s?.workspace) : invoke<AccountStatus>(`${service}_status`).then((s) => !!s && isLinked(s));
+function isConnected(service: ServiceId): Promise<boolean> {
+  if (service === "slack") return invoke<SlackStatus>("slack_status").then((s) => !!s?.workspace);
+  if (service === "google") return invoke<GoogleStatus>("google_status").then((s) => !!s?.email);
+  return invoke<AccountStatus>(`${service}_status`).then((s) => !!s && isLinked(s));
+}
 
 // The services the user can connect, which of them are, and which are checked on the Connections page, so have a settings
 // page. A connected service is always checked, and stays so after it is disconnected on its own page. The checks are kept on

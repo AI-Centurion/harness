@@ -10,7 +10,7 @@ import { useInbox } from "./useInbox";
 
 const conversations = inboxAnswers.inbox_conversations();
 const [MARIA, OAK_STREET] = conversations;
-const inboxState = (over = {}) => ({ conversations, tabs: conversations.filter((c) => c.tab_opened_at !== null), current: null, news: NO_CLAUDE_NEWS, messages: [], end: vi.fn(async () => {}), mute: vi.fn(async () => {}), open: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => MARIA), setProjects: vi.fn(async () => MARIA), refresh: vi.fn(), ...over });
+const inboxState = (over = {}) => ({ conversations, tabs: conversations.filter((c) => c.tab_opened_at !== null), current: null, news: NO_CLAUDE_NEWS, messages: [], end: vi.fn(async () => {}), mute: vi.fn(async () => {}), open: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => MARIA), setProjects: vi.fn(async () => MARIA), nameContact: vi.fn(async (): Promise<string | null> => null), refresh: vi.fn(), ...over });
 // Collaborate with Maria's conversation picked. `maria`: how her conversation differs from the mock's.
 const openOnMaria = (maria: Partial<Conversation> = {}, messages = inboxAnswers.inbox_messages()) => {
   const current = { ...MARIA, ...maria };
@@ -143,4 +143,28 @@ test("picking projects and bringing Claude in ask the Mac, then read the convers
   await waitFor(() => expect(result.current.current).toMatchObject({ projects: ["api"], agent_item: 117 }));
   await act(async () => void (await result.current.update(MARIA.id)));
   expect(calls("update_inbox_claude")).toEqual([{ conversation: MARIA.id }]);
+});
+
+test("a double-click on a person's tab names them in Google Contacts, and shows why it could not", async () => {
+  const nameContact = vi.fn(async (): Promise<string | null> => "Google is not connected.");
+  const shared = stub({ inbox: inboxState({ nameContact }) });
+  chat(shared);
+  fireEvent.doubleClick(screen.getByRole("tab", { name: /^Maria Smith/ }));
+  const field = screen.getByRole("textbox", { name: "Name of +44 7700 900111 in Google Contacts" });
+  fireEvent.change(field, { target: { value: "Maria Jones" } });
+  await act(async () => void fireEvent.keyDown(field, { key: "Enter" }));
+  expect(nameContact).toHaveBeenCalledWith(MARIA.id, "Maria Jones");
+  expect(screen.getByText("Google is not connected.")).toBeTruthy();
+  nameContact.mockResolvedValue(null);
+  await act(async () => void fireEvent.keyDown(field, { key: "Enter" }));
+  expect(screen.queryByRole("textbox", { name: /in Google Contacts/ })).toBeNull();
+});
+
+test("a tab whose number Harness does not know cannot be renamed", () => {
+  chat(stub({ inbox: inboxState() }));
+  fireEvent.keyDown(tab("Tom Baker"), { key: "F2" });
+  fireEvent.doubleClick(tab("Tom Baker"));
+  expect(screen.queryByRole("textbox", { name: /in Google Contacts/ })).toBeNull();
+  fireEvent.keyDown(screen.getByRole("tab", { name: /^Maria Smith/ }), { key: "F2" });
+  expect(screen.getByRole("textbox", { name: /in Google Contacts/ })).toBeTruthy();
 });

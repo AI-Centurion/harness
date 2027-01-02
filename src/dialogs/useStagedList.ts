@@ -18,7 +18,7 @@ export function useStagedList(
   const [adding, setAdding] = useState(false);
 
   function stage(item: ContextToAdd) {
-    if (!adding) setStaged((list) => stageItem(list, { ...item, dependabot: true }, contexts));
+    if (!adding) setStaged((list) => stageItem(list, item.kind === "drive" ? item : { ...item, dependabot: true }, contexts));
   }
 
   function unstage(index: number) {
@@ -33,7 +33,7 @@ export function useStagedList(
   const excluded = [...contexts, ...staged.filter((s) => s.kind === "folder").map((s) => s.value)];
 
   async function submit() {
-    const items = staged.map(({ kind, value, dependabot }) => ({ kind, value, dependabot }));
+    const items = staged.map(({ kind, value, dependabot, driveItem }): ContextToAdd => ({ kind, value, dependabot, driveItem }));
     setAdding(true);
     setStaged(items.map((s, i) => (i === 0 ? { ...s, state: "adding" } : s)));
     const failed: Staged[] = [];

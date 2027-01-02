@@ -137,7 +137,7 @@ export function SharedChat({ shared, projects, slackProjects, selected = null, d
 
   const slackTabs = useSlackTabs({ threads: shared.slack.threads, waiting: shared.slack.waiting, asking: shared.slack.asking, finished: shared.slack.finished, current: slack, projects: slackProjects, onPick: shared.pickSlack, onEnd: (id) => run(() => shared.slack.end(id)), onProjects: shared.slack.setProjects });
   const commentTabs = useCommentTabs({ threads: shared.comments.threads, current: comment, onPick: shared.pickComment, onEnd: (id) => run(() => shared.comments.end(id)) });
-  const inboxTabs = useInboxTabs({ tabs: shared.inbox.tabs, current: inbox, news: inboxNews, projects: slackProjects, onPick: shared.pickInbox, onEnd: (id) => run(() => shared.inbox.end(id)), onProjects: shared.inbox.setProjects, onBringIn: shared.inbox.bringIn });
+  const inboxTabs = useInboxTabs({ tabs: shared.inbox.tabs, current: inbox, news: inboxNews, projects: slackProjects, onPick: shared.pickInbox, onEnd: (id) => run(() => shared.inbox.end(id)), onProjects: shared.inbox.setProjects, onBringIn: shared.inbox.bringIn, onName: shared.inbox.nameContact });
   const chatTabs = chatTabList({
     chats: shared.chatsOn ? shared.list.chats : [],
     current,

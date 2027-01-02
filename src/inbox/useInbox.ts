@@ -59,5 +59,7 @@ export function useInbox(owner: boolean, showing: boolean, picked: number | null
   };
   const update = (id: number) => change("update_inbox_claude", { conversation: id });
   const setProjects = (id: number, projects: string[]) => change("set_inbox_projects", { conversation: id, projects });
-  return { conversations, tabs, current, news, messages: messages.fresh ? messages.value || [] : [], end, mute, open, bringIn, update, setProjects, refresh };
+  // Names the person in the user's Google contacts. The error, or null.
+  const nameContact = (id: number, name: string) => change("name_inbox_contact", { conversation: id, name }).then(() => null, String);
+  return { conversations, tabs, current, news, messages: messages.fresh ? messages.value || [] : [], end, mute, open, bringIn, update, setProjects, nameContact, refresh };
 }

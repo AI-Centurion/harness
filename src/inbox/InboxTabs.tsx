@@ -5,16 +5,17 @@ import { ContextButton, ProjectCount } from "../chat/ContextButton";
 import { ConversationProjectsDialog } from "../chat/ConversationProjectsDialog";
 import { type ClaudeNewsByTab } from "../chat/useClaudeNews";
 import { type SlackProject } from "../slack/types";
+import { InboxTab, type NameContact } from "./InboxTab";
 import { ServiceIcon } from "./ServiceIcon";
 import { type Conversation } from "./types";
 
-type InboxTabsProps = { tabs: Conversation[]; current: Conversation | null; news: ClaudeNewsByTab; projects: SlackProject[]; onPick: (id: number) => void; onEnd: (id: number) => void; onProjects: (id: number, projects: string[]) => Promise<unknown>; onBringIn: (id: number) => Promise<unknown> };
+type InboxTabsProps = { tabs: Conversation[]; current: Conversation | null; news: ClaudeNewsByTab; projects: SlackProject[]; onPick: (id: number) => void; onEnd: (id: number) => void; onProjects: (id: number, projects: string[]) => Promise<unknown>; onBringIn: (id: number) => Promise<unknown>; onName: NameContact };
 
 // A tab for each open conversation from a messaging service, to go beside the Slack, comment and chat tabs, with a dot
 // while it has unread messages or its Claude needs the user. The picked one carries its projects' button, which changes
 // them, and the End button, as does its row in the more-chats dropdown. `dialog`: the projects' dialog, to draw outside
 // the tab row. `pickProjectsAndBringIn` opens it for a conversation with no projects yet, and saving brings Claude in.
-export function useInboxTabs({ tabs, current, news, projects, onPick, onEnd, onProjects, onBringIn }: InboxTabsProps) {
+export function useInboxTabs({ tabs, current, news, projects, onPick, onEnd, onProjects, onBringIn, onName }: InboxTabsProps) {
   const [choosing, setChoosing] = useState<"change" | "bring in" | null>(null);
   const named = (c: Conversation) => c.projects.flatMap((id) => projects.filter((p) => p.id === id));
   async function save(id: number, picked: string[]) {
@@ -31,21 +32,12 @@ export function useInboxTabs({ tabs, current, news, projects, onPick, onEnd, onP
       selected: picked,
       unread: c.unread > 0 || news.waiting.has(c.id),
       tab: (
-        <div className="chat-tab comment-tab" data-selected={picked}>
-          <button role="tab" aria-selected={picked} className="chat-tab-pick" onClick={() => onPick(c.id)}>
-            <ServiceIcon service={c.service} />
-            <span>{c.name}</span>
-            {dot}
+        <InboxTab conversation={c} selected={picked} dot={dot} onPick={() => onPick(c.id)} onName={onName}>
+          <ContextButton named={named(c)} onClick={() => setChoosing("change")} />
+          <button className="chat-tab-icon chat-end" aria-label={end.label} title={end.title} onClick={end.onEnd}>
+            ×
           </button>
-          {picked && (
-            <>
-              <ContextButton named={named(c)} onClick={() => setChoosing("change")} />
-              <button className="chat-tab-icon chat-end" aria-label={end.label} title={end.title} onClick={end.onEnd}>
-                ×
-              </button>
-            </>
-          )}
-        </div>
+        </InboxTab>
       ),
       dot,
       icon: <ServiceIcon service={c.service} />,

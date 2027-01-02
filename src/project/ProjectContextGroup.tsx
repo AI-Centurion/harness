@@ -3,6 +3,9 @@ import { ContextIcon, TrashIcon } from "../icons";
 import { Group } from "./Group";
 import { type FileTrees } from "./types";
 
+// Whether a context is a copy of a Google Drive document (src-tauri/src/google/copies.rs).
+const isDriveCopy = (path: string) => /\/projects\/[^/]+\/google-drive\/[^/]+$/.test(path);
+
 export function ProjectContextGroup({
   project,
   contexts,
@@ -37,7 +40,7 @@ export function ProjectContextGroup({
       <ul>
         {contexts.flatMap((f) => {
           const name = folderRepos[f] ?? baseName(f);
-          const label = `Remove ${name} from this project's context (the folder stays on disk)`;
+          const label = `Remove ${name} from this project's context (${isDriveCopy(f) ? "the document stays in Google Drive" : "the folder stays on disk"})`;
           return [
             <li key={f} className="item tree" title={f}>
               {trees.expandLabel(f, name)}

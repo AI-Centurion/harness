@@ -91,7 +91,7 @@ export function stub(over: Partial<SharedChatState> = {}): SharedChatState {
     comments: { threads: [], current: null, comments: [], firstUnreadId: null, pick: vi.fn(), end: vi.fn(async () => {}), reply: vi.fn(async () => {}), refresh: vi.fn() },
     pickSlack: (id) => state.slack.pick(id),
     pickComment: (id) => state.comments.pick(id),
-    inbox: { conversations: [], tabs: [], current: null, news: NO_CLAUDE_NEWS, messages: [], end: vi.fn(async () => {}), mute: vi.fn(async () => {}), open: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => MARIA), setProjects: vi.fn(async () => MARIA), refresh: vi.fn() },
+    inbox: { conversations: [], tabs: [], current: null, news: NO_CLAUDE_NEWS, messages: [], end: vi.fn(async () => {}), mute: vi.fn(async () => {}), open: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => MARIA), setProjects: vi.fn(async () => MARIA), nameContact: vi.fn(async () => null), refresh: vi.fn() },
     pickInbox: vi.fn(),
     openInbox: vi.fn(async () => {}),
     openSlack: vi.fn(),

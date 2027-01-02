@@ -25,6 +25,7 @@ async function open(more: Record<string, () => unknown> = {}) {
     jira_account: () => null,
     whatsapp_status: () => UNLINKED,
     google_messages_status: () => UNLINKED,
+    google_status: () => ({ email: null }),
     inbox_conversations: () => [],
     list_claude_accounts: () => [],
     list_paused_claude_accounts: () => [],
@@ -98,6 +99,6 @@ test.each([
 
 test("the services planned cannot be checked", async () => {
   await open();
-  expect(services("Coming soon")).toContain("Google Drive");
+  expect(services("Coming soon")).toContain("Gmail");
   for (const box of within(screen.getByRole("region", { name: "Coming soon" })).getAllByRole<HTMLInputElement>("checkbox")) expect(box.disabled).toBe(true);
 });

@@ -17,6 +17,7 @@ function serve(more: Record<string, (args: Record<string, unknown>) => unknown> 
   const repos: Record<string, ReturnType<typeof repo>[]> = { acme: [repo("acme/widgets"), repo("acme/gadgets")], me: [repo("me/notes")], labs: [repo("labs/lab")] };
   const places = [{ location: "/src", folders: [{ name: "a", path: "/src/a" }, { name: "b", path: "/src/b" }], error: null }];
   const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
+    messaging_enabled: () => false,
     github_owners: () => OWNERS,
     owner_repos: ({ owner }) => [...repos[owner as string]],
     rank_repos: ({ query, repos }) => (repos as string[]).filter((r) => r.includes(query as string)),
@@ -53,10 +54,10 @@ describe("NewProjectPage", () => {
     serve();
   });
 
-  test("someone who cannot change the project reads only that it has no code yet", () => {
+  test("someone who cannot change the project reads only that it has no context yet", () => {
     page("read");
-    expect(screen.getByText("This project has no code yet. Only its owner can add a repository or folder.")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Add code to Alpha" })).toBeNull();
+    expect(screen.getByText("This project has no context yet. Only its owner can add some.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Add context to Alpha" })).toBeNull();
   });
 
   test("shows the two most used accounts with their latest repositories, and the other account in the menu", async () => {

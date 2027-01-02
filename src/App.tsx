@@ -223,9 +223,14 @@ export default function App() {
     setCreating(false);
   }
 
-  // Adds one context to the project without loading the projects again: a repository is cloned first. The error, or null.
+  // Adds one context to the project without loading the projects again: a repository is cloned first, and a Google Drive
+  // document copied. The error, or null.
   async function addContext(p: Project, item: ContextToAdd): Promise<string | null> {
     try {
+      if (item.kind === "drive") {
+        await invoke<boolean>("add_drive_context", { id: p.id, file: item.value });
+        return null;
+      }
       const path = item.kind === "repo" ? await invoke<string>("clone_repo", { id: p.id, repo: item.value }) : item.value;
       await invoke<boolean>("add_project_context", { id: p.id, path, dependabot: item.dependabot });
       return null;
@@ -240,7 +245,8 @@ export default function App() {
     await load();
   }
 
-  // Takes the folder off the project only; nothing on disk changes, and running workers keep it.
+  // Takes the folder off the project only; nothing on disk changes, unless it is a copy from Google Drive, which is
+  // deleted. Running workers keep it.
   async function removePath(p: Project, path: string): Promise<string | null> {
     try {
       const removed = await invoke<boolean>("remove_project_context", { id: p.id, path });
