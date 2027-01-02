@@ -8,7 +8,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use super::account::{self, Account, Status};
 use super::api::{send, Body, Google, Request};
-use super::{token, ACCESS, CLIENT_ID, CONTACTS, DRIVE, KEYCHAIN, REDIRECT, REFRESH, SCOPES};
+use super::{client_secret, token, ACCESS, CLIENT_ID, CONTACTS, DRIVE, KEYCHAIN, REDIRECT, REFRESH, SCOPES};
 use crate::oauth::{self, callback, pkce};
 use crate::{with_db, Db};
 
@@ -27,9 +27,8 @@ impl Drop for Running {
 }
 
 pub fn sign_in(app: &AppHandle, db: &Db) -> Result<Status, String> {
-    if CLIENT_ID.is_empty() {
-        return Err("Harness is not registered with Google yet, so it cannot sign in.".into());
-    }
+    // Before the browser opens, since no sign-in can finish without it.
+    client_secret()?;
     if SIGNING_IN.swap(true, Ordering::SeqCst) {
         return Err("A Google sign-in is already waiting in your browser.".into());
     }
