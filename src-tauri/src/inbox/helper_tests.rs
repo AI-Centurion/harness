@@ -177,8 +177,8 @@ fn the_password_hint_shows_only_while_the_password_is_asked_for() {
 
 #[test]
 fn each_service_has_its_own_name_and_id() {
-    let all: [&LazyLock<Helper>; 6] = [&super::super::WHATSAPP, &super::super::GOOGLE_MESSAGES, &super::super::INSTAGRAM, &super::super::TELEGRAM, &super::super::DISCORD, &super::super::LINKEDIN];
-    let names_and_ids = [("WhatsApp", "whatsapp"), ("Google Messages", "google_messages"), ("Instagram", "instagram"), ("Telegram", "telegram"), ("Discord", "discord"), ("LinkedIn", "linkedin")];
+    let all: [&LazyLock<Helper>; 7] = [&super::super::WHATSAPP, &super::super::GOOGLE_MESSAGES, &super::super::INSTAGRAM, &super::super::MESSENGER, &super::super::TELEGRAM, &super::super::DISCORD, &super::super::LINKEDIN];
+    let names_and_ids = [("WhatsApp", "whatsapp"), ("Google Messages", "google_messages"), ("Instagram", "instagram"), ("Messenger", "messenger"), ("Telegram", "telegram"), ("Discord", "discord"), ("LinkedIn", "linkedin")];
     assert_eq!(all.map(|h| (h.name(), h.service.id)), names_and_ids);
     assert!(all.iter().all(|h| !h.is_running()));
 }

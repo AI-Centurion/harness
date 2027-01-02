@@ -1,7 +1,7 @@
 import type { Tone } from "../window/SettingsCard";
 import type { SettingsIconName } from "../window/SettingsIcon";
 
-export type ServiceId = "slack" | "jira" | "whatsapp" | "google_messages" | "instagram" | "telegram" | "discord" | "linkedin" | "gmail" | "teams" | "google";
+export type ServiceId = "slack" | "jira" | "whatsapp" | "google_messages" | "instagram" | "messenger" | "telegram" | "discord" | "linkedin" | "gmail" | "teams" | "google";
 
 // A service Harness can connect to. `messaging`: only for the users messaging is on for. `cancelCommand`: stops
 // a sign-in that has not finished.
@@ -21,6 +21,7 @@ export const SERVICES: Service[] = [
   { id: "whatsapp", name: "WhatsApp", icon: "whatsapp", tone: "ok", note: "Chats from your phone", messaging: true, cancelCommand: "unlink_whatsapp" },
   { id: "google_messages", name: "Google Messages", icon: "speechBox", tone: "accent", note: "Texts from an Android phone", messaging: true, cancelCommand: "unlink_google_messages" },
   { id: "instagram", name: "Instagram", icon: "instagram", tone: "pr", note: "Direct messages", messaging: true, cancelCommand: "unlink_instagram" },
+  { id: "messenger", name: "Facebook Messenger", icon: "messenger", tone: "series-1", note: "Chats of your personal account", messaging: true, cancelCommand: "unlink_messenger" },
   { id: "telegram", name: "Telegram", icon: "telegram", tone: "accent", note: "Chats and groups", messaging: true, cancelCommand: "unlink_telegram" },
   { id: "discord", name: "Discord", icon: "discord", tone: "pr", note: "Direct messages and mentions", messaging: true, cancelCommand: "unlink_discord" },
   { id: "linkedin", name: "LinkedIn", icon: "linkedin", tone: "series-1", note: "Messages", messaging: true, cancelCommand: "unlink_linkedin" },
@@ -31,7 +32,6 @@ export const SERVICES: Service[] = [
 
 export const COMING_SOON: { name: string; icon: SettingsIconName; tone: Tone; note?: string }[] = [
   { name: "iPhone Messages", icon: "speechBubble", tone: "ok", note: "iMessage and texts" },
-  { name: "Facebook Messenger", icon: "facebook", tone: "series-1" },
   { name: "Outlook", icon: "envelope", tone: "series-1" },
   { name: "Signal", icon: "speechBubble", tone: "series-1" },
 ];

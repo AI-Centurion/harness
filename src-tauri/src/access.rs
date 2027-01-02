@@ -277,6 +277,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("whatsapp_status", Private),
     ("google_messages_status", Private),
     ("instagram_status", Private),
+    ("messenger_status", Private),
     ("telegram_status", Private),
     ("discord_status", Private),
     ("linkedin_status", Private),
@@ -495,6 +496,8 @@ pub const LABELS: &[(&str, Label)] = &[
     ("unlink_google_messages", Mac),
     ("link_instagram", Mac),
     ("unlink_instagram", Mac),
+    ("link_messenger", Mac),
+    ("unlink_messenger", Mac),
     ("link_telegram", Mac),
     ("unlink_telegram", Mac),
     // The Telegram password and API credentials are typed at the Mac, like the rest of linking.
