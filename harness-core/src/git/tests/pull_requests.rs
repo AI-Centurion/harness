@@ -165,6 +165,20 @@ fn fetch_pull_requests_marks_each_open_one_and_adds_those_merged_into_one() {
 }
 
 #[test]
+fn fetch_pull_requests_lists_one_merged_between_the_two_requests_once_as_merged() {
+    let dir = super::pr_diff::gh_repo("fetch-prs-twice", &lists(&echo(&page(&serde_json::json!([]), None)), "exit 1"));
+    let open = serde_json::json!([
+        {"number": 1, "headRefName": "one", "headRefOid": "h1", "state": "OPEN", "author": {"login": "other"}, "reviewRequests": [], "latestReviews": []},
+        {"number": 2, "headRefName": "two", "baseRefName": "one", "headRefOid": "h2", "state": "OPEN", "author": {"login": "other"}, "reviewRequests": [], "latestReviews": []},
+    ]);
+    let merged = serde_json::json!([{"number": 2, "headRefName": "two", "baseRefName": "one", "state": "MERGED", "author": {"login": "other"}}]);
+    std::fs::write(dir.join(".git/gh-ref"), lists(&echo(&page(&open, None)), &echo(&merged))).unwrap();
+    let prs = super::fetch_pull_requests(&dir).unwrap();
+    let listed = prs.as_array().unwrap().iter().map(|p| (p["number"].as_u64().unwrap(), p["state"].as_str().unwrap().to_string())).collect::<Vec<_>>();
+    assert_eq!(listed, [(1, "OPEN".to_string()), (2, "MERGED".to_string())]);
+}
+
+#[test]
 fn fetch_pull_requests_keeps_the_open_list_when_the_merged_one_fails() {
     let open = serde_json::json!([{"number": 1, "body": "", "headRefName": "one", "headRefOid": "h1", "state": "OPEN", "author": {"login": "other"}}]);
     let dir = super::pr_diff::gh_repo("fetch-prs-merged-fails", &lists(&echo(&page(&open, None)), "exit 1"));
