@@ -6,5 +6,9 @@
        and no error: dictation would listen and hear nothing. -->
   <key>com.apple.security.device.audio-input</key>
   <true/>
+  <!-- The hardened runtime blocks Apple Events without this entitlement, and macOS then never asks the user: replies to
+       iPhone Messages chats are sent by asking the Messages app (inbox/iphone_messages/send.rs). -->
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
 </dict>
 </plist>
