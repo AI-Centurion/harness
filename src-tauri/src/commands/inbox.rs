@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::inbox::store::{self, Conversation, Message};
 use crate::inbox::gmail::{self, TabEmails};
+use crate::inbox::iphone_messages::{self, IPhoneMessagesStatus, MissingAccess};
 use crate::inbox::{account_of, claude, google_messages, helper::Status, instagram, MessagingEnabled, whatsapp, GOOGLE_MESSAGES, INSTAGRAM, WHATSAPP};
 use crate::{with_db, Db};
 
@@ -65,6 +66,28 @@ pub(crate) fn unlink_instagram(app: AppHandle) -> Result<(), String> {
     instagram::SIGN_IN.close(&app);
     claude::end_all(&app, instagram::INSTAGRAM.id)?;
     INSTAGRAM.unlink(&app.state::<Db>())
+}
+
+#[tauri::command(async)]
+pub(crate) fn iphone_messages_status() -> IPhoneMessagesStatus {
+    iphone_messages::status()
+}
+
+/// Starts reading the Mac's Messages app once macOS allows it; iphone_messages_status says what is missing if not.
+#[tauri::command(async)]
+pub(crate) fn link_iphone_messages(app: AppHandle) -> Result<(), String> {
+    iphone_messages::link(&app)
+}
+
+#[tauri::command(async)]
+pub(crate) fn unlink_iphone_messages(app: AppHandle) -> Result<(), String> {
+    iphone_messages::unlink(&app)
+}
+
+/// Opens System Settings where the user gives Harness `access`.
+#[tauri::command(async)]
+pub(crate) fn open_iphone_messages_access(access: MissingAccess) -> Result<(), String> {
+    iphone_messages::open_settings(access)
 }
 
 #[tauri::command(async)]
@@ -153,9 +176,9 @@ pub(crate) fn mute_inbox_conversation(app: AppHandle, db: State<Db>, conversatio
 
 /// Sends `text` as the user; the user's Send button.
 #[tauri::command(async)]
-pub(crate) fn send_inbox_message(db: State<Db>, conversation: i64, text: String) -> Result<(), String> {
+pub(crate) fn send_inbox_message(app: AppHandle, db: State<Db>, conversation: i64, text: String) -> Result<(), String> {
     let conversation = with_db(&db, |c| store::conversation(c, conversation))?;
-    account_of(&conversation).send(&conversation, &text)
+    account_of(&conversation).send(&app, &conversation, &text)
 }
 
 /// Replies to the email `message` as the user, to its sender only or to everyone it went to; the user's Send button.
