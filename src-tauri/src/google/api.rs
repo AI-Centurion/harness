@@ -3,9 +3,12 @@
 use harness_core::curl::quote;
 use serde_json::Value;
 
-/// The longest a request may take, in seconds; a file is at most `MAX_DOWNLOAD` bytes.
+/// The longest a request may take, in seconds.
 const MAX_TIME: u32 = 60;
-const MAX_DOWNLOAD: u32 = 20_000_000;
+/// The most an answer may be, in bytes: the largest attachment Gmail takes is 25 MB, a third more as it is sent.
+const MAX_DOWNLOAD: u32 = 35_000_000;
+/// curl's exit code for an answer over `max-filesize`.
+const TOO_LARGE: i32 = 63;
 
 /// Why a call gave no answer to use. As text, a sentence for the user.
 #[derive(Debug, PartialEq)]
@@ -59,7 +62,9 @@ impl Google<'_> {
     }
 
     pub fn change(&self, method: &'static str, url: &str, body: Value) -> Result<Value, CallError> {
-        json(&(self.send)(&Request { method, url: url.into(), token: Some(self.token.clone()), body: Body::Json(body) })?)
+        let answer = (self.send)(&Request { method, url: url.into(), token: Some(self.token.clone()), body: Body::Json(body) })?;
+        // Some changes are answered with nothing.
+        if answer.is_empty() { Ok(Value::Null) } else { json(&answer) }
     }
 }
 
@@ -71,7 +76,8 @@ pub fn json(answer: &[u8]) -> Result<Value, CallError> {
 pub fn send(request: &Request) -> Result<Vec<u8>, CallError> {
     let out = harness_core::curl::run(&config(request))?;
     if !out.status.success() {
-        return Err(CallError::Other("Could not reach Google.".into()));
+        let why = if out.status.code() == Some(TOO_LARGE) { "The file is too large for Harness." } else { "Could not reach Google." };
+        return Err(CallError::Other(why.into()));
     }
     answer(out.stdout)
 }

@@ -1,9 +1,12 @@
 //! The inbox: people's messages from the services the user connects, for reading and replying in Harness. What it keeps
-//! (store.rs) says nothing specific to one service; each service has a helper program (helper.rs). Claude reads a
-//! conversation (claude.rs) only when the user brings it in, and only the user's Send button sends.
+//! (store.rs) says nothing specific to one service. Each chat service has a helper program (helper.rs); Harness reads
+//! Gmail itself (gmail.rs). Claude reads a conversation (claude.rs) only when the user brings it in, and only the
+//! user's Send button sends.
 
 pub(crate) mod claude;
 mod claude_prompt;
+pub(crate) mod email;
+pub(crate) mod gmail;
 pub(crate) mod google_messages;
 pub(crate) mod helper;
 pub(crate) mod instagram;
@@ -11,12 +14,14 @@ mod sign_in_window;
 pub(crate) mod store;
 pub(crate) mod whatsapp;
 
+use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use tauri::{AppHandle, Manager};
 
 use crate::{with_db, Db};
 use helper::Helper;
+use store::{Conversation, Message};
 
 pub(crate) static WHATSAPP: LazyLock<Helper> = LazyLock::new(|| Helper::new(&whatsapp::WHATSAPP));
 pub(crate) static GOOGLE_MESSAGES: LazyLock<Helper> =
@@ -42,9 +47,51 @@ pub(crate) fn start(app: &AppHandle, enabled: bool) {
             helper.start(app);
         }
     }
+    if enabled {
+        gmail::start(app);
+    }
 }
 
-/// The helper of the service a conversation is in.
-pub(crate) fn helper_of(conversation: &store::Conversation) -> &'static Helper {
-    helpers().into_iter().find(|h| h.service.id == conversation.service).expect("only a service's helper saves conversations")
+/// The linked account a conversation is in.
+pub(crate) enum LinkedAccount {
+    Chats(&'static Helper),
+    Gmail,
+}
+
+pub(crate) fn account_of(conversation: &Conversation) -> LinkedAccount {
+    let helper = helpers().into_iter().find(|h| h.service.id == conversation.service);
+    helper.map_or(LinkedAccount::Gmail, LinkedAccount::Chats)
+}
+
+impl LinkedAccount {
+    /// The service's name, as the user knows it.
+    pub(crate) fn name(&self) -> &'static str {
+        match self {
+            LinkedAccount::Chats(helper) => helper.name(),
+            LinkedAccount::Gmail => gmail::NAME,
+        }
+    }
+
+    pub(crate) fn mark_read(&self, app: &AppHandle, conversation: &Conversation, messages: &[Message]) -> Result<(), String> {
+        match self {
+            LinkedAccount::Chats(helper) => helper.mark_read(conversation, messages),
+            LinkedAccount::Gmail => gmail::mark_read(&app.state::<Db>(), messages),
+        }
+    }
+
+    /// Sends a chat message. An email is answered with `gmail::reply`, which says to whom.
+    pub(crate) fn send(&self, to: &Conversation, text: &str) -> Result<(), String> {
+        match self {
+            LinkedAccount::Chats(helper) => helper.send(to, text),
+            LinkedAccount::Gmail => Err("Reply to one of the conversation's emails.".into()),
+        }
+    }
+
+    /// The path on this Mac of the message's file `index`; a chat message has one at most.
+    pub(crate) fn download(&self, app: &AppHandle, from: &Conversation, message: &Message, index: usize) -> Result<PathBuf, String> {
+        match self {
+            LinkedAccount::Chats(helper) => helper.download(from, message),
+            LinkedAccount::Gmail => gmail::download(app, message, index),
+        }
+    }
 }
