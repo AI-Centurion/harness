@@ -1300,6 +1300,13 @@ Each is also marked where it comes up.
 13. What send outcome 4 means exactly (13.1).
 14. Whether the relay offers items again that were not acknowledged before closing (9.8).
 
+### What the copy check found about them
+
+The copy check of the Rust client looked at two open-source clients: mautrix-gmessages at commit `9c9295b` (22 December 2026), the version this file describes, and nix-gmsg-tui at commit `49f480d` (17 November 2026).
+
+- **Point 1:** a fixed, older browser version has kept working for long stretches. mautrix-gmessages sent Chrome 123 from February 2024 to November 2025, then 141, 146 from March 2026 and 152 from September 2026. The titles of those changes call them updates of version numbers or protocol definitions; none mentions a refused sign-in. So Google has accepted a browser version well over a year old.
+- **Points 2 to 14:** neither client settles them. Both leave them open or make a choice without a reason from Google. They still need a real phone and Google account, as each point says.
+
 ## Appendix: emoji lists
 
 Index *n* is found in the row starting at the tens below *n*, in column +(*n* mod 10).

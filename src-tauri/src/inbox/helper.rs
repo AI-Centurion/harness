@@ -255,6 +255,13 @@ impl Helper {
         self.ask(json!({ "type": "send", "conversation": to.address, "text": text })).map(|_| ())
     }
 
+    /// Sends the file at `file`, with `caption` as its text when not empty. The helper reads the file itself, so a large
+    /// one does not pass through the command line.
+    #[cfg_attr(not(test), expect(dead_code, reason = "no button sends files yet; a later task adds it"))]
+    pub fn send_file(&self, to: &Conversation, file: &Path, caption: &str) -> Result<(), String> {
+        self.ask(json!({ "type": "send_file", "conversation": to.address, "file": file, "text": caption })).map(|_| ())
+    }
+
     pub fn mark_read(&self, conversation: &Conversation, messages: &[Message]) -> Result<(), String> {
         let messages: Vec<Value> = messages.iter().map(|m| json!({ "id": m.service_id, "service_data": m.service_data })).collect();
         self.ask(json!({ "type": "read", "conversation": conversation.address, "messages": messages })).map(|_| ())

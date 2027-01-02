@@ -1,0 +1,34 @@
+# The Google Messages helper: a program of its own that Harness starts, paired with the user's Android phone as a
+# "Google Messages for web" device (src-tauri/src/inbox/google_messages.rs). Written from PROTOCOL.md and
+# HARNESS-EXCHANGE.md in this folder. It runs on threads, not an async runtime: each command and the live connection
+# wait on their own.
+[package]
+name = "harness-google-messages"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The program logs through `log`; main.rs sends warnings to stderr, as stdout carries the events.
+log = "0.4"
+# HTTP to Google's relay. Already in the workspace through the WhatsApp helper, with the same TLS setup: rustls, with
+# ring as its cryptography and the Mozilla root certificates built in.
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# Keys and encryption (PROTOCOL.md section 7), from the RustCrypto project. p256 with the SHA-2, HMAC and HKDF of
+# its own generation; AES in counter and GCM modes from the newer one the WhatsApp helper brings.
+p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
+sha2 = "0.10"
+sha1 = "0.10"
+hmac = "0.12"
+hkdf = "0.12"
+aes = "0.9"
+ctr = "0.10"
+aes-gcm = "0.11"
+getrandom = "0.3"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+# The type of a file to send when Harness gives none and its name says nothing, from its first bytes.
+infer = "0.22"

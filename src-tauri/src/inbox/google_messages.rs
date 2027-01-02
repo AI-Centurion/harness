@@ -1,5 +1,5 @@
 //! Texts from an Android phone, as a device paired with its Google Messages app, through the helper in
-//! `message-bridges/`. Pairing takes the cookies of the phone's Google account.
+//! `google-messages/`. Pairing takes the cookies of the phone's Google account.
 
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -11,7 +11,7 @@ use super::helper::Service;
 use super::helper_build::HelperSource;
 use super::sign_in_window::SignInWindow;
 
-pub const GOOGLE_MESSAGES: Service = Service { id: "google_messages", name: "Google Messages", source: HelperSource::GoModule("message-bridges"), arguments: &["google_messages"], link_argument: Some("link") };
+pub const GOOGLE_MESSAGES: Service = Service { id: "google_messages", name: "Google Messages", source: HelperSource::CargoPackage("harness-google-messages"), arguments: &["google_messages"], link_argument: Some("link") };
 
 pub static SIGN_IN: SignInWindow = SignInWindow {
     label: "google-sign-in",

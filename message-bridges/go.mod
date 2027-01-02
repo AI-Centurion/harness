@@ -4,7 +4,6 @@ go 1.26.0
 
 require (
 	github.com/rs/zerolog v1.35.1
-	go.mau.fi/mautrix-gmessages v0.2612.1-0.20261222153721-9c9295b99c3d
 	go.mau.fi/mautrix-meta v0.2612.0
 	go.mau.fi/util v0.12.1-0.20261216160501-f1666fa6a536
 	gopkg.in/yaml.v3 v3.0.1
@@ -33,7 +32,6 @@ require (
 	github.com/icholy/digest v1.2.0 // indirect
 	github.com/imroc/req/v3 v3.56.0 // indirect
 	github.com/klauspost/compress v1.20.0 // indirect
-	github.com/kr/text v0.2.0 // indirect
 	github.com/mattn/go-colorable v0.1.15 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/mattn/go-sqlite3 v1.14.55 // indirect
