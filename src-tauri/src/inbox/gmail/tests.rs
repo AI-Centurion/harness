@@ -145,6 +145,11 @@ fn a_thread_leaves_out_drafts_and_is_empty_once_deleted() {
 }
 
 #[test]
+fn a_thread_gmail_fails_to_give_is_an_error_not_an_empty_thread() {
+    with_gmail(|_| Err(CallError::Other("Gmail is busy".into())), |google| assert!(matches!(thread(google, "thread", &[]), Err(CallError::Other(why)) if why == "Gmail is busy")));
+}
+
+#[test]
 fn only_a_new_unread_email_the_setting_includes_opens_a_tab() {
     let opens = |labels: &[&str], new: New, tab_emails| save(&database(), vec![email("m1", labels, 1)], &new, tab_emails).tab_opened_at.is_some();
     let new = || New::These(HashSet::from(["m1".to_string()]));
