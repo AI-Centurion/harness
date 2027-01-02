@@ -18,6 +18,7 @@ import { MessengerSettings } from "./MessengerSettings";
 import { PersonasPage } from "./personas/PersonasPage";
 import { RemoteWorkPage } from "./remoteWork/RemoteWorkPage";
 import { SlackSettings } from "./SlackSettings";
+import { TeamsSettings } from "./TeamsSettings";
 import { TelegramSettings } from "./TelegramSettings";
 import { type Settings } from "./types";
 import { useSavedSettings } from "./useSavedSettings";
@@ -38,6 +39,7 @@ const SERVICE_PAGES: Record<ServiceId, ComponentType<{ showConnected: (connected
   discord: DiscordSettings,
   linkedin: LinkedInSettings,
   gmail: GmailSettings,
+  teams: TeamsSettings,
   google: GoogleSettings,
 };
 

@@ -11,7 +11,7 @@ export const isLinked = (s: AccountStatus) => s.state === "connecting" || s.stat
 
 // One messaging service: linking its account, on the Mac only, how far that is, and unlinking it. `before` shows while nothing is linked, and `warning` too, with the link button below it instead of in the heading; and `linking` what the phone must scan or tap. `keeper`: who still has the `messages` once Harness deletes its copy, on the press of `unlinkLabel`. `children`: more rows while an account is linked.
 export function MessagingAccountCard(props: {
-  service: "whatsapp" | "google_messages" | "instagram" | "messenger" | "telegram" | "discord" | "linkedin" | "gmail";
+  service: "whatsapp" | "google_messages" | "instagram" | "messenger" | "telegram" | "discord" | "linkedin" | "gmail" | "teams";
   help?: ReactNode;
   before?: ReactNode;
   warning?: ReactNode;

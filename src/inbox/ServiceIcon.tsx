@@ -1,4 +1,4 @@
-import { DiscordIcon, EnvelopeIcon, InstagramIcon, LinkedInIcon, MessengerIcon, TalkIcon, TelegramIcon, WhatsappIcon } from "../icons";
+import { DiscordIcon, EnvelopeIcon, InstagramIcon, LinkedInIcon, MessengerIcon, TalkIcon, TeamsIcon, TelegramIcon, WhatsappIcon } from "../icons";
 
 // The mark of the messaging service a conversation is in: a speech bubble for texts.
 export function ServiceIcon({ service }: { service: string }) {
@@ -9,5 +9,6 @@ export function ServiceIcon({ service }: { service: string }) {
   if (service === "discord") return <DiscordIcon />;
   if (service === "linkedin") return <LinkedInIcon />;
   if (service === "gmail") return <EnvelopeIcon />;
+  if (service === "teams") return <TeamsIcon />;
   return <TalkIcon />;
 }

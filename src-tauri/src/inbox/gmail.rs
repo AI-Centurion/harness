@@ -2,10 +2,10 @@
 //! Gmail every `EVERY` what changed (gmail/sync.rs). Google can end a sign-in, such as when the user removes Harness
 //! from the account, so the emails here stay until the user signs out, or signs in to another account.
 
-mod account;
+pub(super) mod account;
 mod attachments;
 mod emails;
-mod html;
+pub(super) mod html;
 mod message;
 mod people;
 mod quoted;

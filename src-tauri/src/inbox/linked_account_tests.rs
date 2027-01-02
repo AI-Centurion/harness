@@ -46,3 +46,12 @@ fn only_a_google_messages_chat_sends_a_file() {
         ]
     );
 }
+
+#[test]
+fn a_teams_chat_belongs_to_teams_not_to_gmail() {
+    assert!(matches!(account_of(&conversation_in("teams")), LinkedAccount::Teams));
+    assert!(matches!(account_of(&conversation_in("gmail")), LinkedAccount::Gmail));
+    assert_eq!(LinkedAccount::Teams.name(), "Microsoft Teams");
+    let sent = LinkedAccount::Teams.send_file(&conversation_in("teams"), Path::new("/made-up/3f2a"), "lease.pdf");
+    assert_eq!(sent, Err("Harness sends files only in Google Messages chats, not in Microsoft Teams.".into()));
+}
