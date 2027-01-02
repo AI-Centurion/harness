@@ -1,4 +1,5 @@
 import { type ReactNode } from "react";
+import { SERVICE_SHAPES } from "./settings/window/serviceShapes";
 
 // 12px line icons drawn in the icon colour (--icon): a panel group's type on its heading, or, with a `label`
 // (read out and shown on hover), what a pull request row says about you. `className` adds to "icon", for an icon that
@@ -300,6 +301,15 @@ const InstagramIcon = () => (
   </Icon>
 );
 
+// LinkedIn's mark as the Connections page draws it, halved from its 24px grid, with the line kept as thick as the others.
+const LinkedInIcon = () => (
+  <Icon>
+    <g transform="scale(0.5)" strokeWidth="2.4">
+      {SERVICE_SHAPES.linkedin}
+    </g>
+  </Icon>
+);
+
 // The System project's helper agents, each with a `label` read out and shown on hover: the judge's gavel, the
 // triager's question mark, the context mapper's folded map and the issue reporter's light bulb.
 const GavelIcon = ({ label }: { label?: string }) => (
@@ -370,4 +380,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PaperclipIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LinkedInIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PaperclipIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };

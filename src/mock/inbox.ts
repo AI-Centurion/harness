@@ -16,6 +16,7 @@ const conversations = [
   conversation(4, "Tom Baker", "See you Thursday", { last_from_me: true, service: "google_messages" }),
   conversation(5, "Priya Patel", "Do you ship to Leeds?", { service: "instagram" }),
   conversation(6, "Lease renewal, 14 Elm Road", "The landlord agreed to the longer notice period.", { service: "gmail", group: true, unread: 1 }),
+  conversation(7, "Dan Okafor", "Thanks for connecting. Are you hiring for the Leeds office?", { service: "linkedin", unread: 1 }),
 ];
 const messages = [
   message(1, "Morning! Did the landlord get back to you?"),
@@ -43,6 +44,7 @@ export const inboxAnswers = {
   whatsapp_status: () => ({ state: "connected", code: null, account: "+44 7700 900456", error: null }),
   google_messages_status: () => ({ state: "linking", code: null, emoji: "🦊", account: null, error: null }),
   instagram_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
+  linkedin_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
   gmail_status: () => ({ state: "connected", code: null, account: "will@acme.example", error: null }),
   gmail_tab_emails: () => "primary",
   set_gmail_tab_emails: () => null,

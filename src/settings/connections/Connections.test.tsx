@@ -26,6 +26,7 @@ async function open(more: Record<string, () => unknown> = {}) {
     whatsapp_status: () => UNLINKED,
     google_messages_status: () => UNLINKED,
     instagram_status: () => UNLINKED,
+    linkedin_status: () => UNLINKED,
     gmail_status: () => UNLINKED,
     google_status: () => ({ email: null }),
     inbox_conversations: () => [],
