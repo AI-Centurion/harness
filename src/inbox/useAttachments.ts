@@ -28,14 +28,15 @@ const nameOf = (file: File) => file.name || `Pasted photo.${file.type.split("/")
 // An object URL of `file` once it is known to draw, or null for a file that is no photo or cannot be drawn.
 async function previewOf(file: File) {
   if (!file.type.startsWith("image/")) return null;
-  const url = URL.createObjectURL(file);
-  const image = new Image();
-  image.src = url;
+  let url: string | null = null;
   try {
+    url = URL.createObjectURL(file);
+    const image = new Image();
+    image.src = url;
     await image.decode();
     return url;
   } catch {
-    URL.revokeObjectURL(url);
+    if (url) URL.revokeObjectURL(url);
     return null;
   }
 }

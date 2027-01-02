@@ -32,3 +32,17 @@ test("every service has a status, and what changes nothing in the mock answers n
   const unchanging = ["set_gmail_tab_emails", "read_inbox_conversation", "open_inbox_conversation", "end_inbox_conversation", "mute_inbox_conversation", "send_inbox_message", "send_email_reply", "save_email_attachment"] as const;
   expect(unchanging.map((command) => inboxAnswers[command]())).toEqual(unchanging.map(() => null));
 });
+
+test("what is sent in a chat follows its messages: each file as a photo or document, then the text", () => {
+  const on = inboxAnswersWith(true);
+  const tom = on.inbox_conversations().find((c) => c.service === "google_messages")!;
+  const photo = on.new_outgoing_file({ name: "Meter reading.jpg" });
+  const lease = on.new_outgoing_file({ name: "Signed lease.pdf" });
+  on.send_inbox_file({ conversation: tom.id, file: photo });
+  on.send_inbox_file({ conversation: tom.id, file: lease });
+  on.send_inbox_message({ conversation: tom.id, text: "Both attached" });
+  const sent = on.inbox_messages({ conversation: tom.id }).slice(-3);
+  expect(sent.map((m) => [m.kind, m.file_name, m.text, m.from_me])).toEqual([["image", "Meter reading.jpg", "", true], ["document", "Signed lease.pdf", "", true], ["text", "", "Both attached", true]]);
+  expect(on.inbox_messages({ conversation: 1 }).some((m) => m.text === "Both attached")).toBe(false);
+  expect(on.inbox_attachment()).toMatch(/^data:image\/svg\+xml;base64,/);
+});
