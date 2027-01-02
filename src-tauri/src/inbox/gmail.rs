@@ -92,8 +92,7 @@ pub fn unlink(app: &AppHandle) -> Result<(), String> {
     {
         let mut account = account();
         if account.status.state == "linking" {
-            account.run += 1;
-            account.status = with_state("unlinked", None);
+            account.end_run("unlinked");
             cancel_sign_in();
             return Ok(());
         }
@@ -103,8 +102,7 @@ pub fn unlink(app: &AppHandle) -> Result<(), String> {
     sign_in::sign_out(&google::GMAIL, &db)?;
     let folder = data_dir(app)?.join(ID);
     let mut account = account();
-    account.run += 1;
-    account.status = with_state("unlinked", None);
+    account.end_run("unlinked");
     with_db(&db, |c| {
         store::clear(c, ID)?;
         db::delete_setting(c, TAB_EMAILS_KEY)?;

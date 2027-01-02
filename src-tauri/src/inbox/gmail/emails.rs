@@ -39,7 +39,7 @@ pub fn send_reply(app: &AppHandle, message: i64, text: &str, sender_only: bool) 
     Ok(())
 }
 
-fn sending(email: &str, thread: &str) -> Result<Value, String> {
+pub(super) fn sending(email: &str, thread: &str) -> Result<Value, String> {
     let raw = Base64UrlSafeNoPadding::encode_to_string(email).map_err(|e| e.to_string())?;
     Ok(json!({ "raw": raw, "threadId": thread }))
 }
