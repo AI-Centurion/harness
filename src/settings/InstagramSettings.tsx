@@ -4,7 +4,7 @@ import { MutedConversations } from "./MutedConversations";
 import { SettingsRow } from "./window/SettingsRow";
 
 // The Settings page for Instagram: signing in to the account whose direct messages show, and its muted conversations.
-export function InstagramSettings({ showLinked }: { showLinked: (linked: boolean) => void }) {
+export function InstagramSettings({ showConnected }: { showConnected: (linked: boolean) => void }) {
   return (
     <>
       <MessagingAccountCard
@@ -17,7 +17,7 @@ export function InstagramSettings({ showLinked }: { showLinked: (linked: boolean
         before={<SettingsRow name="Use a spare account" note="This link is unofficial, so Instagram may restrict or ban the account" />}
         linkLabel="Sign in to Instagram"
         keeper="Instagram"
-        showLinked={showLinked}
+        showConnected={showConnected}
       />
       <MutedConversations service="instagram" />
     </>

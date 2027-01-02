@@ -79,7 +79,7 @@ impl LinkedAccount {
         }
     }
 
-    /// Sends a chat message. An email is answered with `gmail::reply`, which says to whom.
+    /// Sends a chat message. An email is answered with `gmail::send_reply`, which says to whom.
     pub(crate) fn send(&self, to: &Conversation, text: &str) -> Result<(), String> {
         match self {
             LinkedAccount::Chats(helper) => helper.send(to, text),

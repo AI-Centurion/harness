@@ -160,7 +160,7 @@ pub(crate) fn send_inbox_message(db: State<Db>, conversation: i64, text: String)
 /// Replies to the email `message` as the user, to its sender only or to everyone it went to; the user's Send button.
 #[tauri::command(async)]
 pub(crate) fn send_email_reply(app: AppHandle, message: i64, text: String, sender_only: bool) -> Result<(), String> {
-    gmail::reply(&app, message, &text, sender_only)
+    gmail::send_reply(&app, message, &text, sender_only)
 }
 
 /// Saves a file attached to the email `message` in Downloads and shows it in Finder.
