@@ -1,0 +1,110 @@
+# cargo-deny's licence check (`cargo deny check licenses`), run by the Licences job in .github/workflows/check.yml on
+# every Cargo.toml in the repository. A pull request fails when a Rust dependency, direct or indirect, can only be used
+# under a licence not listed below: GPL and AGPL are left out on purpose, as is any licence not listed yet. A crate that
+# offers a choice, such as "MIT OR GPL-3.0-only", passes on the licence it is listed with.
+#
+# cargo-deny reads the licence a crate declares, not its files, so it passes a crate with the wrong label: whatsapp-rust
+# up to 0.7.0 said MIT but held AGPL files. Check the source of messaging and encryption libraries by hand before
+# adding them.
+
+[graph]
+# No `targets`: the macOS-only dependencies are checked on the Linux runner too.
+all-features = true
+
+[licenses]
+include-dev = true
+include-build = true
+# The list is broad on purpose, so entries no dependency uses today give no warning.
+unused-allowed-license = "allow"
+allow = [
+    # Harness's own crates, named below.
+    "LicenseRef-Harness-own-crate",
+
+    # Permissive and public domain.
+    "0BSD",
+    "AFL-2.1",
+    "AFL-3.0",
+    "Apache-1.1",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "Artistic-2.0",
+    "Beerware",
+    "BlueOak-1.0.0",
+    "BSD-1-Clause",
+    "BSD-2-Clause",
+    "BSD-2-Clause-Patent",
+    "BSD-3-Clause",
+    "BSD-3-Clause-Clear",
+    "BSD-4-Clause",
+    "BSD-Source-Code",
+    "BSL-1.0",
+    "bzip2-1.0.6",
+    "CC-BY-3.0",
+    "CC-BY-4.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "curl",
+    "FSFAP",
+    "HPND",
+    "ICU",
+    "ISC",
+    "Libpng",
+    "libpng-2.0",
+    "MIT",
+    "MIT-0",
+    "MIT-CMU",
+    "MulanPSL-2.0",
+    "NCSA",
+    "OFL-1.1",
+    "OpenSSL",
+    "PostgreSQL",
+    "PSF-2.0",
+    "Python-2.0",
+    "Ubuntu-font-1.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Unlicense",
+    "UPL-1.0",
+    "W3C",
+    "WTFPL",
+    "X11",
+    "Zlib",
+    "zlib-acknowledgement",
+
+    # Weak copyleft: it covers changes to the library's own files only.
+    "CDDL-1.0",
+    "CDDL-1.1",
+    "EPL-1.0",
+    "EPL-2.0",
+    "MPL-1.1",
+    "MPL-2.0",
+    "MPL-2.0-no-copyleft-exception",
+
+    # Every LGPL version. cargo-deny matches GNU ids exactly, so the old ids without -only or -or-later are listed too.
+    "LGPL-2.0",
+    "LGPL-2.0-only",
+    "LGPL-2.0-or-later",
+    "LGPL-2.1",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+]
+
+# Harness's own crates declare no licence. They are named here rather than skipped with `[licenses.private]`, which
+# skips every crate marked `publish = false`, including a git dependency.
+[[licenses.clarify]]
+crate = "harness"
+expression = "LicenseRef-Harness-own-crate"
+license-files = []
+
+[[licenses.clarify]]
+crate = "harness-core"
+expression = "LicenseRef-Harness-own-crate"
+license-files = []
+
+[[licenses.clarify]]
+crate = "harness-command"
+expression = "LicenseRef-Harness-own-crate"
+license-files = []
