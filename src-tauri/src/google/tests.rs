@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use super::api::{answer, config, Body, Google, Request};
 use super::copies::{self, file_name, files_in, free_path};
 use super::drive::{self, csv, id_in_link, Kind};
-use super::{contacts, sign_in, token, CONTACTS, DRIVE};
+use super::{choose_client_secret, contacts, sign_in, token, CONTACTS, DRIVE};
 use crate::{db, workspace};
 
 /// Runs `test` with calls that `answers` replies to, by method and address; returns each call's method, address and body.
@@ -45,6 +45,14 @@ fn a_sign_in_needs_both_permissions_and_a_renewal_keeps_the_refresh_token() {
     assert!(page.contains("access_type=offline") && page.contains("code_challenge=c") && page.contains("state=s"), "{page}");
     assert_eq!(token::tokens(&json!({ "access_token": "a", "expires_in": 3599 })).unwrap().refresh, None);
     assert!(token::tokens(&json!({})).is_err());
+}
+
+#[test]
+fn the_built_in_client_secret_wins_over_the_keychains_and_an_empty_one_does_not_count() {
+    let in_keychain = || Some("keychain".to_string());
+    assert_eq!(choose_client_secret(Some("built in"), in_keychain).unwrap(), "built in");
+    assert_eq!(choose_client_secret(Some(""), in_keychain).unwrap(), "keychain");
+    assert!(choose_client_secret(None, || None).is_err());
 }
 
 #[test]
