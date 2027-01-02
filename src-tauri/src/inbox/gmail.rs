@@ -1,6 +1,6 @@
 //! Gmail: email threads as conversations of the inbox. Signing in (google.rs) is done in the browser; then a thread asks
-//! Gmail every `EVERY` what changed (gmail/sync.rs). Google ends the sign-in of an app it has not verified after a
-//! week, so the emails here stay until the user signs out, or signs in to another account.
+//! Gmail every `EVERY` what changed (gmail/sync.rs). Google can end a sign-in, such as when the user removes Harness
+//! from the account, so the emails here stay until the user signs out, or signs in to another account.
 
 mod account;
 mod attachments;
