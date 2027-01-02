@@ -55,7 +55,7 @@ jobs:
         id: rust-cache
         background: true
         with:
-          name: coverage-dependencies
+          name: coverage-dependencies-with-harness-command
       - uses: actions/setup-node@v7
         if: env.MEASURES_APP == 'true'
         with:
@@ -79,11 +79,12 @@ jobs:
           name: lcov-${{ strategy.job-index }}
           path: rust-*.lcov
           retention-days: 1
-      # Harness's own code is compiled again in every run, so only the dependencies are worth keeping.
+      # Harness's own code is compiled again in every run, so only the dependencies are worth keeping. Those of
+      # harness-command are in a target folder of its own (src-tauri/build.rs), which stays, without Harness's code.
       - name: Drop Harness's own code from the Rust cache
         if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
         run: |
-          find target -depth -name '*harness*' -exec rm -rf {} +
+          find target -depth -name '*harness*' ! -path target/harness-command ! -path target/llvm-cov-target/harness-command -exec rm -rf {} +
           find target -name '*.prof*' -delete
       - name: Save the Rust cache
         if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
