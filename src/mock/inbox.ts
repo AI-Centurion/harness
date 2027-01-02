@@ -16,7 +16,9 @@ const conversations = [
   conversation(4, "Tom Baker", "See you Thursday", { last_from_me: true, service: "google_messages" }),
   conversation(5, "Priya Patel", "Do you ship to Leeds?", { service: "instagram" }),
   conversation(6, "Lease renewal, 14 Elm Road", "The landlord agreed to the longer notice period.", { service: "gmail", group: true, unread: 1 }),
-  conversation(7, "Dan Okafor", "Thanks for connecting. Are you hiring for the Leeds office?", { service: "linkedin", unread: 1 }),
+  conversation(7, "Lena Fischer", "Can we move the viewing to 4pm?", { service: "telegram", unread: 1 }),
+  conversation(8, "Harbour Street renovation", "Quote from the tiler", { service: "telegram", group: true, unread: 2, last_kind: "document" }),
+  conversation(9, "Dan Okafor", "Thanks for connecting. Are you hiring for the Leeds office?", { service: "linkedin", unread: 1 }),
 ];
 const messages = [
   message(1, "Morning! Did the landlord get back to you?"),
@@ -24,6 +26,14 @@ const messages = [
   message(3, "", { kind: "audio" }),
   message(4, "", { kind: "document", file_name: "Smith lease v3.pdf" }),
   message(5, "Could you look at the new lease today?"),
+];
+
+// A Telegram group's photo and file.
+const renovation = [
+  message(71, "The kitchen wall is down.", { sender: "Lena Fischer" }),
+  message(72, "", { sender: "Lena Fischer", kind: "image", mime: "image/jpeg", file_name: "kitchen.jpg" }),
+  message(73, "Looks great. What did the tiler say?", { from_me: true }),
+  message(74, "Quote from the tiler", { sender: "Jonas Weber", kind: "document", mime: "application/pdf", file_name: "Tiling quote.pdf" }),
 ];
 
 const maria: Person = { name: "Maria Smith", address: "maria@oak.example", me: false };
@@ -39,17 +49,20 @@ const emails = [
   }),
 ];
 const isEmail = (id: unknown) => conversations.some((c) => c.id === id && c.service === "gmail");
+const messagesOf = (id: unknown) => (isEmail(id) ? emails : id === 8 ? renovation : messages);
 
 export const inboxAnswers = {
   whatsapp_status: () => ({ state: "connected", code: null, account: "+44 7700 900456", error: null }),
   google_messages_status: () => ({ state: "linking", code: null, emoji: "🦊", account: null, error: null }),
   instagram_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
+  telegram_status: () => ({ state: "connected", code: null, account: "Will Carter", error: null }),
+  telegram_api_credentials: () => ({ api_id: "1234567", api_hash_saved: true }),
   linkedin_status: () => ({ state: "unlinked", code: null, account: null, error: null }),
   gmail_status: () => ({ state: "connected", code: null, account: "will@acme.example", error: null }),
   gmail_tab_emails: () => "primary",
   set_gmail_tab_emails: () => null,
   inbox_conversations: () => conversations,
-  inbox_messages: (a?: Record<string, unknown>) => (isEmail(a?.conversation) ? emails : messages),
+  inbox_messages: (a?: Record<string, unknown>) => messagesOf(a?.conversation),
   read_inbox_conversation: () => null,
   open_inbox_conversation: () => null,
   end_inbox_conversation: () => null,

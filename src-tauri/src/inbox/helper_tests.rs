@@ -32,6 +32,7 @@ static SERVICE: Service = Service {
     source: HelperSource::CargoPackage("none"),
     arguments: &["-c", PROGRAM],
     link_argument: Some("link"),
+    environment: None,
 };
 
 fn database() -> Db {
@@ -143,9 +144,41 @@ fn a_program_that_is_missing_says_so() {
     assert!(error.starts_with("Could not start the Test Service helper:"), "{error}");
 }
 
+/// Writes the key it was started with to `key` in its folder.
+static SERVICE_WITH_A_KEY: Service = Service {
+    id: "test-service",
+    name: "Test Service",
+    source: HelperSource::CargoPackage("none"),
+    arguments: &["-c", r#"echo "$TEST_KEY" > "$0/key""#],
+    link_argument: None,
+    environment: Some(|_| Ok(vec![("TEST_KEY", "made-up key".into())])),
+};
+
+static SERVICE_WITHOUT_ITS_KEY: Service =
+    Service { environment: Some(|_| Err("Add the key first.".into())), source: HelperSource::CargoPackage("none"), ..SERVICE_WITH_A_KEY };
+
+#[test]
+fn a_helper_gets_its_keys_in_its_environment_and_does_not_start_without_them() {
+    let (db, folder) = (database(), temporary_folder());
+    Helper::new(&SERVICE_WITH_A_KEY).run_program(&db, Path::new("/bin/sh"), &folder).unwrap();
+    assert_eq!(std::fs::read_to_string(folder.join("key")).unwrap(), "made-up key\n");
+    let missing = Helper::new(&SERVICE_WITHOUT_ITS_KEY).run_program(&db, Path::new("/bin/sh"), &folder.join("none"));
+    assert_eq!(missing, Err("Add the key first.".into()));
+}
+
+#[test]
+fn the_password_hint_shows_only_while_the_password_is_asked_for() {
+    let (db, helper) = (database(), Helper::new(&SERVICE));
+    helper.on_event(&db, json!({ "type": "state", "state": "password", "password_hint": "a horse" }));
+    assert_eq!((helper.status().state.as_str(), helper.status().password_hint.as_deref()), ("password", Some("a horse")));
+    helper.on_event(&db, json!({ "type": "linked" }));
+    assert_eq!(helper.status().password_hint, None);
+}
+
 #[test]
 fn each_service_has_its_own_name_and_id() {
-    let all: [&LazyLock<Helper>; 4] = [&super::super::WHATSAPP, &super::super::GOOGLE_MESSAGES, &super::super::INSTAGRAM, &super::super::LINKEDIN];
-    assert_eq!(all.map(|h| (h.name(), h.service.id)), [("WhatsApp", "whatsapp"), ("Google Messages", "google_messages"), ("Instagram", "instagram"), ("LinkedIn", "linkedin")]);
+    let all: [&LazyLock<Helper>; 5] = [&super::super::WHATSAPP, &super::super::GOOGLE_MESSAGES, &super::super::INSTAGRAM, &super::super::TELEGRAM, &super::super::LINKEDIN];
+    let names_and_ids = [("WhatsApp", "whatsapp"), ("Google Messages", "google_messages"), ("Instagram", "instagram"), ("Telegram", "telegram"), ("LinkedIn", "linkedin")];
+    assert_eq!(all.map(|h| (h.name(), h.service.id)), names_and_ids);
     assert!(all.iter().all(|h| !h.is_running()));
 }

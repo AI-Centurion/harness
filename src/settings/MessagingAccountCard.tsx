@@ -11,7 +11,7 @@ export const isLinked = (s: AccountStatus) => s.state === "connecting" || s.stat
 
 // One messaging service: linking its account, on the Mac only, how far that is, and unlinking it. `before` shows while nothing is linked, and `linking` what the phone must scan or tap. `keeper`: who still has the `messages` once Harness deletes its copy, on the press of `unlinkLabel`. `children`: more rows while an account is linked.
 export function MessagingAccountCard(props: {
-  service: "whatsapp" | "google_messages" | "instagram" | "linkedin" | "gmail";
+  service: "whatsapp" | "google_messages" | "instagram" | "telegram" | "linkedin" | "gmail";
   help?: ReactNode;
   before?: ReactNode;
   linkLabel: string;
@@ -30,8 +30,9 @@ export function MessagingAccountCard(props: {
   const [unlinking, setUnlinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // What to scan or tap comes a moment after linking starts, and a code is replaced every 20 to 30 seconds.
-  const waiting = status !== null && ["starting", "linking", "connecting"].includes(status.state);
+  // What to scan or tap comes a moment after linking starts, and a code is replaced every 20 to 30 seconds. Once a
+  // password is accepted, linking goes on.
+  const waiting = status !== null && ["starting", "linking", "password", "connecting"].includes(status.state);
   useEffect(() => {
     if (!waiting) return;
     const timer = setInterval(() => setTick({}), 1000);

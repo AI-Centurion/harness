@@ -1,0 +1,27 @@
+# The Telegram helper: a program of its own that Harness starts, signed in to the user's own account by QR code
+# (src-tauri/src/inbox/telegram.rs). On grammers, MIT OR Apache-2.0 and pure Rust, so the Mac build compiles no C++ as
+# TDLib would need. Pinned, as it is below 1.0.0 and changes between releases.
+[package]
+name = "harness-telegram"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+grammers-client = "=0.12.0"
+grammers-mtsender = "=0.12.0"
+# Without its default SQLite storage, which builds libSQL's C code: session_file.rs keeps the session in a JSON file.
+grammers-session = { version = "=0.12.0", default-features = false, features = ["serde"] }
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt-multi-thread", "sync", "time", "fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# main.rs sends warnings to stderr, as stdout carries the events.
+log = "0.4"
+# grammers logs through `tracing`; its `log` feature passes those records to the log main.rs sends to stderr.
+tracing = { version = "0.1", default-features = false, features = ["log", "std"] }
+# Base64 for the login token in the QR code's link; as in harness-core.
+ct-codecs = "1"
+
+[dev-dependencies]
+# Lets the tests move the clock on, to see a code replaced when it runs out.
+tokio = { version = "1", features = ["test-util"] }

@@ -290,6 +290,13 @@ const WhatsappIcon = () => (
   </Icon>
 );
 
+// A paper plane: a Telegram chat.
+const TelegramIcon = () => (
+  <Icon>
+    <path d="M10.5 2 1.5 5.5l3 1.2 1.3 3.8zM4.5 6.7 10.5 2" />
+  </Icon>
+);
+
 const EnvelopeIcon = () => (
   <Icon>
     <path d="M1.5 2.5h9v7h-9zM1.5 3L6 6.5 10.5 3" />
@@ -380,4 +387,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LinkedInIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PaperclipIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LinkedInIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PaperclipIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TelegramIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };

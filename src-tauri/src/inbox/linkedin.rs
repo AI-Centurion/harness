@@ -7,7 +7,7 @@ use super::helper::Service;
 use super::helper_build::HelperSource;
 use super::sign_in_window::SignInWindow;
 
-pub const LINKEDIN: Service = Service { id: "linkedin", name: "LinkedIn", source: HelperSource::CargoPackage("harness-linkedin"), arguments: &["linkedin"], link_argument: Some("link") };
+pub const LINKEDIN: Service = Service { id: "linkedin", name: "LinkedIn", source: HelperSource::CargoPackage("harness-linkedin"), arguments: &["linkedin"], link_argument: Some("link"), environment: None };
 
 pub static SIGN_IN: SignInWindow = SignInWindow {
     label: "linkedin-sign-in",

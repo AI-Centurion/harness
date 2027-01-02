@@ -155,3 +155,26 @@ fn finds_a_message_and_a_conversation_by_address() {
     assert!(has_conversation(&c, "whatsapp", "maria").unwrap());
     assert!(!has_conversation(&c, "instagram", "maria").unwrap());
 }
+
+#[test]
+fn a_chat_the_service_mutes_starts_muted_and_later_mutes_keep_an_open_tab_open() {
+    let c = database();
+    let chat = |muted: bool| json!({
+        "conversations": [{ "address": "family", "name": "Family", "group": true, "muted": muted }],
+        "messages": [{ "conversation": "family", "id": "m1", "sender": "maria", "from_me": false, "read": false, "kind": "text", "text": "Hello",
+            "file_name": "", "mime": "", "sent_at": 1, "service_data": "" }],
+    });
+    save(&c, "telegram", &serde_json::from_value(chat(true)).unwrap()).unwrap();
+    let family = conversations(&c).unwrap().remove(0);
+    assert!(family.muted && family.tab_opened_at.is_none());
+    // A mute chosen in Harness stays when the service lists its chats again.
+    set_muted(&c, family.id, false).unwrap();
+    save(&c, "telegram", &serde_json::from_value(chat(true)).unwrap()).unwrap();
+    assert!(!conversation(&c, family.id).unwrap().muted);
+    set_tab(&c, family.id, true).unwrap();
+    let mute = json!({ "mutes": [{ "conversation": "family", "muted": true }, { "conversation": "unknown", "muted": true }] });
+    save(&c, "telegram", &serde_json::from_value(mute).unwrap()).unwrap();
+    let family = conversation(&c, family.id).unwrap();
+    assert!(family.muted && family.tab_opened_at.is_some());
+    assert!(!has_conversation(&c, "telegram", "unknown").unwrap());
+}
