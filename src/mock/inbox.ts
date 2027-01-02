@@ -3,15 +3,15 @@ import type { Conversation, Message } from "../inbox/types";
 // The inbox's commands answered with made-up chats.
 const now = Math.floor(Date.now() / 1000);
 const conversation = (id: number, name: string, last_text: string, more: Partial<Conversation> = {}): Conversation => ({
-  id, service: "whatsapp", name, group: false, muted: false, tab_opened_at: id, unread: 0, last_text, last_kind: "text", last_from_me: false, last_at: now - id * 3000, projects: [], agent_item: null, ...more,
+  id, service: "whatsapp", name, group: false, number: null, muted: false, tab_opened_at: id, unread: 0, last_text, last_kind: "text", last_from_me: false, last_at: now - id * 3000, projects: [], agent_item: null, ...more,
 });
 const message = (id: number, text: string, more: Partial<Message> = {}): Message => ({
   id, sender: "Maria Smith", from_me: false, kind: "text", text, file_name: "", mime: "", sent_at: now - 9000 + id * 300, edited: false, deleted: false, seen_by_claude: false, ...more,
 });
 const conversations = [
-  conversation(1, "Maria Smith", "Could you look at the new lease today?", { unread: 2 }),
+  conversation(1, "Maria Smith", "Could you look at the new lease today?", { unread: 2, number: "+44 7700 900111" }),
   conversation(2, "Oak Street project", "Plans attached", { group: true, unread: 5, muted: true, tab_opened_at: null }),
-  conversation(3, "+44 7700 900123", "", { last_kind: "audio" }),
+  conversation(3, "+44 7700 900123", "", { last_kind: "audio", number: "+44 7700 900123" }),
   conversation(4, "Tom Baker", "See you Thursday", { last_from_me: true, service: "google_messages" }),
   conversation(5, "Priya Patel", "Do you ship to Leeds?", { service: "instagram" }),
 ];
@@ -58,6 +58,7 @@ export function inboxAnswersWith(messagingOn: boolean) {
     inbox_messages: (a: Args) => messages.map((m) => ({ ...m, seen_by_claude: seen.has(given(a).conversation) && m.id < messages.length })),
     set_inbox_projects: (a: Args) => change(given(a).conversation, { projects: given(a).projects }),
     bring_claude_into_inbox_conversation: (a: Args) => (seen.add(given(a).conversation), change(given(a).conversation, { agent_item: INBOX_CLAUDE })),
+    name_inbox_contact: (a: Args & { name?: string }) => change(given(a).conversation, { name: a.name }),
     update_inbox_claude: (a: Args) => change(given(a).conversation, {}),
   };
 }

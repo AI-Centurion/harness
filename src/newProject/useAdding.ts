@@ -16,7 +16,7 @@ export function useAdding(onAdd: (items: ContextToAdd[], onProgress: ContextProg
     const k = key(item);
     if (states[k]?.state === "adding" || states[k]?.state === "added") return;
     setStates((s) => ({ ...s, [k]: { state: "adding" } }));
-    await onAdd([{ ...item, dependabot }], (_, error) => {
+    await onAdd([item.kind === "drive" ? item : { ...item, dependabot }], (_, error) => {
       setStates((s) => ({ ...s, [k]: error ? { state: "failed", error } : { state: "added" } }));
       if (!error) setAdded((list) => [...list, item]);
     });

@@ -122,3 +122,44 @@
   width: auto;
   margin: 0;
 }
+
+/* What kind a Google Drive item is, in Google's color for it, on the new project page too. */
+.drive-kind {
+  flex: none;
+  color: var(--muted);
+}
+
+.drive-kind[data-kind="doc"] {
+  color: var(--accent);
+}
+
+.drive-kind[data-kind="sheet"] {
+  color: var(--ok);
+}
+
+.drive-kind[data-kind="slides"] {
+  color: var(--agent-say);
+}
+
+.drive-options li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drive-options li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drive-options li > small {
+  flex: none;
+}
+
+.drive-not-connected {
+  flex: 1;
+  margin: 4px 0;
+}

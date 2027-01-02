@@ -1,4 +1,4 @@
-/* The page of a project with no code yet (src/newProject): GitHub and the Mac's folders side by side, one below the
+/* The page of a project with no context yet (src/newProject): GitHub and the Mac's folders side by side, one below the
    other where the pane is narrow, as on a phone. */
 .new-project {
   padding: 20px 32px 40px;
@@ -40,6 +40,11 @@
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 8px;
+}
+
+/* Google Drive, under the folders. */
+.source-column + .source-column {
+  margin-top: 24px;
 }
 
 .source-column h2 {

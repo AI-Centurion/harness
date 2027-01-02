@@ -4,17 +4,19 @@ import { CancelButton, closeDialog } from "./CancelButton";
 import { useRepoSuggestions } from "./useRepoSuggestions";
 import { useRepoCombobox } from "./useRepoCombobox";
 import { useRestoreFocus } from "./useRestoreFocus";
-import { type ContextProgress, type ContextTab, type ContextToAdd } from "./staged";
+import { type ContextProgress, type ContextTab, type ContextToAdd, driveContext, TABS } from "./staged";
 import { useStagedList } from "./useStagedList";
 import { ContextTabs } from "./ContextTabs";
 import { RepoTab } from "./RepoTab";
 import { FolderTab } from "./FolderTab";
+import { GoogleDriveTab } from "./GoogleDriveTab";
 import { StagedList } from "./StagedList";
 import { useFolderOptions } from "./useFolderOptions";
 import { useFollowedState } from "../follow/screenStates";
 import { showDialog } from "../follow/showDialog";
+import { useMessagingEnabled } from "../settings/useMessagingEnabled";
 
-// The Project context +: repositories (to clone) and folders go on a list, which Add to project adds to the project in
+// The Project context +: repositories (to clone), folders and Google Drive documents (to copy) go on a list, which Add to project adds to the project in
 // one go. Nothing is cloned or added before that. The project's existing contexts are not listed here; the sidebar's
 // trash button removes those. The phone lists the folders location set in Settings, the Mac can also open its picker.
 export function AddContextsDialog({
@@ -32,6 +34,8 @@ export function AddContextsDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const repoInput = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useFollowedState("add-context-tab", startTab);
+  // Google is only for the users messaging is on for.
+  const googleEnabled = useMessagingEnabled();
   const [repo, setRepo] = useState("");
   const { repos, note, loading } = useRepoSuggestions();
   const { options, error: optionsError } = useFolderOptions();
@@ -68,10 +72,12 @@ export function AddContextsDialog({
       onCancel={(e) => (adding || combobox.matches.length) && e.preventDefault()}
     >
       <h2 id="contexts-title">Add project context</h2>
-      <ContextTabs tab={tab} onTab={setTab} />
+      <ContextTabs tabs={TABS.filter(([kind]) => kind !== "drive" || googleEnabled)} tab={tab} onTab={setTab} />
       <div id="contexts-panel" role="tabpanel" aria-labelledby={`contexts-tab-${tab}`} className="tab-panel">
         {tab === "repo" ? (
           <RepoTab repo={repo} adding={adding} combobox={combobox} note={note} loading={loading} inputRef={repoInput} onStage={stageRepo} />
+        ) : tab === "drive" ? (
+          <GoogleDriveTab exclude={staged.filter((s) => s.kind === "drive").map((s) => s.value)} adding={adding} phone={phone} onStage={(item) => stage(driveContext(item))} />
         ) : (
           <FolderTab
             options={options}

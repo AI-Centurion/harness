@@ -7,6 +7,7 @@ import { ConnectionsPage } from "./connections/ConnectionsPage";
 import type { ServiceId } from "./connections/services";
 import { useConnections } from "./connections/useConnections";
 import { GeneralPage } from "./GeneralPage";
+import { GoogleSettings } from "../google/GoogleSettings";
 import { GoogleMessagesSettings } from "./GoogleMessagesSettings";
 import { InstagramSettings } from "./InstagramSettings";
 import { JiraSettings } from "./JiraSettings";
@@ -27,6 +28,7 @@ const SERVICE_PAGES: Record<ServiceId, ComponentType<{ showConnected: (connected
   whatsapp: ({ showConnected }) => <WhatsAppSettings showLinked={showConnected} />,
   google_messages: ({ showConnected }) => <GoogleMessagesSettings showLinked={showConnected} />,
   instagram: ({ showConnected }) => <InstagramSettings showLinked={showConnected} />,
+  google: GoogleSettings,
 };
 
 // What the phone's list shows beside a service; nothing while Harness cannot tell.

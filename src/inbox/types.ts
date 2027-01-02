@@ -13,6 +13,8 @@ export type Conversation = {
   service: string;
   name: string;
   group: boolean;
+  // The phone number of the one person it is with; null for a group, or while Harness does not know it.
+  number: string | null;
   muted: boolean;
   // When its tab in Collaborate opened, in milliseconds since 1970; null while it has none.
   tab_opened_at: number | null;
