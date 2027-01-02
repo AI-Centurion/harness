@@ -99,9 +99,10 @@ jobs:
   rust:
     # A proof of concept, which runs no checks.
     if: github.head_ref != 'harness-for-business-owners'
-    # The Rust tests, on Linux where a runner is free at once. The macOS-only code (#[cfg(target_os = "macos")]) is
-    # compiled by the job below.
-    name: Rust tests (Linux)
+    # The Rust lint and tests, on Linux where a runner is free at once. The macOS-only code
+    # (#[cfg(target_os = "macos")]) is compiled by the job below. On a pull request cargo-coverage.yml runs the same
+    # tests, so this job only lints.
+    name: ${{ github.event_name == 'pull_request' && 'Rust lint (Linux)' || 'Rust lint and tests (Linux)' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -128,6 +129,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # The app, harness-core and harness-command.
       - run: cargo test --workspace
+        if: github.event_name != 'pull_request'
       # Harness's own code is compiled again in every run, so only the dependencies are worth keeping.
       - name: Drop Harness's own code from the Rust cache
         if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
@@ -146,8 +148,9 @@ jobs:
     # A proof of concept, which runs no checks.
     if: github.head_ref != 'harness-for-business-owners'
     # The release's own build of the Mac app, so a pull request shows that it compiles and links: a new call into
-    # Apple's libraries, or a changed Swift file, needs src-tauri/mac-built/ remade (its README.md). A pull request that
-    # changes only the folders and files named below compiles nothing here: the job above builds the page.
+    # Apple's libraries, or a changed Swift file, needs src-tauri/mac-built/ remade (its README.md). A pull request
+    # without Mac-only changes (scripts/mac-release/changes-mac-build.sh) compiles nothing here: the job above compiles
+    # the rest. main always builds.
     name: Build for the Mac (on Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -159,16 +162,19 @@ jobs:
           # A pull request is checked out as a merge commit; its first parent is the base branch. A started run
           # (workflow_dispatch) needs all the history (0) to find where its branch left main.
           fetch-depth: ${{ github.event_name != 'workflow_dispatch' && 2 || 0 }}
-      - name: Look for changes the Mac app is compiled from
+      - name: Look for changes that could break only the Mac build
         id: changes
         if: github.event_name != 'push'
         env:
-          COMPARED: ${{ github.event_name == 'pull_request' && 'HEAD^1..HEAD' || 'origin/main...HEAD' }}
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'origin/main' }}
         run: |
-          changed=$(git diff --name-only --no-renames "$COMPARED")
-          if ! grep -qvE '^(src|e2e|relay|github-runner)/|^[^/]+\.md$' <<< "$changed"; then
+          base=$(git merge-base "$BASE" HEAD)
+          changed=$(scripts/mac-release/changes-mac-build.sh "$base" HEAD)
+          if [[ -z $changed ]]; then
             echo "compiled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Nothing the Mac app is compiled from changed; it is not built."
+            echo "::notice::Nothing that could break only the Mac build changed; the app is not built."
+          else
+            printf 'The app is built because of:\n%s\n' "$changed"
           fi
       - uses: ./.github/actions/mac-cross-tools
         if: steps.changes.outputs.compiled != 'false'
