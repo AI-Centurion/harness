@@ -99,9 +99,10 @@ jobs:
   rust:
     # A proof of concept, which runs no checks.
     if: github.head_ref != 'harness-for-business-owners'
-    # The Rust tests, on Linux where a runner is free at once. The macOS-only code (#[cfg(target_os = "macos")]) is
-    # compiled by the job below.
-    name: Rust tests (Linux)
+    # The Rust lint and tests, on Linux where a runner is free at once. The macOS-only code
+    # (#[cfg(target_os = "macos")]) is compiled by the job below. On a pull request cargo-coverage.yml runs the same
+    # tests, so this job only lints.
+    name: ${{ github.event_name == 'pull_request' && 'Rust lint (Linux)' || 'Rust lint and tests (Linux)' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -128,6 +129,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # The app, harness-core and harness-command.
       - run: cargo test --workspace
+        if: github.event_name != 'pull_request'
       # Harness's own code is compiled again in every run, so only the dependencies are worth keeping.
       - name: Drop Harness's own code from the Rust cache
         if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
