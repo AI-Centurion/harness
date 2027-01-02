@@ -41,8 +41,8 @@ func (a *account) SendMessage(ctx context.Context, room id.RoomID, kind event.Ty
 		emitFromBridge(harnessEvent{Type: "update", Edits: []edit{change}})
 	case *event.MessageEventContent:
 		if c.NewContent != nil && c.RelatesTo.GetReplaceID() != "" {
-			change.ID, change.Text = string(c.RelatesTo.GetReplaceID()), c.NewContent.Body
-			emitFromBridge(harnessEvent{Type: "update", Edits: []edit{change}})
+			change.ID = string(c.RelatesTo.GetReplaceID())
+			emitFromBridge(harnessEvent{Type: "update", Edits: []edit{withNewContent(change, kind, c.NewContent)}})
 		} else if m, ok := messageFrom(room, eventID, a.address, kind, content, sentAt.UnixMilli()); ok {
 			m.Read = m.FromMe
 			emitFromBridge(harnessEvent{Type: "update", Messages: []message{m}})

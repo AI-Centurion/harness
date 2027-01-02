@@ -28,6 +28,8 @@ type program struct {
 	bridge    *bridgev2.Bridge
 	connector *harnessConnector
 	signIn    bridgev2.LoginProcess
+	// The bridge's name for signing in with cookies.
+	cookieSignIn string
 	// Where the session and media are.
 	folder string
 }
@@ -44,7 +46,7 @@ func main() {
 	}
 }
 
-func run(service, folder string, link bool) error {
+func run(serviceName, folder string, link bool) error {
 	// The session gives access to the account.
 	syscall.Umask(0o077)
 	media := filepath.Join(folder, "media")
@@ -57,7 +59,7 @@ func run(service, folder string, link bool) error {
 	if err := os.MkdirAll(media, 0o700); err != nil {
 		return err
 	}
-	network, err := newService(service)
+	service, err := newService(serviceName)
 	if err != nil {
 		return err
 	}
@@ -69,12 +71,12 @@ func run(service, folder string, link bool) error {
 	}
 	db.Owner = "harness-message-bridges"
 	connector := newConnector(media)
-	bridge := bridgev2.NewBridge(networkid.BridgeID(service), db, log, settings(), connector, network, func(*bridgev2.Bridge) bridgev2.CommandProcessor { return noCommands{} })
+	bridge := bridgev2.NewBridge(networkid.BridgeID(serviceName), db, log, settings(), connector, service.network, func(*bridgev2.Bridge) bridgev2.CommandProcessor { return noCommands{} })
 	linked = !link
 	if err := bridge.Start(context.Background()); err != nil {
 		return err
 	}
-	p := &program{bridge: bridge, connector: connector, folder: folder}
+	p := &program{bridge: bridge, connector: connector, cookieSignIn: service.cookieSignIn, folder: folder}
 
 	lines := bufio.NewScanner(os.Stdin)
 	lines.Buffer(nil, 32<<20)

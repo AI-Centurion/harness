@@ -55,7 +55,7 @@ func readable(err error) string {
 
 func (p *program) context() context.Context { return p.bridge.Log.WithContext(p.bridge.BackgroundCtx) }
 
-// send waits for the phone to take the text. Once 30 seconds pass without an answer it counts as sent; a failure after
+// send waits for the service to take the text. Once 30 seconds pass without an answer it counts as sent; a failure after
 // that marks the message.
 func (p *program) send(room id.RoomID, text string) error {
 	eventID := randomEventID()

@@ -29,6 +29,27 @@ export type Conversation = {
   agent_item: number | null;
 };
 
+export type Person = {
+  // Empty when the email gave none.
+  name: string;
+  address: string;
+  // Whether it is the user.
+  me: boolean;
+};
+
+// What an email has beyond a chat message.
+export type Email = {
+  subject: string;
+  recipients: Person[];
+  // The earlier emails quoted under its text.
+  quoted: string;
+  // `part`: which part of the email the file is. `size` is in bytes.
+  attachments: { part: string; file_name: string; size: number }[];
+  // Who a reply goes to, and who else a reply to all is copied to.
+  reply_to: Person[];
+  reply_all_cc: Person[];
+};
+
 export type Message = {
   id: number;
   sender: string;
@@ -37,13 +58,19 @@ export type Message = {
   text: string;
   file_name: string;
   mime: string;
+  // Differs once other media takes the place of the message's.
+  media_version: string;
   sent_at: number;
   edited: boolean;
   deleted: boolean;
   // Whether the conversation's Claude has been given it.
   seen_by_claude: boolean;
+  // Null for a chat message.
+  email: Email | null;
 };
 
-export const SERVICE_NAMES: Record<string, string> = { whatsapp: "WhatsApp", google_messages: "Text" };
+export const personName = (p: Person) => p.name || p.address;
+
+export const SERVICE_NAMES: Record<string, string> = { whatsapp: "WhatsApp", google_messages: "Text", instagram: "Instagram", gmail: "Gmail" };
 
 export const KIND_NAMES: Record<string, string> = { image: "Photo", video: "Video", audio: "Voice note", document: "Document", sticker: "Sticker", other: "Message" };

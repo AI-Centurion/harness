@@ -7,9 +7,9 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager};
 
-use super::claude_prompt::{first_message, unseen_message, FilePaths};
+use super::claude_prompt::{attached_files, first_message, unseen_message, FilePaths};
 use super::store::{self, Conversation, Message};
-use super::helper_of;
+use super::account_of;
 use crate::{conversation_projects, db, queue, with_db, Db};
 
 /// How many of the newest messages Claude is given at most, as many as the tab shows.
@@ -34,8 +34,8 @@ pub fn bring_in(app: &AppHandle, id: i64) -> Result<Conversation, String> {
         return Err("Pick the projects this conversation is about first.".into());
     }
     let messages = with_db(&db, |c| store::messages(c, id, MESSAGES_GIVEN))?;
-    let service = helper_of(&conversation).name();
-    let text = first_message(service, &conversation, &projects, &messages, &download_files(&conversation, &messages));
+    let service = account_of(&conversation).name();
+    let text = first_message(service, &conversation, &projects, &messages, &download_files(app, &conversation, &messages));
     let system = with_db(&db, db::system_project)?;
     let item = queue::start_conversation(app, &system.id, &text, &[], None, None)?;
     with_db(&db, |c| {
@@ -59,7 +59,7 @@ pub fn update(app: &AppHandle, id: i64) -> Result<Conversation, String> {
     if unseen.is_empty() {
         return Err("Claude has seen every message.".into());
     }
-    let text = unseen_message(&unseen, &download_files(&conversation, &unseen));
+    let text = unseen_message(&unseen, &download_files(app, &conversation, &unseen));
     with_db(&db, |c| {
         db::add_pending_message(c, item, &text, false)?;
         store::mark_seen_by_claude(c, id, &unseen)?;
@@ -92,7 +92,9 @@ pub fn end_all(app: &AppHandle, service: &str) -> Result<(), String> {
 
 /// Downloads the newest photos and documents among `messages`. One that cannot be downloaded is left out, and Claude is
 /// told so.
-fn download_files(conversation: &Conversation, messages: &[Message]) -> FilePaths {
-    let files = messages.iter().rev().filter(|m| !m.deleted && matches!(m.kind.as_str(), "image" | "document")).take(FILES_GIVEN);
-    files.filter_map(|m| Some((m.id, helper_of(conversation).download(conversation, m).ok()?.display().to_string()))).collect()
+fn download_files(app: &AppHandle, conversation: &Conversation, messages: &[Message]) -> FilePaths {
+    let account = account_of(conversation);
+    let wanted = |kind: &str| matches!(kind, "image" | "document");
+    let files = messages.iter().rev().flat_map(|m| attached_files(m).into_iter().enumerate().filter(|(_, (kind, _))| wanted(kind)).map(move |(index, _)| (m, index)));
+    files.take(FILES_GIVEN).filter_map(|(m, index)| Some(((m.id, index), account.download(app, conversation, m, index).ok()?.path.display().to_string()))).collect()
 }
