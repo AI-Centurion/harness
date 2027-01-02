@@ -1,0 +1,32 @@
+use std::path::PathBuf;
+
+use crate::old_session::{remove_go_session, SESSION_FILE};
+
+fn folder(test: &str, files: &[&str]) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("harness-whatsapp-old-session-{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    for f in files {
+        std::fs::write(folder.join(f), "x").unwrap();
+    }
+    folder
+}
+
+#[test]
+fn a_go_session_alone_is_removed_and_asks_for_a_new_link() {
+    let folder = folder("alone", &["session.db", "session.db-wal"]);
+    assert!(remove_go_session(&folder));
+    assert!(!folder.join("session.db").exists() && !folder.join("session.db-wal").exists());
+}
+
+#[test]
+fn a_go_session_beside_a_new_one_is_only_removed() {
+    let folder = folder("beside", &["session.db", SESSION_FILE]);
+    assert!(!remove_go_session(&folder));
+    assert!(!folder.join("session.db").exists() && folder.join(SESSION_FILE).exists());
+}
+
+#[test]
+fn no_go_session_asks_for_nothing() {
+    assert!(!remove_go_session(&folder("none", &[])));
+}

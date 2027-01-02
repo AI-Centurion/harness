@@ -5,6 +5,7 @@ use std::sync::Arc;
 use whatsapp_rust::types::events::{Event as WhatsAppEvent, LazyHistorySync};
 use whatsapp_rust::wacore::types::presence::ReceiptType;
 use whatsapp_rust::wacore::stanza::groups::GroupNotificationAction;
+use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{Client, Jid, Server};
 
 use crate::helper::Helper;
@@ -67,34 +68,43 @@ async fn on_history(helper: &Helper, client: &Arc<Client>, history: &LazyHistory
     let own = client.pn();
     let mut chats = history.stream();
     loop {
-        let chat = match chats.next_conversation() {
-            Ok(Some(chat)) => chat,
+        match chats.next_conversation() {
+            Ok(Some(chat)) => helper.output.update(older_chat(helper, client, own.as_ref(), &chat).await),
             Ok(None) => break,
             Err(e) => return log::warn!("unreadable older chats: {e}"),
-        };
-        let Ok(jid) = chat.id.parse::<Jid>() else { continue };
-        let mut update = Event { history: true, ..Event::update() };
-        let mut unread = chat.unread_count.unwrap_or(0) as i64;
-        // Newest first.
-        for m in chat.messages.iter().filter_map(|m| m.message.as_option()) {
-            let Some(incoming) = Incoming::older(&jid, own.as_ref(), m) else { continue };
-            let read = unread <= 0;
-            if !incoming.from_me {
-                unread -= 1;
-            }
-            add(&mut update, client, &helper.names, incoming, read).await;
         }
-        if let Some(name) = chat.name.as_deref().filter(|n| !n.is_empty() && jid.server == Server::Group) {
-            update.conversations.push(Conversation { address: jid.to_string(), name: name.into(), group: true });
-        }
-        helper.output.update(update);
     }
-    let Ok(rest) = chats.remainder() else { return };
+    if let Ok(rest) = chats.remainder() {
+        helper.output.update(chosen_names(helper, client, &rest.pushnames).await);
+    }
+}
+
+/// One chat's older messages, newest first, and the group's name. `own`: this account's address.
+async fn older_chat(helper: &Helper, client: &Client, own: Option<&Jid>, chat: &wa::Conversation) -> Event {
+    let mut update = Event { history: true, ..Event::update() };
+    let Ok(jid) = chat.id.parse::<Jid>() else { return update };
+    let mut unread = chat.unread_count.unwrap_or(0) as i64;
+    for m in chat.messages.iter().filter_map(|m| m.message.as_option()) {
+        let Some(incoming) = Incoming::older(&jid, own, m) else { continue };
+        let read = unread <= 0;
+        if !incoming.from_me {
+            unread -= 1;
+        }
+        add(&mut update, client, &helper.names, incoming, read).await;
+    }
+    if let Some(name) = chat.name.as_deref().filter(|n| !n.is_empty() && jid.server == Server::Group) {
+        update.conversations.push(Conversation { address: jid.to_string(), name: name.into(), group: true });
+    }
+    update
+}
+
+/// The names people chose for themselves, as the older chats list them.
+async fn chosen_names(helper: &Helper, client: &Client, chosen: &[wa::Pushname]) -> Event {
     let mut update = Event::update();
-    for p in rest.pushnames.iter() {
+    for p in chosen {
         let (Some(id), Some(name)) = (p.id.as_deref(), p.pushname.as_deref()) else { continue };
         let Ok(jid) = id.parse::<Jid>() else { continue };
         update.people.push(helper.names.person(&address(client, &jid).await, name));
     }
-    helper.output.update(update);
+    update
 }

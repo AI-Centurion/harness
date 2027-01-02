@@ -72,17 +72,7 @@ async fn download(helper: &Helper, client: &Client, c: &Command) -> Result<PathB
         return Ok(file);
     }
     let media = ServiceData::read(&c.service_data)?.media()?;
-    let part: &dyn Downloadable = if let Some(m) = media.image_message.as_option() {
-        m
-    } else if let Some(m) = media.video_message.as_option() {
-        m
-    } else if let Some(m) = media.audio_message.as_option() {
-        m
-    } else if let Some(m) = media.sticker_message.as_option() {
-        m
-    } else {
-        media.document_message.as_option().ok_or("This message has no file.")?
-    };
+    let part = downloadable_part(&media).ok_or("This message has no file.")?;
     let bytes = client.download(part, DownloadLimits::default()).await.map_err(|e| match e {
         ClientDownloadError::ReferenceRejected(_) => "WhatsApp no longer has this file.".to_string(),
         other => other.to_string(),
@@ -90,6 +80,18 @@ async fn download(helper: &Helper, client: &Client, c: &Command) -> Result<PathB
     let partial = file.with_extension("part");
     std::fs::write(&partial, bytes).and_then(|_| std::fs::rename(&partial, &file)).map_err(|e| e.to_string())?;
     Ok(file)
+}
+
+/// The photo, video, voice message, sticker or document in `media`.
+fn downloadable_part(media: &wa::Message) -> Option<&dyn Downloadable> {
+    let parts: [Option<&dyn Downloadable>; 5] = [
+        media.image_message.as_option().map(|m| m as &dyn Downloadable),
+        media.video_message.as_option().map(|m| m as &dyn Downloadable),
+        media.audio_message.as_option().map(|m| m as &dyn Downloadable),
+        media.sticker_message.as_option().map(|m| m as &dyn Downloadable),
+        media.document_message.as_option().map(|m| m as &dyn Downloadable),
+    ];
+    parts.into_iter().flatten().next()
 }
 
 /// The message's ID comes from its sender, so the file is named by a hash instead.
