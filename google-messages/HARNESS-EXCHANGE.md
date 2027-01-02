@@ -332,13 +332,16 @@ When Google asks for the bot check (`PROTOCOL.md` section 5), the answer to `sig
 
 1. Keeps the sign-in window open, hidden, at the page it reached, `messages.google.com`.
 2. Runs the script there as an expression whose value is a promise, with the window's cookies.
-3. Reads the promise's result object's `botguard_token` property, a string, checking once a second for up to 40 seconds.
-4. Sends that string as `result` in `sign_in_check`.
+3. Keeps the promise's result, written as JSON text, and reads it once a second for up to 40 seconds.
+4. Sends that text as `result` in `sign_in_check`.
 5. If nothing comes in 40 seconds, it stops with "Google's extra check did not finish. Try again."
 
-So the script must resolve to an object with a `botguard_token` string. In the Go program that string was itself JSON, either {`token`, `salt`, `user_agent`, `sec_ch_ua`, `sec_ch_ua_mobile`, `sec_ch_ua_platform`} or {`error`}, all strings. The helper reads it back itself, so its inner form is the helper's own choice. The script gives up after 25 seconds by itself and reports `error` `timed out`.
+The Go program's script resolved to an object whose `botguard_token` property held a JSON string. The helper reads the result back itself, so its form is the helper's own choice. The Rust program's script resolves to a plain object, with no JSON inside it:
 
-A replacement must bring its own script, written from `PROTOCOL.md` section 5.
+- when the check worked: `answer`, the token; `salt`, the salt as text; and `headers`, an object of the browser's own `user-agent`, `sec-ch-ua`, `sec-ch-ua-mobile` and `sec-ch-ua-platform` values, all strings, keyed by header name;
+- when it did not: `failure`, a text saying which step failed.
+
+The script never rejects: any error becomes `failure`. It gives up after 25 seconds, well within Harness's 40, with `failure` "no answer within 25 seconds".
 
 ## 7. Shutdown
 
