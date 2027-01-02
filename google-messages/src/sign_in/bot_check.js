@@ -10,7 +10,7 @@
     "X-Goog-Api-Key": "AIzaSyBGb5fGAyC-pRcRU6MUHb__b_vKha71HRE",
     "X-User-Agent": "grpc-web-javascript/0.1",
   };
-  const noop = () => {};
+  const doNothing = () => {};
 
   // Step 1: the account's email address and the challenge request key, from the configuration in array form.
   async function readAccountConfiguration() {
@@ -75,7 +75,7 @@
     const interpreter = window[globalName];
     if (!interpreter) throw new Error("the interpreter did not create its global object");
     return new Promise((receiveTokenMaker) => {
-      interpreter.a(programText, receiveTokenMaker, true, undefined, noop, [[], []], undefined, false, [noop, noop, noop, noop]);
+      interpreter.a(programText, receiveTokenMaker, true, undefined, doNothing, [[], []], undefined, false, [doNothing, doNothing, doNothing, doNothing]);
     });
   }
 
@@ -107,7 +107,7 @@
     };
   }
 
-  async function check() {
+  async function runBotCheck() {
     const { email, requestKey } = await readAccountConfiguration();
     const challenge = await askForChallenge(requestKey);
     const tokenMaker = await startChallengeProgram(challenge);
@@ -124,5 +124,5 @@
     return Promise.race([work, timeOver]).finally(() => clearTimeout(timer));
   }
 
-  return withinTimeAllowed(check()).catch((problem) => ({ failure: String(problem?.message ?? problem) }));
+  return withinTimeAllowed(runBotCheck()).catch((problem) => ({ failure: String(problem?.message ?? problem) }));
 })()
