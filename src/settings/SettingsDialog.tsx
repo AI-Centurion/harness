@@ -12,6 +12,7 @@ import { GmailSettings } from "./GmailSettings";
 import { GoogleMessagesSettings } from "./GoogleMessagesSettings";
 import { InstagramSettings } from "./InstagramSettings";
 import { JiraSettings } from "./JiraSettings";
+import { LinkedInSettings } from "./LinkedInSettings";
 import { MessengerSettings } from "./MessengerSettings";
 import { PersonasPage } from "./personas/PersonasPage";
 import { RemoteWorkPage } from "./remoteWork/RemoteWorkPage";
@@ -33,6 +34,7 @@ const SERVICE_PAGES: Record<ServiceId, ComponentType<{ showConnected: (connected
   instagram: InstagramSettings,
   messenger: MessengerSettings,
   telegram: TelegramSettings,
+  linkedin: LinkedInSettings,
   gmail: GmailSettings,
   google: GoogleSettings,
 };

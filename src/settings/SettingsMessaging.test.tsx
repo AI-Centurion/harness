@@ -17,6 +17,7 @@ async function show(page: React.ReactElement, status: object = UNLINKED) {
     google_messages_status: status,
     instagram_status: status,
     telegram_status: status,
+    linkedin_status: status,
     gmail_status: status,
     gmail_tab_emails: "primary",
     inbox_conversations: [

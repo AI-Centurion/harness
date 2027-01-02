@@ -11,6 +11,7 @@ pub(crate) mod google_messages;
 pub(crate) mod helper;
 mod helper_build;
 pub(crate) mod instagram;
+pub(crate) mod linkedin;
 mod media_file;
 pub(crate) mod messenger;
 pub(crate) mod outgoing_files;
@@ -36,9 +37,10 @@ pub(crate) static GOOGLE_MESSAGES: LazyLock<Helper> =
 pub(crate) static INSTAGRAM: LazyLock<Helper> = LazyLock::new(|| Helper::new(&instagram::INSTAGRAM));
 pub(crate) static MESSENGER: LazyLock<Helper> = LazyLock::new(|| Helper::new(&messenger::MESSENGER));
 pub(crate) static TELEGRAM: LazyLock<Helper> = LazyLock::new(|| Helper::new(&telegram::TELEGRAM));
+pub(crate) static LINKEDIN: LazyLock<Helper> = LazyLock::new(|| Helper::new(&linkedin::LINKEDIN));
 
-fn helpers() -> [&'static Helper; 5] {
-    [&WHATSAPP, &GOOGLE_MESSAGES, &INSTAGRAM, &MESSENGER, &TELEGRAM]
+fn helpers() -> [&'static Helper; 6] {
+    [&WHATSAPP, &GOOGLE_MESSAGES, &INSTAGRAM, &MESSENGER, &TELEGRAM, &LINKEDIN]
 }
 
 /// Whether messaging is on for this user (feature_flags.rs). While it is off, no service's helper program runs and Harness
