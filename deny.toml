@@ -129,3 +129,8 @@ license-files = []
 crate = "harness-discord"
 expression = "LicenseRef-Harness-own-crate"
 license-files = []
+
+[[licenses.clarify]]
+crate = "harness-linkedin"
+expression = "LicenseRef-Harness-own-crate"
+license-files = []
