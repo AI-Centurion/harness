@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::inbox::store::{self, Conversation, Message};
 use crate::inbox::gmail::{self, TabEmails};
 use crate::inbox::outgoing_files::{self, OutgoingFiles};
-use crate::inbox::{account_of, claude, google_messages, helper::Status, instagram, MessagingEnabled, whatsapp, GOOGLE_MESSAGES, INSTAGRAM, WHATSAPP};
+use crate::inbox::{account_of, claude, google_messages, helper::Status, instagram, linkedin, MessagingEnabled, whatsapp, GOOGLE_MESSAGES, INSTAGRAM, LINKEDIN, WHATSAPP};
 use crate::{with_db, Db};
 
 /// Whether messaging is on for this user (feature_flags.rs).
@@ -67,6 +67,24 @@ pub(crate) fn unlink_instagram(app: AppHandle) -> Result<(), String> {
     instagram::SIGN_IN.close(&app);
     claude::end_all(&app, instagram::INSTAGRAM.id)?;
     INSTAGRAM.unlink(&app.state::<Db>())
+}
+
+#[tauri::command(async)]
+pub(crate) fn linkedin_status() -> Status {
+    LINKEDIN.status()
+}
+
+/// Opens LinkedIn's sign-in, which links the account; linkedin_status has how far it is.
+#[tauri::command(async)]
+pub(crate) fn link_linkedin(app: AppHandle) {
+    linkedin::SIGN_IN.link(&app, &LINKEDIN)
+}
+
+#[tauri::command(async)]
+pub(crate) fn unlink_linkedin(app: AppHandle) -> Result<(), String> {
+    linkedin::SIGN_IN.close(&app);
+    claude::end_all(&app, linkedin::LINKEDIN.id)?;
+    LINKEDIN.unlink(&app.state::<Db>())
 }
 
 #[tauri::command(async)]
