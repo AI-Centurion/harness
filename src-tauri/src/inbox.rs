@@ -114,3 +114,7 @@ impl LinkedAccount {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "inbox/linked_account_tests.rs"]
+mod linked_account_tests;

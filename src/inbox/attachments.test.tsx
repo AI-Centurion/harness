@@ -170,6 +170,36 @@ test("a file dragged over the reply shows Drop to attach, and dropping it attach
   expect(screen.queryByText("Drop to attach")).toBeNull();
 });
 
+test("Drop to attach goes when the file leaves the reply, not when it moves within it; dropped text attaches nothing", async () => {
+  macWith();
+  replyBox(115);
+  const box = document.querySelector(".inbox-reply")!;
+  fireEvent.dragOver(box, { dataTransfer: { types: ["Files"], files: [lease()] } });
+  // jsdom has no DragEvent, and its plain Event has no relatedTarget.
+  const leaveTo = (to: Element) => fireEvent(box, new MouseEvent("dragleave", { bubbles: true, relatedTarget: to }));
+  leaveTo(reply());
+  expect(screen.getByText("Drop to attach")).toBeTruthy();
+  leaveTo(document.body);
+  expect(screen.queryByText("Drop to attach")).toBeNull();
+  await act(async () => void fireEvent.drop(box, { dataTransfer: { types: ["text/plain"], files: [] } }));
+  expect(tiles()).toEqual([]);
+});
+
+test("while sending, a dragged file does not show Drop to attach, and dropping it attaches nothing", async () => {
+  let answer = () => {};
+  macWith({ send_inbox_file: () => new Promise<void>((r) => (answer = r)) });
+  replyBox(116);
+  await attach(lease());
+  await press("Send");
+  const box = document.querySelector(".inbox-reply")!;
+  const dataTransfer = { types: ["Files"], files: [notes()] };
+  fireEvent.dragOver(box, { dataTransfer });
+  expect(screen.queryByText("Drop to attach")).toBeNull();
+  await act(async () => void fireEvent.drop(box, { dataTransfer }));
+  expect(tiles()).toEqual(["Signed lease.pdf"]);
+  await act(async () => answer());
+});
+
 test("a large file goes to the Mac in parts of 1 MiB, each at the byte where the last ended", async () => {
   macWith();
   replyBox(114);

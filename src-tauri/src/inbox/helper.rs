@@ -120,7 +120,7 @@ impl Helper {
         let result = written.and_then(|_| {
             let answer = match time_limit {
                 Some(limit) => answered.recv_timeout(limit).ok(),
-                // Ends once the helper stops, as its answers are cleared then (`start`).
+                // Ends once the helper stops, as its answers are cleared then (`run_program`).
                 None => answered.recv().ok(),
             };
             answer.ok_or_else(|| format!("{name} did not answer."))
