@@ -319,6 +319,13 @@ const LightbulbIcon = ({ label }: { label?: string }) => (
   </Icon>
 );
 
+// A round speech bubble, as Apple's Messages draws one; Settings draws iPhone Messages with the same shape.
+const SpeechBubbleIcon = () => (
+  <Icon>
+    <path d="M6 2c2.5 0 4.5 1.6 4.5 3.6S8.5 9.2 6 9.2c-.5 0-1-.05-1.45-.2L2.5 10l.4-1.7C2 7.65 1.5 6.7 1.5 5.6 1.5 3.6 3.5 2 6 2z" />
+  </Icon>
+);
+
 const TalkIcon = ({ label }: { label?: string }) => (
   <Icon label={label}>
     <BubbleShape />
@@ -363,4 +370,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, SpeechBubbleIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };

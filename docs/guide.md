@@ -112,6 +112,21 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   messages still show in a tab that is open for another reason.
 - Settings → Slack lists the muted senders of the signed-in workspace, each with an Unmute button.
 
+**iPhone Messages** (Settings → Connections, then Settings → iPhone Messages; for the users messaging is on for)
+- Harness reads the iMessages and texts of the Messages app on this Mac from its database, `~/Library/Messages/chat.db`,
+  and never writes to it. For texts, turn on Text Message Forwarding for this Mac on the iPhone.
+- Connect asks for Full Disk Access first: the page says so and opens System Settings at that list. macOS applies it
+  once Harness is restarted. Names come from the Mac's Contacts; a person with no contact shows as their number or
+  address.
+- A new message from someone else opens the chat's tab in Collaborate. Harness reads the last year of older messages
+  in the background; those open no tab. Reactions and group events (renames, people joining) are left out.
+- The reply box sends a text through the Messages app, to the chat by its id, so a group gets it too. macOS asks once
+  whether Harness may control Messages; if that was refused, the page has a button to System Settings → Automation.
+  Only the Send button sends, and Claude reads a chat only after Bring in Claude.
+- Reading a chat in Harness marks it read in Harness only: Messages still shows it unread. A photo or file still in
+  iCloud says so; open the chat in Messages to download it. HEIC photos show as JPEG.
+- Disconnect stops reading and deletes Harness's copy of the chats and of their files. Messages keeps them.
+
 **Jira and GitHub comments** (the comment tabs in Collaborate)
 - Every 2 minutes Harness looks for new comments on the Jira tickets, GitHub issues and pull requests that involve you
   (you opened it, it is assigned to you, you review it, commented on it or are mentioned in it), in the repositories

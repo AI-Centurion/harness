@@ -80,6 +80,8 @@ function streamTerminal(output: Channel<ArrayBuffer>) {
 
 // Messaging is on for a few GitHub users only (src-tauri/src/feature_flags.rs); here with `?messaging`.
 const MESSAGING_ON = new URLSearchParams(location.search).has("messaging");
+// With `?iphoneMessagesAccess=missing`, iPhone Messages is not connected and waits for Full Disk Access.
+const IPHONE_ACCESS_MISSING = new URLSearchParams(location.search).get("iphoneMessagesAccess") === "missing";
 
 const settings = {
   rules: "",
@@ -292,7 +294,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...qualityAnswers(),
     ...fileAnswers(),
     ...backups,
-    ...inboxAnswersWith(MESSAGING_ON),
+    ...inboxAnswersWith(MESSAGING_ON, IPHONE_ACCESS_MISSING),
     ...googleAnswers((id, path) => addProjectContext(s, { id, path })),
     ...slackAnswers(s.name === "busy-queue"),
     ...commentAnswers(s.name === "busy-queue"),

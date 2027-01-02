@@ -1,4 +1,5 @@
 import type { Conversation, Email, Message, Person } from "../inbox/types";
+import { IPHONE_CONVERSATIONS, iphoneMessages, iphoneMessagesAnswers } from "./iphoneMessages";
 
 // The inbox's commands answered with made-up chats.
 const now = Math.floor(Date.now() / 1000);
@@ -15,6 +16,7 @@ const conversations = [
   conversation(4, "Tom Baker", "See you Thursday", { last_from_me: true, service: "google_messages" }),
   conversation(5, "Priya Patel", "Do you ship to Leeds?", { service: "instagram" }),
   conversation(6, "Lease renewal, 14 Elm Road", "The landlord agreed to the longer notice period.", { service: "gmail", group: true, unread: 1 }),
+  ...IPHONE_CONVERSATIONS.map((more, i) => conversation(7 + i, more.name!, more.last_text!, { ...more, service: "iphone_messages" })),
 ];
 const messages = [
   message(1, "Morning! Did the landlord get back to you?"),
@@ -37,6 +39,7 @@ const emails = [
   }),
 ];
 const isEmail = (id: unknown) => conversations.some((c) => c.id === id && c.service === "gmail");
+const iphoneChat = (id: unknown) => conversations.filter((c) => c.service === "iphone_messages").findIndex((c) => c.id === id);
 
 export const inboxAnswers = {
   whatsapp_status: () => ({ state: "connected", code: null, account: "+44 7700 900456", error: null }),
@@ -46,7 +49,7 @@ export const inboxAnswers = {
   gmail_tab_emails: () => "primary",
   set_gmail_tab_emails: () => null,
   inbox_conversations: () => conversations,
-  inbox_messages: (a?: Record<string, unknown>) => (isEmail(a?.conversation) ? emails : messages),
+  inbox_messages: (a?: Record<string, unknown>) => (isEmail(a?.conversation) ? emails : iphoneChat(a?.conversation) >= 0 ? iphoneMessages(iphoneChat(a?.conversation), now) : messages),
   read_inbox_conversation: () => null,
   open_inbox_conversation: () => null,
   end_inbox_conversation: () => null,
@@ -62,8 +65,8 @@ type Args = Record<string, unknown>;
 const INBOX_CLAUDE = 117;
 
 // `inboxAnswers` for a user messaging is on for, who can pick a conversation's projects and bring Claude in, or one it is
-// off for, who has no conversations.
-export function inboxAnswersWith(messagingOn: boolean) {
+// off for, who has no conversations. With `iphoneAccessMissing`, iPhone Messages waits for Full Disk Access.
+export function inboxAnswersWith(messagingOn: boolean, iphoneAccessMissing = false) {
   let current = conversations;
   const seen = new Set<number>();
   const change = (id: number, to: Partial<Conversation>) => {
@@ -71,10 +74,12 @@ export function inboxAnswersWith(messagingOn: boolean) {
     return current.find((c) => c.id === id);
   };
   const given = (a: Args) => a as { conversation: number; projects: string[] };
+  const iphone = iphoneMessagesAnswers(iphoneAccessMissing);
   return {
     ...inboxAnswers,
+    ...iphone.answers,
     messaging_enabled: () => messagingOn,
-    inbox_conversations: () => (messagingOn ? current : []),
+    inbox_conversations: () => (messagingOn ? current.filter((c) => c.service !== "iphone_messages" || iphone.isConnected()) : []),
     inbox_messages: (a: Args) => inboxAnswers.inbox_messages(a).map((m, i, all) => ({ ...m, seen_by_claude: seen.has(given(a).conversation) && i < all.length - 1 })),
     set_inbox_projects: (a: Args) => change(given(a).conversation, { projects: given(a).projects }),
     bring_claude_into_inbox_conversation: (a: Args) => (seen.add(given(a).conversation), change(given(a).conversation, { agent_item: INBOX_CLAUDE })),
