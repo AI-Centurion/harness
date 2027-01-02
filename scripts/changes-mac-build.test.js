@@ -38,7 +38,7 @@ beforeEach(() => {
 afterEach(() => rmSync(repository, { recursive: true }));
 
 test("code and files that are the same on every system do not build the Mac app", () => {
-  const files = ["harness-core/src/git.rs", "src/App.tsx", "prompts/commands.md", "README.md", ".github/workflows/release.yml"];
+  const files = ["harness-core/src/git.rs", "src/App.tsx", "prompts/commands.md", "README.md", ".github/workflows/release.yml", "scripts/build-relay.js"];
   expect(changesMacBuild({}, Object.fromEntries(files.map((file) => [file, "x"])))).toEqual([]);
 });
 

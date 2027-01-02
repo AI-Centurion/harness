@@ -28,7 +28,7 @@ has_mac_only_code() {
 changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base" "$head")
 while IFS= read -r file; do
   case $file in
-    '' | src/* | e2e/* | relay/* | github-runner/* | docs/* | prompts/* | skills/*) ;;
+    '' | src/* | e2e/* | relay/* | github-runner/* | docs/* | prompts/* | skills/* | scripts/*.js) ;;
     # The workflow and the actions that build the Mac app, then the others.
     .github/workflows/check.yml | .github/actions/mac-cross-tools/* | .github/actions/rust-cache/*) echo "$file" ;;
     .github/*) ;;
