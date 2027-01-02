@@ -9,7 +9,7 @@ The JSON field names below are exact. Where the two sides disagree, a **Disagree
 ### How Harness starts the helper
 
 - Only while messaging is turned on in Harness, and only when the helper is not already running.
-- In a development build, Harness first builds the helper from this checkout: it runs `go build` in `message-bridges/` with `GOEXPERIMENT=jsonv2`, writing the program to `<folder>/helper`. A release build refuses to start it ("works only in a development build so far").
+- In a development build, Harness first builds the helper from this checkout (`src-tauri/src/inbox/helper_build.rs`). For Google Messages today it runs `go build` in `message-bridges/` with `GOEXPERIMENT=jsonv2`, writing the program to `<folder>/helper`. The same file can instead build a package of the repository's Cargo workspace, as it does for the WhatsApp helper, and start the program from Cargo's target folder; a Rust replacement would use that, by changing the service's source in `google_messages.rs`. A release build refuses to start either ("works only in a development build so far").
 - The **folder** is `google_messages` inside Harness's data directory. Harness creates it if missing.
 - Arguments: `google_messages`, then the folder's full path, then `link` when no account is linked. An account counts as linked when Harness's setting `google_messages_linked` is `true`.
 - Standard input and output are pipes. Standard error goes to `<folder>/helper.log`, which Harness empties at each start.
@@ -309,7 +309,7 @@ All in the folder `<Harness data directory>/google_messages/`.
 
 | File | Written by | Format | Access |
 |---|---|---|---|
-| `helper` | Harness (the build) | The built Go program | as the build makes it |
+| `helper` | Harness (the Go build) | The built Go program; removed when the service is built with Cargo instead | as the build makes it |
 | `helper.log` | Harness, from the helper's standard error | Text: JSON log lines and plain messages | Harness's default; emptied at each start |
 | `session.db`, `session.db-wal`, `session.db-shm` | Go program | SQLite in write-ahead-log mode, the bridge library's own tables. It holds the session of `PROTOCOL.md` section 6: keys, access token, cookies | user only (0600) |
 | `media/` | Go program | One file per received photo or file, under a random name, as received from the phone after decryption | user only (0700 folder, 0600 files) |
@@ -331,4 +331,4 @@ Harness's own database keeps:
 4. `state`: Harness reads `code`, never sent for Google Messages (section 4).
 5. `people`: `placeholder` is always false from the Go program (section 4).
 6. Files in `media/` are never cleaned up (section 8).
-7. The helper is built from source at each start and runs only in development builds (section 1).
+7. The helper is built from source at each start and runs only in development builds (section 1). This is a limit on both sides, not a disagreement.
