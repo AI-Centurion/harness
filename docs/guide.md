@@ -112,6 +112,18 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   messages still show in a tab that is open for another reason.
 - Settings → Slack lists the muted senders of the signed-in workspace, each with an Unmute button.
 
+**Telegram** (Settings → Connections, then Settings → Telegram; for the users messaging is on for)
+- Harness signs in to your own Telegram account, not a bot. Telegram asks every program for an API ID and API hash:
+  sign in at my.telegram.org, open API development tools, fill in the form, and copy App api_id and App api_hash into
+  the Telegram page. Harness keeps the hash in the Keychain; backups leave it out.
+- Sign in to Telegram shows a QR code: on the phone, Telegram → Settings → Devices → Link Desktop Device. An account with
+  a two-step password asks for it next; a wrong one can be typed again.
+- A new message in a direct chat or a group opens a tab in Collaborate, with the chat's older messages, names, photos
+  and files. Channels open no tabs. A chat muted in Telegram opens no tab either.
+- Harness sends only the replies you type, and marks a chat read in Telegram once you read it in its tab. Claude reads
+  a chat only once you press Bring in Claude.
+- Disconnect signs Harness out of the account and deletes Harness's copy of its chats.
+
 **Jira and GitHub comments** (the comment tabs in Collaborate)
 - Every 2 minutes Harness looks for new comments on the Jira tickets, GitHub issues and pull requests that involve you
   (you opened it, it is assigned to you, you review it, commented on it or are mentioned in it), in the repositories
