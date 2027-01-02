@@ -1,10 +1,12 @@
 //! The inbox's commands. Other people's messages are the owner's alone: reads are Private and changes Write in
 //! access.rs, and linking an account is done at the Mac only.
 
+use ct_codecs::Decoder;
 use tauri::{AppHandle, Manager, State};
 
 use crate::inbox::store::{self, Conversation, Message};
 use crate::inbox::gmail::{self, TabEmails};
+use crate::inbox::outgoing_files::{self, OutgoingFiles};
 use crate::inbox::{account_of, claude, google_messages, helper::Status, instagram, MessagingEnabled, whatsapp, GOOGLE_MESSAGES, INSTAGRAM, WHATSAPP};
 use crate::{with_db, Db};
 
@@ -156,6 +158,42 @@ pub(crate) fn mute_inbox_conversation(app: AppHandle, db: State<Db>, conversatio
 pub(crate) fn send_inbox_message(db: State<Db>, conversation: i64, text: String) -> Result<(), String> {
     let conversation = with_db(&db, |c| store::conversation(c, conversation))?;
     account_of(&conversation).send(&conversation, &text)
+}
+
+/// The largest file a text chat sends, in bytes; a larger one is not added to the reply.
+#[tauri::command(async)]
+pub(crate) fn largest_outgoing_file() -> u64 {
+    outgoing_files::LARGEST_FILE
+}
+
+/// Starts saving a file attached to a reply, of `size` bytes, which the recipient sees as `name`; its id. The bytes follow
+/// in `add_outgoing_file_part`.
+#[tauri::command(async)]
+pub(crate) fn new_outgoing_file(files: State<OutgoingFiles>, name: String, size: u64) -> Result<String, String> {
+    files.create(&name, size)
+}
+
+/// Adds `part`, base64, to the attached file `file`, at byte `offset`.
+#[tauri::command(async)]
+pub(crate) fn add_outgoing_file_part(files: State<OutgoingFiles>, file: String, offset: u64, part: String) -> Result<(), String> {
+    let bytes = ct_codecs::Base64::decode_to_vec(&part, None).map_err(|_| "The part is not base64.".to_string())?;
+    files.add_part(&file, offset, &bytes)
+}
+
+/// Deletes the attached file `file`; the user removed it from the reply.
+#[tauri::command(async)]
+pub(crate) fn remove_outgoing_file(files: State<OutgoingFiles>, file: String) {
+    files.remove(&file)
+}
+
+/// Sends the attached file `file` as a message of its own, then deletes it; the user's Send button, once for each file.
+#[tauri::command(async)]
+pub(crate) fn send_inbox_file(db: State<Db>, files: State<OutgoingFiles>, conversation: i64, file: String) -> Result<(), String> {
+    let conversation = with_db(&db, |c| store::conversation(c, conversation))?;
+    let (path, name) = files.ready(&file)?;
+    account_of(&conversation).send_file(&conversation, &path, &name)?;
+    files.remove(&file);
+    Ok(())
 }
 
 /// Replies to the email `message` as the user, to its sender only or to everyone it went to; the user's Send button.

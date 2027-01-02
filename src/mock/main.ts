@@ -2,6 +2,7 @@
 // before the app loads: src/transport.ts reads window.__TAURI_INTERNALS__ once, when it is first evaluated, and picks
 // the desktop app's transport (not the phone's) only when it is there.
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { attachmentStateFrom, showAttachmentState } from "./attachmentStates";
 import { mockBackEnd } from "./ipc";
 import { scenarioFrom } from "./scenarios";
 
@@ -14,3 +15,5 @@ window.__HARNESS_STARTED_BY_USER__ = new URLSearchParams(location.search).has("s
 // The scenario's project opens selected, as one picked in an earlier run would.
 localStorage.setItem("selection", JSON.stringify({ project: scenario.selected, view: scenario.selected && { session: "project" } }));
 await import("../main");
+const attachmentState = attachmentStateFrom(location.search);
+if (attachmentState) void showAttachmentState(attachmentState);

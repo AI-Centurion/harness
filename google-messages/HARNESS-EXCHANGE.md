@@ -111,7 +111,7 @@ The Rust program's message, when the phone confirms it in time, is the phone's o
 
 ### `send_file`
 
-New with the Rust program. `Helper::send_file` in `helper.rs` sends it; no button in Harness uses it yet.
+New with the Rust program. `Helper::send_file` in `helper.rs` sends it when the user attaches a photo or file to a reply in a text chat and presses Send, one command for each file, with an empty `text` and the attached file's own name as `file_name`. The `file` is a copy Harness made in its `outgoing-files/` folder (`inbox/outgoing_files.rs`), named by an id, so `file_name` is always given. Harness waits for the answer with no time limit, until the helper answers or stops: a large upload can take longer than the 100 seconds of other commands, and one reported as failed while still going on would be sent twice when tried again.
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
@@ -385,4 +385,4 @@ Harness's own database keeps:
 5. `people`: `placeholder` was always false from the Go program (section 4). Settled: the Rust program sets it.
 6. Files in `media/` were never cleaned up (section 8). Settled in part: the Rust program keeps only the files opened, in `files/`, and still never cleans them up.
 7. The helper is built from source at each start and runs only in development builds (section 1). This is a limit on both sides, not a disagreement. Still so.
-8. Sending files: Harness had no command for it. Settled: `send_file` (section 3), with no button yet.
+8. Sending files: Harness had no command for it. Settled: `send_file` (section 3), used by the paperclip of a text chat's reply box.
