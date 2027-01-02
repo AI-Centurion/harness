@@ -7,6 +7,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::inbox::store::{self, Conversation, Message};
 use crate::inbox::gmail::{self, TabEmails};
 use crate::inbox::outgoing_files::{self, OutgoingFiles};
+use crate::inbox::outlook;
 use crate::inbox::{account_of, claude, google_messages, helper::Status, instagram, MessagingEnabled, whatsapp, GOOGLE_MESSAGES, INSTAGRAM, WHATSAPP};
 use crate::{with_db, Db};
 
@@ -94,6 +95,33 @@ pub(crate) fn gmail_tab_emails(db: State<Db>) -> Result<TabEmails, String> {
 #[tauri::command(async)]
 pub(crate) fn set_gmail_tab_emails(db: State<Db>, emails: TabEmails) -> Result<(), String> {
     gmail::set_tab_emails(&db, emails)
+}
+
+#[tauri::command(async)]
+pub(crate) fn outlook_status() -> Status {
+    outlook::status()
+}
+
+/// Opens Microsoft's sign-in in the browser; outlook_status has how far it is.
+#[tauri::command(async)]
+pub(crate) fn link_outlook(app: AppHandle) -> Result<(), String> {
+    outlook::link(&app)
+}
+
+#[tauri::command(async)]
+pub(crate) fn unlink_outlook(app: AppHandle) -> Result<(), String> {
+    outlook::unlink(&app)
+}
+
+/// Which new Outlook emails open a tab in Collaborate.
+#[tauri::command(async)]
+pub(crate) fn outlook_tab_emails(db: State<Db>) -> Result<outlook::TabEmails, String> {
+    outlook::tab_emails(&db)
+}
+
+#[tauri::command(async)]
+pub(crate) fn set_outlook_tab_emails(db: State<Db>, emails: outlook::TabEmails) -> Result<(), String> {
+    outlook::set_tab_emails(&db, emails)
 }
 
 /// Every conversation, or none while messaging is off.
@@ -198,14 +226,22 @@ pub(crate) fn send_inbox_file(db: State<Db>, files: State<OutgoingFiles>, conver
 
 /// Replies to the email `message` as the user, to its sender only or to everyone it went to; the user's Send button.
 #[tauri::command(async)]
-pub(crate) fn send_email_reply(app: AppHandle, message: i64, text: String, sender_only: bool) -> Result<(), String> {
-    gmail::send_reply(&app, message, &text, sender_only)
+pub(crate) fn send_email_reply(app: AppHandle, db: State<Db>, message: i64, text: String, sender_only: bool) -> Result<(), String> {
+    let (thread, message) = message_and_thread(&db, message)?;
+    account_of(&thread).send_reply(&app, &thread, &message, &text, sender_only)
 }
 
 /// Saves a file attached to the email `message` in Downloads and shows it in Finder.
 #[tauri::command(async)]
-pub(crate) fn save_email_attachment(app: AppHandle, message: i64, part: String) -> Result<(), String> {
-    gmail::save_attachment(&app, message, &part)
+pub(crate) fn save_email_attachment(app: AppHandle, db: State<Db>, message: i64, part: String) -> Result<(), String> {
+    let (thread, message) = message_and_thread(&db, message)?;
+    account_of(&thread).save_attachment(&app, &message, &part)
+}
+
+/// The conversation the message `id` is in, and the message.
+fn message_and_thread(db: &Db, id: i64) -> Result<(Conversation, Message), String> {
+    let message = with_db(db, |c| store::message(c, id))?;
+    Ok((with_db(db, |c| store::conversation(c, message.conversation))?, message))
 }
 
 /// Starts the conversation's Claude, given its messages so far; the user's button, after reading them.

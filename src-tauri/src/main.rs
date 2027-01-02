@@ -24,6 +24,7 @@ mod jira;
 mod log_file;
 mod main_token_setup;
 mod merged_sync;
+mod microsoft;
 mod notify;
 mod oauth;
 mod backup;

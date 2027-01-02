@@ -71,6 +71,11 @@ export type Message = {
 
 export const personName = (p: Person) => p.name || p.address;
 
-export const SERVICE_NAMES: Record<string, string> = { whatsapp: "WhatsApp", google_messages: "Text", instagram: "Instagram", gmail: "Gmail" };
+export const SERVICE_NAMES: Record<string, string> = { whatsapp: "WhatsApp", google_messages: "Text", instagram: "Instagram", gmail: "Gmail", outlook: "Outlook" };
+
+// The services whose conversations are email threads, each with its own `<service>_status` command.
+export const EMAIL_SERVICES = ["gmail", "outlook"] as const;
+export type EmailService = (typeof EMAIL_SERVICES)[number];
+export const isEmailService = (service: string): service is EmailService => (EMAIL_SERVICES as readonly string[]).includes(service);
 
 export const KIND_NAMES: Record<string, string> = { image: "Photo", video: "Video", audio: "Voice note", document: "Document", sticker: "Sticker", other: "Message" };

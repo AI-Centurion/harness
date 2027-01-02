@@ -7,7 +7,8 @@ use serde_json::{json, Value};
 
 use super::super::email::{Email, Person};
 use super::super::store::{self, Conversation, Update};
-use super::sync::{changes, thread, updates, New, TabEmails};
+use super::super::email::thread::New;
+use super::sync::{changes, thread, updates, TabEmails};
 use super::{attachments, message, reply, ID};
 use crate::google::api::{CallError, Google, Request};
 
@@ -144,6 +145,11 @@ fn a_thread_leaves_out_drafts_and_is_empty_once_deleted() {
 }
 
 #[test]
+fn a_thread_gmail_fails_to_give_is_an_error_not_an_empty_thread() {
+    with_gmail(|_| Err(CallError::Other("Gmail is busy".into())), |google| assert!(matches!(thread(google, "thread", &[]), Err(CallError::Other(why)) if why == "Gmail is busy")));
+}
+
+#[test]
 fn only_a_new_unread_email_the_setting_includes_opens_a_tab() {
     let opens = |labels: &[&str], new: New, tab_emails| save(&database(), vec![email("m1", labels, 1)], &new, tab_emails).tab_opened_at.is_some();
     let new = || New::These(HashSet::from(["m1".to_string()]));
@@ -200,6 +206,4 @@ fn an_attached_file_is_fetched_by_the_part_it_is() {
         assert_eq!(attachments::read(google, "m2", "1").unwrap(), b"PDF");
         assert!(attachments::read(google, "m2", "7").is_err());
     });
-    let path = attachments::copy_path("/data/gmail".as_ref(), "m2", "1", "../../evil.sh");
-    assert_eq!(path.strip_prefix("/data/gmail").unwrap().components().count(), 3);
 }

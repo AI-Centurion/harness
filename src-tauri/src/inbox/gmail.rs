@@ -2,13 +2,10 @@
 //! Gmail every `EVERY` what changed (gmail/sync.rs). Google can end a sign-in, such as when the user removes Harness
 //! from the account, so the emails here stay until the user signs out, or signs in to another account.
 
-mod account;
 mod attachments;
 mod emails;
-mod html;
 mod message;
 mod people;
-mod quoted;
 mod reply;
 mod sync;
 #[cfg(test)]
@@ -20,17 +17,16 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use super::email::account::{with_state, MailboxAccount};
+use super::email::thread::New;
+use super::email;
 use super::helper::Status;
 use super::store;
 use super::{claude, MessagingEnabled};
-use crate::commands::settings::data_dir;
 use crate::google::api::{CallError, Google};
 use crate::google::{self, cancel_sign_in, sign_in};
 use crate::{db, with_db, Db};
-use account::{account, begin, save, show, with_state};
-pub use account::status;
 pub use emails::{download, mark_read, save_attachment, send_reply};
-use sync::New;
 pub use sync::TabEmails;
 
 /// As in the inbox's tables, and the folder Claude's copies of attachments are in.
@@ -43,6 +39,13 @@ const EVERY: Duration = Duration::from_secs(20);
 
 const PROGRESS_KEY: &str = "gmail_progress";
 const TAB_EMAILS_KEY: &str = "gmail_tab_emails";
+
+/// How far signing in to Gmail is, and which sign-in the work in progress belongs to.
+static ACCOUNT: MailboxAccount = MailboxAccount::new();
+
+pub fn status() -> Status {
+    ACCOUNT.status()
+}
 
 /// How far the inbox's copy of a mailbox is.
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -60,7 +63,7 @@ pub fn start(app: &AppHandle) {
     if !matches!(google::GMAIL.email(&app.state::<Db>()), Ok(Some(_))) {
         return;
     }
-    if let Some(run) = begin("connecting") {
+    if let Some(run) = ACCOUNT.begin("connecting") {
         let app = app.clone();
         std::thread::spawn(move || follow(&app, run));
     }
@@ -71,16 +74,16 @@ pub fn link(app: &AppHandle) -> Result<(), String> {
     if !app.state::<MessagingEnabled>().0 {
         return Err("Gmail is not available yet.".into());
     }
-    let Some(run) = begin("linking") else { return Ok(()) };
+    let Some(run) = ACCOUNT.begin("linking") else { return Ok(()) };
     let app = app.clone();
     std::thread::spawn(move || {
         let db = app.state::<Db>();
         match sign_in::sign_in(&google::GMAIL, &app, &db) {
-            Ok(_) if show(run, with_state("connecting", None)) => follow(&app, run),
+            Ok(_) if ACCOUNT.show(run, with_state("connecting", None)) => follow(&app, run),
             // Cancelled just as Google answered.
             Ok(_) => drop(sign_in::sign_out(&google::GMAIL, &db)),
             Err(why) => {
-                show(run, with_state("unlinked", Some(why)));
+                ACCOUNT.show(run, with_state("unlinked", Some(why)));
             }
         }
     });
@@ -90,7 +93,7 @@ pub fn link(app: &AppHandle) -> Result<(), String> {
 /// Cancels a sign-in that waits; else signs out and deletes Harness's copy of the emails.
 pub fn unlink(app: &AppHandle) -> Result<(), String> {
     {
-        let mut account = account();
+        let mut account = ACCOUNT.lock();
         if account.status.state == "linking" {
             account.replace_run("unlinked");
             cancel_sign_in();
@@ -100,18 +103,9 @@ pub fn unlink(app: &AppHandle) -> Result<(), String> {
     let db = app.state::<Db>();
     claude::end_all(app, ID)?;
     sign_in::sign_out(&google::GMAIL, &db)?;
-    let folder = data_dir(app)?.join(ID);
-    let mut account = account();
+    let mut account = ACCOUNT.lock();
     account.replace_run("unlinked");
-    with_db(&db, |c| {
-        store::clear(c, ID)?;
-        db::delete_setting(c, TAB_EMAILS_KEY)?;
-        db::delete_setting(c, PROGRESS_KEY)
-    })?;
-    if folder.exists() {
-        std::fs::remove_dir_all(&folder).map_err(|e| format!("Could not delete Harness's copies of attachments: {e}"))?;
-    }
-    Ok(())
+    with_db(&db, |c| email::delete_copies(app, c, ID, &[TAB_EMAILS_KEY, PROGRESS_KEY]))
 }
 
 /// Looks for changes every `EVERY` until `run` ends, or the sign-in does.
@@ -120,12 +114,12 @@ fn follow(app: &AppHandle, run: u64) {
         let status = match look(app, run) {
             Ok(address) => Status { account: Some(address), ..with_state("connected", None) },
             Err(CallError::SignInEnded(why)) => {
-                show(run, with_state("unlinked", Some(why)));
+                ACCOUNT.show(run, with_state("unlinked", Some(why)));
                 return;
             }
             Err(e) => Status { account: google::GMAIL.email(&app.state::<Db>()).ok().flatten(), ..with_state("disconnected", Some(e.into())) },
         };
-        if !show(run, status) {
+        if !ACCOUNT.show(run, status) {
             return;
         }
         std::thread::sleep(EVERY);
@@ -146,7 +140,7 @@ fn look(app: &AppHandle, run: u64) -> Result<String, CallError> {
         }
     }
     progress.history_id = Some(changes.history_id);
-    save(app, run, |c| save_progress(c, &progress))?;
+    ACCOUNT.save(app, run, |c| save_progress(c, &progress))?;
     Ok(progress.address)
 }
 
@@ -163,7 +157,7 @@ fn progress(app: &AppHandle, run: u64, google: &Google) -> Result<Progress, Call
         claude::end_all(app, ID)?;
     }
     let progress = Progress { own_addresses: own_addresses(google, &address)?, address, history_id: None };
-    save(app, run, |c| store::clear(c, ID).and_then(|_| save_progress(c, &progress)))?;
+    ACCOUNT.save(app, run, |c| store::clear(c, ID).and_then(|_| save_progress(c, &progress)))?;
     Ok(progress)
 }
 
@@ -187,7 +181,7 @@ fn save_thread(app: &AppHandle, run: u64, google: &Google, own: &[String], id: &
     let emails = sync::thread(google, id, own)?;
     let tab_emails = tab_emails(&app.state::<Db>())?;
     let updates = sync::updates(id, emails, new, tab_emails);
-    Ok(save(app, run, |c| updates.iter().try_for_each(|u| store::save(c, ID, u)))?)
+    Ok(ACCOUNT.save(app, run, |c| updates.iter().try_for_each(|u| store::save(c, ID, u)))?)
 }
 
 /// Which new emails open a tab.

@@ -5,7 +5,7 @@ import { ConversationAbout } from "./ConversationAbout";
 import { EmailMessage } from "./EmailMessage";
 import { EmailReplyBox } from "./EmailReplyBox";
 import { ReplyBox } from "./ReplyBox";
-import { type Conversation, type Message } from "./types";
+import { type Conversation, isEmailService, type Message } from "./types";
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const day = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
@@ -84,7 +84,7 @@ export function ConversationView({ conversation, messages, busy, onMute, onSent,
         </EmailReplyBox>
       ) : (
         <>
-          {conversation.service !== "gmail" && <ReplyBox conversation={conversation.id} service={conversation.service} onSent={sent} />}
+          {!isEmailService(conversation.service) && <ReplyBox conversation={conversation.id} service={conversation.service} onSent={sent} />}
           {claude}
         </>
       )}

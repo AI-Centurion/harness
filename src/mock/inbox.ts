@@ -16,6 +16,7 @@ const conversations = [
   conversation(4, "Tom Baker", "See you Thursday", { last_from_me: true, service: "google_messages" }),
   conversation(5, "Priya Patel", "Do you ship to Leeds?", { service: "instagram" }),
   conversation(6, "Lease renewal, 14 Elm Road", "The landlord agreed to the longer notice period.", { service: "gmail", group: true, unread: 1 }),
+  conversation(7, "Kitchen quote for 14 Elm Road", "Here is the revised quote, with the worktop you picked.", { service: "outlook", group: true, unread: 1 }),
 ];
 const messages = [
   message(1, "Morning! Did the landlord get back to you?"),
@@ -37,7 +38,21 @@ const emails = [
     email: email({ recipients: [will, sam], reply_all_cc: [sam], quoted: "On Wednesday Will wrote:\n> I'll ask the landlord about a longer notice period.", attachments: [{ part: "1", file_name: "Smith lease v3.pdf", size: 240_000 }] }),
   }),
 ];
-const isEmail = (id: unknown) => conversations.some((c) => c.id === id && c.service === "gmail");
+const priya: Person = { name: "Priya Shah", address: "priya@birchkitchens.example", me: false };
+const willAtWork: Person = { name: "Will", address: "will@acme-homes.example", me: true };
+const quote = (more: Partial<Email> = {}): Email => ({ subject: "Kitchen quote for 14 Elm Road", recipients: [willAtWork], quoted: "", attachments: [], reply_to: [priya], reply_all_cc: [], ...more });
+const outlookEmails = [
+  message(71, "Hi Priya, could you quote for the kitchen at 14 Elm Road? The worktop should be oak.", { sender: "Will", sent_at: now - 50_000, from_me: true, email: quote({ recipients: [priya] }) }),
+  message(72, "Hi Will,\n\nHere is the revised quote, with the worktop you picked. Fitting would take four days from the 12th.\n\nMaria is copied in for the dates.\n\nPriya", {
+    sender: "Priya Shah",
+    sent_at: now - 1_200,
+    email: quote({ recipients: [willAtWork, maria], reply_all_cc: [maria], quoted: "From: Will <will@acme-homes.example>\nSent: Tuesday\nSubject: Kitchen quote for 14 Elm Road\n\nHi Priya, could you quote for the kitchen at 14 Elm Road? The worktop should be oak.", attachments: [{ part: "AAMkAD-quote", file_name: "Elm Road kitchen quote.pdf", size: 180_000 }] }),
+  }),
+];
+const emailsOf = (id: unknown) => {
+  const service = conversations.find((c) => c.id === id)?.service;
+  return service === "gmail" ? emails : service === "outlook" ? outlookEmails : null;
+};
 
 export const inboxAnswers = {
   whatsapp_status: () => ({ state: "connected", code: null, account: "+44 7700 900456", error: null }),
@@ -46,8 +61,11 @@ export const inboxAnswers = {
   gmail_status: () => ({ state: "connected", code: null, account: "will@acme.example", error: null }),
   gmail_tab_emails: () => "primary",
   set_gmail_tab_emails: () => null,
+  outlook_status: () => ({ state: "connected", code: null, account: "will@acme-homes.example", error: null }),
+  outlook_tab_emails: () => "focused",
+  set_outlook_tab_emails: () => null,
   inbox_conversations: () => conversations,
-  inbox_messages: (a?: Record<string, unknown>) => (isEmail(a?.conversation) ? emails : messages),
+  inbox_messages: (a?: Record<string, unknown>) => emailsOf(a?.conversation) ?? messages,
   read_inbox_conversation: () => null,
   open_inbox_conversation: () => null,
   end_inbox_conversation: () => null,
