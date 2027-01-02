@@ -118,7 +118,11 @@ pub(super) fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
             .ok()
             .and_then(|out| serde_json::from_str::<Vec<Value>>(&out).ok())
             .unwrap_or_default();
-        for mut pr in merged_into_open(&prs, merged) {
+        let merged = merged_into_open(&prs, merged);
+        // A pull request that merged between the two requests is in both answers: keep only its merged entry.
+        // This comes after `merged_into_open`, which matches against the open entries' head branches.
+        prs.retain(|open| !merged.iter().any(|m| m["number"] == open["number"]));
+        for mut pr in merged {
             let author = pr.as_object_mut().and_then(|o| o.remove("author")).unwrap_or(Value::Null);
             pr["reviewer"] = false.into();
             pr["awaitingReview"] = false.into();
