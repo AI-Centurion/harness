@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, expect, test, vi } from "vitest";
+import { DiscordSettings } from "./DiscordSettings";
 import { GmailSettings } from "./GmailSettings";
 import { GoogleMessagesSettings } from "./GoogleMessagesSettings";
 import { InstagramSettings } from "./InstagramSettings";
@@ -17,6 +18,7 @@ async function show(page: React.ReactElement, status: object = UNLINKED) {
     google_messages_status: status,
     instagram_status: status,
     telegram_status: status,
+    discord_status: status,
     gmail_status: status,
     gmail_tab_emails: "primary",
     inbox_conversations: [
@@ -49,6 +51,26 @@ test("Instagram is linked by signing in, after a warning that the account may be
   fireEvent.click(screen.getByRole("button", { name: "Sign in to Instagram" }));
   await act(async () => {});
   expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toContain("link_instagram");
+});
+
+test("Discord is linked by signing in, below a warning that Discord may close the account", async () => {
+  await show(<DiscordSettings showConnected={() => {}} />);
+  const warning = screen.getByText("Discord may close this account");
+  const signIn = screen.getByRole("button", { name: "Sign in to Discord" });
+  expect(warning.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(signIn);
+  await act(async () => {});
+  expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toContain("link_discord");
+});
+
+test("disconnecting Discord deletes Harness's copy after a second press, and Discord keeps the chats", async () => {
+  await show(<DiscordSettings showConnected={() => {}} />, { ...UNLINKED, state: "connected", account: "Will Carter" });
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  expect(screen.getByText("Harness deletes its copy of your chats. Discord keeps them.")).toBeTruthy();
+  expect(invoke).not.toHaveBeenCalledWith("unlink_discord");
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect and delete" }));
+  await act(async () => {});
+  expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toContain("unlink_discord");
 });
 
 test("disconnecting Instagram says who keeps the chats, and deletes only after a second press", async () => {
