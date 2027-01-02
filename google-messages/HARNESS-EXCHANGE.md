@@ -1,0 +1,334 @@
+# How Harness talks to its Google Messages helper
+
+Harness links a Google Messages account through a helper program. Today that is the Go program in `message-bridges/`, started and read by `src-tauri/src/inbox/helper.rs`, with the sign-in window in `src-tauri/src/inbox/sign_in_window.rs` and `google_messages.rs`, and the saved messages in `store.rs`. This file describes that exchange as both sides do it now. A replacement written from `PROTOCOL.md` can then stand in for the Go program without changing Harness's side, or change it knowingly.
+
+The JSON field names below are exact. Where the two sides disagree, a **Disagreement:** note says how.
+
+## 1. Start-up
+
+### How Harness starts the helper
+
+- Only while messaging is turned on in Harness, and only when the helper is not already running.
+- In a development build, Harness first builds the helper from this checkout: it runs `go build` in `message-bridges/` with `GOEXPERIMENT=jsonv2`, writing the program to `<folder>/helper`. A release build refuses to start it ("works only in a development build so far").
+- The **folder** is `google_messages` inside Harness's data directory. Harness creates it if missing.
+- Arguments: `google_messages`, then the folder's full path, then `link` when no account is linked. An account counts as linked when Harness's setting `google_messages_linked` is `true`.
+- Standard input and output are pipes. Standard error goes to `<folder>/helper.log`, which Harness empties at each start.
+- Environment: Harness's own, unchanged. The Go program reads no environment variables.
+
+### What the Go program does at start
+
+- Fewer than two arguments after the program name: it prints a usage line to standard error and exits with code 2.
+- It sets its file creation mask so that new files and folders are readable by the user only (mode 0600 and 0700).
+- With `link`, it first deletes the old session: `session.db`, `session.db-wal`, `session.db-shm` and the `media` folder.
+- It creates `<folder>/media` (mode 0700).
+- It writes its log to standard error at warning level and above, one JSON object per line.
+- If anything fails before it is ready (unknown service name, session store unreadable), it prints the error to standard error, writes a `state` event with `state` `disconnected` and the error, and exits with code 1.
+- Then it reads commands from standard input.
+
+A linked account connects by itself at start; Harness sends no command for that. Without `link` and without a saved session, the program waits for `sign_in`.
+
+### Restarts
+
+When the helper ends while an account is linked, Harness shows `disconnected` with the helper's last error, or "The Google Messages helper stopped; starting it again.", and starts it again after 5 seconds. When it ends with no account linked, Harness shows `unlinked` with the last error and does not restart it. Harness does not look at the exit code.
+
+## 2. Lines and ordering
+
+- Each command is one line of JSON on the helper's standard input. Each event is one line of JSON on its standard output. Both use UTF-8 and end with a newline.
+- A command line may be up to 32 MiB. The Go program reports a line that is not valid JSON as `unreadable command` on standard error and sends no answer.
+- Each command gets exactly one `answer` event with the same `request` number. The Go program handles commands at the same time as each other, so answers can come in any order.
+- Harness waits up to 100 seconds for an answer, then gives up with "Google Messages did not answer." A late answer is ignored.
+- Harness ignores event lines it cannot parse (it logs them) and events of unknown `type`.
+
+**While linking** (started with `link`), events about the account are held back until the `linked` event, then sent right after it in their original order. Harness deletes the last account's saved messages when `linked` arrives, so nothing of the new account may come before it. This includes `state` events with `connecting`, `connected` and `disconnected`. Only `state` events about the sign-in itself (`linking`, and `unlinked` on failure) and answers are not held back. Started without `link`, the Go program holds nothing back.
+
+## 3. Commands
+
+Every command has these fields:
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `request` | integer | yes | Harness numbers commands 1, 2, 3, … from each start of Harness |
+| `type` | string | yes | `sign_in`, `sign_in_check`, `send`, `read`, `download` or `unlink` |
+
+An unknown `type` is answered with `error` `unknown command "<type>"`.
+
+### `sign_in`
+
+Sent once the user has signed in to Google in Harness's sign-in window.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `cookies` | object of string to string | yes | Cookie name to value: `SID`, `HSID`, `SSID`, `APISID`, `SAPISID`, `OSID`, and `__Secure-1PSIDTS` when the account has it (`PROTOCOL.md` 2.3) |
+
+Answer:
+
+| Field | Type | When |
+|---|---|---|
+| `script` | string | Google wants the bot check: JavaScript for Harness to run on the sign-in page (section 6) |
+| `error` | string | Sign-in could not start: bad cookies, no phone on the account, the phone did not answer, an account that cannot pair this way |
+
+An answer with neither means the emoji step has started. `state` events with `linking` and an `emoji` follow (section 4).
+
+### `sign_in_check`
+
+Sent after running the bot check script.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `result` | string | yes | The text the script produced (section 6) |
+
+Answer: like `sign_in`.
+
+**Disagreement:** the Go program may answer `sign_in_check` with another `script`. Harness ignores any `script` in this answer and closes the sign-in window, so a second check would leave the sign-in waiting until the helper is stopped.
+
+### `send`
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `conversation` | string | yes | The conversation's address (section 5) |
+| `text` | string | yes | The text to send |
+
+The Go program waits until the phone accepts the message or fails it, at most 30 seconds. Then:
+
+- On failure within that time: answer with `error`, a reason for the user.
+- Otherwise (accepted, or 30 seconds passed): an `update` event with the sent message, then an empty answer. The message has a new random `id` starting with `$`, `sender` `@user:harness.invalid`, `from_me` true, `read` true, `kind` `text`, the text, and `sent_at` the time the command arrived.
+- A failure after that point arrives later as an `edit` of that message whose `text` is the original text followed by a blank line and `Not sent: <reason>`.
+
+Harness sends only text today. The replacement must be able to send files too; a command for that does not exist yet.
+
+### `read`
+
+Sent when the user opens a conversation with unread messages.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `conversation` | string | yes | The conversation's address |
+| `messages` | array of objects | yes | The messages that were unread, each {`id` string, `service_data` string} |
+
+The Go program takes the `id` of the **last** element and marks the conversation read up to that message on the phone. An empty list does nothing. Answer: empty.
+
+**Disagreement:** Harness lists the unread messages in no set order (its query has no ordering), so the last element is not always the newest. The Go program also ignores `service_data`. A replacement should mark read up to the newest of the listed messages.
+
+### `download`
+
+Sent when the user opens a photo or file.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `conversation` | string | yes | The conversation's address |
+| `message_id` | string | yes | The message's `id` |
+| `service_data` | string | yes | The message's `service_data` (section 5) |
+
+Answer: `file`, the full path of the file on disk, or `error`. Harness then copies or opens the file under the message's `file_name` and `mime`.
+
+**Disagreement:** the Go program uses only `service_data` and ignores `conversation` and `message_id`. It can do so because it has already saved every received file in `media/` when the message arrived, so the answer is immediate. A replacement that downloads only on request has the `message_id` and `conversation` it needs, but must answer within Harness's 100 seconds.
+
+### `unlink`
+
+Sent when the user removes the account. Harness first sets `google_messages_linked` to `false`, so that the helper is not started again.
+
+No other fields. The Go program signs out (which unpairs this device on the phone, `PROTOCOL.md` 3.9), deletes the session files and `media/`, answers, and exits with code 0. On `error` Harness sets the account back to linked. On success Harness deletes the account's saved messages.
+
+## 4. Events
+
+Every event has `type`: `state`, `linked`, `update` or `answer`. The Go program leaves out fields that are empty, zero or false, at the event's top level. Inside the objects of an `update`, every field is always present.
+
+### `state`
+
+| Field | Type | Present | Meaning |
+|---|---|---|---|
+| `state` | string | always | See below |
+| `emoji` | string | with `linking` | The emoji the user must tap on the phone (`PROTOCOL.md` section 4) |
+| `account` | string | sometimes | The linked account's name as the phone gives it; Harness keeps the last one it got |
+| `error` | string | with `disconnected` and `unlinked`, when there is a reason | A reason for the user |
+
+| `state` | Meaning | What Harness does |
+|---|---|---|
+| `linking` | Waiting for the user to tap the emoji. Sent again with a new emoji if the pairing restarts | Shows the emoji |
+| `connecting` | Connecting to the phone | Shows it |
+| `connected` | Connected, or catching up on older messages | Shows it |
+| `disconnected` | Lost the connection; the program keeps trying | Shows the error |
+| `unlinked` | The account is no longer linked: sign-in failed or was refused on the phone, the session was rejected, or the user signed out elsewhere. The program exits with code 0 right after | Sets `google_messages_linked` to `false` and shows the error |
+
+Harness's own states `starting` (helper being built or started) and `unlinked` (no helper) never come from the helper. Harness clears the `emoji` and `error` it shows at every `state` event, so each event must repeat what still applies.
+
+**Disagreement:** Harness also reads a `code` field (the QR code to scan), which the Google Messages helper never sends.
+
+### `linked`
+
+No other fields. Sent once the phone accepts the emoji. Harness sets `google_messages_linked` to `true`, shows `connecting`, and deletes every saved message, conversation, name and number of the `google_messages` service. The events held back during linking follow.
+
+### `update`
+
+What the account reports. Every field is optional at the top level, but the objects inside each list must have every field listed, except where a field is marked optional.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `people` | array of person | Names |
+| `conversations` | array of conversation | Conversations, new or renamed |
+| `messages` | array of message | New messages |
+| `history` | boolean | The `messages` are older ones: from before the account was linked, or loaded to fill a gap. Harness saves them without opening a tab for the conversation |
+| `edits` | array of edit | Changes to saved messages |
+| `read_up_to` | array of read mark | The user read conversations on the phone |
+| `phone_numbers` | array of phone number | Phone numbers of people |
+
+**person**
+
+| Field | Type | Meaning |
+|---|---|---|
+| `address` | string | The person's address (section 5) |
+| `name` | string | Their name |
+| `placeholder` | boolean | The name is only a phone number: Harness keeps it only while it knows no other name |
+
+**Disagreement:** the Go program always sends `placeholder` false, even when the name is a number.
+
+**conversation**
+
+| Field | Type | Meaning |
+|---|---|---|
+| `address` | string | The conversation's address |
+| `name` | string | Its name; empty keeps the name Harness has |
+| `group` | boolean | More than one other person |
+
+**message**
+
+| Field | Type | Meaning |
+|---|---|---|
+| `conversation` | string | The conversation's address; a message for a conversation Harness does not know is dropped, so send the conversation first |
+| `id` | string | The message's ID, unique within the conversation. A message already saved under this ID is ignored |
+| `sender` | string | The sender's address; `@user:harness.invalid` for the user |
+| `from_me` | boolean | Sent by the user |
+| `read` | boolean | Already read |
+| `kind` | string | `text`, `image`, `video`, `audio`, `document` or `sticker`; the Go program sends any other kind of file as `text` |
+| `text` | string | The text, or the caption of a photo or file; empty when there is none |
+| `file_name` | string | The file's name; empty for text |
+| `mime` | string | The file's MIME type; empty for text |
+| `sent_at` | integer | Seconds since 1970 |
+| `service_data` | string | What `download` needs to find the file; empty for text |
+| `email` | object, optional | Only for email; never sent by this helper |
+
+A new message that is not `from_me` and not `history` opens the conversation's tab in Harness, unless the conversation is muted.
+
+In the Go program each part of a phone message becomes its own `message`. A photo with a caption is then two messages with different `id`s.
+
+A photo or file the phone has not yet uploaded first arrives as a `text` message reading "Waiting for attachment <file name>". It is replaced by an `edit` with `media` once the file is there.
+
+**edit**
+
+| Field | Type | Meaning |
+|---|---|---|
+| `conversation` | string | The conversation's address |
+| `id` | string | The `id` of the message that changed |
+| `sender` | string | The sender's address. Harness applies the edit only if the message is the user's own, or this matches its sender |
+| `from_me` | boolean | Must match the saved message |
+| `text` | string | The new text (for a deletion, anything; Harness keeps it) |
+| `deleted` | boolean | The message was deleted |
+| `media` | object, optional | A photo or file now takes the place of the message's content: {`kind`, `file_name`, `mime`, `service_data`}, as in message |
+
+An edit without `media` marks the message edited, or deleted when `deleted` is true. An edit with `media` swaps the content without marking it edited.
+
+**read mark**
+
+| Field | Type | Meaning |
+|---|---|---|
+| `conversation` | string | The conversation's address |
+| `at` | integer | Seconds since 1970; messages at or before it count as read |
+
+**phone number**
+
+| Field | Type | Meaning |
+|---|---|---|
+| `address` | string | A person's address |
+| `number` | string | Their phone number, used to offer saving the person as a contact |
+
+### `answer`
+
+| Field | Type | Present | Meaning |
+|---|---|---|---|
+| `request` | integer | always | The command's `request` |
+| `error` | string | on failure | A reason for the user; Harness shows it as it is |
+| `script` | string | `sign_in`, `sign_in_check` | The bot check script |
+| `file` | string | `download` | The file's path |
+
+## 5. Values
+
+### Addresses and IDs
+
+Harness treats addresses and IDs as opaque strings. It stores them and gives them back in commands. They must stay the same for as long as an account stays linked, across restarts of the helper.
+
+The Go program makes them like this:
+
+| Value | Form |
+|---|---|
+| Conversation address | `!` + unpadded base64url of SHA-256 of (the bridge library's ID of the conversation, a zero byte, the bridge library's ID of the login) + `:harness.invalid` |
+| Person address | `@contact_` + unpadded base64url of the bridge library's ID of the participant + `:harness.invalid` |
+| The user | `@user:harness.invalid` |
+| Message ID | `$` + unpadded base64url of SHA-256 of (the conversation address, a zero byte, the bridge library's message ID, a zero byte, the part ID) |
+| Sent message ID | `$` + random text |
+| `service_data` of a file | `mxc://harness.invalid/` + the file's name in `media/` |
+
+A replacement cannot read the Go program's session, so switching to it means linking again. Harness then deletes the old data at `linked`. So a replacement may pick its own forms, provided it keeps these rules:
+
+- The user's own messages use one fixed `sender` address.
+- Each conversation address is unique within the account; so is each message ID within its conversation.
+- `service_data` holds what `download` needs.
+- Harness looks for WhatsApp addresses ending in `@s.whatsapp.net` to find phone numbers. Other forms get their numbers from `phone_numbers`.
+
+### Times
+
+`sent_at` and `at` are whole seconds since 1970, UTC.
+
+### Errors
+
+`error` texts are shown to the user as they are, so they should be short sentences in plain words. Examples the Go program passes on: "user chose incorrect emoji on phone", a failed send's reason, "phone not responding".
+
+## 6. The bot check
+
+When Google asks for the bot check (`PROTOCOL.md` section 5), the answer to `sign_in` carries `script`. Harness then:
+
+1. Keeps the sign-in window open, hidden, at the page it reached, `messages.google.com`.
+2. Runs the script there as an expression whose value is a promise, with the window's cookies.
+3. Reads the promise's result object's `botguard_token` property, a string, checking once a second for up to 40 seconds.
+4. Sends that string as `result` in `sign_in_check`.
+5. If nothing comes in 40 seconds, it stops with "Google's extra check did not finish. Try again."
+
+So the script must resolve to an object with a `botguard_token` string. In the Go program that string is itself JSON, either {`token`, `salt`, `user_agent`, `sec_ch_ua`, `sec_ch_ua_mobile`, `sec_ch_ua_platform`} or {`error`}, all strings. The helper reads it back itself, so its inner form is the helper's own choice. The script gives up after 25 seconds by itself and reports `error` `timed out`.
+
+A replacement must bring its own script, written from `PROTOCOL.md` section 5.
+
+## 7. Shutdown
+
+- Harness stops the helper by closing its standard input: when the user cancels linking or closes the sign-in window, when Harness quits, and after `unlink`.
+- On end of input, the Go program cancels a sign-in still waiting for the emoji, if it was started with `link` and is not yet linked. It then disconnects from the phone and exits with code 0. The account stays paired on the phone.
+- After the helper's output ends, Harness kills the process if it still runs, and waits for it.
+- The Go program exits by itself with code 0 after `unlink` and after any `unlinked` state.
+
+## 8. Stored files
+
+All in the folder `<Harness data directory>/google_messages/`.
+
+| File | Written by | Format | Access |
+|---|---|---|---|
+| `helper` | Harness (the build) | The built Go program | as the build makes it |
+| `helper.log` | Harness, from the helper's standard error | Text: JSON log lines and plain messages | Harness's default; emptied at each start |
+| `session.db`, `session.db-wal`, `session.db-shm` | Go program | SQLite in write-ahead-log mode, the bridge library's own tables. It holds the session of `PROTOCOL.md` section 6: keys, access token, cookies | user only (0600) |
+| `media/` | Go program | One file per received photo or file, under a random name, as received from the phone after decryption | user only (0700 folder, 0600 files) |
+
+**Disagreement:** nothing deletes files from `media/` except linking again or `unlink`. It grows for as long as the account stays linked.
+
+A replacement may store its session in any format. It must keep it in this folder, readable by the user only, because it grants full access to the account's messages. It must also delete it on `link` and `unlink`.
+
+Harness's own database keeps:
+
+- the setting `google_messages_linked` (`true` or `false`);
+- the service's rows, under `google_messages`, in its inbox tables: people, conversations, messages, phone numbers.
+
+## 9. Disagreements at a glance
+
+1. `read`: Harness's list is unordered, but the Go program uses its last element as the newest; `service_data` is ignored (section 3).
+2. `download`: Harness sends `message_id`, which the Go program ignores (section 3).
+3. `sign_in_check`: a second `script` in its answer is ignored by Harness (section 3).
+4. `state`: Harness reads `code`, never sent for Google Messages (section 4).
+5. `people`: `placeholder` is always false from the Go program (section 4).
+6. Files in `media/` are never cleaned up (section 8).
+7. The helper is built from source at each start and runs only in development builds (section 1).
