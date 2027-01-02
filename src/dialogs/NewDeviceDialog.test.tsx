@@ -73,8 +73,8 @@ test("DevicePrompt asks the owner about a waiting device until answered", async 
   let devices = [request()];
   backend({ list_devices: () => devices, decide_device: () => (devices = [request({ access: "read" })]) });
   render(<DevicePrompt me={OWNER_ME} />);
-  await screen.findByText("A device wants access");
-  fireEvent.click(button("Allow read access"));
+  // The prompt's text is there before its dialog opens; its buttons can be pressed only once it is open.
+  fireEvent.click(await screen.findByRole("button", { name: "Allow read access" }));
   await waitFor(() => expect(screen.queryByText("A device wants access")).toBeNull());
 });
 
