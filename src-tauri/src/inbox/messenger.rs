@@ -9,7 +9,7 @@ use super::helper::Service;
 use super::helper_build::HelperSource;
 use super::sign_in_window::SignInWindow;
 
-pub const MESSENGER: Service = Service { id: "messenger", name: "Messenger", source: HelperSource::GoModule("message-bridges"), arguments: &["messenger"], link_argument: Some("link") };
+pub const MESSENGER: Service = Service { id: "messenger", name: "Messenger", source: HelperSource::GoModule("message-bridges"), arguments: &["messenger"], link_argument: Some("link"), environment: None };
 
 pub static SIGN_IN: SignInWindow = SignInWindow {
     label: "messenger-sign-in",
