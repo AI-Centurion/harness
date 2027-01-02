@@ -3,13 +3,12 @@ package main
 import (
 	"fmt"
 
-	gmessages "go.mau.fi/mautrix-gmessages/pkg/connector"
 	instagram "go.mau.fi/mautrix-meta/pkg/igconnector"
 	"gopkg.in/yaml.v3"
 	"maunium.net/go/mautrix/bridgev2"
 )
 
-// service is a messaging service a bridge links.
+// service is a messaging service a bridge links. Instagram is the only one.
 type service struct {
 	// The bridge's side that talks to the service, with its default settings.
 	network bridgev2.NetworkConnector
@@ -19,14 +18,6 @@ type service struct {
 
 func newService(name string) (service, error) {
 	switch name {
-	case "google_messages":
-		network := &gmessages.GMConnector{}
-		if err := yaml.Unmarshal([]byte(gmessages.ExampleConfig), &network.Config); err != nil {
-			return service{}, err
-		}
-		// The name the phone shows under Device pairing.
-		network.Config.DeviceMeta.OS = "Harness"
-		return service{network, gmessages.LoginFlowIDGoogle}, nil
 	case "instagram":
 		network := &instagram.IGConnector{}
 		if err := yaml.Unmarshal([]byte(instagram.ExampleConfig), &network.Config); err != nil {
