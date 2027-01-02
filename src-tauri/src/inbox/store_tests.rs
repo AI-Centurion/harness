@@ -64,3 +64,27 @@ fn the_tables_can_be_made_again_at_the_next_start() {
     let c = database();
     create_tables(&c).unwrap();
 }
+
+#[test]
+fn a_conversation_with_one_person_knows_their_number_and_keeps_the_name_the_user_gave() {
+    let c = database();
+    let update = |address: &str, name: &str, group: bool| {
+        json!({ "conversations": [{ "address": address, "name": name, "group": group }],
+            "messages": [{ "conversation": address, "id": "1", "sender": format!("{address}-person"), "from_me": false, "read": false, "kind": "text",
+                "text": "hi", "file_name": "", "mime": "", "sent_at": 1, "service_data": "" }] })
+    };
+    let number = |service: &str, u: serde_json::Value| {
+        save(&c, service, &serde_json::from_value(u).unwrap()).unwrap();
+        conversations(&c).unwrap().into_iter().find(|v| v.service == service).unwrap().number
+    };
+    assert_eq!(number("whatsapp", update("447700900123@s.whatsapp.net", "Maria", false)).as_deref(), Some("+447700900123"));
+    assert_eq!(number("a", update("room", "Maria", false)), None);
+    assert_eq!(number("b", update("room", "(555) 010-0199", false)).as_deref(), Some("(555) 010-0199"));
+    assert_eq!(number("c", update("room", "5550100199", true)), None);
+    assert_eq!(number("a", json!({ "phone_numbers": [{ "address": "room-person", "number": "+15550100" }] })).as_deref(), Some("+15550100"));
+
+    let id = conversations(&c).unwrap().into_iter().find(|v| v.service == "a").unwrap().id;
+    set_given_name(&c, id, "Jo").unwrap();
+    save(&c, "a", &serde_json::from_value(update("room", "Maria", false)).unwrap()).unwrap();
+    assert_eq!(conversation(&c, id).unwrap().name, "Jo");
+}

@@ -114,10 +114,18 @@ pub(crate) fn add_project_context(db: State<Db>, id: String, path: String, depen
     Ok(added)
 }
 
-/// False if the folder was not one of the project's project contexts. Only the database row goes; the folder stays on disk.
+/// False if the folder was not one of the project's project contexts. Only the database row goes; the folder stays on
+/// disk, unless it is Harness's copy of a Google Drive document.
 #[tauri::command(async)]
-pub(crate) fn remove_project_context(db: State<Db>, id: String, path: String) -> Result<bool, String> {
-    with_db(&db, |c| db::remove_project_context(c, &id, &path))
+pub(crate) fn remove_project_context(app: AppHandle, db: State<Db>, id: String, path: String) -> Result<bool, String> {
+    let home = home(&app)?;
+    with_db(&db, |c| {
+        let removed = db::remove_project_context(c, &id, &path)?;
+        if removed {
+            crate::google::copies::forget(c, &home, &path)?;
+        }
+        Ok(removed)
+    })
 }
 
 #[tauri::command]

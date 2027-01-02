@@ -13,10 +13,10 @@ pub struct Keychain {
 }
 
 impl Keychain {
-    /// Saves `token` under `account`. A token holds only letters, digits, `.`, `-`, `_` and `:`, so it cannot break out
+    /// Saves `token` under `account`. A token holds only letters, digits, `.`, `-`, `_`, `:` and `/`, so it cannot break out
     /// of the quotes of the command `security -i` reads.
     pub fn save(&self, account: &str, token: &str) -> Result<(), String> {
-        if token.is_empty() || !token.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':')) {
+        if token.is_empty() || !token.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '/')) {
             return Err(format!("{} sent a token in a form Harness does not expect, so it was not saved.", self.service));
         }
         // `-i` reads commands from stdin. Output is dropped: an error from `security` could quote the line.
