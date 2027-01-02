@@ -16,6 +16,7 @@ pub(crate) mod outgoing_files;
 mod sign_in_window;
 pub(crate) mod store;
 pub(crate) mod teams;
+pub(crate) mod telegram;
 pub(crate) mod whatsapp;
 
 use std::path::Path;
@@ -33,9 +34,10 @@ pub(crate) static WHATSAPP: LazyLock<Helper> = LazyLock::new(|| Helper::new(&wha
 pub(crate) static GOOGLE_MESSAGES: LazyLock<Helper> =
     LazyLock::new(|| Helper::new(&google_messages::GOOGLE_MESSAGES));
 pub(crate) static INSTAGRAM: LazyLock<Helper> = LazyLock::new(|| Helper::new(&instagram::INSTAGRAM));
+pub(crate) static TELEGRAM: LazyLock<Helper> = LazyLock::new(|| Helper::new(&telegram::TELEGRAM));
 
-fn helpers() -> [&'static Helper; 3] {
-    [&WHATSAPP, &GOOGLE_MESSAGES, &INSTAGRAM]
+fn helpers() -> [&'static Helper; 4] {
+    [&WHATSAPP, &GOOGLE_MESSAGES, &INSTAGRAM, &TELEGRAM]
 }
 
 /// Whether messaging is on for this user (feature_flags.rs). While it is off, no service's helper program runs and Harness

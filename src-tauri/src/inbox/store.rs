@@ -78,6 +78,15 @@ pub struct Update {
     pub edits: Vec<Edit>,
     pub read_up_to: Vec<ReadUpTo>,
     pub phone_numbers: Vec<PhoneNumber>,
+    /// Chats muted or unmuted on the service since it last reported.
+    pub mutes: Vec<Mute>,
+}
+
+/// A mute from the service stops new messages from opening the chat's tab; a tab already open stays open.
+#[derive(Deserialize)]
+pub struct Mute {
+    pub conversation: String,
+    pub muted: bool,
 }
 
 #[derive(Deserialize)]
@@ -99,6 +108,9 @@ pub struct ConversationUpdate {
     pub address: String,
     pub name: String,
     pub group: bool,
+    /// Whether the service mutes it. Taken only when the conversation is new, so a mute chosen in Harness stays.
+    #[serde(default)]
+    pub muted: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -154,9 +166,9 @@ pub fn save(c: &Connection, service: &str, u: &Update) -> Result<(), String> {
     }
     for v in &u.conversations {
         t.execute(
-            "INSERT INTO inbox_conversations (service, address, name, is_group) VALUES (?1, ?2, ?3, ?4)
+            "INSERT INTO inbox_conversations (service, address, name, is_group, muted) VALUES (?1, ?2, ?3, ?4, COALESCE(?5, 0))
              ON CONFLICT (service, address) DO UPDATE SET name = CASE WHEN excluded.name = '' THEN name ELSE excluded.name END",
-            params![service, v.address, v.name, v.group],
+            params![service, v.address, v.name, v.group, v.muted],
         )
         .map_err(text)?;
     }
@@ -187,6 +199,9 @@ pub fn save(c: &Connection, service: &str, u: &Update) -> Result<(), String> {
             params![service, r.conversation, r.at],
         )
         .map_err(text)?;
+    }
+    for m in &u.mutes {
+        t.execute("UPDATE inbox_conversations SET muted = ?3 WHERE service = ?1 AND address = ?2", params![service, m.conversation, m.muted]).map_err(text)?;
     }
     for p in &u.phone_numbers {
         t.execute("INSERT OR REPLACE INTO inbox_phone_numbers (service, address, number) VALUES (?1, ?2, ?3)", [service, &p.address, &p.number]).map_err(text)?;

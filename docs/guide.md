@@ -112,7 +112,7 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   messages still show in a tab that is open for another reason.
 - Settings → Slack lists the muted senders of the signed-in workspace, each with an Unmute button.
 
-**Messaging** (WhatsApp, Google Messages, Instagram, Gmail and Microsoft Teams tabs in Collaborate, for the users it is switched on for)
+**Messaging** (WhatsApp, Google Messages, Instagram, Telegram, Gmail and Microsoft Teams tabs in Collaborate, for the users it is switched on for)
 - A new message from a person opens a tab for the conversation. Only your Send button, or Enter, sends a reply.
 - In a Google Messages (text) chat, the paperclip at the left of Send attaches photos and files, several at a time and of
   any type; pasting a photo into the reply box, or dropping files on it, attaches them too. Send works with no text.
@@ -121,7 +121,7 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
 - Files over 100 MiB say "Not added: too large to send in a text chat" and are left out. A carrier may refuse a smaller
   file in a chat that goes as MMS; the message in the chat then says "Not sent: the file is too large for this
   conversation".
-- WhatsApp and Instagram chats send text only.
+- WhatsApp, Instagram and Telegram chats send text only.
 - Microsoft Teams: check it on the Connections page, then Sign in with Microsoft on its page, in the browser. Only work
   and school accounts work; Microsoft does not let apps read a personal account's Teams chats. Some organizations let
   only their administrator approve apps: the page then says so, and once it is approved, sign in again.
@@ -129,6 +129,18 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   deletions; meeting and channel chats do not. Reading a chat marks it read in Teams. Replies send text only.
 - Mute in a Teams chat mutes it in Harness only: Microsoft does not share the chats muted in Teams. Disconnect deletes
   Harness's copy of the chats; Teams keeps them.
+
+**Telegram** (Settings → Connections, then Settings → Telegram; for the users messaging is on for)
+- Harness signs in to your own Telegram account, not a bot. Telegram asks every program for an API ID and API hash:
+  sign in at my.telegram.org, open API development tools, fill in the form, and copy App api_id and App api_hash into
+  the Telegram page. Harness keeps the hash in the Keychain; backups leave it out.
+- Sign in to Telegram shows a QR code: on the phone, Telegram → Settings → Devices → Link Desktop Device. An account with
+  a two-step password asks for it next; a wrong one can be typed again.
+- A new message in a direct chat or a group opens a tab in Collaborate, with the chat's older messages, names, photos
+  and files. Channels open no tabs. A chat muted in Telegram opens no tab either.
+- Harness marks a chat read in Telegram once you read it in its tab. Claude reads a chat only once you press Bring in
+  Claude.
+- Disconnect signs Harness out of the account and deletes Harness's copy of its chats.
 
 **Jira and GitHub comments** (the comment tabs in Collaborate)
 - Every 2 minutes Harness looks for new comments on the Jira tickets, GitHub issues and pull requests that involve you

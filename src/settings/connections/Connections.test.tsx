@@ -26,6 +26,7 @@ async function open(more: Record<string, () => unknown> = {}) {
     whatsapp_status: () => UNLINKED,
     google_messages_status: () => UNLINKED,
     instagram_status: () => UNLINKED,
+    telegram_status: () => UNLINKED,
     gmail_status: () => UNLINKED,
     google_status: () => ({ email: null }),
     inbox_conversations: () => [],
@@ -102,6 +103,8 @@ test.each([
 test("the services planned cannot be checked", async () => {
   await open();
   expect(services("Coming soon")).toContain("Outlook");
+  expect(services("Coming soon")).not.toContain("Telegram");
+  expect(services("Services")).toContain("Telegram");
   expect(services("Coming soon")).not.toContain("Microsoft Teams");
   expect(services("Services")).toContain("Microsoft Teams");
   for (const box of within(screen.getByRole("region", { name: "Coming soon" })).getAllByRole<HTMLInputElement>("checkbox")) expect(box.disabled).toBe(true);

@@ -33,7 +33,7 @@ pub fn updates(state: &ChatState, messages: Vec<Read>) -> [Update; 2] {
     [
         Update {
             people,
-            conversations: vec![ConversationUpdate { address: chat.id.clone(), name: state.name.clone(), group: chat.group }],
+            conversations: vec![ConversationUpdate { address: chat.id.clone(), name: state.name.clone(), group: chat.group, muted: None }],
             messages: saved(quiet),
             history: true,
             read_up_to: vec![ReadUpTo { conversation: chat.id.clone(), at: chat.read_at }],
