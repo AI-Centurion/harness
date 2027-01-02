@@ -2540,6 +2540,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "harness-discord"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tungstenite",
+ "ureq",
+ "webpki-roots",
+]
+
+[[package]]
 name = "harness-google-messages"
 version = "0.1.0"
 dependencies = [
