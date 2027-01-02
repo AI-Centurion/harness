@@ -71,10 +71,12 @@ impl Running {
         }
     }
 
+    /// The events written so far, leaving out a last line still being written.
     pub fn events(&self) -> Vec<Value> {
         let written = self.events.0.lock().unwrap().clone();
-        String::from_utf8(written)
-            .unwrap()
+        let written = String::from_utf8_lossy(&written);
+        let finished = &written[..written.rfind('\n').map_or(0, |end| end + 1)];
+        finished
             .lines()
             .map(|l| serde_json::from_str(l).unwrap())
             .collect()

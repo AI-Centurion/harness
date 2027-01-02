@@ -56,9 +56,10 @@ impl Account {
 
     /// Takes `session` as the account's, and saves it.
     pub fn set_session(&self, session: Session) {
+        let mut saved = self.session.lock().unwrap();
         self.linkedin.set_cookies(session.cookies.clone());
         session.save(&self.folder);
-        *self.session.lock().unwrap() = Some(session);
+        *saved = Some(session);
     }
 
     /// Changes the session, with the cookies LinkedIn last set, and saves it.
@@ -87,10 +88,13 @@ impl Account {
     }
 
     /// Forgets the account: deletes its session and files, tells Harness `why` as `unlinked`, and ends the helper.
+    /// Holds the session's lock while deleting, so a sync thread can't save the session again afterwards.
     pub fn sign_out(&self, why: &str) {
+        let mut saved = self.session.lock().unwrap();
+        *saved = None;
         Session::delete(&self.folder);
+        drop(saved);
         private_files::remove_folder_if_present(&self.folder.join(FILES_FOLDER));
-        *self.session.lock().unwrap() = None;
         self.output.state("unlinked", why);
         self.end();
     }
