@@ -111,7 +111,7 @@ The Rust program's message, when the phone confirms it in time, is the phone's o
 
 ### `send_file`
 
-New with the Rust program. `Helper::send_file` in `helper.rs` sends it; no button in Harness uses it yet.
+New with the Rust program. `Helper::send_file` in `helper.rs` sends it when the user attaches a photo or file to a reply in a text chat and presses Send, one command for each file, with an empty `text` and the attached file's own name as `file_name`. The `file` is a copy Harness made in its `outgoing-files/` folder (`inbox/outgoing_files.rs`), named by an id, so `file_name` is always given. Harness waits for the answer with no time limit, until the helper answers or stops: a large upload can take longer than the 100 seconds of other commands, and one reported as failed while still going on would be sent twice when tried again.
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
@@ -332,13 +332,16 @@ When Google asks for the bot check (`PROTOCOL.md` section 5), the answer to `sig
 
 1. Keeps the sign-in window open, hidden, at the page it reached, `messages.google.com`.
 2. Runs the script there as an expression whose value is a promise, with the window's cookies.
-3. Reads the promise's result object's `botguard_token` property, a string, checking once a second for up to 40 seconds.
-4. Sends that string as `result` in `sign_in_check`.
+3. Keeps the promise's result, written as JSON text, and reads it once a second for up to 40 seconds.
+4. Sends that text as `result` in `sign_in_check`.
 5. If nothing comes in 40 seconds, it stops with "Google's extra check did not finish. Try again."
 
-So the script must resolve to an object with a `botguard_token` string. In the Go program that string was itself JSON, either {`token`, `salt`, `user_agent`, `sec_ch_ua`, `sec_ch_ua_mobile`, `sec_ch_ua_platform`} or {`error`}, all strings. The helper reads it back itself, so its inner form is the helper's own choice. The script gives up after 25 seconds by itself and reports `error` `timed out`.
+The Go program's script resolved to an object whose `botguard_token` property held a JSON string. The helper reads the result back itself, so its form is the helper's own choice. The Rust program's script resolves to a plain object, with no JSON inside it:
 
-A replacement must bring its own script, written from `PROTOCOL.md` section 5.
+- when the check worked: `answer`, the token; `salt`, the salt as text; and `headers`, an object of the browser's own `user-agent`, `sec-ch-ua`, `sec-ch-ua-mobile` and `sec-ch-ua-platform` values, all strings, keyed by header name;
+- when it did not: `failure`, a text saying which step failed.
+
+The script never rejects: any error becomes `failure`. It gives up after 25 seconds, well within Harness's 40, with `failure` "no answer within 25 seconds".
 
 ## 7. Shutdown
 
@@ -382,4 +385,4 @@ Harness's own database keeps:
 5. `people`: `placeholder` was always false from the Go program (section 4). Settled: the Rust program sets it.
 6. Files in `media/` were never cleaned up (section 8). Settled in part: the Rust program keeps only the files opened, in `files/`, and still never cleans them up.
 7. The helper is built from source at each start and runs only in development builds (section 1). This is a limit on both sides, not a disagreement. Still so.
-8. Sending files: Harness had no command for it. Settled: `send_file` (section 3), with no button yet.
+8. Sending files: Harness had no command for it. Settled: `send_file` (section 3), used by the paperclip of a text chat's reply box.

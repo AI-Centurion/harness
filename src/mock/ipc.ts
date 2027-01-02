@@ -17,6 +17,7 @@ import { qualityAnswers } from "./codeQuality";
 import { PERSONAS } from "./personas";
 import { googleAnswers } from "./google";
 import { inboxAnswersWith } from "./inbox";
+import { attachmentStateAnswers, attachmentStateFrom } from "./attachmentStates";
 import { slackAnswers } from "./slack";
 import { commentAnswers } from "./comments";
 import { issueAnswers } from "./issues";
@@ -78,8 +79,10 @@ function streamTerminal(output: Channel<ArrayBuffer>) {
   TERMINAL_OUTPUT.forEach((chunk, i) => setTimeout(() => output.onmessage(encoder.encode(chunk).buffer as ArrayBuffer), (i + 1) * TERMINAL_TICK_MS));
 }
 
-// Messaging is on for a few GitHub users only (src-tauri/src/feature_flags.rs); here with `?messaging`.
-const MESSAGING_ON = new URLSearchParams(location.search).has("messaging");
+// Messaging is on for a few GitHub users only (src-tauri/src/feature_flags.rs); here with `?messaging`, or
+// `?attachments=`, which opens a text chat (attachmentStates.ts).
+const ATTACHMENT_STATE = attachmentStateFrom(location.search);
+const MESSAGING_ON = new URLSearchParams(location.search).has("messaging") || ATTACHMENT_STATE !== null;
 
 const settings = {
   rules: "",
@@ -293,6 +296,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...fileAnswers(),
     ...backups,
     ...inboxAnswersWith(MESSAGING_ON),
+    ...attachmentStateAnswers(ATTACHMENT_STATE),
     ...googleAnswers((id, path) => addProjectContext(s, { id, path })),
     ...slackAnswers(s.name === "busy-queue"),
     ...commentAnswers(s.name === "busy-queue"),

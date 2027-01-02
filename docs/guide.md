@@ -112,6 +112,17 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   messages still show in a tab that is open for another reason.
 - Settings → Slack lists the muted senders of the signed-in workspace, each with an Unmute button.
 
+**Messaging** (WhatsApp, Google Messages, Instagram and Gmail tabs in Collaborate, for the users it is switched on for)
+- A new message from a person opens a tab for the conversation. Only your Send button, or Enter, sends a reply.
+- In a Google Messages (text) chat, the paperclip at the left of Send attaches photos and files, several at a time and of
+  any type; pasting a photo into the reply box, or dropping files on it, attaches them too. Send works with no text.
+- Each photo and file goes as a message of its own, one at a time, then the text. Once one is sent it leaves the reply
+  box; if one fails, sending stops and the rest and the text stay with the error, so Send again sends nothing twice.
+- Files over 100 MiB say "Not added: too large to send in a text chat" and are left out. A carrier may refuse a smaller
+  file in a chat that goes as MMS; the message in the chat then says "Not sent: the file is too large for this
+  conversation".
+- WhatsApp and Instagram chats send text only.
+
 **Jira and GitHub comments** (the comment tabs in Collaborate)
 - Every 2 minutes Harness looks for new comments on the Jira tickets, GitHub issues and pull requests that involve you
   (you opened it, it is assigned to you, you review it, commented on it or are mentioned in it), in the repositories
@@ -293,6 +304,7 @@ running Harness.
 | Usage of each Claude account | `usage/<account>.json` and `usage/<account>.hit`, next to `harness.db` |
 | Tokens of added Claude accounts | the macOS Keychain, service `dev.harness.desktop.claude-token` |
 | Secrets pasted for an agent, for up to 10 minutes | `harness-secrets` in your user's temporary folder (`$TMPDIR`) |
+| Photos and files attached to a text chat's reply, until sent or removed (emptied at start-up) | `outgoing-files/`, next to `harness.db` |
 | Project folders | `~/harness-harness/projects/<project id>` |
 | Build caches of the working trees | `~/harness-harness/caches/wt-<n>` |
 | Temporary files of each agent | `~/harness-harness/temporary/<agent name>` |

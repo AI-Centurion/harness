@@ -185,6 +185,81 @@
   margin-left: auto;
 }
 
+/* A text chat's reply: the paperclip at the left of the Send row, the attached photos and files as tiles above the box,
+   and "Drop to attach" over the whole box while a file is dragged over it. */
+.inbox-reply {
+  position: relative;
+}
+
+.inbox-reply > div:last-child {
+  align-items: center;
+}
+
+.inbox-reply .images {
+  margin: 0;
+}
+
+.attachment-file {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 3px;
+  background: var(--hover);
+  color: var(--icon);
+}
+
+.attachment-file .icon {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+}
+
+.attachment-about {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.attachment-name {
+  overflow: hidden;
+  max-width: 96px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment > .zoom-open > img {
+  width: 48px;
+}
+
+.attachment > button:disabled {
+  opacity: 0.5;
+}
+
+.attachment-about .error {
+  max-width: 170px;
+}
+
+.attachment-drop {
+  position: absolute;
+  inset: 4px 8px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 88%, var(--accent));
+  color: var(--accent);
+  font-weight: 600;
+  pointer-events: none;
+}
+
 /* An email thread: its subject, each email as a card the width of the panel, and who a reply goes to. */
 .email-subject {
   margin: 0;
