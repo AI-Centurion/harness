@@ -64,7 +64,7 @@ fn while_running<T>(helper: &Helper, db: &Db, folder: &Path, talk: impl FnOnce()
 fn a_helper_links_an_account_saves_its_messages_and_carries_out_commands() {
     let (db, folder, helper) = (database(), temporary_folder(), Helper::new(&SERVICE));
     assert!(!helper.is_ready() && !helper.is_linked(&db));
-    let (status, ready, sent, refused, read, downloaded) = while_running(&helper, &db, &folder, || {
+    let (status, ready, sent, refused, read, downloaded, sent_file) = while_running(&helper, &db, &folder, || {
         let conversation = with_db(&db, store::conversations).unwrap().remove(0);
         let messages = with_db(&db, |c| store::messages(c, conversation.id, 10)).unwrap();
         (
@@ -74,6 +74,7 @@ fn a_helper_links_an_account_saves_its_messages_and_carries_out_commands() {
             helper.send(&conversation, "refuse"),
             helper.mark_read(&conversation, &messages),
             helper.download(&conversation, &messages[0]),
+            helper.send_file(&conversation, Path::new("/made-up/notes.txt"), "The notes"),
         )
     });
     assert_eq!((status.state.as_str(), status.account.as_deref(), ready), ("connected", Some("+44 20"), true));
@@ -84,6 +85,8 @@ fn a_helper_links_an_account_saves_its_messages_and_carries_out_commands() {
     let commands: Vec<Value> = std::fs::read_to_string(folder.join("commands")).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(commands[0], json!({ "type": "send", "conversation": "maria", "text": "hello", "request": 1 }));
     assert_eq!(commands[2]["messages"], json!([{ "id": "m1", "service_data": "key" }]));
+    assert_eq!(sent_file, Ok(()));
+    assert_eq!(commands[4], json!({ "type": "send_file", "conversation": "maria", "file": "/made-up/notes.txt", "text": "The notes", "request": 5 }));
     assert_eq!(helper.status().state, "unlinked");
 }
 
