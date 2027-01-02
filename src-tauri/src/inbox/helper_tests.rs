@@ -128,7 +128,8 @@ fn a_program_that_is_missing_says_so() {
 
 #[test]
 fn each_service_has_its_own_name_and_id() {
-    let all: [&LazyLock<Helper>; 3] = [&super::super::WHATSAPP, &super::super::GOOGLE_MESSAGES, &super::super::INSTAGRAM];
-    assert_eq!(all.map(|h| (h.name(), h.service.id)), [("WhatsApp", "whatsapp"), ("Google Messages", "google_messages"), ("Instagram", "instagram")]);
+    let all: [&LazyLock<Helper>; 4] = [&super::super::WHATSAPP, &super::super::GOOGLE_MESSAGES, &super::super::INSTAGRAM, &super::super::MESSENGER];
+    let names_and_ids = [("WhatsApp", "whatsapp"), ("Google Messages", "google_messages"), ("Instagram", "instagram"), ("Messenger", "messenger")];
+    assert_eq!(all.map(|h| (h.name(), h.service.id)), names_and_ids);
     assert!(all.iter().all(|h| !h.is_running()));
 }

@@ -27,7 +27,8 @@ test("naming a contact renames its conversation, and Claude has then seen all bu
 });
 
 test("every service has a status, and what changes nothing in the mock answers null", () => {
-  expect([inboxAnswers.whatsapp_status(), inboxAnswers.google_messages_status(), inboxAnswers.instagram_status(), inboxAnswers.gmail_status()].map((s) => s.state)).toEqual(["connected", "linking", "unlinked", "connected"]);
+  const statuses = [inboxAnswers.whatsapp_status(), inboxAnswers.google_messages_status(), inboxAnswers.instagram_status(), inboxAnswers.messenger_status(), inboxAnswers.gmail_status()];
+  expect(statuses.map((s) => s.state)).toEqual(["connected", "linking", "unlinked", "connected", "connected"]);
   expect(inboxAnswers.gmail_tab_emails()).toBe("primary");
   const unchanging = ["set_gmail_tab_emails", "read_inbox_conversation", "open_inbox_conversation", "end_inbox_conversation", "mute_inbox_conversation", "send_inbox_message", "send_email_reply", "save_email_attachment"] as const;
   expect(unchanging.map((command) => inboxAnswers[command]())).toEqual(unchanging.map(() => null));

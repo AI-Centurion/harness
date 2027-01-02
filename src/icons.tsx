@@ -292,6 +292,11 @@ const InstagramIcon = () => (
     <path d="M4 1.5h4A2.5 2.5 0 0 1 10.5 4v4A2.5 2.5 0 0 1 8 10.5H4A2.5 2.5 0 0 1 1.5 8V4A2.5 2.5 0 0 1 4 1.5zM6 4.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM8.4 3.6h.01" />
   </Icon>
 );
+const MessengerIcon = () => (
+  <Icon>
+    <path d="M6 1.5c2.5 0 4.5 1.8 4.5 4.1S8.5 9.7 6 9.7c-.5 0-1-.1-1.4-.2l-2 1 .2-1.9C2 7.8 1.5 6.8 1.5 5.6 1.5 3.3 3.5 1.5 6 1.5zM3.7 6.8l1.6-1.7 1.3 1 1.7-1.8" />
+  </Icon>
+);
 
 // The System project's helper agents, each with a `label` read out and shown on hover: the judge's gavel, the
 // triager's question mark, the context mapper's folded map and the issue reporter's light bulb.
@@ -363,4 +368,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MessengerIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };
