@@ -128,6 +128,14 @@ pub struct MessageUpdate {
     pub service_data: String,
     #[serde(default)]
     pub email: Option<Email>,
+    /// Whether a new message opens the conversation's tab. Discord's helper says no for a server message that does
+    /// not mention the user; the other services leave it out.
+    #[serde(default = "opens_tab_unless_told")]
+    pub opens_tab: bool,
+}
+
+fn opens_tab_unless_told() -> bool {
+    true
 }
 
 #[derive(Deserialize)]
@@ -181,7 +189,7 @@ pub fn save(c: &Connection, service: &str, u: &Update) -> Result<(), String> {
             params![service, m.conversation, m.id, m.sender, m.from_me, m.read, m.kind, m.text, m.file_name, m.mime, m.sent_at, m.service_data, email],
         )
         .map_err(text)?;
-        if added > 0 && !u.history && !m.from_me {
+        if added > 0 && !u.history && !m.from_me && m.opens_tab {
             t.execute(
                 &format!("UPDATE inbox_conversations SET tab_opened_at = COALESCE(tab_opened_at, {NOW}) WHERE service = ?1 AND address = ?2 AND NOT muted"),
                 [service, &m.conversation],

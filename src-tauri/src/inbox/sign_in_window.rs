@@ -1,21 +1,20 @@
 //! Linking a messaging account by signing in on the service's own website, in a window that keeps nothing once closed.
-//! The website's cookies then go to the service's helper, which links the account with them.
+//! The website's cookies, or a token its page keeps, then go to the service's helper, which links the account with them.
+//! Neither is logged, put in an error or shown.
 
-use std::collections::HashMap;
+mod handover;
+
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use tauri::webview::Cookie;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use super::helper::Helper;
 use super::MessagingEnabled;
+pub use handover::Handover;
 
 /// Google refuses to sign in a browser it does not know, and the webview's own name leaves out Safari.
 const SAFARI: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
-
-/// A cookie's name and the site it belongs to.
-pub type CookieName = (&'static str, &'static str);
 
 /// Runs a script on the window's page and gives its result.
 type PageCheck = fn(&WebviewWindow, &str) -> Result<String, String>;
@@ -27,9 +26,7 @@ pub struct SignInWindow {
     pub page: &'static str,
     /// Whether the window is at a page that shows only once the user has signed in.
     pub is_signed_in: fn(&Url) -> bool,
-    pub needed_cookies: &'static [CookieName],
-    /// Sent too when the account has them.
-    pub optional_cookies: &'static [CookieName],
+    pub handover: Handover,
     /// For a script the service may want run on its page before it links the account.
     pub run_check: Option<PageCheck>,
 }
@@ -71,9 +68,10 @@ impl SignInWindow {
             .user_agent(SAFARI)
             .build()
             .map_err(|e| e.to_string())?;
-        let cookies = self.wait_for_cookies(app, helper, &window)?;
+        let mut command = self.wait_for_handover(app, helper, &window)?;
         let _ = window.hide();
-        let answer = ask_when_ready(helper, json!({ "type": "sign_in", "cookies": cookies }))?;
+        command["type"] = json!("sign_in");
+        let answer = ask_when_ready(helper, command)?;
         if let Some(script) = answer["script"].as_str() {
             let run_check = self.run_check.ok_or("The sign-in asks for a check Harness does not know.")?;
             helper.ask(json!({ "type": "sign_in_check", "result": run_check(&window, script)? }))?;
@@ -81,8 +79,9 @@ impl SignInWindow {
         Ok(())
     }
 
-    /// Waits for the user to sign in, which ends on the service's own page with its cookies set.
-    fn wait_for_cookies(&self, app: &AppHandle, helper: &Helper, window: &WebviewWindow) -> Result<HashMap<String, String>, String> {
+    /// Waits for the user to sign in, which ends on the service's own page with its cookies set or its token kept.
+    /// Gives what the sign_in command carries: `cookies` or `token`. Two-factor and captcha steps come before that page.
+    fn wait_for_handover(&self, app: &AppHandle, helper: &Helper, window: &WebviewWindow) -> Result<Value, String> {
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(15 * 60) {
             std::thread::sleep(Duration::from_secs(1));
@@ -92,22 +91,11 @@ impl SignInWindow {
             if !window.url().is_ok_and(|url| (self.is_signed_in)(&url)) {
                 continue;
             }
-            if let Some(cookies) = self.pick_cookies(&window.cookies().map_err(|e| e.to_string())?) {
-                return Ok(cookies);
+            if let Some(handed_over) = self.handover.collect(window)? {
+                return Ok(handed_over);
             }
         }
         Err("The sign-in took too long. Try again.".into())
-    }
-
-    /// The cookies the helper wants, or None while a needed one is missing.
-    fn pick_cookies(&self, all: &[Cookie]) -> Option<HashMap<String, String>> {
-        let value = |(name, site): &CookieName| {
-            let cookie = all.iter().find(|c| c.name() == *name && c.domain().is_some_and(|d| d.trim_start_matches('.') == *site))?;
-            Some((name.to_string(), cookie.value().to_string()))
-        };
-        let mut picked = self.needed_cookies.iter().map(value).collect::<Option<HashMap<_, _>>>()?;
-        picked.extend(self.optional_cookies.iter().filter_map(value));
-        Some(picked)
     }
 }
 
@@ -120,38 +108,4 @@ fn ask_when_ready(helper: &Helper, command: Value) -> Result<Value, String> {
         std::thread::sleep(Duration::from_millis(300));
     }
     helper.ask(command)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const WINDOW: SignInWindow = SignInWindow {
-        label: "test",
-        title: "Test",
-        page: "https://chat.test",
-        is_signed_in: |_| true,
-        needed_cookies: &[("session", "chat.test"), ("user", "chat.test")],
-        optional_cookies: &[("device", "chat.test")],
-        run_check: None,
-    };
-
-    fn cookie(name: &'static str, value: &'static str, site: &'static str) -> Cookie<'static> {
-        Cookie::build((name, value)).domain(site).build()
-    }
-
-    #[test]
-    fn nothing_is_picked_while_a_needed_cookie_is_missing_or_another_sites() {
-        assert_eq!(WINDOW.pick_cookies(&[cookie("session", "s", ".chat.test")]), None);
-        assert_eq!(WINDOW.pick_cookies(&[cookie("session", "s", "chat.test"), cookie("user", "u", "other.test")]), None);
-    }
-
-    #[test]
-    fn the_needed_cookies_are_picked_with_the_optional_ones_there_are_and_no_others() {
-        let needed = [cookie("session", "s", ".chat.test"), cookie("user", "u", "chat.test"), cookie("advert", "a", "chat.test")];
-        let picked = |all: &[(&str, &str)]| Some(all.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect());
-        assert_eq!(WINDOW.pick_cookies(&needed), picked(&[("session", "s"), ("user", "u")]));
-        let with_device: Vec<_> = needed.into_iter().chain([cookie("device", "d", "chat.test")]).collect();
-        assert_eq!(WINDOW.pick_cookies(&with_device), picked(&[("session", "s"), ("user", "u"), ("device", "d")]));
-    }
 }
