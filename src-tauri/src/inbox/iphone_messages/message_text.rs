@@ -57,7 +57,7 @@ pub(super) mod tests {
 
     #[test]
     fn an_empty_text_column_gives_the_text_in_the_attributed_body() {
-        assert_eq!(text_of(None, Some(attributed_body("See you at 6 🙂", &[19]))), "See you at 6 🙂");
+        assert_eq!(text_of(None, Some(attributed_body("See you at 6 🙂", &[17]))), "See you at 6 🙂");
         assert_eq!(text_of(Some(" ".into()), Some(attributed_body("Hi", &[2]))), "Hi");
     }
 

@@ -39,32 +39,43 @@ pub fn look(db: &MessagesDatabase, names: &ContactNames, progress: Option<Progre
             Progress { newest_row: newest, oldest_row: newest + 1, history_done: false }
         }
     };
-    let mut updates = Vec::new();
-    loop {
-        let new = db.messages_after(progress.newest_row, PAGE)?;
-        let Some(last) = new.last() else { break };
-        progress.newest_row = last.row;
-        let full_page = new.len() as i64 == PAGE;
-        updates.push(update(db, names, &new, false)?);
-        if !full_page {
-            break;
-        }
-    }
+    let mut updates = read_new(db, names, &mut progress)?;
     if !progress.history_done {
-        let cutoff = now - HISTORY_SECONDS;
-        let mut older = db.messages_before(progress.oldest_row, PAGE)?;
-        progress.oldest_row = older.last().map_or(progress.oldest_row, |m| m.row);
-        progress.history_done = (older.len() as i64) < PAGE || older.last().is_some_and(|m| m.sent_at < cutoff);
-        older.retain(|m| m.sent_at >= cutoff);
-        if !older.is_empty() {
-            updates.push(update(db, names, &older, true)?);
-        }
+        updates.extend(read_older_page(db, names, &mut progress, now)?);
     }
     let edits = edits_since(db, &progress, edits_seen)?;
     if !edits.is_empty() {
         updates.push(Update { edits, ..Update::default() });
     }
     Ok((updates, progress))
+}
+
+/// The messages after `progress.newest_row`, a page at a time; they may open tabs.
+fn read_new(db: &MessagesDatabase, names: &ContactNames, progress: &mut Progress) -> Result<Vec<Update>, OpenError> {
+    let mut updates = Vec::new();
+    loop {
+        let new = db.messages_after(progress.newest_row, PAGE)?;
+        let Some(last) = new.last() else { break };
+        progress.newest_row = last.row;
+        updates.push(update(db, names, &new, false)?);
+        if (new.len() as i64) < PAGE {
+            break;
+        }
+    }
+    Ok(updates)
+}
+
+/// One page of the messages before `progress.oldest_row`, down to a year back; they open no tab.
+fn read_older_page(db: &MessagesDatabase, names: &ContactNames, progress: &mut Progress, now: i64) -> Result<Option<Update>, OpenError> {
+    let cutoff = now - HISTORY_SECONDS;
+    let mut older = db.messages_before(progress.oldest_row, PAGE)?;
+    progress.oldest_row = older.last().map_or(progress.oldest_row, |m| m.row);
+    progress.history_done = (older.len() as i64) < PAGE || older.last().is_some_and(|m| m.sent_at < cutoff);
+    older.retain(|m| m.sent_at >= cutoff);
+    if older.is_empty() {
+        return Ok(None);
+    }
+    update(db, names, &older, true).map(Some)
 }
 
 fn edits_since(db: &MessagesDatabase, progress: &Progress, edits_seen: &mut EditsSeen) -> Result<Vec<Edit>, OpenError> {
