@@ -140,7 +140,7 @@ Known cases:
 | Kind (field 1) | Detail | Meaning | What to do |
 |---|---|---|---|
 | 5, message "Requested entity was not found." | type `type.googleapis.com/google.internal.communications.instantmessaging.v1.TachyonError` | This web client is no longer paired | Treat as signed out |
-| 16 | | The cookies are no longer valid | Treat as signed out |
+| 16 | | The cookies have stopped working | Treat as signed out |
 | 7, message "The caller does not have permission" | no relay code | The account cannot use this way of pairing: a Google Workspace or supervised account. Also seen on `SendMessage` when unpaired (three in a row) | Stop sign-in; after three in a row on `SendMessage`, treat as signed out |
 | 7 | relay code 49 | Google wants the bot check (section 5) | Run the bot check and retry sign-in once |
 
@@ -252,7 +252,7 @@ An account may list several devices. Build the candidate list like this:
 Then:
 
 - No candidates: stop with "no phone found on this account". The phone may have no Google Messages, or "Device pairing" may be off.
-- Several: sort them by last-seen time, newest first.
+- Several: order them so the one active most recently (largest field 7) comes first.
 - **First sign-in** (no phone ID saved): take the first candidate. **Unsure:** which one to try when that phone does not answer and there are others. The source moves on to the next candidate on a later attempt. Settle with an account that has two phones.
 - **Signing in again** (a phone ID is saved): take the candidate with that phone ID. If none has it, take the candidate with the highest phone ID, but only if that ID is higher than the saved one, higher than the time of the last pairing in milliseconds since 1970, and its last-seen time is within the last 48 hours. Otherwise stop with "the paired phone was not found".
 
@@ -332,7 +332,7 @@ The answer has the layout of 3.6. If field 1 or field 2 is not 0, the pairing fa
 | 27 | The user said on the phone that this sign-in is not theirs | Refused on the phone |
 | any other | Other failures; the full list is below | Pairing failed, with the number |
 
-Other codes the phone may send: 1 UKEY2 alert, 4 invalid user, 8 other UKEY2 error, 9 emoji download failed, 11 and 12 missing parts on the phone, 13 wrong UKEY2 message kind, 14 finished with unknown result, 15 phone not waiting for a confirmation, 16 UKEY2 message missing, 17 opening timed out, 18 closing timed out, 19 unknown, 20 to 22 the web side cancelled or left, 24 handshake error, 25 emoji list version mismatch, 26 cancelled on the web side, 28 key derivation version mismatch, 29 to 31 backup key problems, 32 to 35 client attestation missing or mismatched, or the answer came from an unexpected phone.
+Other codes the phone may send: 1 UKEY2 alert, 4 invalid user, 8 other UKEY2 error, 9 emoji download failed, 11 and 12 missing parts on the phone, 13 wrong UKEY2 message kind, 14 ended in a state the phone could not classify, 15 phone not waiting for a confirmation, 16 a UKEY2 step arrived empty, 17 opening timed out, 18 closing timed out, 19 unknown, 20 to 22 the web side cancelled or left, 24 handshake error, 25 emoji list version mismatch, 26 cancelled on the web side, 28 key derivation version mismatch, 29 to 31 backup key problems, 32 to 35 client attestation missing or mismatched, or the answer came from an unexpected phone.
 
 On success (both 0):
 
@@ -394,7 +394,7 @@ The check must run as a script in a real browser page at `https://messages.googl
 
 ### What goes back, and where
 
-The client retries `SignInGaia` once, with the bot check answer in field 2.39: {1 the token, 2 the salt as UTF-8 bytes, 3 = 1, 4 = 1}. The four browser headers are replaced with the reported values (3.3). If this second attempt also fails with relay code 49, or the script reported an error, stop. Tell the user that Google wants a check that could not be completed, and that opening Google Messages on the phone and trying again later has helped some people.
+The client retries `SignInGaia` once, with the bot check answer in field 2.39: {1 the token, 2 the salt as UTF-8 bytes, 3 = 1, 4 = 1}. The four browser headers are replaced with the reported values (3.3). If this second attempt also fails with relay code 49, or the script reported an error, stop. Tell the user the sign-in was blocked by Google's check; a later attempt, after using Google Messages on the phone for a while, may get through.
 
 ### How long an answer lasts
 
@@ -867,11 +867,11 @@ A message may have several parts, such as a photo and a caption. Whether it is t
 | 101 | Received, waiting for the user to download it on the phone |
 | 102 to 105 | The phone is downloading it, or retrying |
 | 106 | The phone's download failed |
-| 107 | Expired or not available |
+| 107 | Gone from the server, or never there |
 | 108, 109 | Delivered, displayed |
 | 110 | Download cancelled |
-| 111 | Download failed: too large |
-| 112 | Download failed: no mobile data |
+| 111 | Could not fetch: file too big |
+| 112 | Could not fetch: mobile data off |
 | 113, 114 | Failed to decrypt, decryption stopped |
 | 115 | Waiting for automatic download |
 | 116 | Unknown kind of content |

@@ -280,7 +280,7 @@ A replacement cannot read the Go program's session, so switching to it means lin
 
 ### Errors
 
-`error` texts are shown to the user as they are, so they should be short sentences in plain words. Examples the Go program passes on: "user chose incorrect emoji on phone", a failed send's reason, "phone not responding".
+`error` texts are shown to the user as they are, so they should be short sentences in plain words. What the Go program passes on includes the reason a sign-in was refused on the phone (such as the wrong emoji being tapped), a failed send's reason, and a phone that stopped answering.
 
 ## 6. The bot check
 
