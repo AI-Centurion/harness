@@ -24,7 +24,7 @@ use super::helper::Status;
 use super::store;
 use super::{claude, MessagingEnabled};
 use crate::commands::settings::data_dir;
-use crate::microsoft::graph::CallError;
+use crate::microsoft::http::CallError;
 use crate::microsoft::{self, sign_in};
 use crate::{with_db, Db};
 use account::{account, begin, show};

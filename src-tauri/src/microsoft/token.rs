@@ -7,7 +7,7 @@ use ct_codecs::{Base64UrlSafeNoPadding, Decoder};
 use serde_json::Value;
 
 use super::account::{self, Account};
-use super::graph::{json, send, Body, CallError, Request};
+use super::http::{json, send, Body, CallError, Request};
 use super::{client_id, refusals, SignIn, ACCESS, AUTHORITY, REFRESH};
 use crate::{with_db, Db};
 

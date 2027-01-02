@@ -4,6 +4,7 @@
 
 mod account;
 pub(crate) mod graph;
+pub(crate) mod http;
 mod refusals;
 pub(crate) mod sign_in;
 mod token;
@@ -14,7 +15,8 @@ pub use account::Account;
 
 use crate::oauth::{callback::Redirect, keychain::Keychain};
 use crate::{with_db, Db};
-use graph::{send, CallError, Graph};
+use graph::Graph;
+use http::{send, CallError};
 
 /// The application (client) ID of Harness's app registration at Microsoft Entra. Not a secret: every sign-in link
 /// carries it. None until the app is registered, so that no build signs in to an app that is not Harness's.

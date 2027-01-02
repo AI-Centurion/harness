@@ -12,7 +12,8 @@ use super::progress::Progress;
 use super::sync::{changed_messages, to_read};
 use super::updates::{updates, ChatState};
 use super::{body, mark_read, ID};
-use crate::microsoft::graph::{CallError, Graph, Reply, Request};
+use crate::microsoft::graph::Graph;
+use crate::microsoft::http::{CallError, Reply, Request};
 use crate::microsoft::Account;
 
 mod chats;

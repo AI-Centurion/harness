@@ -5,7 +5,8 @@ use std::time::Duration;
 use ct_codecs::{Base64UrlSafeNoPadding, Encoder};
 use serde_json::json;
 
-use super::graph::{answer, config, graph_address, Body, CallError, Graph, Reply, Request};
+use super::graph::{graph_address, Graph};
+use super::http::{answer, config, Body, CallError, Reply, Request};
 use super::refusals::{ADMINISTRATOR_MESSAGE, PERSONAL_ACCOUNT_MESSAGE};
 use super::{client_id, sign_in, token, TEAMS};
 
