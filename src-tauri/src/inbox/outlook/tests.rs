@@ -9,7 +9,8 @@ use super::super::email::thread::{updates, New};
 use super::super::store::{self, Conversation};
 use super::emails::{mark_read, read, reply};
 use super::sync::{changes, thread, ChangedThread, Folders};
-use super::{message, own_addresses, set_tab_emails, tab_emails, TabEmails, ID};
+use super::progress::own_addresses;
+use super::{message, set_tab_emails, tab_emails, TabEmails, ID};
 use crate::microsoft::api::{CallError, Graph, Request};
 
 mod looking;
