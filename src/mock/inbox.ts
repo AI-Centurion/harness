@@ -1,4 +1,5 @@
 import type { Conversation, Email, Message, Person } from "../inbox/types";
+import { METER_READING } from "./attachmentFiles";
 
 // The inbox's commands answered with made-up chats.
 const now = Math.floor(Date.now() / 1000);
@@ -72,6 +73,12 @@ export const inboxAnswers = {
   send_inbox_message: () => null,
   send_email_reply: () => null,
   save_email_attachment: () => null,
+  // A text chat's photos and files (inbox/outgoing_files.rs), up to the Google Messages client's 100 MiB.
+  largest_outgoing_file: () => 100 * 1024 * 1024,
+  new_outgoing_file: () => "outgoing-1",
+  add_outgoing_file_part: () => null,
+  remove_outgoing_file: () => null,
+  send_inbox_file: () => null,
 };
 
 type Args = Record<string, unknown>;
@@ -89,14 +96,35 @@ export function inboxAnswersWith(messagingOn: boolean) {
     return current.find((c) => c.id === id);
   };
   const given = (a: Args) => a as { conversation: number; projects: string[] };
+  // What the user sent in each chat, after its messages; each attached file's name, by its id on the "Mac".
+  const sent = new Map<number, Message[]>();
+  const fileNames = new Map<string, string>();
+  const send = (a: Args, more: Partial<Message>) => {
+    const list = sent.get(given(a).conversation) ?? [];
+    sent.set(given(a).conversation, [...list, message(100 + list.length, "", { from_me: true, sent_at: now + list.length, ...more })]);
+    return null;
+  };
   return {
     ...inboxAnswers,
     messaging_enabled: () => messagingOn,
     inbox_conversations: () => (messagingOn ? current : []),
-    inbox_messages: (a: Args) => inboxAnswers.inbox_messages(a).map((m, i, all) => ({ ...m, seen_by_claude: seen.has(given(a).conversation) && i < all.length - 1 })),
+    inbox_messages: (a: Args) => [...inboxAnswers.inbox_messages(a), ...(sent.get(given(a).conversation) ?? [])].map((m, i, all) => ({ ...m, seen_by_claude: seen.has(given(a).conversation) && i < all.length - 1 })),
     set_inbox_projects: (a: Args) => change(given(a).conversation, { projects: given(a).projects }),
     bring_claude_into_inbox_conversation: (a: Args) => (seen.add(given(a).conversation), change(given(a).conversation, { agent_item: INBOX_CLAUDE })),
     name_inbox_contact: (a: Args & { name?: string }) => change(given(a).conversation, { name: a.name }),
     update_inbox_claude: (a: Args) => change(given(a).conversation, {}),
+    send_inbox_message: (a: Args) => send(a, { text: a.text as string }),
+    new_outgoing_file: (a: Args) => {
+      const id = `outgoing-${fileNames.size + 1}`;
+      fileNames.set(id, a.name as string);
+      return id;
+    },
+    send_inbox_file: (a: Args) => {
+      const file_name = fileNames.get(a.file as string) ?? "";
+      const isPhoto = /\.(jpe?g|png|gif|webp|heic)$/i.test(file_name);
+      return send(a, { kind: isPhoto ? "image" : "document", file_name, mime: isPhoto ? "image/jpeg" : "", media_version: a.file as string });
+    },
+    // A sent photo shows as the mock's meter reading.
+    inbox_attachment: () => METER_READING,
   };
 }

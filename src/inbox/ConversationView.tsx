@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ClaudeButtons } from "../chat/ClaudeButtons";
 import { ChatMessage } from "./ChatMessage";
 import { ConversationAbout } from "./ConversationAbout";
@@ -29,6 +29,12 @@ export function ConversationView({ conversation, messages, busy, onMute, onSent,
     l.scrollTop = Math.min(start, l.scrollHeight);
   };
   useLayoutEffect(toEnd, [messages]);
+  // The reply box grows as photos and files are attached, which makes the log shorter.
+  useEffect(() => {
+    const observer = new ResizeObserver(toEnd);
+    if (log.current) observer.observe(log.current);
+    return () => observer.disconnect();
+  });
 
   const unseen = messages.filter((m) => !m.seen_by_claude);
   const firstUnseen = conversation.agent_item === null ? null : unseen[0]?.id;
@@ -78,7 +84,7 @@ export function ConversationView({ conversation, messages, busy, onMute, onSent,
         </EmailReplyBox>
       ) : (
         <>
-          {!isEmailService(conversation.service) && <ReplyBox conversation={conversation.id} onSent={sent} />}
+          {!isEmailService(conversation.service) && <ReplyBox conversation={conversation.id} service={conversation.service} onSent={sent} />}
           {claude}
         </>
       )}

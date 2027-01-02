@@ -100,8 +100,14 @@ impl Helper {
         *self.input.lock().unwrap() = None;
     }
 
-    /// Gives the helper `command` and waits for its answer.
-    pub fn ask(&self, mut command: Value) -> Result<Value, String> {
+    /// Gives the helper `command` and waits up to 100 seconds for its answer.
+    pub fn ask(&self, command: Value) -> Result<Value, String> {
+        self.ask_within(command, Some(Duration::from_secs(100)))
+    }
+
+    /// Gives the helper `command` and waits for its answer: up to `time_limit`, or with None until the helper answers
+    /// or stops.
+    fn ask_within(&self, mut command: Value, time_limit: Option<Duration>) -> Result<Value, String> {
         let name = self.service.name;
         let request = self.next_request.fetch_add(1, Ordering::Relaxed);
         command["request"] = json!(request);
@@ -111,7 +117,14 @@ impl Helper {
             Some(input) => writeln!(input, "{command}").map_err(|e| e.to_string()),
             None => Err(format!("{name} is not connected.")),
         };
-        let result = written.and_then(|_| answered.recv_timeout(Duration::from_secs(100)).map_err(|_| format!("{name} did not answer.")));
+        let result = written.and_then(|_| {
+            let answer = match time_limit {
+                Some(limit) => answered.recv_timeout(limit).ok(),
+                // Ends once the helper stops, as its answers are cleared then (`run_program`).
+                None => answered.recv().ok(),
+            };
+            answer.ok_or_else(|| format!("{name} did not answer."))
+        });
         self.answers.lock().unwrap().remove(&request);
         let result = result?;
         match result["error"].as_str() {
@@ -147,7 +160,6 @@ impl Helper {
             loop {
                 let run = self.run(&app);
                 *self.input.lock().unwrap() = None;
-                self.answers.lock().unwrap().clear();
                 if !self.is_linked(&app.state::<Db>()) {
                     // The helper's own reason stays, when it gave one.
                     let why = run.err().or_else(|| self.status().error);
@@ -193,6 +205,8 @@ impl Helper {
             }
         }
         let _ = child.kill();
+        // Each command still waiting gets "did not answer" now, however long it would wait.
+        self.answers.lock().unwrap().clear();
         child.wait().map(|_| ()).map_err(|e| e.to_string())
     }
 
@@ -255,11 +269,13 @@ impl Helper {
         self.ask(json!({ "type": "send", "conversation": to.address, "text": text })).map(|_| ())
     }
 
-    /// Sends the file at `file`, with `caption` as its text when not empty. The helper reads the file itself, so a large
-    /// one does not pass through the command line.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no button sends files yet; a later task adds it"))]
-    pub fn send_file(&self, to: &Conversation, file: &Path, caption: &str) -> Result<(), String> {
-        self.ask(json!({ "type": "send_file", "conversation": to.address, "file": file, "text": caption })).map(|_| ())
+    /// Sends the file at `file` as `file_name`, with `caption` as its text when not empty. The helper reads the file
+    /// itself, so a large one does not pass through the command line. Uploading a large file can take longer than
+    /// `ask`'s 100 seconds, and a send reported as failed while it goes on would be sent twice when tried again, so this
+    /// waits until the helper answers or stops.
+    pub fn send_file(&self, to: &Conversation, file: &Path, file_name: &str, caption: &str) -> Result<(), String> {
+        let command = json!({ "type": "send_file", "conversation": to.address, "file": file, "file_name": file_name, "text": caption });
+        self.ask_within(command, None).map(|_| ())
     }
 
     pub fn mark_read(&self, conversation: &Conversation, messages: &[Message]) -> Result<(), String> {
