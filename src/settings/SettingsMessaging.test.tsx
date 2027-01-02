@@ -47,12 +47,12 @@ test("Instagram is linked by signing in, after a warning that the account may be
   expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toContain("link_instagram");
 });
 
-test("unlinking Instagram says who keeps the chats, and deletes only after a second press", async () => {
+test("disconnecting Instagram says who keeps the chats, and deletes only after a second press", async () => {
   await show(<InstagramSettings showLinked={() => {}} />, { ...UNLINKED, state: "connected", account: "oakstreet" });
-  fireEvent.click(screen.getByRole("button", { name: "Unlink" }));
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
   expect(screen.getByText("Harness deletes its copy of your chats. Instagram keeps them.")).toBeTruthy();
   expect(invoke).not.toHaveBeenCalledWith("unlink_instagram");
-  fireEvent.click(screen.getByRole("button", { name: "Unlink and delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect and delete" }));
   await act(async () => {});
   expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toContain("unlink_instagram");
 });

@@ -26,6 +26,8 @@ pub fn create_tables(c: &Connection) -> Result<(), String> {
             UNIQUE (conversation, service_id));
          CREATE TABLE IF NOT EXISTS inbox_conversation_projects (
             conversation INTEGER NOT NULL, project TEXT NOT NULL, PRIMARY KEY (conversation, project));
+         CREATE TABLE IF NOT EXISTS inbox_phone_numbers (
+            service TEXT NOT NULL, address TEXT NOT NULL, number TEXT NOT NULL, PRIMARY KEY (service, address));
          CREATE INDEX IF NOT EXISTS inbox_messages_by_time ON inbox_messages (conversation, sent_at);",
     )
     .map_err(text)?;
@@ -38,6 +40,11 @@ pub fn create_tables(c: &Connection) -> Result<(), String> {
     let has_claude = c.prepare("SELECT agent_item FROM inbox_conversations").is_ok();
     if !has_claude {
         c.execute_batch("ALTER TABLE inbox_conversations ADD COLUMN agent_item INTEGER; ALTER TABLE inbox_messages ADD COLUMN seen_by_claude INTEGER NOT NULL DEFAULT 0;").map_err(text)?;
+    }
+    // The name the user gave the person here, which wins over the one their phone sends.
+    let has_given_name = c.prepare("SELECT given_name FROM inbox_conversations").is_ok();
+    if !has_given_name {
+        c.execute_batch("ALTER TABLE inbox_conversations ADD COLUMN given_name TEXT;").map_err(text)?;
     }
     Ok(())
 }
@@ -61,6 +68,13 @@ pub struct Update {
     history: bool,
     edits: Vec<Edit>,
     read_up_to: Vec<ReadUpTo>,
+    phone_numbers: Vec<PhoneNumber>,
+}
+
+#[derive(Deserialize)]
+struct PhoneNumber {
+    address: String,
+    number: String,
 }
 
 #[derive(Deserialize)]
@@ -158,6 +172,9 @@ pub fn save(c: &Connection, service: &str, u: &Update) -> Result<(), String> {
         )
         .map_err(text)?;
     }
+    for p in &u.phone_numbers {
+        t.execute("INSERT OR REPLACE INTO inbox_phone_numbers (service, address, number) VALUES (?1, ?2, ?3)", [service, &p.address, &p.number]).map_err(text)?;
+    }
     t.commit().map_err(text)
 }
 
@@ -166,6 +183,7 @@ pub fn clear(c: &Connection, service: &str) -> Result<(), String> {
     c.execute("DELETE FROM inbox_conversation_projects WHERE conversation IN (SELECT id FROM inbox_conversations WHERE service = ?1)", [service]).map_err(text)?;
     c.execute("DELETE FROM inbox_messages WHERE conversation IN (SELECT id FROM inbox_conversations WHERE service = ?1)", [service]).map_err(text)?;
     c.execute("DELETE FROM inbox_conversations WHERE service = ?1", [service]).map_err(text)?;
+    c.execute("DELETE FROM inbox_phone_numbers WHERE service = ?1", [service]).map_err(text)?;
     c.execute("DELETE FROM inbox_people WHERE service = ?1", [service]).map_err(text)?;
     Ok(())
 }
@@ -177,6 +195,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub address: String,
     pub name: String,
+    /// The phone number of the one other person in it, where known, so their name can be saved as a contact.
+    pub number: Option<String>,
     pub group: bool,
     pub muted: bool,
     pub unread: i64,
@@ -192,22 +212,27 @@ pub struct Conversation {
     pub agent_item: Option<i64>,
 }
 
-const CONVERSATIONS: &str = "SELECT v.id, v.service, v.address, COALESCE(NULLIF(v.name, ''), p.name, 'Unnamed group'), v.is_group, v.muted,
+const CONVERSATIONS: &str = "SELECT v.id, v.service, v.address, COALESCE(v.given_name, NULLIF(v.name, ''), p.name, 'Unnamed group'), v.is_group, v.muted,
         (SELECT COUNT(*) FROM inbox_messages u WHERE u.conversation = v.id AND NOT u.read),
         CASE WHEN m.deleted THEN 'Message deleted' WHEN m.text = '' THEN m.file_name ELSE m.text END, m.kind, m.from_me, m.sent_at, v.tab_opened_at,
         (SELECT json_group_array(project ORDER BY rowid) FROM inbox_conversation_projects WHERE conversation = v.id),
-        (SELECT q.id FROM queue_items q WHERE q.id = v.agent_item AND q.archived_at IS NULL AND q.state = 'talking')
+        (SELECT q.id FROM queue_items q WHERE q.id = v.agent_item AND q.archived_at IS NULL AND q.state = 'talking'),
+        (SELECT n.number FROM inbox_phone_numbers n JOIN inbox_messages s ON s.sender = n.address AND NOT s.from_me
+            WHERE n.service = v.service AND s.conversation = v.id LIMIT 1)
     FROM inbox_conversations v
     JOIN inbox_messages m ON m.id = (SELECT id FROM inbox_messages WHERE conversation = v.id ORDER BY sent_at DESC, id DESC LIMIT 1)
     LEFT JOIN inbox_people p ON p.service = v.service AND p.address = v.address AND NOT v.is_group";
 
 fn conversation_row(r: &Row) -> rusqlite::Result<Conversation> {
+    let (address, name, group): (String, String, bool) = (r.get(2)?, r.get(3)?, r.get(4)?);
+    let told: Option<String> = r.get(14)?;
     Ok(Conversation {
         id: r.get(0)?,
         service: r.get(1)?,
-        address: r.get(2)?,
-        name: r.get(3)?,
-        group: r.get(4)?,
+        number: if group { None } else { told.or_else(|| number_in(&address)).or_else(|| number_in(&name)) },
+        address,
+        name,
+        group,
         muted: r.get(5)?,
         unread: r.get(6)?,
         last_text: r.get::<_, String>(7)?.chars().take(200).collect(),
@@ -218,6 +243,20 @@ fn conversation_row(r: &Row) -> rusqlite::Result<Conversation> {
         projects: serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or_default(),
         agent_item: r.get(13)?,
     })
+}
+
+/// The phone number a WhatsApp address or a name is, if it is one.
+fn number_in(text: &str) -> Option<String> {
+    if let Some(digits) = text.strip_suffix("@s.whatsapp.net") {
+        return Some(format!("+{digits}"));
+    }
+    let digits = text.chars().filter(char::is_ascii_digit).count();
+    (digits >= 5 && text.chars().all(|c| c.is_ascii_digit() || "+-() .\u{a0}".contains(c))).then(|| text.to_string())
+}
+
+/// The name the user gave the person in the conversation.
+pub fn set_given_name(c: &Connection, conversation: i64, name: &str) -> Result<(), String> {
+    c.execute("UPDATE inbox_conversations SET given_name = ?2 WHERE id = ?1", params![conversation, name]).map(|_| ()).map_err(text)
 }
 
 /// Every conversation with a message, the newest first.

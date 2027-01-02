@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AccountStatus } from "../../inbox/types";
-import { loadJiraAccount, setJiraAccount, useSavedJiraAccount } from "../../jira/jiraAccount";
+import { loadJiraAccount, useSavedJiraAccount } from "../../jira/jiraAccount";
 import { invoke, isRemote } from "../../transport";
 import { isLinked } from "../MessagingAccountCard";
 import type { SlackStatus } from "../SlackSettings";
@@ -24,7 +24,7 @@ const isConnected = (service: ServiceId): Promise<boolean> =>
   service === "slack" ? invoke<SlackStatus>("slack_status").then((s) => !!s?.workspace) : invoke<AccountStatus>(`${service}_status`).then((s) => !!s && isLinked(s));
 
 // The services the user can connect, which of them are, and which are checked on the Connections page, so have a settings
-// page. A connected service is always checked, and stays so after it is signed out on its own page. The checks are kept on
+// page. A connected service is always checked, and stays so after it is disconnected on its own page. The checks are kept on
 // this device.
 export function useConnections(messagingEnabled: boolean) {
   const [connections, setConnections] = useState<Partial<Record<ServiceId, Connection>>>({});
@@ -50,17 +50,12 @@ export function useConnections(messagingEnabled: boolean) {
     for (const { id } of services) if (id !== "jira") isConnected(id).then(showConnected(id), () => setConnection(id, "unknown"));
   }, [messagingEnabled]);
 
-  async function disconnect({ id, disconnectCommand }: Service) {
-    await invoke(disconnectCommand);
-    if (id === "jira") setJiraAccount(null);
+  // Unchecks a service, and stops its sign-in if one is under way. One whose state is unknown may be connected, where
+  // stopping would disconnect it.
+  function uncheck({ id, cancelCommand }: Service) {
+    if (cancelCommand && connections[id] === "not connected" && !isRemote) invoke(cancelCommand).catch(() => {});
     setConnection(id, "not connected");
     setChecked(id, false);
-  }
-  // Unchecks a service that is not connected, and stops its sign-in if one is under way.
-  function uncheck({ id, messaging, disconnectCommand }: Service) {
-    setConnection(id, "not connected");
-    setChecked(id, false);
-    if (messaging && !isRemote) invoke(disconnectCommand).catch(() => {});
   }
 
   return {
@@ -69,7 +64,6 @@ export function useConnections(messagingEnabled: boolean) {
     isChecked: (service: ServiceId) => checks.includes(service) || connections[service] === "unknown",
     check: (service: ServiceId) => setChecked(service, true),
     uncheck,
-    disconnect,
     showConnected,
   };
 }

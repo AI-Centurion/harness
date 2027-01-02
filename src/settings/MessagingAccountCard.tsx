@@ -9,17 +9,18 @@ import { StatusPill } from "./window/StatusPill";
 
 export const isLinked = (s: AccountStatus) => s.state === "connecting" || s.state === "connected" || s.state === "disconnected";
 
-// One messaging service: linking its account, on the Mac only, how far that is, and unlinking it. `before` shows while nothing is linked, and `linking` what the phone must scan or tap.
+// One messaging service: linking its account, on the Mac only, how far that is, and unlinking it. `before` shows while nothing is linked, and `linking` what the phone must scan or tap. `keeper`: who still has the chats once Harness deletes its copy.
 export function MessagingAccountCard(props: {
   service: "whatsapp" | "google_messages" | "instagram";
   help?: ReactNode;
   before?: ReactNode;
   linkLabel: string;
+  keeper?: string;
   linking?: (status: AccountStatus) => ReactNode;
   showLinked: (linked: boolean) => void;
 }) {
-  const { service, help, before, linkLabel, linking, showLinked } = props;
-  const { name, icon, tone, loses } = SERVICES.find((s) => s.id === service)!;
+  const { service, help, before, linkLabel, keeper = "Your phone", linking, showLinked } = props;
+  const { name, icon, tone } = SERVICES.find((s) => s.id === service)!;
   const [tick, setTick] = useState({});
   const status = usePolled<AccountStatus>(`${service}_status`, {}, tick).value;
   const [unlinking, setUnlinking] = useState(false);
@@ -52,10 +53,10 @@ export function MessagingAccountCard(props: {
       {status && !isLinked(status) && before}
       {shown && <SettingsCardBody>{shown}</SettingsCardBody>}
       {status && isLinked(status) && (
-        <SettingsRow name={status.account || `${name} account`} note={unlinking ? loses : "New messages open a tab in Collaborate"}>
+        <SettingsRow name={status.account || `${name} account`} note={unlinking ? `Harness deletes its copy of your chats. ${keeper} keeps them.` : "New messages open a tab in Collaborate"}>
           {!isRemote && !unlinking && (
             <button className="close" onClick={() => setUnlinking(true)}>
-              Unlink
+              Disconnect
             </button>
           )}
           {unlinking && (
@@ -64,7 +65,7 @@ export function MessagingAccountCard(props: {
                 Keep
               </button>
               <button className="close" data-danger onClick={unlink}>
-                Unlink and delete
+                Disconnect and delete
               </button>
             </>
           )}
@@ -78,7 +79,7 @@ export function MessagingAccountCard(props: {
 // The end of the heading: the button that links an account, or how far that is.
 function AccountState({ status, linkLabel, link, cancel }: { status: AccountStatus; linkLabel: string; link: () => void; cancel: () => void }) {
   if (status.state === "connected") return <StatusPill tone="ok">Connected</StatusPill>;
-  if (isLinked(status)) return <StatusPill tone="muted">{status.state === "connecting" ? "Connecting…" : "Disconnected"}</StatusPill>;
+  if (isLinked(status)) return <StatusPill tone="muted">{status.state === "connecting" ? "Connecting…" : "No connection"}</StatusPill>;
   if (isRemote) return <StatusPill tone="muted">Link it on the Mac</StatusPill>;
   if (status.state !== "unlinked")
     return (

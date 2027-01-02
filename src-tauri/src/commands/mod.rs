@@ -3,6 +3,7 @@ pub(crate) mod comment_threads;
 pub(crate) mod dictation;
 pub(crate) mod files;
 pub(crate) mod github_runs;
+pub(crate) mod google;
 pub(crate) mod issues;
 pub(crate) mod jira;
 pub(crate) mod main_token_setup;

@@ -56,7 +56,7 @@ export function SlackSettings({ showSignedIn }: { showSignedIn: (signedIn: boole
             Mac's Keychain.
           </HelpTip>
         }
-        end={status && (workspace ? <StatusPill tone="ok">Signed in</StatusPill> : !waiting && <SignIn signIn={signIn} />)}
+        end={status && (workspace ? <StatusPill tone="ok">Connected</StatusPill> : !waiting && <SignIn signIn={signIn} />)}
       >
         {workspace && <SignedIn workspace={workspace} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />}
         {status?.needs_resign_in && !waiting && (
@@ -96,14 +96,14 @@ export function SlackSettings({ showSignedIn }: { showSignedIn: (signedIn: boole
   );
 }
 
-// The workspace and the user, and on the Mac the Sign out button.
+// The workspace and the user, and on the Mac the Disconnect button.
 function SignedIn({ workspace, signOut }: { workspace: Workspace; signOut: () => void }) {
   return (
     <SettingsRow icon="person" name={workspace.team}>
       <span className="muted">{workspace.user}</span>
       {!isRemote && (
         <button className="close" onClick={signOut}>
-          Sign out
+          Disconnect
         </button>
       )}
     </SettingsRow>
@@ -111,7 +111,7 @@ function SignedIn({ workspace, signOut }: { workspace: Workspace; signOut: () =>
 }
 
 function SignIn({ signIn }: { signIn: () => void }) {
-  if (isRemote) return <StatusPill tone="muted">Signed out</StatusPill>;
+  if (isRemote) return <StatusPill tone="muted">Not connected</StatusPill>;
   return (
     <button className="close" data-primary onClick={signIn}>
       Sign in with Slack

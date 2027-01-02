@@ -1,66 +1,22 @@
-import { type ReactNode, useState } from "react";
-import { isRemote } from "../../transport";
-import { ConfirmRow } from "../window/ConfirmRow";
+import { type ReactNode } from "react";
 import { type Tone, toneStyle } from "../window/SettingsCard";
 import { SettingsIcon, type SettingsIconName } from "../window/SettingsIcon";
-import { COMING_SOON, type Service } from "./services";
+import { COMING_SOON } from "./services";
 import type { Connections } from "./useConnections";
 
-// Every service Harness can connect to, in two columns. Checking one adds its settings page; unchecking removes it, after
-// a question when it is connected. `comingSoon`: whether to list the services planned.
+// Every service Harness can connect to, in two columns. Checking one adds its settings page, where it is connected and
+// disconnected; unchecking removes the page, once it is disconnected. `comingSoon`: whether to list the services planned.
 export function ConnectionsPage({ connections, comingSoon }: { connections: Connections; comingSoon: boolean }) {
-  const { services, connections: states, isChecked, check, uncheck, disconnect } = connections;
-  const [asking, setAsking] = useState<Service | null>(null);
-  const [disconnecting, setDisconnecting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  function toggle(service: Service) {
-    setError(null);
-    setAsking(null);
-    if (!isChecked(service.id)) check(service.id);
-    else if (states[service.id] === "connected") setAsking(service);
-    else uncheck(service);
-  }
-  async function disconnectAsked(service: Service) {
-    setDisconnecting(true);
-    await disconnect(service).catch((e) => setError(String(e)));
-    setDisconnecting(false);
-    setAsking(null);
-  }
-
+  const { services, connections: states, isChecked, check, uncheck } = connections;
   return (
     <>
       <p className="settings-note">Check a service to add its settings page.</p>
       <section className="settings-card connection-list" aria-label="Services">
         {services.map((s) => {
           const connected = states[s.id] === "connected";
-          return (
-            <ServiceCheckbox
-              key={s.id}
-              {...s}
-              note={connected ? "Connected" : s.note}
-              checked={isChecked(s.id)}
-              // A service is disconnected on the Mac only.
-              disabled={disconnecting || (connected && isRemote)}
-              onChange={() => toggle(s)}
-            />
-          );
+          const checked = isChecked(s.id);
+          return <ServiceCheckbox key={s.id} {...s} note={connected ? "Connected" : s.note} checked={checked} disabled={connected} onChange={() => (checked ? uncheck(s) : check(s.id))} />;
         })}
-        {asking && (
-          <ConfirmRow
-            question={
-              <>
-                Disconnect {asking.name} and remove its page?
-                {asking.loses && <small>{asking.loses}</small>}
-              </>
-            }
-            action="Disconnect"
-            busy={disconnecting}
-            onYes={() => void disconnectAsked(asking)}
-            onCancel={() => setAsking(null)}
-          />
-        )}
-        {error && <p className="error">{error}</p>}
       </section>
       {comingSoon && (
         <>

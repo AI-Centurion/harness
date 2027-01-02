@@ -16,6 +16,7 @@ export function InstagramSettings({ showLinked }: { showLinked: (linked: boolean
         }
         before={<SettingsRow name="Use a spare account" note="This link is unofficial, so Instagram may restrict or ban the account" />}
         linkLabel="Sign in to Instagram"
+        keeper="Instagram"
         showLinked={showLinked}
       />
       <MutedConversations service="instagram" />

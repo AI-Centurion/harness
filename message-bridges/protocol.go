@@ -41,9 +41,16 @@ type harnessEvent struct {
 	Conversations []conversation `json:"conversations,omitempty"`
 	Messages      []message      `json:"messages,omitempty"`
 	// Whether the messages are older ones, read when the account was linked.
-	History  bool       `json:"history,omitempty"`
-	Edits    []edit     `json:"edits,omitempty"`
-	ReadUpTo []readUpTo `json:"read_up_to,omitempty"`
+	History      bool          `json:"history,omitempty"`
+	Edits        []edit        `json:"edits,omitempty"`
+	ReadUpTo     []readUpTo    `json:"read_up_to,omitempty"`
+	PhoneNumbers []phoneNumber `json:"phone_numbers,omitempty"`
+}
+
+// phoneNumber is the number of the person at an address.
+type phoneNumber struct {
+	Address string `json:"address"`
+	Number  string `json:"number"`
 }
 
 type person struct {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"maunium.net/go/mautrix"
@@ -86,6 +87,20 @@ func (a *account) SetDisplayName(_ context.Context, name string) error {
 	return nil
 }
 
+// SetExtraProfileMeta tells a contact's phone number, among what the bridge knows of them.
+func (a *account) SetExtraProfileMeta(_ context.Context, data any) error {
+	profile, ok := data.(*event.BeeperProfileExtra)
+	if !ok {
+		return nil
+	}
+	for _, identifier := range profile.Identifiers {
+		if number, isNumber := strings.CutPrefix(identifier, "tel:"); isNumber {
+			emitFromBridge(harnessEvent{Type: "update", PhoneNumbers: []phoneNumber{{Address: string(a.address), Number: number}}})
+		}
+	}
+	return nil
+}
+
 // MarkRead is the user reading the conversation on the phone; contacts reading the user's messages is not shown.
 func (a *account) MarkRead(_ context.Context, room id.RoomID, _ id.EventID, at time.Time) error {
 	if a.address == userAddress {
@@ -101,7 +116,6 @@ func (a *account) MarkTyping(context.Context, id.RoomID, bridgev2.TypingType, ti
 	return nil
 }
 func (a *account) SetAvatarURL(context.Context, id.ContentURIString) error   { return nil }
-func (a *account) SetExtraProfileMeta(context.Context, any) error            { return nil }
 func (a *account) SetProfile(context.Context, any) error                     { return nil }
 func (a *account) DeleteRoom(context.Context, id.RoomID, bool) error         { return nil }
 func (a *account) EnsureInvited(context.Context, id.RoomID, id.UserID) error { return nil }

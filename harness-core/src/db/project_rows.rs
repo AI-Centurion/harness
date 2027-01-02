@@ -22,7 +22,10 @@ pub(super) fn update(
 pub(super) fn with_sessions(conn: &Connection, mut project: Project) -> Result<Project, String> {
     let id = project.id.clone();
     project.session_ids = read_project_rows(conn, "SELECT session_id FROM project_sessions WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
-    project.project_contexts = read_project_rows(conn, "SELECT path, tmux_session FROM project_contexts WHERE project_id = ?1 ORDER BY rowid", &id, to_folder)?;
+    // Copies of Google Drive documents (src-tauri/src/google/copies.rs) come last: agents start in the first context.
+    let contexts = "SELECT path, tmux_session FROM project_contexts WHERE project_id = ?1
+        ORDER BY instr(path, '/projects/' || ?1 || '/google-drive/') > 0, rowid";
+    project.project_contexts = read_project_rows(conn, contexts, &id, to_folder)?;
     project.files = read_project_rows(conn, "SELECT path FROM project_files WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
     read_project_settings(conn, &mut project)?;
     project.queue = count_queue(conn, &id)?;

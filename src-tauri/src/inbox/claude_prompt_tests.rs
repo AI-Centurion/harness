@@ -6,6 +6,7 @@ use crate::conversation_projects::ConversationProject;
 
 fn conversation(name: &str, group: bool) -> Conversation {
     Conversation {
+        number: None,
         id: 1,
         service: "whatsapp".into(),
         address: "a".into(),

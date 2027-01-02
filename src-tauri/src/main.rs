@@ -18,6 +18,7 @@ mod dictation;
 mod files;
 mod follow;
 mod github_actions;
+mod google;
 mod guest;
 mod jira;
 mod log_file;
