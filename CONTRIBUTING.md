@@ -130,8 +130,9 @@ new release on this repository's [Releases page](https://github.com/AI-Centurion
 
 The release is built and signed on Linux, so it needs no Mac runner. What only a Mac can make (the compiled Swift code,
 and the names the app uses from Apple's libraries) is committed in
-[`src-tauri/mac-built/`](src-tauri/mac-built/README.md); every pull request runs the same Linux build, which shows when
-it has to be remade.
+[`src-tauri/mac-built/`](src-tauri/mac-built/README.md). A pull request that changes Mac-only code, dependencies or the
+build itself ([`changes-mac-build.sh`](scripts/mac-release/changes-mac-build.sh)) runs the same Linux build, which shows
+when it has to be remade; so does every push to `main`.
 
 To publish a chosen version by hand, for example 1.0.0, from an up-to-date `main`:
 
