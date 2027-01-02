@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import App from "../App";
+import { googleAnswers } from "../mock/google";
 import { project, serve, select } from "./App.helpers";
 
 describe("Add project context", () => {
@@ -105,5 +106,30 @@ describe("Add project context", () => {
     expect(screen.getByText("not allowed")).toBeTruthy();
     expect(Array.from(document.querySelectorAll(".staged-name")).map((n) => n.textContent)).toEqual(["acme/bad", "locked"]);
     expect(screen.getAllByText("good").length).toBeGreaterThan(0);
+  });
+
+  test("a Google Drive document is added by its id, and one Google refuses stays on the list", async () => {
+    const google = googleAnswers(() => true);
+    serve({
+      projects: [project("p1", "Alpha")],
+      more: {
+        messaging_enabled: () => true,
+        repo_suggestions: () => [],
+        folder_options: () => ({ location: "/src", folders: [] }),
+        ...google,
+        add_drive_context: (a) => google.add_drive_context(a.file === "launch-plan" ? { ...a, file: "deleted" } : a),
+      },
+    });
+    select("p1");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add project context" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Google Drive" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Recipe app brief/ }));
+    fireEvent.click(screen.getByRole("option", { name: /Launch plan/ }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add to project" })));
+    await screen.findByText("Google refused this: File not found.");
+    const added = vi.mocked(invoke).mock.calls.filter(([c]) => c === "add_drive_context").map(([, a]) => a);
+    expect(added).toEqual([{ id: "p1", file: "brief" }, { id: "p1", file: "launch-plan" }]);
+    expect(Array.from(document.querySelectorAll(".staged-name")).map((n) => n.textContent)).toEqual(["Launch plan"]);
   });
 });

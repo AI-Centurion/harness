@@ -11,6 +11,9 @@ use super::sync::{changes, thread, updates, New, TabEmails};
 use super::{attachments, message, reply, ID};
 use crate::google::api::{CallError, Google, Request};
 
+mod files_and_replies;
+mod settings;
+
 const WILL: &str = "will@acme.test";
 
 /// Runs `test` with calls that `answers` replies to, by address; returns the addresses asked for.

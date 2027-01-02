@@ -1,7 +1,7 @@
 // WhatsApp conversations in Collaborate: their tabs, the list that finds one, and the open conversation with its reply box.
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { backend, button, calls, chat, NO_CLAUDE_NEWS, stub, tab } from "../chat/chat.helpers";
+import { backend, button, calls, chat, inboxState, NO_CLAUDE_NEWS, stub, tab } from "../chat/chat.helpers";
 import { openTab } from "../app/openTab";
 import { inboxAnswers, inboxAnswersWith } from "../mock/inbox";
 import { GUEST_ME } from "../mock/shared";
@@ -11,16 +11,16 @@ import { useInbox } from "./useInbox";
 
 const conversations = inboxAnswers.inbox_conversations();
 const [MARIA, OAK_STREET] = conversations;
-const inboxState = (over = {}) => ({ conversations, tabs: conversations.filter((c) => c.tab_opened_at !== null), current: null, news: NO_CLAUDE_NEWS, messages: [], end: vi.fn(async () => {}), mute: vi.fn(async () => {}), open: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => MARIA), setProjects: vi.fn(async () => MARIA), nameContact: vi.fn(async (): Promise<string | null> => null), refresh: vi.fn(), ...over });
+const withTabs = (over: Parameters<typeof inboxState>[0] = {}) => inboxState({ conversations, tabs: conversations.filter((c) => c.tab_opened_at !== null), ...over });
 // Collaborate with Maria's conversation picked. `maria`: how her conversation differs from the mock's.
 const openOnMaria = (maria: Partial<Conversation> = {}, messages = inboxAnswers.inbox_messages()) => {
   const current = { ...MARIA, ...maria };
-  return stub({ inbox: inboxState({ current, tabs: [current], messages }) });
+  return stub({ inbox: withTabs({ current, tabs: [current], messages }) });
 };
 const press = (name: string) => act(async () => void fireEvent.click(button(name)));
 
 test("each open conversation has a tab, with a dot while it is unread, and a click picks it", () => {
-  const shared = stub({ inbox: inboxState() });
+  const shared = stub({ inbox: withTabs() });
   chat(shared);
   expect(screen.queryByRole("tab", { name: /Oak Street/ })).toBeNull();
   const maria = screen.getByRole("tab", { name: /^Maria Smith/ });
@@ -31,7 +31,7 @@ test("each open conversation has a tab, with a dot while it is unread, and a cli
 });
 
 test("the Messages button lists every conversation; a search narrows it, and picking one opens it and closes the list", async () => {
-  const shared = stub({ inbox: inboxState() });
+  const shared = stub({ inbox: withTabs() });
   chat(shared);
   fireEvent.click(button("Messages"));
   const list = screen.getByRole("list", { name: "Conversations" });
@@ -44,7 +44,7 @@ test("the Messages button lists every conversation; a search narrows it, and pic
 });
 
 test("a guest gets no Messages button", () => {
-  chat(stub({ inbox: inboxState() }), GUEST_ME);
+  chat(stub({ inbox: withTabs() }), GUEST_ME);
   expect(screen.queryByRole("button", { name: "Messages" })).toBeNull();
 });
 
@@ -136,7 +136,7 @@ test("with Claude in, a line sits above the first message it has not seen, and U
 
 test("a tab whose Claude waits for the user has a red dot", () => {
   const waiting = new Set([MARIA.id]);
-  chat(stub({ inbox: inboxState({ news: { ...NO_CLAUDE_NEWS, asking: waiting, waiting, anyWaiting: true } }) }));
+  chat(stub({ inbox: withTabs({ news: { ...NO_CLAUDE_NEWS, asking: waiting, waiting, anyWaiting: true } }) }));
   expect(screen.getByRole("img", { name: "2 unread, Claude is waiting for you" }).className).toContain("claude-needs-you");
 });
 
@@ -159,7 +159,7 @@ test("picking projects and bringing Claude in ask the Mac, then read the convers
 
 test("a double-click on a person's tab names them in Google Contacts, and shows why it could not", async () => {
   const nameContact = vi.fn(async (): Promise<string | null> => "Google is not connected.");
-  const shared = stub({ inbox: inboxState({ nameContact }) });
+  const shared = stub({ inbox: withTabs({ nameContact }) });
   chat(shared);
   fireEvent.doubleClick(screen.getByRole("tab", { name: /^Maria Smith/ }));
   const field = screen.getByRole("textbox", { name: "Name of +44 7700 900111 in Google Contacts" });
@@ -167,13 +167,21 @@ test("a double-click on a person's tab names them in Google Contacts, and shows 
   await act(async () => void fireEvent.keyDown(field, { key: "Enter" }));
   expect(nameContact).toHaveBeenCalledWith(MARIA.id, "Maria Jones");
   expect(screen.getByText("Google is not connected.")).toBeTruthy();
-  nameContact.mockResolvedValue(null);
+});
+
+test("a name Google Contacts took closes the field", async () => {
+  const shared = stub({ inbox: withTabs() });
+  chat(shared);
+  fireEvent.doubleClick(screen.getByRole("tab", { name: /^Maria Smith/ }));
+  const field = screen.getByRole("textbox", { name: "Name of +44 7700 900111 in Google Contacts" });
+  fireEvent.change(field, { target: { value: "Maria Jones" } });
   await act(async () => void fireEvent.keyDown(field, { key: "Enter" }));
+  expect(shared.inbox.nameContact).toHaveBeenCalledWith(MARIA.id, "Maria Jones");
   expect(screen.queryByRole("textbox", { name: /in Google Contacts/ })).toBeNull();
 });
 
 test("a tab whose number Harness does not know cannot be renamed", () => {
-  chat(stub({ inbox: inboxState() }));
+  chat(stub({ inbox: withTabs() }));
   fireEvent.keyDown(tab("Tom Baker"), { key: "F2" });
   fireEvent.doubleClick(tab("Tom Baker"));
   expect(screen.queryByRole("textbox", { name: /in Google Contacts/ })).toBeNull();
@@ -191,4 +199,27 @@ test("a photo shows once the phone has downloaded it, in place of the text that 
   rerender(conversationWith(photo));
   expect((await screen.findByRole("img", { name: "Photo" })).getAttribute("src")).toBe("data:image/jpeg;base64,AA==");
   expect(calls("inbox_attachment")).toEqual([{ message: 901 }]);
+});
+
+test("Cancel closes the list of conversations without opening one", () => {
+  const shared = stub({ inbox: withTabs() });
+  chat(shared);
+  fireEvent.click(button("Messages"));
+  fireEvent.click(button("Cancel"));
+  expect(screen.queryByRole("list", { name: "Conversations" })).toBeNull();
+  expect(shared.openInbox).not.toHaveBeenCalled();
+});
+
+test("a new message scrolls into view only while the newest one was", () => {
+  const all = inboxAnswers.inbox_messages();
+  const conversationWith = (messages: Message[]) => <ConversationView conversation={MARIA} messages={messages} busy={false} onMute={vi.fn()} onSent={vi.fn()} onBringIn={vi.fn()} onUpdate={vi.fn()} />;
+  const { container, rerender } = render(conversationWith(all.slice(0, 2)));
+  const log = container.querySelector(".inbox-log")!;
+  Object.defineProperties(log, { scrollHeight: { value: 1000 }, clientHeight: { value: 200 } });
+  fireEvent.scroll(log, { target: { scrollTop: 100 } });
+  rerender(conversationWith(all.slice(0, 3)));
+  expect(log.scrollTop).toBe(100);
+  fireEvent.scroll(log, { target: { scrollTop: 790 } });
+  rerender(conversationWith(all));
+  expect(log.scrollTop).toBe(1000);
 });

@@ -104,3 +104,9 @@ test("the services planned cannot be checked", async () => {
   expect(services("Coming soon")).toContain("Outlook");
   for (const box of within(screen.getByRole("region", { name: "Coming soon" })).getAllByRole<HTMLInputElement>("checkbox")) expect(box.disabled).toBe(true);
 });
+
+test("saved checks that cannot be read count as none", async () => {
+  localStorage.setItem("checkedConnections", "not JSON");
+  await open();
+  expect(servicePages()).toEqual([]);
+});

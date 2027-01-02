@@ -116,3 +116,42 @@ fn an_edit_without_media_changes_the_text_of_its_senders_message_only() {
         assert_eq!((m.text.as_str(), m.edited), if sender == "tom" { ("one", false) } else { ("changed", true) });
     }
 }
+
+#[test]
+fn reading_a_conversation_gives_what_was_unread_once() {
+    let c = database();
+    let id = receive(&c, "one", 1);
+    receive(&c, "two", 2);
+    assert_eq!(conversation(&c, id).unwrap().unread, 2);
+    let mut read_now: Vec<_> = read(&c, id).unwrap().into_iter().map(|m| m.text).collect();
+    read_now.sort();
+    assert_eq!(read_now, ["one", "two"]);
+    assert_eq!(conversation(&c, id).unwrap().unread, 0);
+    assert!(read(&c, id).unwrap().is_empty());
+}
+
+#[test]
+fn muting_closes_the_tab_and_a_closed_tab_can_be_opened_again() {
+    let c = database();
+    let id = receive(&c, "one", 1);
+    let is_open = |id| conversation(&c, id).unwrap().tab_opened_at.is_some();
+    set_tab(&c, id, true).unwrap();
+    assert!(is_open(id));
+    set_muted(&c, id, true).unwrap();
+    assert!(conversation(&c, id).unwrap().muted && !is_open(id));
+    set_muted(&c, id, false).unwrap();
+    set_tab(&c, id, true).unwrap();
+    set_tab(&c, id, false).unwrap();
+    assert!(!is_open(id));
+}
+
+#[test]
+fn finds_a_message_and_a_conversation_by_address() {
+    let c = database();
+    let id = receive(&c, "one", 1);
+    let newest = messages(&c, id, 1).unwrap().remove(0);
+    assert_eq!(message(&c, newest.id).unwrap().text, "one");
+    assert!(message(&c, newest.id + 1).is_err());
+    assert!(has_conversation(&c, "whatsapp", "maria").unwrap());
+    assert!(!has_conversation(&c, "instagram", "maria").unwrap());
+}

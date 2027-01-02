@@ -9,8 +9,11 @@ use super::drive::{self, csv, id_in_link, Kind};
 use super::{account, choose_client_secret, contacts, sign_in, token, CONTACTS, DRIVE, DRIVE_AND_CONTACTS, GMAIL};
 use crate::{db, workspace};
 
+mod calls;
+mod drive_reading;
+
 /// Runs `test` with calls that `answers` replies to, by method and address; returns each call's method, address and body.
-fn with_google(answers: impl Fn(&str, &str) -> Value, test: impl FnOnce(&Google)) -> Vec<(&'static str, String, Value)> {
+pub(super) fn with_google(answers: impl Fn(&str, &str) -> Value, test: impl FnOnce(&Google)) -> Vec<(&'static str, String, Value)> {
     let calls = RefCell::new(Vec::new());
     let send = |r: &Request| {
         let body = if let Body::Json(body) = &r.body { body.clone() } else { Value::Null };
@@ -21,11 +24,11 @@ fn with_google(answers: impl Fn(&str, &str) -> Value, test: impl FnOnce(&Google)
     calls.into_inner()
 }
 
-fn file(id: &str, name: &str, kind: &str) -> Value {
+pub(super) fn file(id: &str, name: &str, kind: &str) -> Value {
     json!({ "id": id, "name": name, "mimeType": kind, "webViewLink": format!("https://drive.google.com/{id}"), "modifiedTime": "2027-01-01T00:00:00Z" })
 }
-const DOC: &str = "application/vnd.google-apps.document";
-const FOLDER: &str = "application/vnd.google-apps.folder";
+pub(super) const DOC: &str = "application/vnd.google-apps.document";
+pub(super) const FOLDER: &str = "application/vnd.google-apps.folder";
 
 #[test]
 fn a_request_carries_its_token_on_standard_input_and_a_refusal_gives_googles_reason() {
@@ -131,7 +134,7 @@ fn each_sheet_is_read_as_a_csv_file_of_its_own() {
     assert_eq!(csv(&Value::Null), "");
 }
 
-fn temporary_home() -> PathBuf {
+pub(super) fn temporary_home() -> PathBuf {
     let home = std::env::temp_dir().join(format!("harness-google-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home).unwrap();
     home

@@ -105,3 +105,12 @@ test("signing out of Gmail says what goes, and does it only after a second press
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Sign out and delete" })));
   expect(invoke).toHaveBeenCalledWith("unlink_gmail");
 });
+
+test("Keep leaves the account connected", async () => {
+  await show(<InstagramSettings showConnected={() => {}} />, { ...UNLINKED, state: "connected", account: "oakstreet" });
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+  expect(screen.getByRole("button", { name: "Disconnect" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Disconnect and delete" })).toBeNull();
+  expect(invoke).not.toHaveBeenCalledWith("unlink_instagram");
+});

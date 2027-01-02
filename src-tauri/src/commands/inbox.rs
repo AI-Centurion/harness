@@ -1,7 +1,7 @@
 //! The inbox's commands. Other people's messages are the owner's alone: reads are Private and changes Write in
 //! access.rs, and linking an account is done at the Mac only.
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::inbox::store::{self, Conversation, Message};
 use crate::inbox::gmail::{self, TabEmails};
@@ -28,7 +28,7 @@ pub(crate) fn link_whatsapp(app: AppHandle) {
 #[tauri::command(async)]
 pub(crate) fn unlink_whatsapp(app: AppHandle) -> Result<(), String> {
     claude::end_all(&app, whatsapp::WHATSAPP.id)?;
-    WHATSAPP.unlink(&app)
+    WHATSAPP.unlink(&app.state::<Db>())
 }
 
 #[tauri::command(async)]
@@ -46,7 +46,7 @@ pub(crate) fn link_google_messages(app: AppHandle) {
 pub(crate) fn unlink_google_messages(app: AppHandle) -> Result<(), String> {
     google_messages::SIGN_IN.close(&app);
     claude::end_all(&app, google_messages::GOOGLE_MESSAGES.id)?;
-    GOOGLE_MESSAGES.unlink(&app)
+    GOOGLE_MESSAGES.unlink(&app.state::<Db>())
 }
 
 #[tauri::command(async)]
@@ -64,7 +64,7 @@ pub(crate) fn link_instagram(app: AppHandle) {
 pub(crate) fn unlink_instagram(app: AppHandle) -> Result<(), String> {
     instagram::SIGN_IN.close(&app);
     claude::end_all(&app, instagram::INSTAGRAM.id)?;
-    INSTAGRAM.unlink(&app)
+    INSTAGRAM.unlink(&app.state::<Db>())
 }
 
 #[tauri::command(async)]

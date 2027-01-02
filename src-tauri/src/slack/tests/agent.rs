@@ -1,9 +1,11 @@
 use std::collections::HashMap;
+use std::sync::Mutex;
 
-use super::super::agent::given;
+use super::super::agent::{given, send};
 use super::super::agent_prompt::{first_message, unseen, unseen_message};
+use super::super::store;
 use crate::conversation_projects::{self, ConversationProject};
-use crate::db::{SlackFile, SlackMessage, SlackThread};
+use crate::db::{self, NewSlackThread, SlackFile, SlackMessage, SlackThread};
 
 fn thread(reply_to: &str) -> SlackThread {
     SlackThread {
@@ -102,4 +104,18 @@ fn a_direct_message_is_named_as_one_with_the_other_person() {
     assert!(first_message(&dm, &[], None, &[], &HashMap::new()).starts_with("I've read a Slack conversation in a direct message with ann"));
     let reply = SlackThread { in_thread: true, ..dm };
     assert!(first_message(&reply, &[], None, &[], &HashMap::new()).starts_with("I've read a Slack conversation in a thread in a direct message with ann"));
+}
+
+#[test]
+fn sending_needs_a_slack_threads_claude_and_a_sign_in_that_may_post() {
+    let c = db::open(":memory:").unwrap();
+    db::add_slack_thread(&c, &NewSlackThread { channel: "C1", channel_name: "#billing", thread_ts: "1.1", in_thread: true, direct: false, permalink: "" }).unwrap();
+    let id: i64 = c.query_row("SELECT id FROM slack_threads", [], |r| r.get(0)).unwrap();
+    db::set_slack_agent(&c, id, 7, None).unwrap();
+    // Signed in before Harness asked for the scope to post.
+    let workspace = store::Workspace { team_id: "T1".into(), team: "Acme".into(), url: String::new(), user_id: "U1".into(), user: "me".into(), expires_at: 0, scopes: vec![] };
+    store::save(&c, &workspace).unwrap();
+    let db = Mutex::new(c);
+    assert_eq!(send(&db, 8, "hi"), Err("This conversation is not a Slack thread's Claude.".into()));
+    assert_eq!(send(&db, 7, "hi"), Err("Sign in to Slack again to send.".into()));
 }

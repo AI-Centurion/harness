@@ -215,6 +215,9 @@ mod tests {
     #[test]
     fn copes_with_what_is_not_html() {
         assert_eq!(to_text("3 < 4 &amp; 5 &unknown; &#8364;5 &#x41; AT&T"), "3 < 4 & 5 &unknown; €5 A AT&T");
+        assert_eq!(to_text("&lt;&gt;&quot;&apos;&lsquo;&rsquo;&ldquo;&rdquo;&ndash;&mdash;&hellip;&bull;&middot;"), "<>\"'‘’“”–—…•·");
+        assert_eq!(to_text("&copy;&reg;&trade;&euro;&pound;&deg;&eacute;&egrave;&agrave;&ccedil;&ouml;&uuml;&auml;&szlig;&ntilde;"), "©®™€£°éèàçöüäßñ");
+        assert_eq!(to_text("a&zwnj;&zwj;&shy;b"), "ab");
         assert_eq!(to_text("a<!-- <p>no</p> -->b<a title=\"x > y\" href='z'>c</a><style>never closed"), "abc");
         assert_eq!(to_text("Zażółć <"), "Zażółć <");
         assert_eq!(to_text("\u{200c} \u{200c}Sale"), "Sale");

@@ -14,7 +14,37 @@ pub struct Account {
     pub run: u64,
 }
 
-static ACCOUNT: LazyLock<Mutex<Account>> = LazyLock::new(|| Mutex::new(Account { status: with_state("unlinked", None), run: 0 }));
+impl Account {
+    pub fn unlinked() -> Account {
+        Account { status: with_state("unlinked", None), run: 0 }
+    }
+
+    /// Shows `status`, unless `run` has ended; whether it has not.
+    pub fn show(&mut self, run: u64, status: Status) -> bool {
+        let is_current = self.run == run;
+        if is_current {
+            self.status = status;
+        }
+        is_current
+    }
+
+    /// Starts a new run that shows `state`, unless the account is linked or being linked.
+    pub fn begin(&mut self, state: &str) -> Option<u64> {
+        if self.status.state != "unlinked" {
+            return None;
+        }
+        self.replace_run(state);
+        Some(self.run)
+    }
+
+    /// Ends the run there is for a new one, which shows `state`.
+    pub fn replace_run(&mut self, state: &str) {
+        self.run += 1;
+        self.status = with_state(state, None);
+    }
+}
+
+static ACCOUNT: LazyLock<Mutex<Account>> = LazyLock::new(|| Mutex::new(Account::unlinked()));
 
 pub fn with_state(state: &str, error: Option<String>) -> Status {
     Status { state: state.into(), code: None, emoji: None, account: None, error }
@@ -28,25 +58,14 @@ pub fn status() -> Status {
     account().status.clone()
 }
 
-/// Shows `status`, unless `run` has ended; whether it has not.
+/// `Account::show` on the signed-in account.
 pub fn show(run: u64, status: Status) -> bool {
-    let mut account = account();
-    let is_current = account.run == run;
-    if is_current {
-        account.status = status;
-    }
-    is_current
+    account().show(run, status)
 }
 
-/// Starts a new run that shows `state`, unless the account is linked or being linked.
+/// `Account::begin` on the signed-in account.
 pub fn begin(state: &str) -> Option<u64> {
-    let mut account = account();
-    if account.status.state != "unlinked" {
-        return None;
-    }
-    account.run += 1;
-    account.status = with_state(state, None);
-    Some(account.run)
+    account().begin(state)
 }
 
 /// Makes `change`, unless `run` has ended. Signing out waits for it, so nothing comes back after that.
