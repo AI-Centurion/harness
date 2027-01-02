@@ -66,6 +66,11 @@ impl Helper {
         }
     }
 
+    /// The service's name, as the user knows it.
+    pub fn name(&self) -> &'static str {
+        self.service.name
+    }
+
     pub fn status(&self) -> Status {
         self.status.lock().unwrap().clone()
     }

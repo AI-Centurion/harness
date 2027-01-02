@@ -39,7 +39,7 @@ test("Claude cannot be brought in before the triager has found a project for it"
 test("a triaged conversation with no project says Claude has nowhere to work", () => {
   show({ projects: [] });
   expect(button("Bring in Claude").hasAttribute("disabled")).toBe(true);
-  expect(document.querySelector(".slack-claude")?.textContent).toMatch(/No project matches it/);
+  expect(document.querySelector(".claude-buttons")?.textContent).toMatch(/No project matches it/);
 });
 
 test("with Claude in, the line sits under the last message it has seen and Update gives it the ones below", () => {

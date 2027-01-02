@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { ChatDrawer, SharedChat, ShownPaneContext, type Chat, type ChatInfo, type ChatList, type SharedChatState, type OpenVote, type ShownPane } from "../chat";
+import { inboxAnswers } from "../mock/inbox";
 import { SLACK_THREADS } from "../mock/slack";
 import { CHATS, GUEST_ME, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "../mock/shared";
 import { MeContext, type Whoami } from "../sharing";
@@ -48,6 +49,9 @@ export const PROJECTS = [
 ];
 export const SLACK_PROJECTS = PROJECTS.map((p) => ({ ...p, archived: false }));
 
+export const NO_CLAUDE_NEWS = { asking: new Set<number>(), finished: new Set<number>(), waiting: new Set<number>(), anyWaiting: false };
+const [MARIA] = inboxAnswers.inbox_conversations();
+
 export const SHOWN: ShownPane = { kind: "log", key: "sid-x/tx", name: "Queue jump with Daniel", pane: "%3" };
 
 beforeEach(() => {
@@ -87,7 +91,7 @@ export function stub(over: Partial<SharedChatState> = {}): SharedChatState {
     comments: { threads: [], current: null, comments: [], firstUnreadId: null, pick: vi.fn(), end: vi.fn(async () => {}), reply: vi.fn(async () => {}), refresh: vi.fn() },
     pickSlack: (id) => state.slack.pick(id),
     pickComment: (id) => state.comments.pick(id),
-    inbox: { conversations: [], tabs: [], current: null, messages: [], end: vi.fn(async () => {}), mute: vi.fn(async () => {}), open: vi.fn(async () => {}), refresh: vi.fn() },
+    inbox: { conversations: [], tabs: [], current: null, news: NO_CLAUDE_NEWS, messages: [], end: vi.fn(async () => {}), mute: vi.fn(async () => {}), open: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => MARIA), setProjects: vi.fn(async () => MARIA), refresh: vi.fn() },
     pickInbox: vi.fn(),
     openInbox: vi.fn(async () => {}),
     openSlack: vi.fn(),

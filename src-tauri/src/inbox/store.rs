@@ -24,6 +24,8 @@ pub fn create_tables(c: &Connection) -> Result<(), String> {
             file_name TEXT NOT NULL, mime TEXT NOT NULL, sent_at INTEGER NOT NULL, service_data TEXT NOT NULL,
             edited INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0,
             UNIQUE (conversation, service_id));
+         CREATE TABLE IF NOT EXISTS inbox_conversation_projects (
+            conversation INTEGER NOT NULL, project TEXT NOT NULL, PRIMARY KEY (conversation, project));
          CREATE INDEX IF NOT EXISTS inbox_messages_by_time ON inbox_messages (conversation, sent_at);",
     )
     .map_err(text)?;
@@ -31,6 +33,11 @@ pub fn create_tables(c: &Connection) -> Result<(), String> {
     let has_tabs = c.prepare("SELECT tab_opened_at FROM inbox_conversations").is_ok();
     if !has_tabs {
         c.execute_batch("ALTER TABLE inbox_conversations ADD COLUMN tab_opened_at INTEGER; UPDATE inbox_conversations SET tab_opened_at = id WHERE NOT muted;").map_err(text)?;
+    }
+    // The conversation the user brought Claude in as, and the messages it has been given (claude.rs).
+    let has_claude = c.prepare("SELECT agent_item FROM inbox_conversations").is_ok();
+    if !has_claude {
+        c.execute_batch("ALTER TABLE inbox_conversations ADD COLUMN agent_item INTEGER; ALTER TABLE inbox_messages ADD COLUMN seen_by_claude INTEGER NOT NULL DEFAULT 0;").map_err(text)?;
     }
     Ok(())
 }
@@ -156,6 +163,7 @@ pub fn save(c: &Connection, service: &str, u: &Update) -> Result<(), String> {
 
 /// Forgets everything that came from `service`.
 pub fn clear(c: &Connection, service: &str) -> Result<(), String> {
+    c.execute("DELETE FROM inbox_conversation_projects WHERE conversation IN (SELECT id FROM inbox_conversations WHERE service = ?1)", [service]).map_err(text)?;
     c.execute("DELETE FROM inbox_messages WHERE conversation IN (SELECT id FROM inbox_conversations WHERE service = ?1)", [service]).map_err(text)?;
     c.execute("DELETE FROM inbox_conversations WHERE service = ?1", [service]).map_err(text)?;
     c.execute("DELETE FROM inbox_people WHERE service = ?1", [service]).map_err(text)?;
@@ -178,11 +186,17 @@ pub struct Conversation {
     pub last_from_me: bool,
     pub last_at: i64,
     pub tab_opened_at: Option<i64>,
+    /// The projects the user says it is about, in the order picked.
+    pub projects: Vec<String>,
+    /// The conversation the user brought Claude into it as, while that conversation runs.
+    pub agent_item: Option<i64>,
 }
 
 const CONVERSATIONS: &str = "SELECT v.id, v.service, v.address, COALESCE(NULLIF(v.name, ''), p.name, 'Unnamed group'), v.is_group, v.muted,
         (SELECT COUNT(*) FROM inbox_messages u WHERE u.conversation = v.id AND NOT u.read),
-        CASE WHEN m.deleted THEN 'Message deleted' WHEN m.text = '' THEN m.file_name ELSE m.text END, m.kind, m.from_me, m.sent_at, v.tab_opened_at
+        CASE WHEN m.deleted THEN 'Message deleted' WHEN m.text = '' THEN m.file_name ELSE m.text END, m.kind, m.from_me, m.sent_at, v.tab_opened_at,
+        (SELECT json_group_array(project ORDER BY rowid) FROM inbox_conversation_projects WHERE conversation = v.id),
+        (SELECT q.id FROM queue_items q WHERE q.id = v.agent_item AND q.archived_at IS NULL AND q.state = 'talking')
     FROM inbox_conversations v
     JOIN inbox_messages m ON m.id = (SELECT id FROM inbox_messages WHERE conversation = v.id ORDER BY sent_at DESC, id DESC LIMIT 1)
     LEFT JOIN inbox_people p ON p.service = v.service AND p.address = v.address AND NOT v.is_group";
@@ -201,6 +215,8 @@ fn conversation_row(r: &Row) -> rusqlite::Result<Conversation> {
         last_from_me: r.get(9)?,
         last_at: r.get(10)?,
         tab_opened_at: r.get(11)?,
+        projects: serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or_default(),
+        agent_item: r.get(13)?,
     })
 }
 
@@ -234,10 +250,12 @@ pub struct Message {
     pub deleted: bool,
     #[serde(skip)]
     pub conversation: i64,
+    /// Whether the conversation's Claude has been given it.
+    pub seen_by_claude: bool,
 }
 
 const MESSAGES: &str = "SELECT m.id, m.service_id, COALESCE(p.name, 'Unknown number'), m.from_me, m.kind, m.text, m.file_name, m.mime, m.sent_at,
-        m.service_data, m.edited, m.deleted, m.conversation
+        m.service_data, m.edited, m.deleted, m.conversation, m.seen_by_claude
     FROM inbox_messages m JOIN inbox_conversations v ON v.id = m.conversation
     LEFT JOIN inbox_people p ON p.service = v.service AND p.address = m.sender";
 
@@ -256,6 +274,7 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
         edited: r.get(10)?,
         deleted: r.get(11)?,
         conversation: r.get(12)?,
+        seen_by_claude: r.get(13)?,
     })
 }
 
@@ -285,3 +304,30 @@ pub fn read(c: &Connection, conversation: i64) -> Result<Vec<Message>, String> {
 pub fn set_muted(c: &Connection, conversation: i64, muted: bool) -> Result<(), String> {
     c.execute("UPDATE inbox_conversations SET muted = ?2, tab_opened_at = CASE WHEN ?2 THEN NULL ELSE tab_opened_at END WHERE id = ?1", params![conversation, muted]).map(|_| ()).map_err(text)
 }
+
+/// The user's pick of the projects the conversation is about, in order.
+pub fn set_projects(c: &Connection, conversation: i64, projects: &[String]) -> Result<(), String> {
+    let t = c.unchecked_transaction().map_err(text)?;
+    t.execute("DELETE FROM inbox_conversation_projects WHERE conversation = ?1", [conversation]).map_err(text)?;
+    for p in projects {
+        t.execute("INSERT OR IGNORE INTO inbox_conversation_projects (conversation, project) VALUES (?1, ?2)", params![conversation, p]).map_err(text)?;
+    }
+    t.commit().map_err(text)
+}
+
+/// Records the queue item the user brought Claude in as. It has been given no message yet.
+pub fn set_agent(c: &Connection, conversation: i64, item: i64) -> Result<(), String> {
+    c.execute("UPDATE inbox_conversations SET agent_item = ?2 WHERE id = ?1", [conversation, item]).map_err(text)?;
+    c.execute("UPDATE inbox_messages SET seen_by_claude = 0 WHERE conversation = ?1", [conversation]).map(|_| ()).map_err(text)
+}
+
+/// Marks as seen the messages Claude was given, `given`, and any older ones there was no room for. A message that came
+/// in meanwhile stays unseen.
+pub fn mark_seen_by_claude(c: &Connection, conversation: i64, given: &[Message]) -> Result<(), String> {
+    let Some(newest) = given.iter().map(|m| m.id).max() else { return Ok(()) };
+    c.execute("UPDATE inbox_messages SET seen_by_claude = 1 WHERE conversation = ?1 AND id <= ?2", [conversation, newest]).map(|_| ()).map_err(text)
+}
+
+#[cfg(test)]
+#[path = "store_tests.rs"]
+mod tests;

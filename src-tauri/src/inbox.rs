@@ -1,8 +1,9 @@
 //! The inbox: people's messages from the services the user connects, for reading and replying in Harness. What it keeps
-//! (store.rs) says nothing specific to one service; each service has a helper program (helper.rs). Claude drafts a reply
-//! (draft.rs) only when asked, and only the user's Send button sends.
+//! (store.rs) says nothing specific to one service; each service has a helper program (helper.rs). Claude reads a
+//! conversation (claude.rs) only when the user brings it in, and only the user's Send button sends.
 
-pub(crate) mod draft;
+pub(crate) mod claude;
+mod claude_prompt;
 pub(crate) mod google_messages;
 pub(crate) mod helper;
 pub(crate) mod instagram;

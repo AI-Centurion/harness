@@ -4,7 +4,7 @@
 use tauri::{AppHandle, State};
 
 use crate::inbox::store::{self, Conversation, Message};
-use crate::inbox::{draft, google_messages, helper::Status, helper_of, instagram, MessagingEnabled, GOOGLE_MESSAGES, INSTAGRAM, WHATSAPP};
+use crate::inbox::{claude, google_messages, helper::Status, helper_of, instagram, MessagingEnabled, whatsapp, GOOGLE_MESSAGES, INSTAGRAM, WHATSAPP};
 use crate::{with_db, Db};
 
 /// Whether messaging is on for this user (feature_flags.rs).
@@ -26,6 +26,7 @@ pub(crate) fn link_whatsapp(app: AppHandle) {
 
 #[tauri::command(async)]
 pub(crate) fn unlink_whatsapp(app: AppHandle) -> Result<(), String> {
+    claude::end_all(&app, whatsapp::WHATSAPP.id)?;
     WHATSAPP.unlink(&app)
 }
 
@@ -43,6 +44,7 @@ pub(crate) fn link_google_messages(app: AppHandle) {
 #[tauri::command(async)]
 pub(crate) fn unlink_google_messages(app: AppHandle) -> Result<(), String> {
     google_messages::SIGN_IN.close(&app);
+    claude::end_all(&app, google_messages::GOOGLE_MESSAGES.id)?;
     GOOGLE_MESSAGES.unlink(&app)
 }
 
@@ -60,6 +62,7 @@ pub(crate) fn link_instagram(app: AppHandle) {
 #[tauri::command(async)]
 pub(crate) fn unlink_instagram(app: AppHandle) -> Result<(), String> {
     instagram::SIGN_IN.close(&app);
+    claude::end_all(&app, instagram::INSTAGRAM.id)?;
     INSTAGRAM.unlink(&app)
 }
 
@@ -103,14 +106,19 @@ pub(crate) fn open_inbox_conversation(db: State<Db>, conversation: i64) -> Resul
     with_db(&db, |c| store::set_tab(c, conversation, true))
 }
 
-/// Closes the conversation's tab; a new message opens it again.
+/// Ends the conversation's Claude, if it runs, and closes its tab; a new message opens the tab again, without a Claude.
+/// If Claude cannot be ended, the tab stays open.
 #[tauri::command(async)]
-pub(crate) fn end_inbox_conversation(db: State<Db>, conversation: i64) -> Result<(), String> {
-    with_db(&db, |c| store::set_tab(c, conversation, false))
+pub(crate) fn end_inbox_conversation(app: AppHandle, conversation: i64) -> Result<(), String> {
+    claude::end_then(&app, conversation, |c| store::set_tab(c, conversation, false))
 }
 
+/// Muting closes the tab too, so it ends the conversation's Claude as End does.
 #[tauri::command(async)]
-pub(crate) fn mute_inbox_conversation(db: State<Db>, conversation: i64, muted: bool) -> Result<(), String> {
+pub(crate) fn mute_inbox_conversation(app: AppHandle, db: State<Db>, conversation: i64, muted: bool) -> Result<(), String> {
+    if muted {
+        return claude::end_then(&app, conversation, |c| store::set_muted(c, conversation, true));
+    }
     with_db(&db, |c| store::set_muted(c, conversation, muted))
 }
 
@@ -121,9 +129,20 @@ pub(crate) fn send_inbox_message(db: State<Db>, conversation: i64, text: String)
     helper_of(&conversation).send(&conversation, &text)
 }
 
-/// Claude's draft of the next reply, which nothing sends.
+/// Starts the conversation's Claude, given its messages so far; the user's button, after reading them.
 #[tauri::command(async)]
-pub(crate) fn draft_inbox_reply(app: AppHandle, db: State<Db>, conversation: i64, guidance: String) -> Result<String, String> {
-    let (conversation, messages) = with_db(&db, |c| Ok((store::conversation(c, conversation)?, store::messages(c, conversation, 40)?)))?;
-    draft::reply(&app, &conversation, &messages, &guidance)
+pub(crate) fn bring_claude_into_inbox_conversation(app: AppHandle, conversation: i64) -> Result<Conversation, String> {
+    claude::bring_in(&app, conversation)
+}
+
+/// Gives the conversation's Claude the messages it has not seen.
+#[tauri::command(async)]
+pub(crate) fn update_inbox_claude(app: AppHandle, conversation: i64) -> Result<Conversation, String> {
+    claude::update(&app, conversation)
+}
+
+/// The user's pick of the projects the conversation is about: the ones Bring in Claude gives Claude.
+#[tauri::command(async)]
+pub(crate) fn set_inbox_projects(db: State<Db>, conversation: i64, projects: Vec<String>) -> Result<Conversation, String> {
+    with_db(&db, |c| store::set_projects(c, conversation, &projects).and_then(|_| store::conversation(c, conversation)))
 }

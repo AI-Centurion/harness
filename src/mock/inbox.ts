@@ -3,10 +3,10 @@ import type { Conversation, Message } from "../inbox/types";
 // The inbox's commands answered with made-up chats.
 const now = Math.floor(Date.now() / 1000);
 const conversation = (id: number, name: string, last_text: string, more: Partial<Conversation> = {}): Conversation => ({
-  id, service: "whatsapp", name, group: false, muted: false, tab_opened_at: id, unread: 0, last_text, last_kind: "text", last_from_me: false, last_at: now - id * 3000, ...more,
+  id, service: "whatsapp", name, group: false, muted: false, tab_opened_at: id, unread: 0, last_text, last_kind: "text", last_from_me: false, last_at: now - id * 3000, projects: [], agent_item: null, ...more,
 });
 const message = (id: number, text: string, more: Partial<Message> = {}): Message => ({
-  id, sender: "Maria Smith", from_me: false, kind: "text", text, file_name: "", mime: "", sent_at: now - 9000 + id * 300, edited: false, deleted: false, ...more,
+  id, sender: "Maria Smith", from_me: false, kind: "text", text, file_name: "", mime: "", sent_at: now - 9000 + id * 300, edited: false, deleted: false, seen_by_claude: false, ...more,
 });
 const conversations = [
   conversation(1, "Maria Smith", "Could you look at the new lease today?", { unread: 2 }),
@@ -34,12 +34,30 @@ export const inboxAnswers = {
   end_inbox_conversation: () => null,
   mute_inbox_conversation: () => null,
   send_inbox_message: () => null,
-  draft_inbox_reply: () => "Hi Maria, I'll read it this afternoon and come back to you by [time].",
 };
 
-// `inboxAnswers` for a user messaging is on for, or one it is off for, who has no conversations.
-export const inboxAnswersWith = (messagingOn: boolean) => ({
-  ...inboxAnswers,
-  messaging_enabled: () => messagingOn,
-  inbox_conversations: () => (messagingOn ? conversations : []),
-});
+type Args = Record<string, unknown>;
+
+// The queue item Bring in Claude starts.
+const INBOX_CLAUDE = 117;
+
+// `inboxAnswers` for a user messaging is on for, who can pick a conversation's projects and bring Claude in, or one it is
+// off for, who has no conversations.
+export function inboxAnswersWith(messagingOn: boolean) {
+  let current = conversations;
+  const seen = new Set<number>();
+  const change = (id: number, to: Partial<Conversation>) => {
+    current = current.map((c) => (c.id === id ? { ...c, ...to } : c));
+    return current.find((c) => c.id === id);
+  };
+  const given = (a: Args) => a as { conversation: number; projects: string[] };
+  return {
+    ...inboxAnswers,
+    messaging_enabled: () => messagingOn,
+    inbox_conversations: () => (messagingOn ? current : []),
+    inbox_messages: (a: Args) => messages.map((m) => ({ ...m, seen_by_claude: seen.has(given(a).conversation) && m.id < messages.length })),
+    set_inbox_projects: (a: Args) => change(given(a).conversation, { projects: given(a).projects }),
+    bring_claude_into_inbox_conversation: (a: Args) => (seen.add(given(a).conversation), change(given(a).conversation, { agent_item: INBOX_CLAUDE })),
+    update_inbox_claude: (a: Args) => change(given(a).conversation, {}),
+  };
+}

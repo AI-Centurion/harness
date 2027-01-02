@@ -314,8 +314,8 @@ const LightbulbIcon = ({ label }: { label?: string }) => (
   </Icon>
 );
 
-const TalkIcon = () => (
-  <Icon>
+const TalkIcon = ({ label }: { label?: string }) => (
+  <Icon label={label}>
     <BubbleShape />
   </Icon>
 );

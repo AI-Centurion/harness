@@ -261,10 +261,13 @@ test.describe("desktop", () => {
     await expect(page).toHaveScreenshot("busy-queue-jira-filters.png");
   });
 
-  test("Settings connects Jira and shows who is connected", async ({ page }) => {
+  test("Settings connects Jira, once checked on the Connections page, and shows who is connected", async ({ page }) => {
     await open(page, "empty");
-    await openJiraSettings(page);
+    await page.locator("#nav").getByRole("button", { name: "Settings" }).click();
     const dialog = page.getByRole("dialog");
+    await dialog.getByRole("tab", { name: "Connections" }).click();
+    await dialog.getByRole("checkbox", { name: "Jira" }).check();
+    await dialog.getByRole("tab", { name: "Jira" }).click();
     await expect(dialog.getByLabel("Site")).toBeVisible();
     expect(await clipped(page, ["dialog"])).toEqual([]);
     await expect(page).toHaveScreenshot("empty-jira-settings.png");

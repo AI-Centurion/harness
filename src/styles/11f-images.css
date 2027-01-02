@@ -85,7 +85,7 @@
   }
 
   .chat-send button,
-  .slack-claude button {
+  .claude-buttons button {
     min-height: 44px;
   }
 

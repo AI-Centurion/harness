@@ -8,13 +8,12 @@
 
 use std::sync::Mutex;
 
-use rusqlite::Connection;
 use tauri::{AppHandle, Manager};
 
-use super::agent_prompt::{first_message, unseen, unseen_message, Project};
+use super::agent_prompt::{first_message, unseen, unseen_message};
 use super::{api, images, store, token};
 use crate::db::{self, SlackMessage, SlackThread, REPLY_CHANNEL};
-use crate::{queue, with_db, Db};
+use crate::{conversation_projects, queue, with_db, Db};
 
 /// Held while a thread's Claude starts or ends, so ending a tab whose Claude is still starting waits for it, then
 /// ends it too.
@@ -32,7 +31,7 @@ pub fn bring_in(app: &AppHandle, id: i64) -> Result<SlackThread, String> {
         return Err("No project matches this conversation, so Claude has no folder to work in.".into());
     }
     let messages = given(&thread, with_db(&db, |c| db::slack_messages(c, id))?);
-    let projects = with_db(&db, |c| projects_of(c, &thread))?;
+    let projects = with_db(&db, |c| conversation_projects::find(c, &thread.projects))?;
     let voice = with_db(&db, store::voice)?.map(|v| v.guide);
     let text = first_message(&thread, &projects, voice.as_deref(), &messages, &images::paths(app, &messages));
     let system = with_db(&db, db::system_project)?;
@@ -88,12 +87,4 @@ pub fn send(db: &Db, item: i64, text: &str) -> Result<(), String> {
     }
     let reply_ts = (thread.reply_to != REPLY_CHANNEL).then_some(thread.thread_ts.as_str());
     api::post_message(&token::access(db)?, &thread.channel, text, reply_ts)
-}
-
-/// The thread's projects, in the triager's order, each with the folders of its contexts; archived ones too, as the
-/// triager and the user may pick them.
-pub(super) fn projects_of(conn: &Connection, thread: &SlackThread) -> Result<Vec<Project>, String> {
-    let all = db::list_projects(conn, true)?;
-    let project = |p: &db::Project| Project { name: p.name.clone(), folders: p.project_contexts.iter().map(|f| f.path.clone()).collect() };
-    Ok(thread.projects.iter().filter_map(|wanted| all.iter().find(|p| &p.id == wanted)).map(project).collect())
 }

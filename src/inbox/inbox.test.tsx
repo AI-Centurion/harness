@@ -1,14 +1,21 @@
 // WhatsApp conversations in Collaborate: their tabs, the list that finds one, and the open conversation with its reply box.
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { backend, button, calls, chat, stub, tab } from "../chat/chat.helpers";
-import { inboxAnswers } from "../mock/inbox";
+import { backend, button, calls, chat, NO_CLAUDE_NEWS, stub, tab } from "../chat/chat.helpers";
+import { openTab } from "../app/openTab";
+import { inboxAnswers, inboxAnswersWith } from "../mock/inbox";
 import { GUEST_ME } from "../mock/shared";
+import { type Conversation } from "./types";
+import { useInbox } from "./useInbox";
 
 const conversations = inboxAnswers.inbox_conversations();
 const [MARIA, OAK_STREET] = conversations;
-const inboxState = (over = {}) => ({ conversations, tabs: conversations.filter((c) => c.tab_opened_at !== null), current: null, messages: [], end: vi.fn(async () => {}), mute: vi.fn(async () => {}), open: vi.fn(async () => {}), refresh: vi.fn(), ...over });
-const openOnMaria = (over = {}) => stub({ inbox: inboxState({ current: MARIA, messages: inboxAnswers.inbox_messages(), ...over }) });
+const inboxState = (over = {}) => ({ conversations, tabs: conversations.filter((c) => c.tab_opened_at !== null), current: null, news: NO_CLAUDE_NEWS, messages: [], end: vi.fn(async () => {}), mute: vi.fn(async () => {}), open: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => MARIA), setProjects: vi.fn(async () => MARIA), refresh: vi.fn(), ...over });
+// Collaborate with Maria's conversation picked. `maria`: how her conversation differs from the mock's.
+const openOnMaria = (maria: Partial<Conversation> = {}, messages = inboxAnswers.inbox_messages()) => {
+  const current = { ...MARIA, ...maria };
+  return stub({ inbox: inboxState({ current, tabs: [current], messages }) });
+};
 const press = (name: string) => act(async () => void fireEvent.click(button(name)));
 
 test("each open conversation has a tab, with a dot while it is unread, and a click picks it", () => {
@@ -22,10 +29,10 @@ test("each open conversation has a tab, with a dot while it is unread, and a cli
   expect(shared.pickInbox).toHaveBeenCalledWith(MARIA.id);
 });
 
-test("the WhatsApp button lists every conversation; a search narrows it, and picking one opens it and closes the list", async () => {
+test("the Messages button lists every conversation; a search narrows it, and picking one opens it and closes the list", async () => {
   const shared = stub({ inbox: inboxState() });
   chat(shared);
-  fireEvent.click(button("WhatsApp"));
+  fireEvent.click(button("Messages"));
   const list = screen.getByRole("list", { name: "Conversations" });
   expect(list.children).toHaveLength(conversations.length);
   fireEvent.change(screen.getByRole("searchbox", { name: "Search names" }), { target: { value: "oak" } });
@@ -35,9 +42,9 @@ test("the WhatsApp button lists every conversation; a search narrows it, and pic
   expect(screen.queryByRole("list", { name: "Conversations" })).toBeNull();
 });
 
-test("a guest gets no WhatsApp button", () => {
+test("a guest gets no Messages button", () => {
   chat(stub({ inbox: inboxState() }), GUEST_ME);
-  expect(screen.queryByRole("button", { name: "WhatsApp" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Messages" })).toBeNull();
 });
 
 test("the picked conversation shows its messages in place of the chat's, and can be muted and ended", async () => {
@@ -52,17 +59,12 @@ test("the picked conversation shows its messages in place of the chat's, and can
   expect(shared.inbox.end).toHaveBeenCalledWith(MARIA.id);
 });
 
-test("Claude's draft fills the reply box and can be undone; only Send sends", async () => {
+test("only Send sends the reply, and empties the box", async () => {
   backend(inboxAnswers);
   const shared = openOnMaria();
   chat(shared);
   const reply = screen.getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement;
   fireEvent.change(reply, { target: { value: "this afternoon" } });
-  await press("Draft with Claude");
-  expect(calls("draft_inbox_reply")).toEqual([{ conversation: MARIA.id, guidance: "this afternoon" }]);
-  expect(reply.value).toBe(inboxAnswers.draft_inbox_reply());
-  await press("Undo draft");
-  expect(reply.value).toBe("this afternoon");
   expect(calls("send_inbox_message")).toEqual([]);
   await press("Send");
   expect(calls("send_inbox_message")).toEqual([{ conversation: MARIA.id, text: "this afternoon" }]);
@@ -78,4 +80,67 @@ test("a reply that could not be sent stays in the box, with the error shown", as
   await press("Send");
   expect(screen.getByText("WhatsApp is disconnected")).toBeTruthy();
   expect(reply.value).toBe("Hello");
+});
+
+test("Bring in Claude starts it on a conversation whose projects are picked", async () => {
+  const shared = openOnMaria({ projects: ["api"] });
+  chat(shared);
+  expect(button("Chat context: Billing API")).toBeTruthy();
+  await press("Bring in Claude");
+  expect(shared.inbox.bringIn).toHaveBeenCalledWith(MARIA.id);
+});
+
+test("with no project picked, Bring in Claude asks for them, then saves them and starts it", async () => {
+  const shared = openOnMaria();
+  chat(shared);
+  await press("Bring in Claude");
+  expect(shared.inbox.bringIn).not.toHaveBeenCalled();
+  const dialog = screen.getByRole("dialog", { name: "Projects in Maria Smith" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Site" }));
+  await act(async () => void fireEvent.click(within(dialog).getByRole("button", { name: "Bring in Claude" })));
+  expect(shared.inbox.setProjects).toHaveBeenCalledWith(MARIA.id, ["site"]);
+  expect(shared.inbox.bringIn).toHaveBeenCalledWith(MARIA.id);
+});
+
+test("the projects button changes the projects without bringing Claude in", async () => {
+  const shared = openOnMaria();
+  chat(shared);
+  await press("Chat context: no projects");
+  const dialog = screen.getByRole("dialog", { name: "Projects in Maria Smith" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Site" }));
+  await act(async () => void fireEvent.click(within(dialog).getByRole("button", { name: "Save" })));
+  expect(shared.inbox.setProjects).toHaveBeenCalledWith(MARIA.id, ["site"]);
+  expect(shared.inbox.bringIn).not.toHaveBeenCalled();
+});
+
+test("with Claude in, a line sits above the first message it has not seen, and Update gives it those", async () => {
+  const messages = inboxAnswers.inbox_messages().map((m, i) => ({ ...m, seen_by_claude: i < 3 }));
+  const shared = openOnMaria({ projects: ["api"], agent_item: 117 }, messages);
+  chat(shared);
+  expect(screen.getByText("claude unseen from this point").nextElementSibling!.textContent).toContain("Smith lease v3.pdf");
+  await press("Update with unseen messages (2)");
+  expect(shared.inbox.update).toHaveBeenCalledWith(MARIA.id);
+});
+
+test("a tab whose Claude waits for the user has a red dot", () => {
+  const waiting = new Set([MARIA.id]);
+  chat(stub({ inbox: inboxState({ news: { ...NO_CLAUDE_NEWS, asking: waiting, waiting, anyWaiting: true } }) }));
+  expect(screen.getByRole("img", { name: "2 unread, Claude is waiting for you" }).className).toContain("claude-needs-you");
+});
+
+test("the queue and main pane keep to the conversation's projects, or to none while none is picked", () => {
+  const withProjects = openOnMaria({ projects: ["api"], agent_item: 117 });
+  expect(openTab(withProjects, false)).toMatchObject({ key: `inbox:${MARIA.id}`, projects: ["api"], claudeItem: 117 });
+  expect(openTab(openOnMaria(), false)).toBeNull();
+});
+
+test("picking projects and bringing Claude in ask the Mac, then read the conversation again", async () => {
+  backend(inboxAnswersWith(true));
+  const { result } = renderHook(() => useInbox(true, false, MARIA.id, true, [], vi.fn()));
+  await waitFor(() => expect(result.current.current?.id).toBe(MARIA.id));
+  await act(async () => void (await result.current.setProjects(MARIA.id, ["api"])));
+  await act(() => result.current.bringIn(MARIA.id));
+  await waitFor(() => expect(result.current.current).toMatchObject({ projects: ["api"], agent_item: 117 }));
+  await act(async () => void (await result.current.update(MARIA.id)));
+  expect(calls("update_inbox_claude")).toEqual([{ conversation: MARIA.id }]);
 });

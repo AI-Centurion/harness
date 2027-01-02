@@ -1,13 +1,12 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { tabName } from "./channelName";
-import { type SlackProject, type SlackThread } from "./types";
+import { type SlackProject } from "../slack/types";
 
-// Changes a Slack conversation's projects, which the triager picked: the ones Bring in Claude tells Claude about, the
-// first being where it works. The list is alphabetical, archived projects after the active ones and labelled as such;
+// Changes the projects of the Slack, WhatsApp or text conversation `name`, `start` being those it has: the ones Bring in
+// Claude tells Claude about, the first being where it works. `save`: what the button that saves them says. The list is alphabetical, archived projects after the active ones and labelled as such;
 // ticked projects keep their own order, and a newly ticked one goes last.
-export function SlackProjectsDialog({ thread, projects, onSave, onClose }: { thread: SlackThread; projects: SlackProject[]; onSave: (projects: string[]) => Promise<unknown>; onClose: () => void }) {
+export function ConversationProjectsDialog({ name, start, projects, save: saveLabel = "Save", onSave, onClose }: { name: string; start: string[]; projects: SlackProject[]; save?: string; onSave: (projects: string[]) => Promise<unknown>; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [picked, setPicked] = useState(thread.projects);
+  const [picked, setPicked] = useState(start);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => dialog.current?.showModal(), []);
@@ -26,9 +25,9 @@ export function SlackProjectsDialog({ thread, projects, onSave, onClose }: { thr
   const byName = [...projects].sort((a, b) => a.name.localeCompare(b.name));
   const listed = [...byName.filter((p) => !p.archived), ...byName.filter((p) => p.archived)];
   return (
-    <dialog ref={dialog} className="connect" aria-labelledby="slack-projects-title" onClose={onClose}>
+    <dialog ref={dialog} className="connect" aria-labelledby="conversation-projects-title" onClose={onClose}>
       <form onSubmit={save}>
-        <h2 id="slack-projects-title">Projects in {tabName(thread)}</h2>
+        <h2 id="conversation-projects-title">Projects in {name}</h2>
         <p>Bring in Claude tells Claude about these projects, and starts it in the first one.</p>
         <ul className="list chat-context-list">
           {listed.map((p) => (
@@ -47,7 +46,7 @@ export function SlackProjectsDialog({ thread, projects, onSave, onClose }: { thr
             Cancel
           </button>
           <button className="close" data-primary disabled={busy}>
-            Save
+            {saveLabel}
           </button>
         </div>
       </form>

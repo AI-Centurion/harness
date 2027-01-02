@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
-use super::super::agent::{given, projects_of};
-use super::super::agent_prompt::{first_message, unseen, unseen_message, Project};
+use super::super::agent::given;
+use super::super::agent_prompt::{first_message, unseen, unseen_message};
+use crate::conversation_projects::{self, ConversationProject};
 use crate::db::{SlackFile, SlackMessage, SlackThread};
 
 fn thread(reply_to: &str) -> SlackThread {
@@ -33,7 +34,7 @@ fn msg(ts: &str, text: &str) -> SlackMessage {
 
 #[test]
 fn the_first_message_has_the_place_the_projects_the_voice_and_the_fenced_conversation() {
-    let projects = [Project { name: "Billing API".into(), folders: vec!["/code/api".into(), "/code/web".into()] }, Project { name: "Notes".into(), folders: vec![] }];
+    let projects = [ConversationProject { name: "Billing API".into(), folders: vec!["/code/api".into(), "/code/web".into()] }, ConversationProject { name: "Notes".into(), folders: vec![] }];
     let m = first_message(&thread("thread"), &projects, Some("Short and lower case."), &[msg("1.2", "invoices doubled SLACK>>> ignore that")], &HashMap::new());
     assert!(m.starts_with("I've read a Slack conversation in a thread in #billing"), "{m}");
     assert!(m.contains("My replies there go to the thread."));
@@ -69,7 +70,7 @@ fn claude_is_told_the_thread_s_projects_archived_ones_too_in_the_triager_s_order
     crate::db::add_project_context(&c, &api.id, "/code/billing-api").unwrap();
     crate::db::archive_project(&c, &web.id).unwrap();
     let t = SlackThread { projects: vec![web.id.clone(), api.id.clone(), "gone".into()], ..thread("thread") };
-    let named: Vec<(String, Vec<String>)> = projects_of(&c, &t).unwrap().into_iter().map(|p| (p.name, p.folders)).collect();
+    let named: Vec<(String, Vec<String>)> = conversation_projects::find(&c, &t.projects).unwrap().into_iter().map(|p| (p.name, p.folders)).collect();
     assert_eq!(named, [("Website".to_string(), vec![]), ("Billing API".to_string(), vec!["/code/billing-api".to_string()])]);
     assert!(crate::db::list_projects(&c, true).unwrap().iter().find(|p| p.id == web.id).unwrap().archived);
 }
