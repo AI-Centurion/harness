@@ -1,6 +1,8 @@
 //! The inbox's tables: conversations, their messages, and the names of the people in them, each under the service they
 //! came from.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
@@ -124,6 +126,17 @@ pub struct Edit {
     pub from_me: bool,
     pub text: String,
     pub deleted: bool,
+    /// The photo or file that takes the place of what the message held, as when the phone has finished downloading it.
+    #[serde(default)]
+    pub media: Option<Media>,
+}
+
+#[derive(Deserialize)]
+pub struct Media {
+    pub kind: String,
+    pub file_name: String,
+    pub mime: String,
+    pub service_data: String,
 }
 
 #[derive(Deserialize)]
@@ -165,14 +178,7 @@ pub fn save(c: &Connection, service: &str, u: &Update) -> Result<(), String> {
         }
     }
     for e in &u.edits {
-        // Only the message's own sender may change it. A group admin's deletion of someone else's message is left out.
-        t.execute(
-            "UPDATE inbox_messages SET text = ?3, edited = NOT ?4, deleted = ?4
-             WHERE service_id = ?5 AND from_me = ?6 AND (from_me OR sender = ?7)
-             AND conversation = (SELECT id FROM inbox_conversations WHERE service = ?1 AND address = ?2)",
-            params![service, e.conversation, e.text, e.deleted, e.id, e.from_me, e.sender],
-        )
-        .map_err(text)?;
+        save_edit(&t, service, e)?;
     }
     for r in &u.read_up_to {
         t.execute(
@@ -186,6 +192,28 @@ pub fn save(c: &Connection, service: &str, u: &Update) -> Result<(), String> {
         t.execute("INSERT OR REPLACE INTO inbox_phone_numbers (service, address, number) VALUES (?1, ?2, ?3)", [service, &p.address, &p.number]).map_err(text)?;
     }
     t.commit().map_err(text)
+}
+
+/// Only the message's own sender may change it. A group admin's deletion of someone else's message is left out.
+fn save_edit(c: &Connection, service: &str, e: &Edit) -> Result<(), String> {
+    const ITS_MESSAGE: &str = "service_id = ?3 AND from_me = ?4 AND (from_me OR sender = ?5)
+        AND conversation = (SELECT id FROM inbox_conversations WHERE service = ?1 AND address = ?2)";
+    if let Some(m) = &e.media {
+        // Claude has seen only what the message held before. The sender changed nothing, so it is not marked edited.
+        return c
+            .execute(
+                &format!("UPDATE inbox_messages SET text = ?6, kind = ?7, file_name = ?8, mime = ?9, service_data = ?10, seen_by_claude = 0 WHERE {ITS_MESSAGE}"),
+                params![service, e.conversation, e.id, e.from_me, e.sender, e.text, m.kind, m.file_name, m.mime, m.service_data],
+            )
+            .map(|_| ())
+            .map_err(text);
+    }
+    c.execute(
+        &format!("UPDATE inbox_messages SET text = ?6, edited = NOT ?7, deleted = ?7 WHERE {ITS_MESSAGE}"),
+        params![service, e.conversation, e.id, e.from_me, e.sender, e.text, e.deleted],
+    )
+    .map(|_| ())
+    .map_err(text)
 }
 
 /// Forgets everything that came from `service`.
@@ -300,6 +328,8 @@ pub struct Message {
     pub sent_at: i64,
     #[serde(skip)]
     pub service_data: String,
+    /// Differs once other media takes the place of the message's, so that the screen loads it.
+    pub media_version: String,
     pub edited: bool,
     pub deleted: bool,
     #[serde(skip)]
@@ -314,7 +344,14 @@ const MESSAGES: &str = "SELECT m.id, m.service_id, COALESCE(p.name, 'Unknown num
     FROM inbox_messages m JOIN inbox_conversations v ON v.id = m.conversation
     LEFT JOIN inbox_people p ON p.service = v.service AND p.address = m.sender";
 
+fn media_version(service_data: &str) -> String {
+    let mut hasher = DefaultHasher::new();
+    service_data.hash(&mut hasher);
+    format!("{:x}", hasher.finish())
+}
+
 fn message_row(r: &Row) -> rusqlite::Result<Message> {
+    let service_data: String = r.get(9)?;
     Ok(Message {
         id: r.get(0)?,
         service_id: r.get(1)?,
@@ -325,7 +362,8 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
         file_name: r.get(6)?,
         mime: r.get(7)?,
         sent_at: r.get(8)?,
-        service_data: r.get(9)?,
+        media_version: media_version(&service_data),
+        service_data,
         edited: r.get(10)?,
         deleted: r.get(11)?,
         conversation: r.get(12)?,

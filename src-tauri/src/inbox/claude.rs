@@ -96,5 +96,5 @@ fn download_files(app: &AppHandle, conversation: &Conversation, messages: &[Mess
     let account = account_of(conversation);
     let wanted = |kind: &str| matches!(kind, "image" | "document");
     let files = messages.iter().rev().flat_map(|m| attached_files(m).into_iter().enumerate().filter(|(_, (kind, _))| wanted(kind)).map(move |(index, _)| (m, index)));
-    files.take(FILES_GIVEN).filter_map(|(m, index)| Some(((m.id, index), account.download(app, conversation, m, index).ok()?.display().to_string()))).collect()
+    files.take(FILES_GIVEN).filter_map(|(m, index)| Some(((m.id, index), account.download(app, conversation, m, index).ok()?.path.display().to_string()))).collect()
 }

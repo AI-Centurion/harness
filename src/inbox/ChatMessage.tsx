@@ -10,7 +10,7 @@ export function ChatMessage({ message: m, named, time, onLoad }: { message: Mess
         <em className="muted">Message deleted</em>
       ) : (
         <>
-          <MessageMedia message={m} onLoad={onLoad} />
+          <MessageMedia key={m.media_version} message={m} onLoad={onLoad} />
           {m.text && <span className="inbox-text">{m.text}</span>}
         </>
       )}

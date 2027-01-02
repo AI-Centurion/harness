@@ -1,11 +1,12 @@
 // WhatsApp conversations in Collaborate: their tabs, the list that finds one, and the open conversation with its reply box.
-import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { backend, button, calls, chat, NO_CLAUDE_NEWS, stub, tab } from "../chat/chat.helpers";
 import { openTab } from "../app/openTab";
 import { inboxAnswers, inboxAnswersWith } from "../mock/inbox";
 import { GUEST_ME } from "../mock/shared";
-import { type Conversation } from "./types";
+import { ConversationView } from "./ConversationView";
+import { type Conversation, type Message } from "./types";
 import { useInbox } from "./useInbox";
 
 const conversations = inboxAnswers.inbox_conversations();
@@ -178,4 +179,16 @@ test("a tab whose number Harness does not know cannot be renamed", () => {
   expect(screen.queryByRole("textbox", { name: /in Google Contacts/ })).toBeNull();
   fireEvent.keyDown(screen.getByRole("tab", { name: /^Maria Smith/ }), { key: "F2" });
   expect(screen.getByRole("textbox", { name: /in Google Contacts/ })).toBeTruthy();
+});
+
+test("a photo shows once the phone has downloaded it, in place of the text that stood for it", async () => {
+  backend({ ...inboxAnswers, inbox_attachment: () => "data:image/jpeg;base64,AA==" });
+  const text: Message = { ...inboxAnswers.inbox_messages()[0], id: 901, kind: "text", text: "Downloading message...", media_version: "1" };
+  const photo: Message = { ...text, kind: "image", text: "", file_name: "IMG_0135.heic", mime: "image/heic", media_version: "2" };
+  const conversationWith = (message: Message) => <ConversationView conversation={MARIA} messages={[message]} busy={false} onMute={vi.fn()} onSent={vi.fn()} onBringIn={vi.fn()} onUpdate={vi.fn()} />;
+  const { rerender } = render(conversationWith(text));
+  expect(screen.queryByRole("img", { name: "Photo" })).toBeNull();
+  rerender(conversationWith(photo));
+  expect((await screen.findByRole("img", { name: "Photo" })).getAttribute("src")).toBe("data:image/jpeg;base64,AA==");
+  expect(calls("inbox_attachment")).toEqual([{ message: 901 }]);
 });

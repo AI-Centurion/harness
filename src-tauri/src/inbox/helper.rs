@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
+use super::media_file::{self, MediaFile};
 use super::store::{self, Conversation, Message};
 use super::MessagingEnabled;
 use crate::commands::settings::data_dir;
@@ -253,11 +254,12 @@ impl Helper {
         self.ask(json!({ "type": "read", "conversation": conversation.address, "messages": messages })).map(|_| ())
     }
 
-    /// The path of the message's media on this Mac.
-    pub fn download(&self, from: &Conversation, message: &Message) -> Result<PathBuf, String> {
+    /// The message's media, as a file on this Mac.
+    pub fn download(&self, from: &Conversation, message: &Message) -> Result<MediaFile, String> {
         let command = json!({ "type": "download", "conversation": from.address, "message_id": message.service_id, "service_data": message.service_data });
         let answer = self.ask(command)?;
-        answer["file"].as_str().map(PathBuf::from).ok_or_else(|| format!("{} gave no file.", self.service.name))
+        let file = answer["file"].as_str().ok_or_else(|| format!("{} gave no file.", self.service.name))?;
+        media_file::ready_to_open(Path::new(file), &message.mime, &message.file_name)
     }
 }
 

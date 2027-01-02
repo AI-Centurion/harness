@@ -10,17 +10,18 @@ pub(crate) mod gmail;
 pub(crate) mod google_messages;
 pub(crate) mod helper;
 pub(crate) mod instagram;
+mod media_file;
 mod sign_in_window;
 pub(crate) mod store;
 pub(crate) mod whatsapp;
 
-use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use tauri::{AppHandle, Manager};
 
 use crate::{with_db, Db};
 use helper::Helper;
+use media_file::MediaFile;
 use store::{Conversation, Message};
 
 pub(crate) static WHATSAPP: LazyLock<Helper> = LazyLock::new(|| Helper::new(&whatsapp::WHATSAPP));
@@ -87,11 +88,15 @@ impl LinkedAccount {
         }
     }
 
-    /// The path on this Mac of the message's file `index`; a chat message has one at most.
-    pub(crate) fn download(&self, app: &AppHandle, from: &Conversation, message: &Message, index: usize) -> Result<PathBuf, String> {
+    /// The message's file `index` on this Mac; a chat message has one at most.
+    pub(crate) fn download(&self, app: &AppHandle, from: &Conversation, message: &Message, index: usize) -> Result<MediaFile, String> {
         match self {
             LinkedAccount::Chats(helper) => helper.download(from, message),
-            LinkedAccount::Gmail => gmail::download(app, message, index),
+            LinkedAccount::Gmail => {
+                let path = gmail::download(app, message, index)?;
+                // Gmail's files come with no type, only a name.
+                media_file::ready_to_open(&path, "application/octet-stream", &path.to_string_lossy())
+            }
         }
     }
 }

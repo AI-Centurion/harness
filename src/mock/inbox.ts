@@ -6,7 +6,7 @@ const conversation = (id: number, name: string, last_text: string, more: Partial
   id, service: "whatsapp", name, group: false, number: null, muted: false, tab_opened_at: id, unread: 0, last_text, last_kind: "text", last_from_me: false, last_at: now - id * 3000, projects: [], agent_item: null, ...more,
 });
 const message = (id: number, text: string, more: Partial<Message> = {}): Message => ({
-  id, sender: "Maria Smith", from_me: false, kind: "text", text, file_name: "", mime: "", sent_at: now - 9000 + id * 300, edited: false, deleted: false, seen_by_claude: false, email: null, ...more,
+  id, sender: "Maria Smith", from_me: false, kind: "text", text, file_name: "", mime: "", media_version: "", sent_at: now - 9000 + id * 300, edited: false, deleted: false, seen_by_claude: false, email: null, ...more,
 });
 const conversations = [
   conversation(1, "Maria Smith", "Could you look at the new lease today?", { unread: 2, number: "+44 7700 900111" }),

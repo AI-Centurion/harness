@@ -88,3 +88,31 @@ fn a_conversation_with_one_person_knows_their_number_and_keeps_the_name_the_user
     save(&c, "a", &serde_json::from_value(update("room", "Maria", false)).unwrap()).unwrap();
     assert_eq!(conversation(&c, id).unwrap().name, "Jo");
 }
+
+#[test]
+fn a_photo_takes_the_place_of_the_text_that_stood_for_it_while_the_phone_downloaded_it() {
+    let c = database();
+    let id = receive(&c, "one", 1);
+    mark_seen_by_claude(&c, id, &messages(&c, id, 300).unwrap()).unwrap();
+    let before = messages(&c, id, 300).unwrap().remove(0);
+    let edit = json!({ "edits": [{ "conversation": "maria", "id": "one", "sender": "maria", "from_me": false, "text": "", "deleted": false,
+        "media": { "kind": "image", "file_name": "IMG_0135.heic", "mime": "image/heic", "service_data": "address" } }] });
+    save(&c, "whatsapp", &serde_json::from_value(edit).unwrap()).unwrap();
+    let after = messages(&c, id, 300).unwrap().remove(0);
+    assert_eq!((after.id, after.kind.as_str(), after.text.as_str(), after.edited), (before.id, "image", "", false));
+    assert_eq!((after.file_name.as_str(), after.mime.as_str(), after.service_data.as_str()), ("IMG_0135.heic", "image/heic", "address"));
+    assert_ne!(after.media_version, before.media_version);
+    assert!(!after.seen_by_claude);
+}
+
+#[test]
+fn an_edit_without_media_changes_the_text_of_its_senders_message_only() {
+    let c = database();
+    let id = receive(&c, "one", 1);
+    for (sender, text) in [("tom", "not his"), ("maria", "changed")] {
+        let edit = json!({ "edits": [{ "conversation": "maria", "id": "one", "sender": sender, "from_me": false, "text": text, "deleted": false }] });
+        save(&c, "whatsapp", &serde_json::from_value(edit).unwrap()).unwrap();
+        let m = messages(&c, id, 300).unwrap().remove(0);
+        assert_eq!((m.text.as_str(), m.edited), if sender == "tom" { ("one", false) } else { ("changed", true) });
+    }
+}
