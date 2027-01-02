@@ -83,3 +83,20 @@ test("with Claude in, a line sits above the first email it has not seen", async 
   expect(screen.getByText("claude unseen from this point").nextElementSibling!.textContent).toContain("clause 7");
   expect(button("Update with unseen messages (1)")).toBeTruthy();
 });
+
+test("an Outlook thread shows its own account, quotes, files and reply to all, as a Gmail thread does", async () => {
+  const quote = inboxAnswers.inbox_conversations().find((c) => c.service === "outlook")!;
+  const emails = inboxAnswers.inbox_messages({ conversation: quote.id });
+  const newest = emails[emails.length - 1];
+  await open({}, emails, quote);
+  expect(screen.getByText("Outlook · will@acme-homes.example")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: quote.name })).toBeTruthy();
+  fireEvent.click(button("Earlier emails"));
+  expect(screen.getByText(/Sent: Tuesday/)).toBeTruthy();
+  await act(async () => void fireEvent.click(button(/Elm Road kitchen quote\.pdf · 180 KB/)));
+  expect(calls("save_email_attachment")).toEqual([{ message: newest.id, part: "AAMkAD-quote" }]);
+  expect(screen.getByText("To Priya Shah, Maria Smith")).toBeTruthy();
+  fireEvent.change(reply(), { target: { value: "Thanks, the 12th works" } });
+  await act(async () => void fireEvent.click(button("Send")));
+  expect(calls("send_email_reply")).toEqual([{ message: newest.id, text: "Thanks, the 12th works", senderOnly: false }]);
+});

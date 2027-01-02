@@ -27,6 +27,7 @@ async function open(more: Record<string, () => unknown> = {}) {
     google_messages_status: () => UNLINKED,
     instagram_status: () => UNLINKED,
     gmail_status: () => UNLINKED,
+    outlook_status: () => UNLINKED,
     google_status: () => ({ email: null }),
     inbox_conversations: () => [],
     list_claude_accounts: () => [],
@@ -99,9 +100,11 @@ test.each([
   expect(screen.queryByText("Coming soon")).toBeNull();
 });
 
-test("the services planned cannot be checked", async () => {
+test("the services planned cannot be checked, and Outlook is no longer one of them", async () => {
   await open();
-  expect(services("Coming soon")).toContain("Outlook");
+  expect(services("Coming soon")).toContain("Microsoft Teams");
+  expect(services("Coming soon")).not.toContain("Outlook");
+  expect(services("Services")).toContain("Outlook");
   for (const box of within(screen.getByRole("region", { name: "Coming soon" })).getAllByRole<HTMLInputElement>("checkbox")) expect(box.disabled).toBe(true);
 });
 

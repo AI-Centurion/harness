@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { GmailSettings } from "./GmailSettings";
 import { GoogleMessagesSettings } from "./GoogleMessagesSettings";
 import { InstagramSettings } from "./InstagramSettings";
+import { OutlookSettings } from "./OutlookSettings";
 import { WhatsAppSettings } from "./WhatsAppSettings";
 
 afterEach(cleanup);
@@ -18,6 +19,8 @@ async function show(page: React.ReactElement, status: object = UNLINKED) {
     instagram_status: status,
     gmail_status: status,
     gmail_tab_emails: "primary",
+    outlook_status: status,
+    outlook_tab_emails: "focused",
     inbox_conversations: [
       { id: 1, service: "whatsapp", name: "Oak Street project", muted: true },
       { id: 2, service: "google_messages", name: "Tom Baker", muted: true },
@@ -104,6 +107,26 @@ test("signing out of Gmail says what goes, and does it only after a second press
   expect(screen.getByText("Harness deletes its copy of your emails. Gmail keeps them.")).toBeTruthy();
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Sign out and delete" })));
   expect(invoke).toHaveBeenCalledWith("unlink_gmail");
+});
+
+test("Outlook is linked by signing in with Microsoft, and its Focused inbox picks the emails that open a tab", async () => {
+  await show(<OutlookSettings showConnected={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Sign in with Microsoft" }));
+  await act(async () => {});
+  expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toContain("link_outlook");
+  cleanup();
+  await show(<OutlookSettings showConnected={() => {}} />, { ...UNLINKED, state: "linking" });
+  expect(screen.getByText("Answer on Microsoft's page in your browser.")).toBeTruthy();
+  cleanup();
+  await show(<OutlookSettings showConnected={() => {}} />, { ...UNLINKED, state: "connected", account: "will@acme.test" });
+  const choice = screen.getByRole<HTMLSelectElement>("combobox", { name: "Emails that open a tab" });
+  expect([choice.value, choice.options[0].text]).toEqual(["focused", "Focused inbox only"]);
+  await act(async () => void fireEvent.change(choice, { target: { value: "inbox" } }));
+  expect(invoke).toHaveBeenCalledWith("set_outlook_tab_emails", { emails: "inbox" });
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(screen.getByText("Harness deletes its copy of your emails. Outlook keeps them.")).toBeTruthy();
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Sign out and delete" })));
+  expect(invoke).toHaveBeenCalledWith("unlink_outlook");
 });
 
 test("Keep leaves the account connected", async () => {
