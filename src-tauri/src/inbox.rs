@@ -9,6 +9,7 @@ pub(crate) mod email;
 pub(crate) mod gmail;
 pub(crate) mod google_messages;
 pub(crate) mod helper;
+mod helper_build;
 pub(crate) mod instagram;
 mod media_file;
 mod sign_in_window;
