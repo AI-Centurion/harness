@@ -14,6 +14,8 @@ mod log_to_stderr;
 mod names;
 mod old_session;
 mod protocol;
+#[cfg(test)]
+mod tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

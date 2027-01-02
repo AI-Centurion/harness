@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 use whatsapp_rust::{Client, Jid, Server};
@@ -51,8 +51,12 @@ impl Names {
         Names { file, known: Mutex::new(known) }
     }
 
+    fn known(&self) -> MutexGuard<'_, HashMap<String, KnownNames>> {
+        self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn change(&self, address: &Jid, change: impl FnOnce(&mut KnownNames)) {
-        let mut known = self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut known = self.known();
         let names = known.entry(address.to_string()).or_default();
         let before = names.clone();
         change(names);
@@ -74,7 +78,7 @@ impl Names {
         if !chosen.is_empty() {
             self.change(address, |n| n.chosen = chosen.into());
         }
-        let known = self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&address.to_string()).cloned().unwrap_or_default();
+        let known = self.known().get(&address.to_string()).cloned().unwrap_or_default();
         match [known.saved, known.chosen].into_iter().find(|n| !n.is_empty()) {
             Some(name) => Person { address: address.to_string(), name, placeholder: false },
             None => Person { address: address.to_string(), name: placeholder_name(address), placeholder: true },
@@ -83,7 +87,7 @@ impl Names {
 
     /// Everyone with a name.
     pub fn everyone(&self) -> Vec<Person> {
-        let addresses: Vec<String> = self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).keys().cloned().collect();
+        let addresses: Vec<String> = self.known().keys().cloned().collect();
         addresses.iter().filter_map(|a| a.parse::<Jid>().ok()).map(|a| self.person(&a, "")).collect()
     }
 }

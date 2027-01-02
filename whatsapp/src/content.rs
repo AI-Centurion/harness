@@ -22,58 +22,62 @@ fn text(kind: &'static str, text: impl Into<String>) -> Option<Content> {
     Some(Content { kind, text: text.into(), ..Content::default() })
 }
 
-fn media(kind: &'static str, text: &Option<String>, file_name: &Option<String>, mime: &Option<String>, only: wa::Message) -> Option<Content> {
-    let [text, file_name, mime] = [text, file_name, mime].map(|s| s.clone().unwrap_or_default());
-    Some(Content { kind, text, file_name, mime, media: only.encode_to_vec() })
+fn or_empty(s: &Option<String>) -> String {
+    s.clone().unwrap_or_default()
 }
 
-/// A message holding only what `set` puts in it.
-fn only(set: impl FnOnce(&mut wa::Message)) -> wa::Message {
+/// A message holding only the media part `set` puts in it, packed as protobuf.
+fn media_part(set: impl FnOnce(&mut wa::Message)) -> Vec<u8> {
     let mut only = wa::Message::default();
     set(&mut only);
-    only
+    only.encode_to_vec()
 }
 
 /// Reads what a message shows; None for one that shows nothing of its own, such as a reaction.
 pub fn content_of(m: &wa::Message) -> Option<Content> {
-    let none = &None;
+    text_of(m).or_else(|| file_of(m)).or_else(|| other_of(m))
+}
+
+fn text_of(m: &wa::Message) -> Option<Content> {
     if let Some(t) = m.conversation.as_deref().filter(|t| !t.is_empty()) {
         return text("text", t);
     }
-    if let Some(e) = m.extended_text_message.as_option() {
-        return text("text", e.text.clone().unwrap_or_default());
-    }
+    text("text", or_empty(&m.extended_text_message.as_option()?.text))
+}
+
+/// A photo, video, voice message, sticker or document.
+fn file_of(m: &wa::Message) -> Option<Content> {
     if let Some(i) = m.image_message.as_option() {
-        let packed = only(|p| p.image_message = m.image_message.clone());
-        return media("image", &i.caption, none, &i.mimetype, packed);
+        let media = media_part(|p| p.image_message = m.image_message.clone());
+        return Some(Content { kind: "image", text: or_empty(&i.caption), mime: or_empty(&i.mimetype), media, ..Content::default() });
     }
     if let Some(v) = m.video_message.as_option() {
-        let packed = only(|p| p.video_message = m.video_message.clone());
-        return media("video", &v.caption, none, &v.mimetype, packed);
+        let media = media_part(|p| p.video_message = m.video_message.clone());
+        return Some(Content { kind: "video", text: or_empty(&v.caption), mime: or_empty(&v.mimetype), media, ..Content::default() });
     }
     if let Some(a) = m.audio_message.as_option() {
-        let packed = only(|p| p.audio_message = m.audio_message.clone());
-        return media("audio", none, none, &a.mimetype, packed);
+        let media = media_part(|p| p.audio_message = m.audio_message.clone());
+        return Some(Content { kind: "audio", mime: or_empty(&a.mimetype), media, ..Content::default() });
     }
     if let Some(s) = m.sticker_message.as_option() {
-        let packed = only(|p| p.sticker_message = m.sticker_message.clone());
-        return media("sticker", none, none, &s.mimetype, packed);
+        let media = media_part(|p| p.sticker_message = m.sticker_message.clone());
+        return Some(Content { kind: "sticker", mime: or_empty(&s.mimetype), media, ..Content::default() });
     }
-    if let Some(d) = m.document_message.as_option() {
-        let packed = only(|p| p.document_message = m.document_message.clone());
-        return media("document", &d.caption, &d.file_name, &d.mimetype, packed);
-    }
-    let or_empty = |s: &Option<String>| s.clone().unwrap_or_default();
+    let d = m.document_message.as_option()?;
+    let media = media_part(|p| p.document_message = m.document_message.clone());
+    Some(Content { kind: "document", text: or_empty(&d.caption), file_name: or_empty(&d.file_name), mime: or_empty(&d.mimetype), media })
+}
+
+/// A location, contact card or poll, shown as a line of text.
+fn other_of(m: &wa::Message) -> Option<Content> {
     if let Some(l) = m.location_message.as_option() {
         return text("other", format!("Location: {} {}", or_empty(&l.name), or_empty(&l.address)));
     }
     if let Some(c) = m.contact_message.as_option() {
         return text("other", format!("Contact: {}", or_empty(&c.display_name)));
     }
-    if let Some(p) = m.poll_creation_message.as_option().or(m.poll_creation_message_v3.as_option()) {
-        return text("other", format!("Poll: {}", or_empty(&p.name)));
-    }
-    None
+    let poll = m.poll_creation_message.as_option().or(m.poll_creation_message_v3.as_option())?;
+    text("other", format!("Poll: {}", or_empty(&poll.name)))
 }
 
 /// The edit or deletion a protocol message makes; None for the other kinds of protocol message.
