@@ -2432,6 +2432,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "harness-linkedin"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "ureq",
+ "uuid",
+]
+
+[[package]]
 name = "harness-whatsapp"
 version = "0.1.0"
 dependencies = [
