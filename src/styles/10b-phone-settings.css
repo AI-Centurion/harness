@@ -95,6 +95,10 @@
     background: var(--menu-bg);
   }
 
+  .settings-card-body.settings-link-below-warning {
+    padding-left: 14px;
+  }
+
   .settings-line {
     flex-wrap: wrap;
     min-height: 52px;

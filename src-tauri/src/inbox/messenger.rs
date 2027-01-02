@@ -7,7 +7,7 @@ use tauri::Url;
 
 use super::helper::Service;
 use super::helper_build::HelperSource;
-use super::sign_in_window::SignInWindow;
+use super::sign_in_window::{Handover, SignInWindow};
 
 pub const MESSENGER: Service = Service { id: "messenger", name: "Messenger", source: HelperSource::GoModule("message-bridges"), arguments: &["messenger"], link_argument: Some("link"), environment: None };
 
@@ -16,8 +16,7 @@ pub static SIGN_IN: SignInWindow = SignInWindow {
     title: "Sign in to Facebook",
     page: "https://www.facebook.com/login/",
     is_signed_in,
-    needed_cookies: &[("c_user", "facebook.com"), ("xs", "facebook.com"), ("datr", "facebook.com")],
-    optional_cookies: &[("fr", "facebook.com"), ("sb", "facebook.com")],
+    handover: Handover::Cookies { needed: &[("c_user", "facebook.com"), ("xs", "facebook.com"), ("datr", "facebook.com")], optional: &[("fr", "facebook.com"), ("sb", "facebook.com")] },
     run_check: None,
 };
 

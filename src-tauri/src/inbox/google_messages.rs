@@ -9,7 +9,7 @@ use tauri::WebviewWindow;
 
 use super::helper::Service;
 use super::helper_build::HelperSource;
-use super::sign_in_window::SignInWindow;
+use super::sign_in_window::{Handover, SignInWindow};
 
 pub const GOOGLE_MESSAGES: Service = Service { id: "google_messages", name: "Google Messages", source: HelperSource::CargoPackage("harness-google-messages"), arguments: &["google_messages"], link_argument: Some("link"), environment: None };
 
@@ -18,8 +18,10 @@ pub static SIGN_IN: SignInWindow = SignInWindow {
     title: "Sign in to the phone's Google account",
     page: "https://accounts.google.com/AccountChooser?continue=https://messages.google.com/web/config",
     is_signed_in: |url| url.host_str() == Some("messages.google.com"),
-    needed_cookies: &[("OSID", "messages.google.com"), ("SID", "google.com"), ("HSID", "google.com"), ("SSID", "google.com"), ("APISID", "google.com"), ("SAPISID", "google.com")],
-    optional_cookies: &[("__Secure-1PSIDTS", "google.com")],
+    handover: Handover::Cookies {
+        needed: &[("OSID", "messages.google.com"), ("SID", "google.com"), ("HSID", "google.com"), ("SSID", "google.com"), ("APISID", "google.com"), ("SAPISID", "google.com")],
+        optional: &[("__Secure-1PSIDTS", "google.com")],
+    },
     run_check: Some(run_check),
 };
 

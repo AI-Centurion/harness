@@ -178,3 +178,16 @@ fn a_chat_the_service_mutes_starts_muted_and_later_mutes_keep_an_open_tab_open()
     assert!(family.muted && family.tab_opened_at.is_some());
     assert!(!has_conversation(&c, "telegram", "unknown").unwrap());
 }
+
+#[test]
+fn a_message_that_says_it_opens_no_tab_is_kept_without_opening_one() {
+    let c = database();
+    let message = |id: &str, opens_tab: bool| json!({ "conversation": "5001", "id": id, "sender": "lena", "from_me": false, "read": false, "kind": "text",
+        "text": id, "file_name": "", "mime": "", "sent_at": 1, "service_data": "", "opens_tab": opens_tab });
+    let update = json!({ "conversations": [{ "address": "5001", "name": "#general · Tea Club", "group": true }], "messages": [message("plain", false)] });
+    save(&c, "discord", &serde_json::from_value(update).unwrap()).unwrap();
+    let id = conversations(&c).unwrap()[0].id;
+    assert_eq!(conversation(&c, id).unwrap().tab_opened_at, None);
+    save(&c, "discord", &serde_json::from_value(json!({ "messages": [message("mention", true)] })).unwrap()).unwrap();
+    assert!(conversation(&c, id).unwrap().tab_opened_at.is_some());
+}

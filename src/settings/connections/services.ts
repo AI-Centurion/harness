@@ -1,7 +1,7 @@
 import type { Tone } from "../window/SettingsCard";
 import type { SettingsIconName } from "../window/SettingsIcon";
 
-export type ServiceId = "slack" | "jira" | "whatsapp" | "google_messages" | "instagram" | "messenger" | "telegram" | "linkedin" | "gmail" | "google";
+export type ServiceId = "slack" | "jira" | "whatsapp" | "google_messages" | "instagram" | "messenger" | "telegram" | "discord" | "linkedin" | "gmail" | "google";
 
 // A service Harness can connect to. `messaging`: only for the users messaging is on for. `cancelCommand`: stops
 // a sign-in that has not finished.
@@ -23,6 +23,7 @@ export const SERVICES: Service[] = [
   { id: "instagram", name: "Instagram", icon: "instagram", tone: "pr", note: "Direct messages", messaging: true, cancelCommand: "unlink_instagram" },
   { id: "messenger", name: "Facebook Messenger", icon: "messenger", tone: "series-1", note: "Chats of your personal account", messaging: true, cancelCommand: "unlink_messenger" },
   { id: "telegram", name: "Telegram", icon: "telegram", tone: "accent", note: "Chats and groups", messaging: true, cancelCommand: "unlink_telegram" },
+  { id: "discord", name: "Discord", icon: "discord", tone: "pr", note: "Direct messages and mentions", messaging: true, cancelCommand: "unlink_discord" },
   { id: "linkedin", name: "LinkedIn", icon: "linkedin", tone: "series-1", note: "Messages", messaging: true, cancelCommand: "unlink_linkedin" },
   { id: "gmail", name: "Gmail", icon: "envelope", tone: "pr", note: "Read and answer email", messaging: true, cancelCommand: "unlink_gmail" },
   { id: "google", name: "Google", icon: "drive", tone: "ok", note: "Drive documents and contacts", messaging: true, cancelCommand: "google_cancel_sign_in" },
@@ -33,5 +34,4 @@ export const COMING_SOON: { name: string; icon: SettingsIconName; tone: Tone; no
   { name: "Outlook", icon: "envelope", tone: "series-1" },
   { name: "Microsoft Teams", icon: "teams", tone: "pr" },
   { name: "Signal", icon: "speechBubble", tone: "series-1" },
-  { name: "Discord", icon: "discord", tone: "pr" },
 ];

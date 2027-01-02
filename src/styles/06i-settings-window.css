@@ -149,6 +149,11 @@
   padding: 0 14px 14px;
 }
 
+/* A link button under a warning row starts where the row's text does. */
+.settings-card-body.settings-link-below-warning {
+  padding-left: 54px;
+}
+
 .settings-rows-title {
   margin: 18px 2px 8px;
   font-size: 12px;

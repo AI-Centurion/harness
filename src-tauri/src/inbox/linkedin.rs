@@ -5,7 +5,7 @@ use tauri::Url;
 
 use super::helper::Service;
 use super::helper_build::HelperSource;
-use super::sign_in_window::SignInWindow;
+use super::sign_in_window::{Handover, SignInWindow};
 
 pub const LINKEDIN: Service = Service { id: "linkedin", name: "LinkedIn", source: HelperSource::CargoPackage("harness-linkedin"), arguments: &["linkedin"], link_argument: Some("link"), environment: None };
 
@@ -14,8 +14,7 @@ pub static SIGN_IN: SignInWindow = SignInWindow {
     title: "Sign in to LinkedIn",
     page: "https://www.linkedin.com/login",
     is_signed_in,
-    needed_cookies: &[("li_at", "www.linkedin.com"), ("JSESSIONID", "www.linkedin.com")],
-    optional_cookies: &[],
+    handover: Handover::Cookies { needed: &[("li_at", "www.linkedin.com"), ("JSESSIONID", "www.linkedin.com")], optional: &[] },
     run_check: None,
 };
 

@@ -28,6 +28,7 @@ async function open(more: Record<string, () => unknown> = {}) {
     instagram_status: () => UNLINKED,
     messenger_status: () => UNLINKED,
     telegram_status: () => UNLINKED,
+    discord_status: () => UNLINKED,
     linkedin_status: () => UNLINKED,
     gmail_status: () => UNLINKED,
     google_status: () => ({ email: null }),
@@ -107,6 +108,8 @@ test("the services planned cannot be checked", async () => {
   expect(services("Coming soon")).toContain("Outlook");
   expect(services("Coming soon")).not.toContain("Telegram");
   expect(services("Services")).toContain("Telegram");
+  expect(services("Coming soon")).not.toContain("Discord");
+  expect(services("Services")).toContain("Discord");
   for (const box of within(screen.getByRole("region", { name: "Coming soon" })).getAllByRole<HTMLInputElement>("checkbox")) expect(box.disabled).toBe(true);
 });
 

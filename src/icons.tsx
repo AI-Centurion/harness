@@ -297,6 +297,13 @@ const TelegramIcon = () => (
   </Icon>
 );
 
+// A game controller's face: a Discord chat.
+const DiscordIcon = () => (
+  <Icon>
+    <path d="M3.5 3.5c1.5-.5 3.5-.5 5 0 1 1.5 1.5 3 1.5 5-1 .75-1.5 1-2 1l-.5-1M3.5 3.5c-1 1.5-1.5 3-1.5 5 1 .75 1.5 1 2 1l.5-1M4 8c1.25.5 2.75.5 4 0M4.75 6v.25M7.25 6v.25" />
+  </Icon>
+);
+
 const EnvelopeIcon = () => (
   <Icon>
     <path d="M1.5 2.5h9v7h-9zM1.5 3L6 6.5 10.5 3" />
@@ -392,4 +399,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LinkedInIcon, LightbulbIcon, MapIcon, MenuIcon, MessengerIcon, MicIcon, PaperclipIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TelegramIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DiscordIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LinkedInIcon, LightbulbIcon, MapIcon, MenuIcon, MessengerIcon, MicIcon, PaperclipIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TelegramIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };

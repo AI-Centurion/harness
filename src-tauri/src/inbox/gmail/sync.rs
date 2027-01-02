@@ -162,6 +162,7 @@ fn message_update(thread: &str, e: Read) -> MessageUpdate {
         sent_at: e.sent_at,
         service_data: String::new(),
         email: Some(e.email),
+        opens_tab: true,
     }
 }
 
