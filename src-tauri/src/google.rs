@@ -1,12 +1,13 @@
 //! Google: the user's Google account, signed in to in the browser. Its Drive documents can be added to a project as
-//! context (drive.rs, copies.rs), and people in the inbox saved to its contacts (contacts.rs).
+//! context (drive.rs, copies.rs), and people in the inbox saved to its contacts (contacts.rs). Gmail (inbox/gmail.rs)
+//! signs in on its own, so that neither asks for what only the other needs, and each can be another account.
 
 mod account;
-mod api;
+pub(crate) mod api;
 mod contacts;
 pub(crate) mod copies;
 mod drive;
-mod sign_in;
+pub(crate) mod sign_in;
 mod token;
 #[cfg(test)]
 mod tests;
@@ -15,11 +16,11 @@ use tauri::{AppHandle, Manager};
 
 pub use account::Status;
 pub use drive::DriveItem;
-pub use sign_in::{cancel_sign_in, sign_in, sign_out};
+pub use sign_in::cancel_sign_in;
 
 use crate::oauth::{callback::Redirect, keychain::Keychain};
 use crate::{with_db, Db};
-use api::{send, Google};
+use api::{send, CallError, Google};
 
 /// The client ID of Harness's desktop app at Google. Not a secret: every sign-in link carries it. Empty until the app
 /// is registered, so signing in says so.
@@ -28,19 +29,65 @@ const CLIENT_ID: &str = "";
 const PORTS: [u16; 3] = [53692, 53693, 53694];
 static REDIRECT: Redirect = Redirect { service: "Google", activity: "sign-in", ports: &PORTS, path: "/google" };
 
-/// A dev build keeps its tokens apart from the installed app's, as Slack's does (slack.rs).
-const KEYCHAIN: Keychain = Keychain { item: if cfg!(debug_assertions) { "Harness Google (dev)" } else { "Harness Google" }, service: "Google" };
 const ACCESS: &str = "access";
 const REFRESH: &str = "refresh";
 
-/// Reading every file in Drive, for search and copies; reading and changing contacts; and the account's email address.
 const DRIVE: &str = "https://www.googleapis.com/auth/drive.readonly";
 const CONTACTS: &str = "https://www.googleapis.com/auth/contacts";
-const SCOPES: [&str; 4] = [DRIVE, CONTACTS, "openid", "email"];
+const MAIL: &str = "https://www.googleapis.com/auth/gmail.modify";
 
-/// Calls to Google as the signed-in account; an error when signed out.
+/// One sign-in to a Google account, with its own tokens.
+pub struct SignIn {
+    /// Its page in Settings.
+    page: &'static str,
+    /// The settings key its account is under (account.rs).
+    account_key: &'static str,
+    keychain: Keychain,
+    /// What it asks for, each with what that gives Harness access to. The account's email address comes with it.
+    scopes: &'static [(&'static str, &'static str)],
+}
+
+/// Reading every file in Drive, for search and copies, and reading and changing contacts. A dev build keeps its tokens
+/// apart from the installed app's, as Slack's does (slack.rs).
+static DRIVE_AND_CONTACTS: SignIn = SignIn {
+    page: "Google",
+    account_key: "google_account",
+    keychain: Keychain { item: if cfg!(debug_assertions) { "Harness Google (dev)" } else { "Harness Google" }, service: "Google" },
+    scopes: &[(DRIVE, "Drive"), (CONTACTS, "contacts")],
+};
+
+/// Reading and sending email, and marking it read.
+pub(crate) static GMAIL: SignIn = SignIn {
+    page: "Gmail",
+    account_key: "gmail_account",
+    keychain: Keychain { item: if cfg!(debug_assertions) { "Harness Gmail (dev)" } else { "Harness Gmail" }, service: "Gmail" },
+    scopes: &[(MAIL, "email")],
+};
+
+static SIGN_INS: [&SignIn; 2] = [&DRIVE_AND_CONTACTS, &GMAIL];
+
+impl SignIn {
+    /// Calls to Google as the signed-in account; an error when signed out.
+    pub(crate) fn google(&self, db: &Db) -> Result<Google<'static>, CallError> {
+        Ok(Google { token: token::access(self, db)?, send: &send })
+    }
+
+    pub(crate) fn email(&self, db: &Db) -> Result<Option<String>, String> {
+        with_db(db, |c| account::status(c, self)).map(|s| s.email)
+    }
+}
+
+/// Calls to Google about Drive and contacts.
 fn signed_in(db: &Db) -> Result<Google<'static>, String> {
-    Ok(Google { token: token::access(db)?, send: &send })
+    Ok(DRIVE_AND_CONTACTS.google(db)?)
+}
+
+pub fn sign_in(app: &AppHandle, db: &Db) -> Result<Status, String> {
+    sign_in::sign_in(&DRIVE_AND_CONTACTS, app, db)
+}
+
+pub fn sign_out(db: &Db) -> Result<Status, String> {
+    sign_in::sign_out(&DRIVE_AND_CONTACTS, db)
 }
 
 /// At Harness's start: makes the table of Drive copies and, when Google is `enabled` for this user, keeps them up to
@@ -56,7 +103,7 @@ pub(crate) fn start(app: &AppHandle, enabled: bool) {
 }
 
 pub fn status(db: &Db) -> Result<Status, String> {
-    with_db(db, account::status)
+    with_db(db, |c| account::status(c, &DRIVE_AND_CONTACTS))
 }
 
 /// The files and folders the user opened last.

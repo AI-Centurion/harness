@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use super::api::{answer, config, Body, Google, Request};
+use super::api::{answer, config, Body, CallError, Google, Request};
 use super::copies::{self, file_name, files_in, free_path};
 use super::drive::{self, csv, id_in_link, Kind};
-use super::{contacts, sign_in, token, CONTACTS, DRIVE};
+use super::{account, contacts, sign_in, token, CONTACTS, DRIVE, DRIVE_AND_CONTACTS, GMAIL};
 use crate::{db, workspace};
 
 /// Runs `test` with calls that `answers` replies to, by method and address; returns each call's method, address and body.
@@ -33,18 +33,34 @@ fn a_request_carries_its_token_on_standard_input_and_a_refusal_gives_googles_rea
     let written = config(&request);
     assert!(written.contains("Authorization: Bearer t") && written.contains("request = PATCH") && written.contains("=https"), "{written}");
     assert_eq!(answer(b"{\"a\":\n1}\n200".to_vec()).unwrap(), b"{\"a\":\n1}");
-    assert_eq!(answer(b"{\"error\":{\"message\":\"No such file\"}}\n404".to_vec()).unwrap_err(), "Google refused this: No such file");
-    assert_eq!(answer(b"<html>\n500".to_vec()).unwrap_err(), "Google refused this: error 500");
+    assert_eq!(answer(b"{\"error\":{\"message\":\"No such file\"}}\n404".to_vec()).unwrap_err(), CallError::NotFound("Google refused this: No such file".into()));
+    assert_eq!(answer(b"<html>\n500".to_vec()).unwrap_err(), CallError::Other("Google refused this: error 500".into()));
+    assert!(matches!(answer(b"{\"error\":\"invalid_grant\"}\n400".to_vec()), Err(CallError::SignInEnded(_))));
 }
 
 #[test]
 fn a_sign_in_needs_both_permissions_and_a_renewal_keeps_the_refresh_token() {
-    assert!(sign_in::check_scopes(&[DRIVE.into(), CONTACTS.into()]).is_ok());
-    assert!(sign_in::check_scopes(&[DRIVE.into()]).unwrap_err().contains("your contacts"));
-    let page = sign_in::consent_page("http://localhost:1/google", "s", "c");
+    assert!(sign_in::check_scopes(&DRIVE_AND_CONTACTS, &[DRIVE.into(), CONTACTS.into()]).is_ok());
+    assert!(sign_in::check_scopes(&DRIVE_AND_CONTACTS, &[DRIVE.into()]).unwrap_err().contains("your contacts"));
+    let page = sign_in::consent_page(&DRIVE_AND_CONTACTS, "http://localhost:1/google", "s", "c");
     assert!(page.contains("access_type=offline") && page.contains("code_challenge=c") && page.contains("state=s"), "{page}");
     assert_eq!(token::tokens(&json!({ "access_token": "a", "expires_in": 3599 })).unwrap().refresh, None);
     assert!(token::tokens(&json!({})).is_err());
+}
+
+#[test]
+fn gmail_asks_for_email_only_and_shares_an_account_only_with_the_same_address() {
+    let page = sign_in::consent_page(&GMAIL, "http://localhost:1/google", "s", "c");
+    assert!(page.contains("gmail.modify") && !page.contains("drive") && !page.contains("contacts"), "{page}");
+    let c = db::open(":memory:").unwrap();
+    let save = |s, email: &str| account::save(&c, s, &account::Account { email: email.into(), expires_at: 0 }).unwrap();
+    assert!(!sign_in::shares_account(&c, &GMAIL).unwrap());
+    save(&GMAIL, "jo@acme.test");
+    assert!(!sign_in::shares_account(&c, &GMAIL).unwrap());
+    save(&DRIVE_AND_CONTACTS, "sam@acme.test");
+    assert!(!sign_in::shares_account(&c, &GMAIL).unwrap());
+    save(&DRIVE_AND_CONTACTS, "jo@acme.test");
+    assert!(sign_in::shares_account(&c, &GMAIL).unwrap());
 }
 
 #[test]
