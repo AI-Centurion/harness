@@ -7,7 +7,7 @@ const ROLES: Record<string, [ComponentType<{ label: string }>, string]> = {
   slack: [SlackIcon, "Slack conversation"],
   "slack-triager": [SlackIcon, "Slack triager"],
   "slack-voice": [SlackIcon, "Voice writer"],
-  messaging: [TalkIcon, "WhatsApp or text conversation"],
+  messaging: [TalkIcon, "Messaging or email conversation"],
   judge: [GavelIcon, "Judge"],
   triager: [QuestionIcon, "Triager"],
   "context-mapper": [MapIcon, "Context mapper"],

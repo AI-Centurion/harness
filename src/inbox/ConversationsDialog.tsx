@@ -8,7 +8,7 @@ export function ConversationsDialog({ conversations, onOpen, onClose }: { conver
   useEffect(() => dialog.current?.showModal(), []);
   return (
     <dialog ref={dialog} className="connect inbox-dialog" aria-labelledby="inbox-dialog-title" onClose={onClose}>
-      <h2 id="inbox-dialog-title">Find a conversation</h2>
+      <h2 id="inbox-dialog-title">Find a conversation or email</h2>
       <ConversationList conversations={conversations} onOpen={(id) => (onOpen(id), dialog.current?.close())} />
       <div className="settings-row settings-actions">
         <button type="button" className="close" onClick={() => dialog.current?.close()}>

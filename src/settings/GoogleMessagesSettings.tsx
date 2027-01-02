@@ -4,7 +4,7 @@ import { MutedConversations } from "./MutedConversations";
 import { SettingsRow } from "./window/SettingsRow";
 
 // The Settings page for Google Messages, the texts of an Android phone: pairing the phone, and its muted conversations.
-export function GoogleMessagesSettings({ showLinked }: { showLinked: (linked: boolean) => void }) {
+export function GoogleMessagesSettings({ showConnected }: { showConnected: (linked: boolean) => void }) {
   return (
     <>
       <MessagingAccountCard
@@ -24,7 +24,7 @@ export function GoogleMessagesSettings({ showLinked }: { showLinked: (linked: bo
             </div>
           )
         }
-        showLinked={showLinked}
+        showConnected={showConnected}
       />
       <MutedConversations service="google_messages" />
     </>

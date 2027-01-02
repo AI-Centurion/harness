@@ -6,17 +6,17 @@ import (
 	"fmt"
 	"os"
 
-	"go.mau.fi/mautrix-gmessages/pkg/connector"
 	"maunium.net/go/mautrix/bridgev2"
 )
 
-// startSignIn links an account with its cookies. The script, if any, is a check to run on Google's page first.
+// startSignIn links an account with its cookies. The script, if any, is a check to run on the
+// service's page first.
 func (p *program) startSignIn(cookies map[string]string) (script string, err error) {
 	user, err := p.bridge.GetUserByMXID(p.context(), userAddress)
 	if err != nil {
 		return "", err
 	}
-	if p.signIn, err = p.bridge.Network.CreateLogin(p.context(), user, connector.LoginFlowIDGoogle); err != nil {
+	if p.signIn, err = p.bridge.Network.CreateLogin(p.context(), user, p.cookieSignIn); err != nil {
 		return "", err
 	}
 	if _, err = p.signIn.Start(p.context()); err != nil {
