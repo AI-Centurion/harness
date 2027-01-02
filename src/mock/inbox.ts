@@ -34,8 +34,6 @@ const renovation = [
   message(73, "Looks great. What did the tiler say?", { from_me: true }),
   message(74, "Quote from the tiler", { sender: "Jonas Weber", kind: "document", mime: "application/pdf", file_name: "Tiling quote.pdf" }),
 ];
-// What a photo in the mock shows: a made-up picture, the same each time.
-const PHOTO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#d9c7a7"/><rect x="40" y="60" width="120" height="140" fill="#8a6f4d"/><rect x="190" y="40" width="90" height="70" fill="#a9d1e8"/></svg>')}`;
 
 const maria: Person = { name: "Maria Smith", address: "maria@oak.example", me: false };
 const sam: Person = { name: "Sam Lee", address: "sam@oak.example", me: false };
@@ -63,7 +61,6 @@ export const inboxAnswers = {
   set_gmail_tab_emails: () => null,
   inbox_conversations: () => conversations,
   inbox_messages: (a?: Record<string, unknown>) => messagesOf(a?.conversation),
-  inbox_attachment: () => PHOTO,
   read_inbox_conversation: () => null,
   open_inbox_conversation: () => null,
   end_inbox_conversation: () => null,

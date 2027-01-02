@@ -56,5 +56,4 @@ test("a Telegram group has a photo and a file", () => {
   const on = inboxAnswersWith(true);
   const group = on.inbox_conversations().find((c) => c.service === "telegram" && c.group)!;
   expect(on.inbox_messages({ conversation: group.id }).map((m) => m.kind)).toEqual(["text", "image", "text", "document"]);
-  expect(inboxAnswers.inbox_attachment()).toMatch(/^data:image\/svg\+xml,/);
 });
