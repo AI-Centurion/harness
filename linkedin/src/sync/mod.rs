@@ -20,14 +20,7 @@ pub fn run(account: &Account) {
         let wait = match checked {
             Ok(()) => {
                 if !connected {
-                    let name = account
-                        .session()
-                        .map(|s| s.account_name)
-                        .unwrap_or_default();
-                    account.output.emit(Event {
-                        account: name,
-                        ..Event::state("connected", "")
-                    });
+                    say_connected(account);
                 }
                 (connected, failures) = (true, 0);
                 account.pace.between_checks
@@ -51,6 +44,18 @@ pub fn run(account: &Account) {
             return;
         }
     }
+}
+
+/// Tells Harness the account is connected, with the member's name.
+fn say_connected(account: &Account) {
+    let name = account
+        .session()
+        .map(|s| s.account_name)
+        .unwrap_or_default();
+    account.output.emit(Event {
+        account: name,
+        ..Event::state("connected", "")
+    });
 }
 
 /// The wait after `failures` failures in a row: the first retry time, doubled for each further one, up to the longest.
