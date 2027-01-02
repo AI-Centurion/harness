@@ -125,12 +125,12 @@ impl Helper {
         format!("{}_linked", self.service.id)
     }
 
-    pub fn is_linked(&self, app: &AppHandle) -> bool {
-        with_db(&app.state::<Db>(), |c| db::get_setting(c, &self.linked_key())).ok().flatten().as_deref() == Some("true")
+    pub fn is_linked(&self, db: &Db) -> bool {
+        with_db(db, |c| db::get_setting(c, &self.linked_key())).ok().flatten().as_deref() == Some("true")
     }
 
-    fn set_linked(&self, app: &AppHandle, linked: bool) {
-        if let Err(e) = with_db(&app.state::<Db>(), |c| db::set_setting(c, &self.linked_key(), if linked { "true" } else { "false" })) {
+    fn set_linked(&self, db: &Db, linked: bool) {
+        if let Err(e) = with_db(db, |c| db::set_setting(c, &self.linked_key(), if linked { "true" } else { "false" })) {
             eprintln!("Could not save whether {} is linked: {e}", self.service.name);
         }
     }
@@ -148,7 +148,7 @@ impl Helper {
                 let run = self.run(&app);
                 *self.input.lock().unwrap() = None;
                 self.answers.lock().unwrap().clear();
-                if !self.is_linked(&app) {
+                if !self.is_linked(&app.state::<Db>()) {
                     // The helper's own reason stays, when it gave one.
                     let why = run.err().or_else(|| self.status().error);
                     self.set_state("unlinked", why);
@@ -163,16 +163,22 @@ impl Helper {
         });
     }
 
-    /// Runs the helper until it ends, handling its events.
+    /// Builds the helper if needed, and runs it until it ends.
     fn run(&self, app: &AppHandle) -> Result<(), String> {
-        let name = self.service.name;
         let folder = data_dir(app)?.join(self.service.id);
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let program = build_helper(self.service.name, &self.service.source, &folder)?;
+        self.run_program(&app.state::<Db>(), &program, &folder)
+    }
+
+    /// Runs `program` with the service's arguments until it ends, handling its events.
+    fn run_program(&self, db: &Db, program: &Path, folder: &Path) -> Result<(), String> {
+        let name = self.service.name;
         let log = std::fs::File::create(folder.join("helper.log")).map_err(|e| e.to_string())?;
-        let mut child = Command::new(build_helper(name, &self.service.source, &folder)?)
+        let mut child = Command::new(program)
             .args(self.service.arguments)
-            .arg(&folder)
-            .args(self.service.link_argument.filter(|_| !self.is_linked(app)))
+            .arg(folder)
+            .args(self.service.link_argument.filter(|_| !self.is_linked(db)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(log)
@@ -182,7 +188,7 @@ impl Helper {
         for line in BufReader::new(child.stdout.take().ok_or("The helper has no output.")?).lines() {
             let Ok(line) = line else { break };
             match serde_json::from_str(&line) {
-                Ok(event) => self.on_event(app, event),
+                Ok(event) => self.on_event(db, event),
                 Err(e) => eprintln!("Unreadable event from the {name} helper: {e}"),
             }
         }
@@ -190,14 +196,13 @@ impl Helper {
         child.wait().map(|_| ()).map_err(|e| e.to_string())
     }
 
-    fn on_event(&self, app: &AppHandle, event: Value) {
+    fn on_event(&self, db: &Db, event: Value) {
         let field = |name: &str| event[name].as_str().map(String::from);
-        let db = app.state::<Db>();
         match event["type"].as_str() {
             Some("state") => {
                 let now = field("state").unwrap_or_default();
                 if now == "unlinked" {
-                    self.set_linked(app, false);
+                    self.set_linked(db, false);
                 }
                 let mut s = self.status.lock().unwrap();
                 s.state = now;
@@ -210,14 +215,14 @@ impl Helper {
             }
             // A new link may be another account; the phone sends its chats again.
             Some("linked") => {
-                self.set_linked(app, true);
+                self.set_linked(db, true);
                 self.set_state("connecting", None);
-                if let Err(e) = with_db(&db, |c| store::clear(c, self.service.id)) {
+                if let Err(e) = with_db(db, |c| store::clear(c, self.service.id)) {
                     eprintln!("Could not clear the last {} account's messages: {e}", self.service.name);
                 }
             }
             Some("update") => {
-                let saved = serde_json::from_value(event).map_err(|e| e.to_string()).and_then(|u| with_db(&db, |c| store::save(c, self.service.id, &u)));
+                let saved = serde_json::from_value(event).map_err(|e| e.to_string()).and_then(|u| with_db(db, |c| store::save(c, self.service.id, &u)));
                 if let Err(e) = saved {
                     eprintln!("Could not save {} messages: {e}", self.service.name);
                 }
@@ -232,18 +237,18 @@ impl Helper {
     }
 
     /// Cancels linking; with an account linked, removes this device from it, and Harness's copy of its chats.
-    pub fn unlink(&self, app: &AppHandle) -> Result<(), String> {
-        if !self.is_linked(app) {
+    pub fn unlink(&self, db: &Db) -> Result<(), String> {
+        if !self.is_linked(db) {
             self.stop(None);
             return Ok(());
         }
         // Before the helper ends, so that it is not started again.
-        self.set_linked(app, false);
+        self.set_linked(db, false);
         if let Err(e) = self.ask(json!({ "type": "unlink" })) {
-            self.set_linked(app, true);
+            self.set_linked(db, true);
             return Err(e);
         }
-        with_db(&app.state::<Db>(), |c| store::clear(c, self.service.id))
+        with_db(db, |c| store::clear(c, self.service.id))
     }
 
     pub fn send(&self, to: &Conversation, text: &str) -> Result<(), String> {
@@ -263,3 +268,7 @@ impl Helper {
         media_file::ready_to_open(Path::new(file), &message.mime, &message.file_name)
     }
 }
+
+#[cfg(test)]
+#[path = "helper_tests.rs"]
+mod tests;

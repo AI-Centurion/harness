@@ -63,11 +63,14 @@ pub fn add(db: &Db, home: &Path, project: &str, file: &str) -> Result<bool, Stri
     if with_db(db, |c| path_of(c, project, file))?.is_some() {
         return Ok(false);
     }
-    let google = signed_in(db)?;
-    let item = drive::get(&google, file)?;
-    let files = files_in(&google, &item)?;
+    copy_to_project(db, home, &signed_in(db)?, project, file)
+}
+
+fn copy_to_project(db: &Db, home: &Path, google: &Google, project: &str, file: &str) -> Result<bool, String> {
+    let item = drive::get(google, file)?;
+    let files = files_in(google, &item)?;
     let path = free_path(&workspace::ensure(home, project)?.join(FOLDER), &item.name);
-    write(home, &google, &files, &path)?;
+    write(home, google, &files, &path)?;
     let shown = path.to_string_lossy().into_owned();
     with_db(db, |c| {
         c.execute(
@@ -90,6 +93,16 @@ fn path_of(c: &Connection, project: &str, file: &str) -> Result<Option<String>, 
     )
     .optional()
     .map_err(text)
+}
+
+/// Takes the folder at `path` off the project's context, and deletes it if it is a Drive copy; false if it was not one of
+/// the project's.
+pub fn remove_project_context(c: &Connection, home: &Path, project: &str, path: &str) -> Result<bool, String> {
+    let removed = db::remove_project_context(c, project, path)?;
+    if removed {
+        forget(c, home, path)?;
+    }
+    Ok(removed)
 }
 
 /// After a project context was removed: deletes it if it is a Drive copy. Any other folder is the user's and stays.
@@ -226,3 +239,7 @@ pub fn free_path(folder: &Path, name: &str) -> PathBuf {
     }
     path
 }
+
+#[cfg(test)]
+#[path = "copies_tests.rs"]
+mod tests;

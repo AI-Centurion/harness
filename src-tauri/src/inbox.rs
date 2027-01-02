@@ -45,7 +45,7 @@ pub(crate) fn start(app: &AppHandle, enabled: bool) {
         eprintln!("Could not make the inbox's tables: {e}");
     }
     for helper in helpers() {
-        if helper.is_linked(app) {
+        if helper.is_linked(&app.state::<Db>()) {
             helper.start(app);
         }
     }
