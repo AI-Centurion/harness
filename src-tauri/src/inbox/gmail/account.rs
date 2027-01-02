@@ -47,7 +47,7 @@ impl Account {
 static ACCOUNT: LazyLock<Mutex<Account>> = LazyLock::new(|| Mutex::new(Account::unlinked()));
 
 pub fn with_state(state: &str, error: Option<String>) -> Status {
-    Status { state: state.into(), code: None, emoji: None, account: None, error }
+    Status { state: state.into(), code: None, emoji: None, password_hint: None, account: None, error }
 }
 
 pub fn account() -> MutexGuard<'static, Account> {
