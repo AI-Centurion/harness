@@ -3,9 +3,10 @@
 use tauri::Url;
 
 use super::helper::Service;
+use super::helper_build::HelperSource;
 use super::sign_in_window::SignInWindow;
 
-pub const INSTAGRAM: Service = Service { id: "instagram", name: "Instagram", source: "message-bridges", arguments: &["instagram"], link_argument: Some("link") };
+pub const INSTAGRAM: Service = Service { id: "instagram", name: "Instagram", source: HelperSource::GoModule("message-bridges"), arguments: &["instagram"], link_argument: Some("link") };
 
 pub static SIGN_IN: SignInWindow = SignInWindow {
     label: "instagram-sign-in",
