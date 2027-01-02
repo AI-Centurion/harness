@@ -82,13 +82,12 @@ jobs:
       # Harness's own code is compiled again in every run, so only the dependencies are worth keeping. Those of
       # harness-command are in a target folder of its own (src-tauri/build.rs), which stays, without Harness's code.
       - name: Drop Harness's own code from the Rust cache
-        if: matrix.part == '--bins' && steps.rust-cache.outputs.hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
         run: |
           find target -depth -name '*harness*' ! -path target/harness-command ! -path target/llvm-cov-target/harness-command -exec rm -rf {} +
           find target -name '*.prof*' -delete
-          du -sh target target/harness-command target/llvm-cov-target/harness-command || true
       - name: Save the Rust cache
-        if: matrix.part == '--bins' && steps.rust-cache.outputs.hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
