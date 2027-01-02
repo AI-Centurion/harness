@@ -132,7 +132,7 @@ pub fn updates(id: &str, emails: Vec<Read>, new: &New, tab_emails: TabEmails) ->
     [
         Update {
             people,
-            conversations: vec![ConversationUpdate { address: id.into(), name: subject, group: true }],
+            conversations: vec![ConversationUpdate { address: id.into(), name: subject, group: true, muted: None }],
             messages: messages(quiet),
             history: true,
             read_up_to: read_up_to.map(|at| ReadUpTo { conversation: id.into(), at }).into_iter().collect(),
