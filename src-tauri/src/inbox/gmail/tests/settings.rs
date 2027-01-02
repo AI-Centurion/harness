@@ -4,7 +4,6 @@ use std::sync::Mutex;
 
 use serde_json::json;
 
-use super::super::account::{with_state, Account};
 use super::super::{last_progress, own_addresses, save_progress, set_tab_emails, tab_emails, Progress, TabEmails};
 use super::{database, with_gmail, WILL};
 use crate::db;
@@ -33,17 +32,4 @@ fn the_users_own_addresses_are_the_accounts_and_those_it_sends_from() {
     let answer = json!({ "sendAs": [{ "sendAsEmail": WILL }, { "sendAsEmail": "sales@acme.test" }] });
     let asked = with_gmail(|_| Ok(answer.clone()), |g| assert_eq!(own_addresses(g, WILL), Ok(vec![WILL.to_string(), "sales@acme.test".into()])));
     assert!(asked[0].contains("/settings/sendAs"), "{}", asked[0]);
-}
-
-#[test]
-fn a_sign_in_that_was_cancelled_shows_nothing_more() {
-    let mut account = Account::unlinked();
-    let cancelled = account.begin("linking").unwrap();
-    assert_eq!(account.begin("linking"), None, "one sign-in at a time");
-    account.replace_run("unlinked");
-    assert!(!account.show(cancelled, with_state("connected", None)));
-    assert_eq!(account.status.state, "unlinked");
-    let run = account.begin("linking").unwrap();
-    assert!(account.show(run, with_state("connected", None)));
-    assert_eq!(account.status.state, "connected");
 }

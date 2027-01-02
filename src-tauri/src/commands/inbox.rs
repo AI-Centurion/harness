@@ -160,14 +160,22 @@ pub(crate) fn send_inbox_message(db: State<Db>, conversation: i64, text: String)
 
 /// Replies to the email `message` as the user, to its sender only or to everyone it went to; the user's Send button.
 #[tauri::command(async)]
-pub(crate) fn send_email_reply(app: AppHandle, message: i64, text: String, sender_only: bool) -> Result<(), String> {
-    gmail::send_reply(&app, message, &text, sender_only)
+pub(crate) fn send_email_reply(app: AppHandle, db: State<Db>, message: i64, text: String, sender_only: bool) -> Result<(), String> {
+    let (thread, message) = message_and_thread(&db, message)?;
+    account_of(&thread).send_reply(&app, &thread, &message, &text, sender_only)
 }
 
 /// Saves a file attached to the email `message` in Downloads and shows it in Finder.
 #[tauri::command(async)]
-pub(crate) fn save_email_attachment(app: AppHandle, message: i64, part: String) -> Result<(), String> {
-    gmail::save_attachment(&app, message, &part)
+pub(crate) fn save_email_attachment(app: AppHandle, db: State<Db>, message: i64, part: String) -> Result<(), String> {
+    let (thread, message) = message_and_thread(&db, message)?;
+    account_of(&thread).save_attachment(&app, &message, &part)
+}
+
+/// The conversation the message `id` is in, and the message.
+fn message_and_thread(db: &Db, id: i64) -> Result<(Conversation, Message), String> {
+    let message = with_db(db, |c| store::message(c, id))?;
+    Ok((with_db(db, |c| store::conversation(c, message.conversation))?, message))
 }
 
 /// Starts the conversation's Claude, given its messages so far; the user's button, after reading them.

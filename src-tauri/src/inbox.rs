@@ -54,6 +54,8 @@ pub(crate) fn start(app: &AppHandle, enabled: bool) {
     }
 }
 
+const NOT_AN_EMAIL: &str = "This message is not an email.";
+
 /// The linked account a conversation is in.
 pub(crate) enum LinkedAccount {
     Chats(&'static Helper),
@@ -81,11 +83,27 @@ impl LinkedAccount {
         }
     }
 
-    /// Sends a chat message. An email is answered with `gmail::send_reply`, which says to whom.
+    /// Sends a chat message. An email is answered with `send_reply`, which says to whom.
     pub(crate) fn send(&self, to: &Conversation, text: &str) -> Result<(), String> {
         match self {
             LinkedAccount::Chats(helper) => helper.send(to, text),
             LinkedAccount::Gmail => Err("Reply to one of the conversation's emails.".into()),
+        }
+    }
+
+    /// Replies to the email `message` of the thread `thread` as the user, to its sender only or to everyone it went to.
+    pub(crate) fn send_reply(&self, app: &AppHandle, thread: &Conversation, message: &Message, text: &str, sender_only: bool) -> Result<(), String> {
+        match self {
+            LinkedAccount::Chats(_) => Err(NOT_AN_EMAIL.into()),
+            LinkedAccount::Gmail => gmail::send_reply(app, thread, message, text, sender_only),
+        }
+    }
+
+    /// Saves the email's attached file `part` in Downloads and shows it in Finder.
+    pub(crate) fn save_attachment(&self, app: &AppHandle, message: &Message, part: &str) -> Result<(), String> {
+        match self {
+            LinkedAccount::Chats(_) => Err(NOT_AN_EMAIL.into()),
+            LinkedAccount::Gmail => gmail::save_attachment(app, message, part),
         }
     }
 

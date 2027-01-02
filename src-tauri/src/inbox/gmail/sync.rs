@@ -1,13 +1,12 @@
 //! What changed in the mailbox since the last look, and an email thread as the inbox keeps it.
 
-use std::collections::BTreeMap;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::super::email::Person;
-use super::super::store::{ConversationUpdate, MessageUpdate, PersonUpdate, ReadUpTo, Update};
+use super::super::email::thread::{self, New};
+use super::super::store::Update;
 use super::message::{self, Read};
 use super::MAILBOX;
 use crate::google::api::{CallError, Google};
@@ -35,24 +34,6 @@ impl TabEmails {
             TabEmails::None => false,
             TabEmails::Inbox => email.has_label("INBOX"),
             TabEmails::Primary => email.has_label("INBOX") && !OTHER_TABS.iter().any(|tab| email.has_label(tab)),
-        }
-    }
-}
-
-/// Which of a changed thread's emails are new to the user, so may open a tab.
-#[derive(Debug, PartialEq)]
-pub enum New {
-    None,
-    These(HashSet<String>),
-    All,
-}
-
-impl New {
-    fn includes(&self, id: &str) -> bool {
-        match self {
-            New::None => false,
-            New::These(ids) => ids.contains(id),
-            New::All => true,
         }
     }
 }
@@ -106,8 +87,7 @@ fn since(google: &Google, start: &str) -> Result<Changes, CallError> {
             break;
         }
     }
-    let new = |ids: HashSet<String>| if ids.is_empty() { New::None } else { New::These(ids) };
-    Ok(Changes { threads: threads.into_iter().map(|(id, added)| (id, new(added))).collect(), history_id })
+    Ok(Changes { threads: threads.into_iter().map(|(id, added)| (id, New::from_ids(added))).collect(), history_id })
 }
 
 /// The emails of the thread `id`, the oldest first; none when it was deleted.
@@ -119,50 +99,9 @@ pub fn thread(google: &Google, id: &str, own: &[String]) -> Result<Vec<Read>, Ca
     }
 }
 
-/// What to save of the thread `id`: first the emails that open no tab, then those that do.
+/// What to save of the thread `id` (email/thread.rs).
 pub fn updates(id: &str, emails: Vec<Read>, new: &New, tab_emails: TabEmails) -> [Update; 2] {
-    let Some(first) = emails.first() else { return Default::default() };
-    let subject = if first.email.subject.is_empty() { "(no subject)".into() } else { first.email.subject.clone() };
-    // All are read up to the one before the first unread.
-    let read_up_to = emails.iter().filter(|e| !e.is_read()).map(|e| e.sent_at - 1).min().or(emails.iter().map(|e| e.sent_at).max());
-    let opens_tab = |e: &Read| !e.is_read() && !e.is_from_me() && new.includes(&e.id) && tab_emails.includes(e);
-    let people = emails.iter().map(|e| person(&e.sender)).collect();
-    let (opening, quiet): (Vec<Read>, Vec<Read>) = emails.into_iter().partition(opens_tab);
-    let messages = |emails: Vec<Read>| emails.into_iter().map(|e| message_update(id, e)).collect();
-    [
-        Update {
-            people,
-            conversations: vec![ConversationUpdate { address: id.into(), name: subject, group: true }],
-            messages: messages(quiet),
-            history: true,
-            read_up_to: read_up_to.map(|at| ReadUpTo { conversation: id.into(), at }).into_iter().collect(),
-            ..Update::default()
-        },
-        Update { messages: messages(opening), ..Update::default() },
-    ]
-}
-
-fn person(p: &Person) -> PersonUpdate {
-    let named = !p.name.is_empty();
-    PersonUpdate { address: p.address.clone(), name: if named { p.name.clone() } else { p.address.clone() }, placeholder: !named }
-}
-
-fn message_update(thread: &str, e: Read) -> MessageUpdate {
-    MessageUpdate {
-        conversation: thread.into(),
-        from_me: e.is_from_me(),
-        read: e.is_read() || e.is_from_me(),
-        id: e.id,
-        sender: e.sender.address,
-        kind: "text".into(),
-        text: e.text,
-        // What the list of conversations shows of an email with no text.
-        file_name: e.email.attachments.first().map(|a| a.file_name.clone()).unwrap_or_default(),
-        mime: String::new(),
-        sent_at: e.sent_at,
-        service_data: String::new(),
-        email: Some(e.email),
-    }
+    thread::updates(id, emails.into_iter().map(|e| e.into_thread_email(|e| tab_emails.includes(e))).collect(), new)
 }
 
 fn is_left_out(message: &Value) -> bool {

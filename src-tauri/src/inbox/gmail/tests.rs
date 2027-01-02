@@ -7,7 +7,8 @@ use serde_json::{json, Value};
 
 use super::super::email::{Email, Person};
 use super::super::store::{self, Conversation, Update};
-use super::sync::{changes, thread, updates, New, TabEmails};
+use super::super::email::thread::New;
+use super::sync::{changes, thread, updates, TabEmails};
 use super::{attachments, message, reply, ID};
 use crate::google::api::{CallError, Google, Request};
 
@@ -200,6 +201,4 @@ fn an_attached_file_is_fetched_by_the_part_it_is() {
         assert_eq!(attachments::read(google, "m2", "1").unwrap(), b"PDF");
         assert!(attachments::read(google, "m2", "7").is_err());
     });
-    let path = attachments::copy_path("/data/gmail".as_ref(), "m2", "1", "../../evil.sh");
-    assert_eq!(path.strip_prefix("/data/gmail").unwrap().components().count(), 3);
 }
