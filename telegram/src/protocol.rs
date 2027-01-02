@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 
 /// What Harness sends. `request` numbers the answer. Reading marks the whole conversation read, so the messages a read
-/// command lists are not needed.
-#[derive(Deserialize, Default, Debug)]
+/// command lists are not needed. It has no Debug, as `text` may be the password.
+#[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct Command {
     pub request: i64,
