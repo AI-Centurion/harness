@@ -52,8 +52,9 @@ test("what is sent in a chat follows its messages: each file as a photo or docum
   expect(on.inbox_messages({ conversation: tom.id }).at(-1)!.file_name).toBe("");
 });
 
-test("a Telegram group has a photo and a file", () => {
+test("a Telegram group has a photo and a file, and the API credentials are saved", () => {
   const on = inboxAnswersWith(true);
   const group = on.inbox_conversations().find((c) => c.service === "telegram" && c.group)!;
   expect(on.inbox_messages({ conversation: group.id }).map((m) => m.kind)).toEqual(["text", "image", "text", "document"]);
+  expect(inboxAnswers.telegram_api_credentials()).toEqual({ api_id: "1234567", api_hash_saved: true });
 });
