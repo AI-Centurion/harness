@@ -4,7 +4,7 @@ use std::sync::mpsc::channel;
 
 use crate::account::addresses::{USER, conversation_address, conversation_id};
 use crate::account::messages::is_failure;
-use crate::account::state::KeptMessage;
+use crate::account::state::{ConversationInfo, KeptMessage};
 use crate::account::updates::fetch_conversation;
 use crate::client::{Client, now_millis};
 use crate::crypto::new_uuid;
@@ -36,19 +36,7 @@ pub fn text_part(text: &str) -> Message {
 /// update before the answer; a failure after the wait arrives later as an edit.
 pub fn send(client: &Client, outgoing: Outgoing) -> Result<(), String> {
     let conversation = conversation_id(&outgoing.conversation)?.to_string();
-    let info = match client.account().conversations.get(&conversation).cloned() {
-        Some(info) => info,
-        None => {
-            fetch_conversation(client, &conversation);
-            client
-                .account()
-                .conversations
-                .get(&conversation)
-                .cloned()
-                .ok_or("The phone does not know this conversation.")?
-        }
-    };
-    let sim = client.account().sim_for(&info);
+    let info = known_conversation(client, &conversation)?;
     let temporary_id = new_uuid();
     let (confirmed, confirmation) = channel();
     client
@@ -56,24 +44,7 @@ pub fn send(client: &Client, outgoing: Outgoing) -> Result<(), String> {
         .awaiting_confirmation
         .insert(temporary_id.clone(), confirmed);
     let part_count = outgoing.parts.len();
-    let parts = outgoing
-        .parts
-        .into_iter()
-        .map(FieldValue::Message)
-        .collect();
-    let message = Message::new(12)
-        .text(1, temporary_id.clone())
-        .text(7, conversation.clone())
-        .text(9, info.own_participant.clone())
-        .with(10, FieldValue::List(parts))
-        .text(12, temporary_id.clone());
-    let mut body = Message::new(8)
-        .text(2, conversation.clone())
-        .message(3, message)
-        .text(5, temporary_id.clone());
-    if let Some((first, number)) = sim {
-        body = body.message(4, Message::new(2).int(1, first).int(2, number));
-    }
+    let body = send_request(client, &conversation, &info, &temporary_id, outgoing.parts);
     if let Err(e) = ask_until_accepted(client, body) {
         client.account().awaiting_confirmation.remove(&temporary_id);
         return Err(e);
@@ -90,40 +61,98 @@ pub fn send(client: &Client, outgoing: Outgoing) -> Result<(), String> {
             Ok(())
         }
         Err(_) => {
-            let waiting = KeptMessage {
-                conversation: conversation.clone(),
-                harness_id: temporary_id.clone(),
-                sender: USER.into(),
-                from_me: true,
-                status: SENDING,
-                text: outgoing.shown.text.clone(),
-                file_ready: true,
-                parts: part_count,
-                time: now_millis() * 1000,
-                deleted: false,
-            };
-            let mut account = client.account();
-            account.awaiting_confirmation.remove(&temporary_id);
-            account
-                .late_confirmations
-                .insert(temporary_id.clone(), waiting);
-            drop(account);
-            let shown = HarnessMessage {
-                conversation: conversation_address(&conversation),
-                id: temporary_id,
-                sender: USER.into(),
-                from_me: true,
-                read: true,
-                sent_at: now_millis() / 1000,
-                ..outgoing.shown
-            };
-            client.output.emit(Event {
-                messages: vec![shown],
-                ..Event::update()
-            });
+            show_unconfirmed(
+                client,
+                &conversation,
+                &temporary_id,
+                part_count,
+                outgoing.shown,
+            );
             Ok(())
         }
     }
+}
+
+/// The conversation as the helper knows it, asking the phone for it first when it does not.
+fn known_conversation(client: &Client, conversation: &str) -> Result<ConversationInfo, String> {
+    if let Some(info) = client.account().conversations.get(conversation).cloned() {
+        return Ok(info);
+    }
+    fetch_conversation(client, conversation);
+    client
+        .account()
+        .conversations
+        .get(conversation)
+        .cloned()
+        .ok_or_else(|| "The phone does not know this conversation.".to_string())
+}
+
+/// The send request's body, from the user's own participant and SIM in the conversation.
+fn send_request(
+    client: &Client,
+    conversation: &str,
+    info: &ConversationInfo,
+    temporary_id: &str,
+    parts: Vec<Message>,
+) -> Message {
+    let parts = parts.into_iter().map(FieldValue::Message).collect();
+    let message = Message::new(12)
+        .text(1, temporary_id)
+        .text(7, conversation)
+        .text(9, info.own_participant.clone())
+        .with(10, FieldValue::List(parts))
+        .text(12, temporary_id);
+    let body = Message::new(8)
+        .text(2, conversation)
+        .message(3, message)
+        .text(5, temporary_id);
+    match client.account().sim_for(info) {
+        Some((first, number)) => body.message(4, Message::new(2).int(1, first).int(2, number)),
+        None => body,
+    }
+}
+
+/// The phone accepted the message but sent no record of it in time: Harness gets it as sent under the temporary ID,
+/// and the record, when it comes, is compared with what is kept here.
+fn show_unconfirmed(
+    client: &Client,
+    conversation: &str,
+    temporary_id: &str,
+    part_count: usize,
+    shown: HarnessMessage,
+) {
+    let waiting = KeptMessage {
+        conversation: conversation.to_string(),
+        harness_id: temporary_id.to_string(),
+        sender: USER.into(),
+        from_me: true,
+        status: SENDING,
+        text: shown.text.clone(),
+        file_ready: true,
+        parts: part_count,
+        time: now_millis() * 1000,
+        deleted: false,
+    };
+    {
+        let mut account = client.account();
+        account.awaiting_confirmation.remove(temporary_id);
+        account
+            .late_confirmations
+            .insert(temporary_id.to_string(), waiting);
+    }
+    let shown = HarnessMessage {
+        conversation: conversation_address(conversation),
+        id: temporary_id.to_string(),
+        sender: USER.into(),
+        from_me: true,
+        read: true,
+        sent_at: now_millis() / 1000,
+        ..shown
+    };
+    client.output.emit(Event {
+        messages: vec![shown],
+        ..Event::update()
+    });
 }
 
 /// Sends the request, again after a wait when the phone fails it for a moment.
