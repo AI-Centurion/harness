@@ -36,3 +36,15 @@ fn an_older_message_with_no_sender_to_name_is_left_out() {
     assert!(Incoming::older(&group, Some(&own), &older(false, None)).is_none());
     assert!(Incoming::older(&Jid::pn("111"), None, &older(true, None)).is_none());
 }
+
+#[test]
+fn an_older_message_that_does_not_say_is_theirs_and_without_a_time_is_from_1970() {
+    let chat = Jid::pn("111");
+    let mut web = older(true, None);
+    let mut key = web.key.as_option().unwrap().clone();
+    key.from_me = None;
+    web.key = MessageField::some(key);
+    web.message_timestamp = None;
+    let m = Incoming::older(&chat, Some(&Jid::pn("999")), &web).unwrap();
+    assert_eq!((m.from_me, m.sender, m.sent_at), (false, chat, 0));
+}

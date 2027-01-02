@@ -39,3 +39,16 @@ fn a_name_that_cannot_be_written_down_is_still_known_until_the_helper_ends() {
     names.save(&Jid::pn("111"), "Ann");
     assert_eq!(names.person(&Jid::pn("111"), "").name, "Ann");
 }
+
+#[test]
+fn each_change_is_written_down_at_once() {
+    let file = names_file("each-change");
+    let ann = Jid::pn("111");
+    let names = Names::open(file.clone());
+    names.save(&ann, "Ann");
+    std::fs::remove_file(&file).unwrap();
+    names.save(&ann, "Ann");
+    assert!(!file.exists(), "nothing changed, so nothing is written");
+    names.save(&ann, "Ann Lee");
+    assert_eq!(Names::open(file).person(&ann, "").name, "Ann Lee");
+}

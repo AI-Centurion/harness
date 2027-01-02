@@ -73,3 +73,13 @@ async fn the_names_people_chose_are_kept() {
     assert_eq!((update.people[0].address.as_str(), update.people[0].name.as_str()), ("111@s.whatsapp.net", "Annie"));
     assert_eq!(helper.names.person(&Jid::pn("111"), "").name, "Annie");
 }
+
+#[tokio::test]
+async fn a_chat_that_does_not_say_how_many_are_unread_has_all_read() {
+    let (helper, _) = helper("history-no-count");
+    let client = offline_client(&helper.folder).await;
+    let mut chat = chat("111@s.whatsapp.net", None, 0, vec![older("1", false)]);
+    chat.unread_count = None;
+    let update = older_chat(&helper, &client, None, &chat).await;
+    assert!(update.messages[0].read);
+}
