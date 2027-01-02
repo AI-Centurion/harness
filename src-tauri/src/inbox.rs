@@ -12,11 +12,13 @@ pub(crate) mod helper;
 mod helper_build;
 pub(crate) mod instagram;
 mod media_file;
+pub(crate) mod outgoing_files;
 mod sign_in_window;
 pub(crate) mod store;
 pub(crate) mod telegram;
 pub(crate) mod whatsapp;
 
+use std::path::Path;
 use std::sync::LazyLock;
 
 use tauri::{AppHandle, Manager};
@@ -24,6 +26,7 @@ use tauri::{AppHandle, Manager};
 use crate::{with_db, Db};
 use helper::Helper;
 use media_file::MediaFile;
+use outgoing_files::OutgoingFiles;
 use store::{Conversation, Message};
 
 pub(crate) static WHATSAPP: LazyLock<Helper> = LazyLock::new(|| Helper::new(&whatsapp::WHATSAPP));
@@ -43,6 +46,8 @@ pub(crate) struct MessagingEnabled(pub(crate) bool);
 /// At Harness's start: starts the helpers of the linked accounts when messaging is `enabled`.
 pub(crate) fn start(app: &AppHandle, enabled: bool) {
     app.manage(MessagingEnabled(enabled));
+    let data = crate::commands::settings::data_dir(app).unwrap_or_else(|_| std::env::temp_dir().join("harness"));
+    app.manage(OutgoingFiles::new(data.join("outgoing-files")));
     if let Err(e) = with_db(&app.state::<Db>(), store::create_tables) {
         eprintln!("Could not make the inbox's tables: {e}");
     }
@@ -91,6 +96,14 @@ impl LinkedAccount {
         }
     }
 
+    /// Sends the file at `file` as `file_name`, with no caption. Only Google Messages sends files.
+    pub(crate) fn send_file(&self, to: &Conversation, file: &Path, file_name: &str) -> Result<(), String> {
+        match self {
+            LinkedAccount::Chats(helper) if helper.service.id == google_messages::GOOGLE_MESSAGES.id => helper.send_file(to, file, file_name, ""),
+            _ => Err(format!("Harness sends files only in Google Messages chats, not in {}.", self.name())),
+        }
+    }
+
     /// The message's file `index` on this Mac; a chat message has one at most.
     pub(crate) fn download(&self, app: &AppHandle, from: &Conversation, message: &Message, index: usize) -> Result<MediaFile, String> {
         match self {
@@ -103,3 +116,7 @@ impl LinkedAccount {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "inbox/linked_account_tests.rs"]
+mod linked_account_tests;

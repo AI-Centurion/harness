@@ -140,8 +140,8 @@ fn the_bot_check_gives_a_script_and_its_answer_signs_in_as_that_browser() {
     let mut helper = RunningHelper::start(&google, &folder, true);
     let answer = helper.ask(json!({"type": "sign_in", "cookies": made_up_cookies()}));
     let script = answer["script"].as_str().unwrap();
-    assert!(script.contains("botguard_token") && script.contains("E7HgEf"));
-    let result = json!({"token": "made-up-token", "salt": "MADE-UP-SALT", "user_agent": "Made-up Safari", "sec_ch_ua": "", "sec_ch_ua_mobile": "", "sec_ch_ua_platform": ""});
+    assert!(script.contains("E7HgEf") && script.contains("failure"));
+    let result = json!({"answer": "made-up-token", "salt": "MADE-UP-SALT", "headers": {"user-agent": "Made-up Safari", "sec-ch-ua": "", "sec-ch-ua-mobile": "", "sec-ch-ua-platform": ""}});
     let checked = helper.ask(json!({"type": "sign_in_check", "result": result.to_string()}));
     assert_eq!(checked.get("error"), None, "{checked}");
     helper.wait_for("linked", |e| e["type"] == "linked");
@@ -164,7 +164,7 @@ fn a_second_bot_check_is_an_error_not_a_second_script() {
     let folder = TestFolder::new();
     let mut helper = RunningHelper::start(&google, &folder, true);
     helper.ask(json!({"type": "sign_in", "cookies": made_up_cookies()}));
-    let result = json!({"token": "t", "salt": "S", "user_agent": "u"});
+    let result = json!({"answer": "t", "salt": "S", "headers": {"user-agent": "u"}});
     let checked = helper.ask(json!({"type": "sign_in_check", "result": result.to_string()}));
     assert_eq!(checked["error"], BLOCKED);
     assert_eq!(checked.get("script"), None);
@@ -178,6 +178,6 @@ fn a_failed_bot_check_in_the_browser_is_an_error() {
     let mut helper = RunningHelper::start(&google, &folder, true);
     helper.ask(json!({"type": "sign_in", "cookies": made_up_cookies()}));
     let checked = helper
-        .ask(json!({"type": "sign_in_check", "result": json!({"error": "timed out"}).to_string()}));
+        .ask(json!({"type": "sign_in_check", "result": json!({"failure": "no answer within 25 seconds"}).to_string()}));
     assert_eq!(checked["error"], BLOCKED);
 }

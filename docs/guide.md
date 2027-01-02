@@ -112,6 +112,17 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   messages still show in a tab that is open for another reason.
 - Settings → Slack lists the muted senders of the signed-in workspace, each with an Unmute button.
 
+**Messaging** (WhatsApp, Google Messages, Instagram, Telegram and Gmail tabs in Collaborate, for the users it is switched on for)
+- A new message from a person opens a tab for the conversation. Only your Send button, or Enter, sends a reply.
+- In a Google Messages (text) chat, the paperclip at the left of Send attaches photos and files, several at a time and of
+  any type; pasting a photo into the reply box, or dropping files on it, attaches them too. Send works with no text.
+- Each photo and file goes as a message of its own, one at a time, then the text. Once one is sent it leaves the reply
+  box; if one fails, sending stops and the rest and the text stay with the error, so Send again sends nothing twice.
+- Files over 100 MiB say "Not added: too large to send in a text chat" and are left out. A carrier may refuse a smaller
+  file in a chat that goes as MMS; the message in the chat then says "Not sent: the file is too large for this
+  conversation".
+- WhatsApp, Instagram and Telegram chats send text only.
+
 **Telegram** (Settings → Connections, then Settings → Telegram; for the users messaging is on for)
 - Harness signs in to your own Telegram account, not a bot. Telegram asks every program for an API ID and API hash:
   sign in at my.telegram.org, open API development tools, fill in the form, and copy App api_id and App api_hash into
@@ -120,8 +131,8 @@ What each part of Harness does, what it changes on your Mac and on GitHub, and w
   a two-step password asks for it next; a wrong one can be typed again.
 - A new message in a direct chat or a group opens a tab in Collaborate, with the chat's older messages, names, photos
   and files. Channels open no tabs. A chat muted in Telegram opens no tab either.
-- Harness sends only the replies you type, and marks a chat read in Telegram once you read it in its tab. Claude reads
-  a chat only once you press Bring in Claude.
+- Harness marks a chat read in Telegram once you read it in its tab. Claude reads a chat only once you press Bring in
+  Claude.
 - Disconnect signs Harness out of the account and deletes Harness's copy of its chats.
 
 **Jira and GitHub comments** (the comment tabs in Collaborate)
@@ -305,6 +316,7 @@ running Harness.
 | Usage of each Claude account | `usage/<account>.json` and `usage/<account>.hit`, next to `harness.db` |
 | Tokens of added Claude accounts | the macOS Keychain, service `dev.harness.desktop.claude-token` |
 | Secrets pasted for an agent, for up to 10 minutes | `harness-secrets` in your user's temporary folder (`$TMPDIR`) |
+| Photos and files attached to a text chat's reply, until sent or removed (emptied at start-up) | `outgoing-files/`, next to `harness.db` |
 | Project folders | `~/harness-harness/projects/<project id>` |
 | Build caches of the working trees | `~/harness-harness/caches/wt-<n>` |
 | Temporary files of each agent | `~/harness-harness/temporary/<agent name>` |

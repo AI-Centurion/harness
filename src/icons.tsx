@@ -262,6 +262,13 @@ const ImageIcon = () => (
   </Icon>
 );
 
+// A paperclip: attach a photo or file to a reply.
+const PaperclipIcon = () => (
+  <Icon>
+    <path d="M10 5.6 6.1 9.5a2.3 2.3 0 0 1-3.3-3.3l4.2-4.2a1.55 1.55 0 0 1 2.2 2.2L5.1 8.3a.8.8 0 0 1-1.1-1.1l3.6-3.6" />
+  </Icon>
+);
+
 const PlusIcon = () => (
   <Icon>
     <path d="M6 2v8M2 6h8" />
@@ -370,4 +377,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TelegramIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, ContextIcon, ConversationIcon, DocumentIcon, EnvelopeIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, Icon, ImageIcon, InstagramIcon, JiraIcon, LightbulbIcon, MapIcon, MenuIcon, MicIcon, PaperclipIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TelegramIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WhatsappIcon };
