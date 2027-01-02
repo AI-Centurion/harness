@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::account::{self, Account};
 use super::api::{json, send, Body, CallError, Request};
-use super::{SignIn, ACCESS, CLIENT_ID, REFRESH};
+use super::{client_secret, SignIn, ACCESS, CLIENT_ID, REFRESH};
 use crate::{with_db, Db};
 
 const TOKENS: &str = "https://oauth2.googleapis.com/token";
@@ -50,7 +50,7 @@ pub fn exchange(code: String, verifier: String, redirect: String) -> Result<Toke
 }
 
 fn ask(mut fields: Vec<(&'static str, String)>) -> Result<Tokens, CallError> {
-    fields.push(("client_id", CLIENT_ID.into()));
+    fields.extend([("client_id", CLIENT_ID.into()), ("client_secret", client_secret()?)]);
     Ok(tokens(&json(&send(&Request { method: "POST", url: TOKENS.into(), token: None, body: Body::Form(fields) })?)?)?)
 }
 

@@ -22,9 +22,23 @@ use crate::oauth::{callback::Redirect, keychain::Keychain};
 use crate::{with_db, Db};
 use api::{send, CallError, Google};
 
-/// The client ID of Harness's desktop app at Google. Not a secret: every sign-in link carries it. Empty until the app
-/// is registered, so signing in says so.
-const CLIENT_ID: &str = "";
+/// The client ID of Harness's desktop app at Google. Not a secret: every sign-in link carries it.
+const CLIENT_ID: &str = "133804754721-ekakfj0gv7og5989vpr236sncpru4oh7.apps.googleusercontent.com";
+
+/// The client secret Google wants with each code and renewal, though PKCE protects the sign-in. This repository is
+/// public, so the secret is not in it: the release workflow builds it in, and a dev build reads it from the Keychain.
+const BUILT_IN_CLIENT_SECRET: Option<&str> = option_env!("HARNESS_GOOGLE_CLIENT_SECRET");
+const CLIENT_SECRET: &str = "client_secret";
+
+fn client_secret() -> Result<String, String> {
+    choose_client_secret(BUILT_IN_CLIENT_SECRET, || DRIVE_AND_CONTACTS.keychain.read(CLIENT_SECRET))
+}
+
+/// A workflow without the secret builds in an empty one.
+fn choose_client_secret(built_in: Option<&str>, in_keychain: impl FnOnce() -> Option<String>) -> Result<String, String> {
+    let built_in = built_in.filter(|s| !s.is_empty()).map(String::from);
+    built_in.or_else(in_keychain).ok_or_else(|| "This build of Harness cannot sign in to Google: it has no Google client secret.".into())
+}
 
 const PORTS: [u16; 3] = [53692, 53693, 53694];
 static REDIRECT: Redirect = Redirect { service: "Google", activity: "sign-in", ports: &PORTS, path: "/google" };

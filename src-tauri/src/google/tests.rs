@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use super::api::{answer, config, Body, CallError, Google, Request};
 use super::copies::{self, file_name, files_in, free_path};
 use super::drive::{self, csv, id_in_link, Kind};
-use super::{account, contacts, sign_in, token, CONTACTS, DRIVE, DRIVE_AND_CONTACTS, GMAIL};
+use super::{account, choose_client_secret, contacts, sign_in, token, CONTACTS, DRIVE, DRIVE_AND_CONTACTS, GMAIL};
 use crate::{db, workspace};
 
 /// Runs `test` with calls that `answers` replies to, by method and address; returns each call's method, address and body.
@@ -61,6 +61,14 @@ fn gmail_asks_for_email_only_and_shares_an_account_only_with_the_same_address() 
     assert!(!sign_in::shares_account(&c, &GMAIL).unwrap());
     save(&DRIVE_AND_CONTACTS, "jo@acme.test");
     assert!(sign_in::shares_account(&c, &GMAIL).unwrap());
+}
+
+#[test]
+fn the_built_in_client_secret_wins_over_the_keychains_and_an_empty_one_does_not_count() {
+    let in_keychain = || Some("keychain".to_string());
+    assert_eq!(choose_client_secret(Some("built in"), in_keychain).unwrap(), "built in");
+    assert_eq!(choose_client_secret(Some(""), in_keychain).unwrap(), "keychain");
+    assert!(choose_client_secret(None, || None).is_err());
 }
 
 #[test]
