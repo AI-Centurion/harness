@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { invoke, isRemote } from "../transport";
 import { type Email, type Message, personName } from "./types";
+import { fileSize } from "./fileSize";
 
 // One email of a thread. `folded`: only its sender and how it starts, until clicked; a click on its heading folds it
 // again. `time` is when it was sent, as shown.
@@ -56,8 +57,4 @@ function AttachedFiles({ message, files }: { message: number; files: Email["atta
       {error && <p className="error">{error}</p>}
     </div>
   );
-}
-
-function fileSize(bytes: number) {
-  return bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
