@@ -1,4 +1,4 @@
-# cargo-deny's licence check (`cargo deny check licenses`), run by the Licences job in .github/workflows/check.yml on
+# cargo-deny's licence check (`cargo deny check licenses`), run by the licences job in .github/workflows/check.yml on
 # every Cargo.toml in the repository. A pull request fails when a Rust dependency, direct or indirect, can only be used
 # under a licence not listed below: GPL and AGPL are left out on purpose, as is any licence not listed yet. A crate that
 # offers a choice, such as "MIT OR GPL-3.0-only", passes on the licence it is listed with.
@@ -94,6 +94,7 @@ allow = [
 
 # Harness's own crates declare no licence. They are named here rather than skipped with `[licenses.private]`, which
 # skips every crate marked `publish = false`, including a git dependency.
+# A new crate of ours fails the check until its name is added here.
 [[licenses.clarify]]
 crate = "harness"
 expression = "LicenseRef-Harness-own-crate"
