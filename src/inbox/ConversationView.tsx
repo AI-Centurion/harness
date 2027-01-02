@@ -78,7 +78,7 @@ export function ConversationView({ conversation, messages, busy, onMute, onSent,
         </EmailReplyBox>
       ) : (
         <>
-          {conversation.service !== "gmail" && <ReplyBox conversation={conversation.id} onSent={sent} />}
+          {conversation.service !== "gmail" && <ReplyBox conversation={conversation.id} service={conversation.service} onSent={sent} />}
           {claude}
         </>
       )}

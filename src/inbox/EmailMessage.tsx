@@ -58,6 +58,6 @@ function AttachedFiles({ message, files }: { message: number; files: Email["atta
   );
 }
 
-function fileSize(bytes: number) {
+export function fileSize(bytes: number) {
   return bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
