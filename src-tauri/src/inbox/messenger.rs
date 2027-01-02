@@ -1,7 +1,7 @@
 //! Facebook Messenger's chats of a personal account, as a browser signed in to facebook.com.
 //!
-//! Its helper is not built yet: no library without GPL or AGPL code reaches Messenger, and the user decides whether
-//! `message-bridges/` (AGPL, already Instagram's helper) takes Messenger on. Until then the helper refuses `messenger`.
+//! Its helper is not built yet: Harness gets its own, without GPL or AGPL code, as Google Messages did. Until then this
+//! points at `message-bridges/`, which refuses `messenger`.
 
 use tauri::Url;
 
