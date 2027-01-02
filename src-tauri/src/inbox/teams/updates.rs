@@ -57,6 +57,7 @@ pub fn message_update(chat: &str, read: bool, m: Read) -> MessageUpdate {
         sent_at: m.sent_at,
         service_data: m.service_data,
         email: None,
+        opens_tab: true,
     }
 }
 
