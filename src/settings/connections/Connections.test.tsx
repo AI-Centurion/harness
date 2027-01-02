@@ -1,4 +1,4 @@
-// Settings → Connections: checking a service adds its settings page, unchecking removes it, with a question when connected.
+// Settings → Connections: checking a service adds its settings page, unchecking removes it.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -61,30 +61,30 @@ test("checking a service adds its page, which stays the next time Settings opens
   expect(called()).toContain("unlink_whatsapp");
 });
 
-test("a connected service has its page, and is disconnected only after a question", async () => {
+test("a connected service is disconnected on its own page, after which it can be unchecked", async () => {
   await open({ slack_status: () => SIGNED_IN });
   expect(servicePages()).toEqual(["Slack"]);
-  await click("checkbox", "Slack");
-  await click("button", "Cancel");
-  expect(servicePages()).toEqual(["Slack"]);
-  expect(called()).not.toContain("slack_sign_out");
-  await click("checkbox", "Slack");
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Slack" }).disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
+  await click("tab", "Slack");
   await click("button", "Disconnect");
   expect(called()).toContain("slack_sign_out");
+  await click("tab", "Connections");
+  expect(servicePages()).toEqual(["Slack"]);
+  await click("checkbox", "Slack");
   expect(servicePages()).toEqual([]);
-});
-
-test("a service that could not be disconnected keeps its page, with the reason", async () => {
-  await open({ jira_account: () => ({ site: "acme.atlassian.net", email: "sam@acme.test", name: "Sam" }), disconnect_jira: () => Promise.reject("The Keychain is locked.") });
-  await click("checkbox", "Jira");
-  await click("button", "Disconnect");
-  expect(screen.getByText("The Keychain is locked.")).toBeTruthy();
-  expect(servicePages()).toEqual(["Jira"]);
 });
 
 test("a service whose state cannot be read has its page", async () => {
   await open({ slack_status: () => Promise.reject("no answer"), jira_account: () => Promise.reject("no answer") });
   expect(servicePages()).toContain("Slack");
+});
+
+test("unchecking a messaging service whose state cannot be read does not disconnect it", async () => {
+  await open({ whatsapp_status: () => Promise.reject("no answer") });
+  await click("checkbox", "WhatsApp");
+  expect(servicePages()).toEqual([]);
+  expect(called()).not.toContain("unlink_whatsapp");
 });
 
 test.each([

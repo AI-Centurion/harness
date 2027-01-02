@@ -31,8 +31,8 @@ test("nothing says signed out before the back end answers", async () => {
   render(<SlackSettings showSignedIn={() => {}} />);
   expect(screen.queryByRole("button", { name: "Sign in with Slack" })).toBeNull();
   answer(slackAnswers(true).slack_status());
-  expect(await screen.findByRole("button", { name: "Sign out" })).toBeTruthy();
-  expect(screen.getByText("Signed in")).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Disconnect" })).toBeTruthy();
+  expect(screen.getByText("Connected")).toBeTruthy();
 });
 
 test("a status that fails to load shows the error and not the signed-out view", async () => {
@@ -55,14 +55,14 @@ test("while the browser is open the tab waits, and Cancel stops the sign-in", as
   expect(screen.getByRole("button", { name: "Sign in with Slack" })).toBeTruthy();
 });
 
-test("the mentions box is saved as it changes, and Sign out forgets the workspace", async () => {
+test("the mentions box is saved as it changes, and Disconnect forgets the workspace", async () => {
   backEnd(true);
   render(<SlackSettings showSignedIn={() => {}} />);
   const box = (await screen.findByRole("switch", { name: "Process new mentions" })) as HTMLInputElement;
   fireEvent.click(box);
   await waitFor(() => expect(box.checked).toBe(false));
   expect(calls("set_slack_mentions")).toEqual([{ on: false }]);
-  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
   expect(await screen.findByRole("button", { name: "Sign in with Slack" })).toBeTruthy();
   expect(screen.queryByRole("switch")).toBeNull();
 });

@@ -55,7 +55,7 @@ export function MessagingAccountCard(props: {
         <SettingsRow name={status.account || `${name} account`} note={unlinking ? "Harness deletes its copy of your chats. Your phone keeps them." : "New messages open a tab in Collaborate"}>
           {!isRemote && !unlinking && (
             <button className="close" onClick={() => setUnlinking(true)}>
-              Unlink
+              Disconnect
             </button>
           )}
           {unlinking && (
@@ -64,7 +64,7 @@ export function MessagingAccountCard(props: {
                 Keep
               </button>
               <button className="close" data-danger onClick={unlink}>
-                Unlink and delete
+                Disconnect and delete
               </button>
             </>
           )}
@@ -78,7 +78,7 @@ export function MessagingAccountCard(props: {
 // The end of the heading: the button that links an account, or how far that is.
 function AccountState({ status, linkLabel, link, cancel }: { status: AccountStatus; linkLabel: string; link: () => void; cancel: () => void }) {
   if (status.state === "connected") return <StatusPill tone="ok">Connected</StatusPill>;
-  if (isLinked(status)) return <StatusPill tone="muted">{status.state === "connecting" ? "Connecting…" : "Disconnected"}</StatusPill>;
+  if (isLinked(status)) return <StatusPill tone="muted">{status.state === "connecting" ? "Connecting…" : "No connection"}</StatusPill>;
   if (isRemote) return <StatusPill tone="muted">Link it on the Mac</StatusPill>;
   if (status.state !== "unlinked")
     return (
