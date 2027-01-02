@@ -76,6 +76,26 @@ export function view(ui: ReactNode, me: Whoami = OWNER_ME, shown: ShownPane | nu
   );
 }
 
+// The messaging conversations as useInbox gives them: none, with every action a mock.
+export function inboxState(over: Partial<SharedChatState["inbox"]> = {}): SharedChatState["inbox"] {
+  return {
+    conversations: [],
+    tabs: [],
+    current: null,
+    news: NO_CLAUDE_NEWS,
+    messages: [],
+    end: vi.fn(async () => {}),
+    mute: vi.fn(async () => {}),
+    open: vi.fn(async () => {}),
+    bringIn: vi.fn(async () => {}),
+    update: vi.fn(async () => MARIA),
+    setProjects: vi.fn(async () => MARIA),
+    nameContact: vi.fn(async () => null),
+    refresh: vi.fn(),
+    ...over,
+  };
+}
+
 // The chats' state as useSharedChat gives it, with the open tab on Queue jump and every action a mock. Picking a Slack or
 // comment tab goes to that kind's own pick.
 export function stub(over: Partial<SharedChatState> = {}): SharedChatState {
@@ -91,7 +111,7 @@ export function stub(over: Partial<SharedChatState> = {}): SharedChatState {
     comments: { threads: [], current: null, comments: [], firstUnreadId: null, pick: vi.fn(), end: vi.fn(async () => {}), reply: vi.fn(async () => {}), refresh: vi.fn() },
     pickSlack: (id) => state.slack.pick(id),
     pickComment: (id) => state.comments.pick(id),
-    inbox: { conversations: [], tabs: [], current: null, news: NO_CLAUDE_NEWS, messages: [], end: vi.fn(async () => {}), mute: vi.fn(async () => {}), open: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => MARIA), setProjects: vi.fn(async () => MARIA), nameContact: vi.fn(async () => null), refresh: vi.fn() },
+    inbox: inboxState(),
     pickInbox: vi.fn(),
     openInbox: vi.fn(async () => {}),
     openSlack: vi.fn(),

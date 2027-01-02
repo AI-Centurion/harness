@@ -57,3 +57,10 @@ test("the arrow keys go round the three tabs, and without Google there are two",
   await act(async () => {});
   expect(screen.queryByRole("tab", { name: "Google Drive" })).toBeNull();
 });
+
+test("pressing a file keeps the cursor in the search field", async () => {
+  await driveTab();
+  await waitFor(() => expect(options()).toHaveLength(5));
+  // False: the press was stopped from moving the focus.
+  expect(fireEvent.mouseDown(screen.getByRole("option", { name: /Launch plan/ }))).toBe(false);
+});

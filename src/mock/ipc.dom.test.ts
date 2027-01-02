@@ -381,3 +381,11 @@ test("with ?rulesUpdate, the rules update shows until its rules are restored, wh
     window.history.replaceState(null, "", "/");
   }
 });
+
+test("a Google Drive document is added to the project's context", async () => {
+  const back = mockBackEnd(scenarioFrom("?scenario=busy-queue"));
+  const [{ id }] = busy.projects;
+  await back("add_drive_context", { id, file: "brief" });
+  const [project] = (await back("list_projects")) as typeof busy.projects;
+  expect(project.project_contexts.map((c) => c.path)).toContain(`/Users/me/harness-harness/projects/${id}/google-drive/Recipe app brief`);
+});
